@@ -2,9 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { ConfigProvider, Effect, Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { DeviceIdentity } from "../../src/platform/DeviceIdentity.ts"
-import { DeviceIdentityLive, nameFromHostname } from "../../src/platform/DeviceIdentityLive.ts"
+import { makeDeviceIdentityLive } from "../../src/platform/DeviceIdentityLive.ts"
+import {
+  type DeviceNameSources,
+  nameFromHostname,
+  readDeviceName,
+} from "../../src/platform/DeviceName.ts"
 import { Home } from "../../src/platform/Home.ts"
 import { IdGenerator } from "../../src/platform/IdGenerator.ts"
 
@@ -35,29 +40,63 @@ const idsLayer = (id: string) =>
     make: () => Effect.succeed(id as any),
   })
 
-const envLayer = (name: string | null) =>
-  ConfigProvider.layer(
-    ConfigProvider.fromEnv({ env: name === null ? {} : { AGENT_OS_DEVICE_NAME: name } }),
-  )
-
-const load = (dir: string, id = ID_A, name: string | null = "laptop") =>
+const load = (dir: string, id = ID_A, name = "laptop") =>
   Effect.runPromise(
     Effect.exit(
       Effect.gen(function* () {
         return yield* DeviceIdentity
       }).pipe(
         Effect.provide(
-          DeviceIdentityLive.pipe(Layer.provide([homeLayer(dir), idsLayer(id), envLayer(name)])),
+          makeDeviceIdentityLive(() => name).pipe(Layer.provide([homeLayer(dir), idsLayer(id)])),
         ),
       ),
     ),
   )
 
-const loadOk = async (dir: string, id = ID_A, name: string | null = "laptop") => {
+const loadOk = async (dir: string, id = ID_A, name = "laptop") => {
   const exit = await load(dir, id, name)
   if (exit._tag !== "Success") throw new Error(String(exit.cause))
   return exit.value
 }
+
+const sources = (over: Partial<DeviceNameSources>): DeviceNameSources => ({
+  platform: "linux",
+  run: () => undefined,
+  readFile: () => undefined,
+  env: () => undefined,
+  hostname: () => "box.local",
+  ...over,
+})
+
+describe("readDeviceName", () => {
+  test("macOS: the Computer Name from scutil", () => {
+    const run = (cmd: string, args: ReadonlyArray<string>) =>
+      cmd === "scutil" && args.join(" ") === "--get ComputerName"
+        ? "Shubhajit's MacBook Pro"
+        : undefined
+    expect(readDeviceName(sources({ platform: "darwin", run }))).toBe("Shubhajit's MacBook Pro")
+  })
+
+  test("Linux: the pretty hostname from hostnamectl", () => {
+    const run = (cmd: string) => (cmd === "hostnamectl" ? "Build Server" : undefined)
+    expect(readDeviceName(sources({ run }))).toBe("Build Server")
+  })
+
+  test("Linux: /etc/machine-info when hostnamectl gives nothing", () => {
+    const readFile = () => 'ID=x\nPRETTY_HOSTNAME="Home Lab"\n'
+    expect(readDeviceName(sources({ run: () => "", readFile }))).toBe("Home Lab")
+  })
+
+  test("Windows: COMPUTERNAME", () => {
+    const env = (n: string) => (n === "COMPUTERNAME" ? "DESKTOP-7Q2" : undefined)
+    expect(readDeviceName(sources({ platform: "win32", env }))).toBe("DESKTOP-7Q2")
+  })
+
+  test("falls back to the hostname without a local domain", () => {
+    expect(readDeviceName(sources({ platform: "darwin" }))).toBe("box")
+    expect(readDeviceName(sources({ platform: "freebsd" }))).toBe("box")
+  })
+})
 
 describe("nameFromHostname", () => {
   test("drops a local domain suffix and keeps the rest", () => {
@@ -90,15 +129,9 @@ describe("DeviceIdentityLive", () => {
     })
   })
 
-  test("the name is set on first start and kept, even if AGENT_OS_DEVICE_NAME changes", async () => {
+  test("the name is read on first start and kept, even if the device is renamed later", async () => {
     expect((await loadOk(root, ID_A, "laptop")).name).toBe("laptop")
-    expect((await loadOk(root, ID_B, "other")).name).toBe("laptop")
-  })
-
-  test("without AGENT_OS_DEVICE_NAME the name comes from the hostname", async () => {
-    const device = await loadOk(root, ID_A, null)
-    expect(device.name).toBe(nameFromHostname((await import("node:os")).hostname()))
-    expect(device.name.length).toBeGreaterThan(0)
+    expect((await loadOk(root, ID_B, "renamed")).name).toBe("laptop")
   })
 
   test("a file made before names existed gets the default name in memory", async () => {
