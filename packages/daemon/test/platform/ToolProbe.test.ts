@@ -1,0 +1,100 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Effect } from "effect"
+import fc from "fast-check"
+import { ToolProbe } from "../../src/platform/ToolProbe.ts"
+import { makeToolProbe, parseVersion, ToolProbeLive } from "../../src/platform/ToolProbeLive.ts"
+
+let dir: string
+
+const script = async (name: string, body: string) => {
+  const file = join(dir, name)
+  await writeFile(file, `#!/bin/sh\n${body}\n`)
+  await chmod(file, 0o755)
+}
+
+beforeAll(async () => {
+  dir = await mkdtemp(join(tmpdir(), "toolprobe-"))
+  await script("fake-git", 'echo "git version 2.43.0"')
+  await script("to-stderr", 'echo "tool 1.2.3-beta.1" >&2')
+  await script("no-number", 'echo "  "; echo "custom build"')
+  await script("fails", 'echo "9.9.9"; exit 3')
+  await script("silent", "exit 0")
+  await script("slow", "sleep 5; echo 1.0.0")
+  await writeFile(join(dir, "not-exec"), "#!/bin/sh\necho 1.0.0\n")
+})
+
+afterAll(() => rm(dir, { recursive: true, force: true }))
+
+const find = (name: string) =>
+  Effect.runPromise(makeToolProbe({ path: dir, versionTimeout: "300 millis" }).find(name))
+
+describe("ToolProbeLive", () => {
+  test("finds a tool and reads its version", async () => {
+    expect(await find("fake-git")).toEqual({
+      name: "fake-git",
+      path: join(dir, "fake-git"),
+      version: "2.43.0",
+    })
+  })
+
+  test("reads the version from stderr", async () => {
+    expect((await find("to-stderr")).version).toBe("1.2.3-beta.1")
+  })
+
+  test("uses the first non-empty line when it has no version number", async () => {
+    expect((await find("no-number")).version).toBe("custom build")
+  })
+
+  test("a missing tool has no path and no version", async () => {
+    expect(await find("no-such-tool")).toEqual({
+      name: "no-such-tool",
+      path: undefined,
+      version: undefined,
+    })
+    expect((await find("not-exec")).path).toBeUndefined()
+    expect((await find("")).path).toBeUndefined()
+  })
+
+  test("a failed, silent or slow --version gives no version but keeps the path", async () => {
+    for (const name of ["fails", "silent", "slow"]) {
+      const info = await find(name)
+      expect(info.path).toBe(join(dir, name))
+      expect(info.version).toBeUndefined()
+    }
+  })
+
+  test("a slow tool is stopped at the time limit", async () => {
+    const start = performance.now()
+    await find("slow")
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
+
+  test("the Layer uses the process PATH", async () => {
+    const info = await Effect.runPromise(
+      ToolProbe.use((probe) => probe.find("sh")).pipe(Effect.provide(ToolProbeLive)),
+    )
+    expect(info.path).toBeString()
+  })
+})
+
+describe("parseVersion", () => {
+  test("finds a semver in any text", () => {
+    fc.assert(
+      fc.property(
+        fc.nat(999),
+        fc.nat(999),
+        fc.nat(999),
+        fc.stringMatching(/^[a-z ]{0,10}$/),
+        (a, b, c, prefix) => parseVersion(`${prefix} ${a}.${b}.${c}\nmore`) === `${a}.${b}.${c}`,
+      ),
+    )
+  })
+
+  test("empty output has no version", () => {
+    expect(parseVersion("")).toBeUndefined()
+    expect(parseVersion(" \n\t\n")).toBeUndefined()
+  })
+})

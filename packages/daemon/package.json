@@ -10,6 +10,7 @@
     "@agent-os/domain": "workspace:*",
     "@agent-os/protocol": "workspace:*",
     "@effect/platform-bun": "4.2.1",
-    "effect": "4.2.1"
+    "effect": "4.2.1",
+    "ulid": "^3.0.2"
   }
 }
