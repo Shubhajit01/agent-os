@@ -16,7 +16,8 @@ export type DaemonCallError = DaemonNotRunning | DaemonUnreachable
 
 /**
  * The CLI's view of the local daemon, over `<home>/daemon.sock`. Journey steps 2 and 11.
- * Each call opens a connection and closes it. Commands are short, so a pool gives nothing.
+ * Layers are named by transport: `DaemonClientSocket` (Unix socket, CLI) now;
+ * `DaemonClientWebSocket` (local GUI) and `DaemonClientWebRtc` (Phase 2) later.
  */
 export class DaemonClient extends Context.Service<
   DaemonClient,
