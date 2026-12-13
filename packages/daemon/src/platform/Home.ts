@@ -11,7 +11,13 @@ export class Home extends Context.Service<
     readonly socketPath: string
     readonly pidPath: string
     readonly logPath: string
-    /** `~/.agent-os/<project>/`: cache.sqlite, outbox.sqlite, runs/ */
+    /** `~/.agent-os/projects/`: one symlink per project. A readdir lists all projects. */
+    readonly projectsDir: string
+    /**
+     * `~/.agent-os/projects/<project>`: a symlink to `<repo>/.agent-os/`, which holds the
+     * project's local data (cache.sqlite, outbox.sqlite, runs/). Durable state stays on
+     * `refs/agent-os/state`.
+     */
     readonly projectDir: (project: string) => string
   }
 >()("@agent-os/daemon/platform/Home") {}

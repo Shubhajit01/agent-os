@@ -305,8 +305,11 @@ in `platform/`.
 3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not
    ours: setup refuses unless the user confirms to adopt it.
 4. `daemon start` calls `DeviceGuard.ensureReady` first.
-5. Every write calls `DeviceGuard.allowWrite(path)`: only the home folder and repos the user
-   ran `agent-os init` on are allowed.
+5. Every write calls `DeviceGuard.allowWrite(path)`: only the home folder is allowed,
+   following symlinks. `agent-os init` makes `<repo>/.agent-os/` (git-excluded through
+   `.git/info/exclude`) and links it as `~/.agent-os/projects/<project>`, so a project's local
+   data is writable and the rest of the repo is not. Listing projects is one readdir of
+   `projects/`; a broken link means the repo was moved or deleted.
 6. Tests never touch the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and setup
    refuses the real `$HOME/.agent-os` under `bun test`.
 

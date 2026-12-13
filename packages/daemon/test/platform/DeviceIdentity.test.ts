@@ -30,7 +30,8 @@ const homeLayer = (dir: string) =>
     socketPath: join(dir, "daemon.sock"),
     pidPath: join(dir, "daemon.pid"),
     logPath: join(dir, "daemon.log"),
-    projectDir: (p) => join(dir, p),
+    projectsDir: join(dir, "projects"),
+    projectDir: (p) => join(dir, "projects", p),
   })
 
 const idsLayer = (id: string) =>

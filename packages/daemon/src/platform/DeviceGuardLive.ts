@@ -1,4 +1,4 @@
-import { Clock, Config, Effect, FileSystem, Layer, Option, Path, Ref, Schema } from "effect"
+import { Clock, Config, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import {
   Consent,
   DeviceGuard,
@@ -6,13 +6,14 @@ import {
   type GuardState,
   HomeNotOurs,
   HomeNotSetUp,
+  ProjectLinkTaken,
   RealHomeInTests,
   WriteOutsideAllowed,
 } from "./DeviceGuard.ts"
 import { Home } from "./Home.ts"
 
 export const MARKER_FILE = ".agent-os-home"
-export const ALLOWED_ROOTS_FILE = "allowed-roots.json"
+export const PROJECT_DIR = ".agent-os"
 
 /** `<home>/.agent-os-home`: proves that Agent OS made this folder, and records the consent. */
 export const Marker = Schema.Struct({
@@ -24,7 +25,6 @@ export const Marker = Schema.Struct({
 export type Marker = typeof Marker.Type
 
 const MarkerJson = Schema.fromJsonString(Marker)
-const RootsJson = Schema.fromJsonString(Schema.Array(Schema.String))
 
 /** `NODE_ENV=test` (set by `bun test`) and the real `$HOME/.agent-os`. */
 const TestContext = Config.all({
@@ -44,7 +44,7 @@ export const DeviceGuardLive = Layer.effect(
 
     const root = path.resolve(home.root)
     const markerPath = path.join(root, MARKER_FILE)
-    const rootsPath = path.join(root, ALLOWED_ROOTS_FILE)
+    const projectsDir = path.resolve(home.projectsDir)
     const guardError = (e: unknown) => new GuardError({ reason: String(e) })
 
     const readMarker = fs
@@ -58,12 +58,19 @@ export const DeviceGuardLive = Layer.effect(
       return entries.length === 0 ? ("missing" as const) : ("foreign" as const)
     }).pipe(Effect.mapError(guardError))
 
-    /** Project roots added by `allowProjectRoot`, kept in `<home>/allowed-roots.json`. */
-    const loadRoots = fs.readFileString(rootsPath).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(RootsJson)),
+    /** Targets of the links in `projects/`, i.e. each project's `<repo>/.agent-os`. */
+    const linkTargets = fs.readDirectory(projectsDir).pipe(
+      Effect.flatMap((names) =>
+        Effect.forEach(names, (n) =>
+          fs.readLink(path.join(projectsDir, n)).pipe(
+            Effect.map((t) => path.resolve(projectsDir, t)),
+            Effect.option,
+          ),
+        ),
+      ),
+      Effect.map((ts) => ts.flatMap((t) => (Option.isSome(t) ? [t.value] : []))),
       Effect.orElseSucceed((): ReadonlyArray<string> => []),
     )
-    const projectRoots = yield* Ref.make<ReadonlyArray<string>>(yield* loadRoots)
 
     /** The real path of `p`, or of its nearest existing parent plus the rest (no symlink escape). */
     const realish = (p: string): Effect.Effect<string> =>
@@ -126,22 +133,52 @@ export const DeviceGuardLive = Layer.effect(
       allowWrite: (target) =>
         Effect.gen(function* () {
           const real = yield* realish(path.resolve(target))
-          const bases = [root, ...(yield* Ref.get(projectRoots))]
+          const bases = [root, ...(yield* linkTargets)]
           for (const base of bases) {
             if (inside(real, yield* realish(base))) return
           }
           return yield* new WriteOutsideAllowed({ path: target })
         }),
 
-      allowProjectRoot: (projectRoot) =>
+      linkProject: ({ project, repo }) =>
         Effect.gen(function* () {
-          const resolved = path.resolve(projectRoot)
-          const roots = yield* Ref.get(projectRoots)
-          if (roots.includes(resolved)) return
-          const next = [...roots, resolved]
-          const text = yield* Schema.encodeEffect(RootsJson)(next)
-          yield* fs.writeFileString(rootsPath, `${text}\n`, { mode: 0o600 })
-          yield* Ref.set(projectRoots, next)
+          const repoRoot = path.resolve(repo)
+          const dir = path.join(repoRoot, PROJECT_DIR)
+          const link = path.join(projectsDir, path.basename(home.projectDir(project)))
+          const existing = yield* fs.readLink(link).pipe(Effect.option)
+          if (Option.isSome(existing) && path.resolve(projectsDir, existing.value) !== dir) {
+            return yield* new ProjectLinkTaken({ project, target: existing.value })
+          }
+          yield* Effect.gen(function* () {
+            yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 })
+            yield* fs.chmod(dir, 0o700)
+            // Keep .agent-os/ out of git without touching the user's .gitignore.
+            const gitDir = path.join(repoRoot, ".git")
+            const gitInfo = yield* fs.stat(gitDir).pipe(Effect.option)
+            if (Option.isSome(gitInfo) && gitInfo.value.type === "Directory") {
+              const exclude = path.join(gitDir, "info", "exclude")
+              yield* fs.makeDirectory(path.dirname(exclude), { recursive: true })
+              const current = yield* fs.readFileString(exclude).pipe(Effect.orElseSucceed(() => ""))
+              if (!current.split("\n").some((l) => l.trim() === `/${PROJECT_DIR}/`)) {
+                const sep = current === "" || current.endsWith("\n") ? "" : "\n"
+                yield* fs.writeFileString(exclude, `${current}${sep}/${PROJECT_DIR}/\n`)
+              }
+            }
+            if (Option.isNone(existing)) {
+              yield* fs.makeDirectory(projectsDir, { recursive: true, mode: 0o700 })
+              yield* fs.symlink(dir, link)
+            }
+          }).pipe(Effect.mapError(guardError))
+          return dir
+        }),
+
+      unlinkProject: (project) =>
+        Effect.gen(function* () {
+          const link = path.join(projectsDir, path.basename(home.projectDir(project)))
+          // Only a symlink is removed; a real folder there is left alone.
+          if (Option.isSome(yield* fs.readLink(link).pipe(Effect.option))) {
+            yield* fs.remove(link)
+          }
         }).pipe(Effect.mapError(guardError)),
     })
   }),
