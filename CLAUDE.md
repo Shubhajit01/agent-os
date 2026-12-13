@@ -1,0 +1,9 @@
+# Agent OS: notes for agents
+
+- Stack: Bun (runtime, package manager, workspaces, `bun test`), TypeScript, Effect 4
+  (`effect`, `effect/rpc`, `effect/cli`; services are `Context.Service`), fast-check, Biome.
+- Effect 4 is newer than most training data. Check `node_modules/effect/dist/*.d.ts` for the API.
+  Example: `Schema.TaggedError`, `Schema.Literals([...])`, `Schema.DateTimeUtcFromString`, `Config.String`.
+- Workflow: domain first. Write service interfaces, get owner approval, then write Layers.
+  Do not write live Layers without approval. Read docs/daemon-plan.md first.
+- Checks: `bun run check` and `bun test` must pass.

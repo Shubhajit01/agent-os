@@ -1,0 +1,364 @@
+# Daemon plan: user journey, modules, services
+
+Status: service interfaces only. No live Layers yet. The owner approves the interfaces
+before any Layer is written.
+
+## Workflow (owner's rule)
+
+1. Think about the requirement.
+2. Break it into modules.
+3. Write the service interfaces (Effect `Context.Service`), no implementation.
+4. Owner approves the interfaces.
+5. Iterate on the plan, then owner approves it.
+6. Implement Layers (fake first, then live), with tests.
+7. One PR per step, on its own branch.
+
+## User journey
+
+| #   | Step                 | Command                                        |
+| --- | -------------------- | ---------------------------------------------- |
+| 1   | Install              | one binary `agent-os`; `agent-os doctor`       |
+| 2   | Start the daemon     | `agent-os daemon start`, `status`, `stop`      |
+| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker) |
+| 4   | Init a project       | `agent-os init` in a git repo                  |
+| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)    |
+| 6   | Give a requirement   | `agent-os req add "..."`                       |
+| 7   | Answer questions     | `agent-os discuss`                             |
+| 8   | Watch the plan run   | `agent-os tasks`, `agent-os logs <task>`       |
+| 9   | Review and merge     | merge the PR in the forge                      |
+| 10  | Change a requirement | `agent-os req edit`                            |
+| 11  | Restart or crash     | automatic recovery on start                    |
+| 12  | Upgrade or remove    | `agent-os upgrade`, `agent-os uninstall`       |
+
+## User flows by use case
+
+Each flow is one thing a user does. It shows the CLI command, the RPC it calls on the daemon
+(`DaemonRpcs` in `packages/protocol`), and the services that do the work
+(`packages/daemon/src`). The local GUI will call the same RPCs.
+
+| #   | Use case                      | CLI                                                          | RPC                                                                          |
+| --- | ----------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| 1   | First-time setup              | `doctor`, `daemon start`, `forge setup`, `init`, `agent add` | `daemon.doctor`, `daemon.status`, `forge.setup`, `project.init`, `agent.add` |
+| 2   | Add a requirement             | `req add "<text>"`                                           | `requirement.add`                                                            |
+| 3   | List and check requirements   | `req list`, `req show <id>`                                  | `requirement.list`, `requirement.get`                                        |
+| 4   | Answer a question             | `discuss`, `discuss answer <id> "<text>"`                    | `discussion.list`, `discussion.answer`                                       |
+| 5   | Watch tasks run               | `tasks`, `logs <task>`                                       | `task.list`, `task.logs` (stream)                                            |
+| 6   | Review and merge a PR         | merge in the forge, then `req show <id>`                     | none (Reconciler), then `requirement.get`                                    |
+| 7   | Change a requirement          | `req edit <id> "<text>"`                                     | `requirement.revise`                                                         |
+| 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                              |
+| 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
+
+In every flow, a write goes through `EventLog.record`: check the schema, `Signer.sign`,
+`EventStore.append`, `Projector.apply`. The flows show it as one step.
+
+### 1. First-time setup
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: install binary, run agent-os doctor
+  CLI->>D: daemon.doctor
+  D->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
+  D-->>CLI: ToolCheck list
+  U->>CLI: agent-os daemon start
+  CLI->>S: Lifecycle.acquire, Home, DeviceIdentity
+  Note over S: makes ~/.agent-os and dmn_ id, starts RPC server
+  CLI->>D: daemon.status
+  D-->>CLI: version, pid, deviceId
+  U->>CLI: agent-os forge setup
+  CLI->>D: forge.setup gitea
+  D->>S: ForgeSetup.setup: start Gitea in Docker, store token
+  D-->>CLI: ForgeStatus reachable
+  U->>CLI: agent-os init, in a git repo
+  CLI->>D: project.init path
+  D->>S: Projects.init: Git.isRepo, IdGenerator, KeyStore
+  D->>S: EventStore.init manifest, Forge.ensureRepo, Projector.rebuild
+  D-->>CLI: ProjectSummary prj_ id
+  U->>CLI: agent-os agent add claude
+  CLI->>D: agent.add claude-agent-acp
+  D->>S: AgentRuntime.handshake, Agents.add
+  D-->>CLI: AgentSummary
+  CLI-->>U: Ready. Add a requirement next.
+```
+
+### 2. Add a requirement
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Background work
+  U->>CLI: agent-os req add "Add login with email"
+  CLI->>D: requirement.add project, text
+  D->>S: Requirements.add
+  S->>S: EventLog.record requirement.created
+  D-->>CLI: Requirement req_ id, status draft
+  CLI-->>U: Added req_..., compiling
+  Note over BG: runs after the reply
+  BG->>S: RequirementCompiler.compile via AgentRuntime
+  alt not clear
+    BG->>S: Discussions.open, EventLog.record discussion.opened
+    BG->>S: Outbox.enqueue forge comment
+    Note over U: status blocked, see flow 4
+  else clear
+    BG->>S: EventLog.record requirement.compiled
+    BG->>S: Planner.plan, EventLog.record task.planned per task
+    BG->>S: Outbox.enqueue forge issue per task
+    BG->>S: Scheduler.tick, see flow 5
+  end
+```
+
+### 3. List and check requirements
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: agent-os req list
+  CLI->>D: requirement.list project
+  D->>S: ProjectState.requirements
+  D-->>CLI: id, text, status, version per requirement
+  CLI-->>U: table of requirements
+  U->>CLI: agent-os req show req_...
+  CLI->>D: requirement.get project, requirement
+  D->>S: ProjectState.requirement
+  D->>S: ProjectState.tasks, filter by requirement
+  D->>S: ProjectState.openDiscussions, filter by requirement
+  D->>S: ProjectState.forgeLink per task
+  D-->>CLI: RequirementDetail
+  CLI-->>U: status, progress done of total, open questions, tasks with issue and PR links
+```
+
+### 4. Answer a question
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Background work
+  U->>CLI: agent-os discuss
+  CLI->>D: discussion.list project
+  D->>S: ProjectState.openDiscussions
+  D-->>CLI: question, requirement, blocked tasks
+  U->>CLI: agent-os discuss answer dsc_... "Use magic links"
+  CLI->>D: discussion.answer project, discussion, answer
+  D->>S: Discussions.answer
+  S->>S: EventLog.record discussion.resolved
+  D-->>CLI: Discussion resolved
+  BG->>S: RequirementCompiler.compile again, with the answer
+  Note over BG: then as flow 2: compile, plan, run
+  Note over S: blocked tasks become ready when no open discussion names them
+```
+
+### 5. Watch tasks run
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Scheduler loop
+  BG->>S: ProjectState.readyTasks
+  BG->>S: Claims.claim, EventLog.record task.claimed
+  BG->>S: TaskRunner.run: Git.addWorktree, AgentRuntime.open
+  BG->>S: RunLog.write per agent update
+  U->>CLI: agent-os tasks
+  CLI->>D: task.list project
+  D->>S: ProjectState.tasks
+  D-->>CLI: id, title, status, attempt
+  U->>CLI: agent-os logs tsk_...
+  CLI->>D: task.logs project, task
+  D->>S: RunLog.follow attempt
+  D-->>CLI: stream of RunLogLine
+  CLI-->>U: live agent output
+  BG->>S: Outbox.enqueue open PR, EventLog.record task.pr.opened
+  Note over U: task status in_review, see flow 6
+```
+
+### 6. Review and merge a PR
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant F as Forge web UI
+  participant BG as Reconciler timer
+  participant S as Services
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  U->>F: review the PR, merge it
+  BG->>S: Reconciler.reconcile
+  S->>S: Forge.getPullRequest per in_review task
+  S->>S: EventLog.record task.verified, task.done merged
+  Note over S: tasks that depend on it become ready
+  U->>CLI: agent-os req show req_...
+  CLI->>D: requirement.get
+  D-->>CLI: progress updated, status done when all tasks are done
+```
+
+### 7. Change a requirement
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Background work
+  U->>CLI: agent-os req edit req_... "Login with email and Google"
+  CLI->>D: requirement.revise project, requirement, text
+  D->>S: Requirements.revise
+  S->>S: EventLog.record requirement.revised, version + 1
+  D-->>CLI: Requirement, new version
+  BG->>S: ChangeManager.replaceSubtree
+  S->>S: collect finished work, EventLog.record subtree.discarded
+  Note over S: old unfinished tasks are frozen, done work is kept
+  BG->>S: compile and plan again, as flow 2
+```
+
+### 8. Daily start, or after a crash
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant S as Services
+  participant D as Daemon RPC
+  U->>CLI: agent-os daemon start
+  CLI->>S: Lifecycle.acquire, removes stale socket and pid
+  S->>S: Projector.verify, Projector.rebuild if it differs
+  S->>S: EventStore.sync
+  S->>S: Claims.expireStale, records attempt.abandoned
+  S->>S: Reconciler.reconcile, adopts PRs the log missed
+  S->>S: Outbox.drain, Scheduler.start
+  U->>CLI: agent-os status
+  CLI->>D: daemon.status
+  D-->>CLI: running, uptime
+```
+
+### 9. Stop the daemon
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: agent-os daemon stop
+  CLI->>D: daemon.shutdown
+  D->>S: Lifecycle.requestShutdown
+  S->>S: Scheduler.stop, Claims.release running attempts
+  S->>S: remove pid and socket
+  CLI-->>U: Daemon stopped
+```
+
+### Task lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> planned: task.planned
+  planned --> claimed: task.claimed
+  claimed --> planned: task.released or lease expired
+  claimed --> running: attempt.started
+  running --> planned: attempt.abandoned
+  running --> in_review: task.pr.opened
+  running --> done: task.done no-change
+  running --> failed: task.failed
+  in_review --> verified: task.verified
+  verified --> done: task.done merged
+  planned --> discarded: subtree.discarded
+  claimed --> discarded: subtree.discarded
+  running --> discarded: subtree.discarded
+  in_review --> discarded: subtree.discarded
+  done --> [*]
+  failed --> [*]
+  discarded --> [*]
+  note right of planned
+    ready = planned, all deps done,
+    no open discussion. Not stored.
+  end note
+```
+
+## Packages
+
+| Package              | Holds                                                                |
+| -------------------- | -------------------------------------------------------------------- |
+| `@agent-os/domain`   | IDs, models, the event schemas, domain errors. Pure `effect/Schema`. |
+| `@agent-os/protocol` | `DaemonRpcs`: the local API (`effect/rpc`), grouped by journey step. |
+| `@agent-os/daemon`   | Service interfaces by module (below). Layers come later.             |
+
+## Modules and services
+
+| Module      | Service                                                           | Kind                            | Journey  | Slice |
+| ----------- | ----------------------------------------------------------------- | ------------------------------- | -------- | ----- |
+| platform    | `Home`, `DeviceIdentity`, `IdGenerator`, `Lifecycle`, `ToolProbe` | infra                           | 1, 2, 11 | 1     |
+| forge       | `ForgeSetup`                                                      | use case                        | 3        | 2     |
+| forge       | `Forge`                                                           | port (fake, Gitea, GitHub)      | 3, 8, 9  | 2     |
+| forge       | `Outbox`                                                          | infra                           | 8, 9, 11 | 6     |
+| git         | `Git`                                                             | port (git CLI)                  | 4, 8     | 3, 6  |
+| ledger      | `KeyStore`, `Signer`                                              | infra                           | 4        | 3     |
+| ledger      | `EventStore`                                                      | port (per-event files on a ref) | 4, 11    | 3     |
+| ledger      | `EventLog`                                                        | use case: the only write path   | all      | 3     |
+| state       | `Projector`, `ProjectState`                                       | read model (SQLite)             | all      | 3     |
+| project     | `Projects`                                                        | use case                        | 4        | 3     |
+| agent       | `Agents`                                                          | use case                        | 5        | 4     |
+| agent       | `AgentRuntime`                                                    | port (fake, ACP)                | 5, 6, 8  | 4     |
+| agent       | `RunLog`                                                          | infra (local only)              | 8        | 6     |
+| requirement | `Requirements`, `Discussions`                                     | use case                        | 6, 7, 10 | 5     |
+| requirement | `RequirementCompiler`                                             | domain service (via agent)      | 6        | 5     |
+| planning    | `Planner`                                                         | domain service (via agent)      | 8        | 6     |
+| planning    | `ChangeManager`                                                   | use case                        | 10       | 8     |
+| execution   | `Claims`                                                          | use case                        | 8, 11    | 6     |
+| execution   | `TaskRunner`, `Scheduler`                                         | use case                        | 8        | 6     |
+| execution   | `Reconciler`                                                      | use case                        | 9, 11    | 7     |
+
+Rules:
+
+- Every state change goes through `EventLog.record` (sign, append, project).
+- `Planner` and `RequirementCompiler` record nothing; the use cases record their output.
+- Ports have a fake Layer for tests and the simulation suite before a live Layer.
+- Each guard has its own typed error. There is no global `--force`.
+
+## Invariants and where they are enforced
+
+| Invariant                   | Service                                          |
+| --------------------------- | ------------------------------------------------ |
+| 1 One live claim            | `Claims`                                         |
+| 2 Acyclic graph             | `Planner`, `Projector`                           |
+| 3 Traceable tasks           | `task.planned` schema (requirement + version)    |
+| 4 One task, one result      | `TaskRunner`, `Reconciler`                       |
+| 5 Append-only, signed       | `EventStore`, `Signer`                           |
+| 6 Deterministic replay      | `Projector.verify`, `IdGenerator` as a service   |
+| 7 Discarded means frozen    | `ChangeManager`, `Projector`                     |
+| 8 Open questions block      | `ProjectState.readyTasks`                        |
+| 9 No duplicate side effects | `Outbox`, `Forge` idempotency keys, `Reconciler` |
+
+## Slices (implementation order, after approval)
+
+1. Install, start: platform Layers, RPC server on a Unix socket, CLI.
+2. Forge: fake + Gitea `Forge`, `ForgeSetup`.
+3. Init: canonical JSON + ed25519 `Signer`, `KeyStore`, `EventStore`, `Projector`, `Projects`.
+4. Agent: fake + ACP `AgentRuntime`, `Agents`.
+5. Requirement and discussion.
+6. Plan and run (walking skeleton on fakes): `Planner`, `Claims`, `Scheduler`, `TaskRunner`, `Outbox`, `RunLog`.
+7. Review and merge: `Reconciler`.
+8. Change: `ChangeManager`.
+9. Crash and upgrade: start-up recovery, seeded simulation of all 9 invariants.
+
+## Open questions
+
+- ADR-9a to 9c (own ref, one file per event, explicit deletes). Blocks the `EventStore` Layer, not its interface.
+- Task states: this code uses `planned, claimed, running, in_review, verified, done, failed, discarded`, with `ready` derived. Confirm against the design-doc diagram.
+- Key model: Phase 1 uses one key per daemon behind `KeyStore`. Phase 2 can change it without callers changing.
+- `CompiledRequirement` fields are a draft until the decomposition evals.
+- Which agent first: `claude-agent-acp` or `codex-acp`.
+- Does every task get a forge issue, or only tasks a human must see.

@@ -1,0 +1,27 @@
+import type { CompiledRequirement, CycleDetected, TaskId, TaskSpec } from "@agent-os/domain"
+import { Context, type Effect } from "effect"
+import type { AgentProtocolError, AgentStartError } from "../agent/Errors.ts"
+
+export interface PlannedTask {
+  /** Local key inside the plan; the Core gives real task IDs when it records the plan. */
+  readonly key: string
+  readonly parent: string | undefined
+  readonly dependsOn: ReadonlyArray<string>
+  readonly spec: TaskSpec
+}
+
+/** A plan is a DAG of tasks for one requirement version (ADR-4, invariant 2). */
+export interface Plan {
+  readonly tasks: ReadonlyArray<PlannedTask>
+}
+
+/** Compiled requirement to a task DAG. Records nothing; the Core records `task.planned` events. */
+export class Planner extends Context.Service<
+  Planner,
+  {
+    readonly plan: (
+      requirement: CompiledRequirement,
+      context: { readonly finished: ReadonlyArray<TaskId> },
+    ) => Effect.Effect<Plan, CycleDetected | AgentStartError | AgentProtocolError>
+  }
+>()("@agent-os/daemon/planning/Planner") {}
