@@ -1,4 +1,4 @@
-// Service interfaces of the daemon, by module. No live Layers yet (see docs/daemon-plan.md).
+// Service interfaces of the daemon, by module, and the live Layers approved so far (see docs/daemon-plan.md).
 export * from "./agent/AgentRuntime.ts"
 export * from "./agent/Agents.ts"
 export * from "./agent/Errors.ts"
@@ -24,6 +24,7 @@ export * from "./platform/Home.ts"
 export * from "./platform/IdGenerator.ts"
 export * from "./platform/Lifecycle.ts"
 export * from "./platform/ToolProbe.ts"
+export * from "./platform/ToolProbeLive.ts"
 export * from "./project/Projects.ts"
 export * from "./requirement/Discussions.ts"
 export * from "./requirement/RequirementCompiler.ts"
