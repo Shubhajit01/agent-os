@@ -1,4 +1,5 @@
-import { Duration, Effect, Layer, Option } from "effect"
+import { Duration, Effect, Layer, Option, Stream } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { type ToolInfo, ToolProbe } from "./ToolProbe.ts"
 
 export interface ToolProbeOptions {
@@ -20,43 +21,53 @@ export const parseVersion = (output: string): string | undefined => {
   return line.match(VERSION)?.[0] ?? line
 }
 
-const runVersion = (path: string, timeout: Duration.Input): Effect.Effect<string | undefined> =>
-  Effect.tryPromise(async (signal) => {
-    const proc = Bun.spawn([path, "--version"], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      signal,
-    })
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
+/** Runs `<path> --version` through Effect's `ChildProcessSpawner`. The scope stops it on timeout. */
+const runVersion = (
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  path: string,
+  timeout: Duration.Input,
+): Effect.Effect<string | undefined> =>
+  Effect.gen(function* () {
+    const proc = yield* spawner.spawn(ChildProcess.make(path, ["--version"], { stdin: "ignore" }))
+    const [stdout, stderr, code] = yield* Effect.all(
+      [
+        Stream.mkString(Stream.decodeText(proc.stdout)),
+        Stream.mkString(Stream.decodeText(proc.stderr)),
+        proc.exitCode,
+      ],
+      { concurrency: "unbounded" },
+    )
     if (code !== 0) return undefined
     return parseVersion(stdout) ?? parseVersion(stderr)
   }).pipe(
+    Effect.scoped,
     Effect.timeoutOption(timeout),
     Effect.map(Option.getOrUndefined),
     Effect.orElseSucceed(() => undefined),
   )
 
-/** Makes a ToolProbe. `find` never fails: a missing tool or version is `undefined`. */
-export const makeToolProbe = (options: ToolProbeOptions = {}) => {
-  const timeout = options.versionTimeout ?? Duration.seconds(2)
-  return ToolProbe.of({
-    find: (name) =>
-      Effect.gen(function* () {
-        const path =
-          name.length === 0
-            ? null
-            : Bun.which(name, options.path === undefined ? {} : { PATH: options.path })
-        if (path === null) return { name, path: undefined, version: undefined } satisfies ToolInfo
-        const version = yield* runVersion(path, timeout)
-        return { name, path, version } satisfies ToolInfo
-      }).pipe(Effect.withSpan("ToolProbe.find", { attributes: { name } })),
+/**
+ * Makes a ToolProbe. `find` never fails: a missing tool or version is `undefined`.
+ * Effect has no PATH lookup, so `find` uses `Bun.which`; the version runs through Effect.
+ */
+export const makeToolProbe = (options: ToolProbeOptions = {}) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const timeout = options.versionTimeout ?? Duration.seconds(2)
+    return ToolProbe.of({
+      find: (name) =>
+        Effect.gen(function* () {
+          const path =
+            name.length === 0
+              ? null
+              : Bun.which(name, options.path === undefined ? {} : { PATH: options.path })
+          if (path === null) return { name, path: undefined, version: undefined } satisfies ToolInfo
+          const version = yield* runVersion(spawner, path, timeout)
+          return { name, path, version } satisfies ToolInfo
+        }).pipe(Effect.withSpan("ToolProbe.find", { attributes: { name } })),
+    })
   })
-}
 
 /** ToolProbe on the PATH of this process: `Bun.which`, then `<tool> --version`. */
-export const ToolProbeLive: Layer.Layer<ToolProbe> = Layer.sync(ToolProbe, () => makeToolProbe())
+export const ToolProbeLive: Layer.Layer<ToolProbe, never, ChildProcessSpawner.ChildProcessSpawner> =
+  Layer.effect(ToolProbe, makeToolProbe())

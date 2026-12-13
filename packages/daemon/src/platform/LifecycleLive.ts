@@ -1,22 +1,24 @@
-import * as Fs from "node:fs/promises"
-import * as Net from "node:net"
-import { Deferred, Effect, Layer, Ref, Scope } from "effect"
+import { BunSocket } from "@effect/platform-bun"
+import { Deferred, Effect, FileSystem, Layer, Ref, Scope } from "effect"
 import { Home } from "./Home.ts"
 import { DaemonAlreadyRunning, Lifecycle } from "./Lifecycle.ts"
 
-/** True when something accepts connections on the Unix socket. */
+/** True when something accepts connections on the Unix socket (Effect socket from platform-bun). */
 export const socketAnswers = (socketPath: string): Effect.Effect<boolean> =>
-  Effect.callback<boolean>((resume) => {
-    const socket = Net.createConnection({ path: socketPath })
-    socket.once("connect", () => {
-      socket.destroy()
-      resume(Effect.succeed(true))
-    })
-    socket.once("error", () => resume(Effect.succeed(false)))
-    return Effect.sync(() => socket.destroy())
-  })
+  Effect.gen(function* () {
+    const socket = yield* BunSocket.makeNet({ path: socketPath, openTimeout: "1 second" })
+    // Getting the reader waits until the connection is open, or fails.
+    yield* socket.reader
+    return true
+  }).pipe(
+    Effect.scoped,
+    Effect.orElseSucceed(() => false),
+  )
 
-/** True when a process with this pid exists. EPERM means it exists but is not ours. */
+/**
+ * True when a process with this pid exists. EPERM means it exists but is not ours.
+ * Effect has no API to ask about a process it did not start, so this uses `process.kill(pid, 0)`.
+ */
 export const processAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -25,29 +27,6 @@ export const processAlive = (pid: number): boolean => {
     return (e as NodeJS.ErrnoException).code === "EPERM"
   }
 }
-
-const readPid = (pidPath: string): Effect.Effect<number | undefined> =>
-  Effect.promise(() => Fs.readFile(pidPath, "utf8").catch(() => "")).pipe(
-    Effect.map((text) => {
-      const pid = Number.parseInt(text.trim(), 10)
-      return Number.isInteger(pid) && pid > 0 ? pid : undefined
-    }),
-  )
-
-const removeFile = (path: string): Effect.Effect<void> =>
-  Effect.promise(() => Fs.rm(path, { force: true }))
-
-/** Creates the pid file only when it does not exist. False when it exists. */
-const createPidFile = (pidPath: string): Effect.Effect<boolean> =>
-  Effect.promise(() =>
-    Fs.writeFile(pidPath, `${process.pid}\n`, { flag: "wx", mode: 0o600 }).then(
-      () => true,
-      (e: NodeJS.ErrnoException) => {
-        if (e.code === "EEXIST") return false
-        throw e
-      },
-    ),
-  )
 
 const SIGNALS = ["SIGINT", "SIGTERM"] as const
 
@@ -64,7 +43,29 @@ export const LifecycleLive = Layer.effect(
   Lifecycle,
   Effect.gen(function* () {
     const home = yield* Home
+    const fs = yield* FileSystem.FileSystem
     const scope = yield* Effect.scope
+
+    const readPid: Effect.Effect<number | undefined> = fs.readFileString(home.pidPath).pipe(
+      Effect.map((text) => {
+        const pid = Number.parseInt(text.trim(), 10)
+        return Number.isInteger(pid) && pid > 0 ? pid : undefined
+      }),
+      Effect.orElseSucceed(() => undefined),
+    )
+
+    const removeFile = (path: string): Effect.Effect<void> =>
+      fs.remove(path, { force: true }).pipe(Effect.orDie)
+
+    /** Creates the pid file only when it does not exist (`wx`). False when it exists. */
+    const createPidFile: Effect.Effect<boolean> = fs
+      .writeFileString(home.pidPath, `${process.pid}\n`, { flag: "wx", mode: 0o600 })
+      .pipe(
+        Effect.as(true),
+        Effect.catchTag("PlatformError", (e) =>
+          e.reason._tag === "AlreadyExists" ? Effect.succeed(false) : Effect.die(e),
+        ),
+      )
     const shutdown = yield* Deferred.make<void>()
     const held = yield* Ref.make(false)
 
@@ -83,7 +84,7 @@ export const LifecycleLive = Layer.effect(
 
     const release = Effect.gen(function* () {
       // Remove the pid file only while it is still ours.
-      if ((yield* readPid(home.pidPath)) === process.pid) yield* removeFile(home.pidPath)
+      if ((yield* readPid) === process.pid) yield* removeFile(home.pidPath)
       yield* removeFile(home.socketPath)
     })
 
@@ -94,17 +95,17 @@ export const LifecycleLive = Layer.effect(
     })
 
     const takeLock: Effect.Effect<void, DaemonAlreadyRunning> = Effect.gen(function* () {
-      if (yield* socketAnswers(home.socketPath)) return yield* refuse(yield* readPid(home.pidPath))
+      if (yield* socketAnswers(home.socketPath)) return yield* refuse(yield* readPid)
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (yield* createPidFile(home.pidPath)) {
+        if (yield* createPidFile) {
           yield* removeFile(home.socketPath)
           return
         }
-        const pid = yield* readPid(home.pidPath)
+        const pid = yield* readPid
         if (pid !== undefined && processAlive(pid)) return yield* refuse(pid)
         yield* removeFile(home.pidPath)
       }
-      return yield* refuse(yield* readPid(home.pidPath))
+      return yield* refuse(yield* readPid)
     })
 
     const acquire = Effect.uninterruptible(

@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect } from "effect"
+import { BunServices } from "@effect/platform-bun"
+import { Effect, Layer } from "effect"
 import fc from "fast-check"
 import { ToolProbe } from "../../src/platform/ToolProbe.ts"
 import { makeToolProbe, parseVersion, ToolProbeLive } from "../../src/platform/ToolProbeLive.ts"
@@ -29,7 +30,12 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }))
 
 const find = (name: string) =>
-  Effect.runPromise(makeToolProbe({ path: dir, versionTimeout: "300 millis" }).find(name))
+  Effect.runPromise(
+    makeToolProbe({ path: dir, versionTimeout: "300 millis" }).pipe(
+      Effect.flatMap((probe) => probe.find(name)),
+      Effect.provide(BunServices.layer),
+    ),
+  )
 
 describe("ToolProbeLive", () => {
   test("finds a tool and reads its version", async () => {
@@ -74,7 +80,9 @@ describe("ToolProbeLive", () => {
 
   test("the Layer uses the process PATH", async () => {
     const info = await Effect.runPromise(
-      ToolProbe.use((probe) => probe.find("sh")).pipe(Effect.provide(ToolProbeLive)),
+      ToolProbe.use((probe) => probe.find("sh")).pipe(
+        Effect.provide(ToolProbeLive.pipe(Layer.provide(BunServices.layer))),
+      ),
     )
     expect(info.path).toBeString()
   })
