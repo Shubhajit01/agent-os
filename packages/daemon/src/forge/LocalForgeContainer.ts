@@ -19,7 +19,8 @@ import type { DockerUnavailable, LocalForgeContainerError } from "./Errors.ts"
  *
  * Phase 1 Layer (after approval): `GiteaLocalForgeContainerLive`. It runs the `docker` CLI
  * through Effect's ChildProcessSpawner: container `agent-os-gitea`, a pinned `gitea/gitea`
- * image tag, port 3330, `INSTALL_LOCK=true`, data in `~/.agent-os/forge/gitea`.
+ * rootless image tag run as this user, port 3330, `INSTALL_LOCK=true`, data in
+ * `~/.agent-os/forge/gitea`.
  */
 export class LocalForgeContainer extends Context.Service<
   LocalForgeContainer,
