@@ -60,16 +60,17 @@ sequenceDiagram
   participant D as Daemon RPC
   participant S as Services
   U->>CLI: install binary, run agent-os doctor
-  CLI->>D: daemon.doctor
-  D->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
-  D-->>CLI: ToolCheck list
+  Note over CLI: no home and no daemon yet, so the CLI checks tools itself
+  CLI->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
+  CLI->>S: DeviceGuard.state, DaemonClient.isRunning
   U->>CLI: agent-os setup
   CLI->>S: DeviceGuard.state
   CLI-->>U: Agent OS will create ~/.agent-os. Continue? y/N
   U->>CLI: y, or --yes in scripts
   CLI->>S: DeviceGuard.setup consent: folder mode 0700 and marker
   U->>CLI: agent-os daemon start
-  CLI->>S: DeviceGuard.ensureReady, else HomeNotSetUp
+  CLI->>S: DaemonProcess.start: DeviceGuard.ensureReady, else HomeNotSetUp
+  Note over CLI,S: spawns agent-os daemon run detached, waits for the socket
   CLI->>S: Lifecycle.acquire, Home, DeviceIdentity
   Note over S: makes ~/.agent-os and dmn_ id, starts RPC server
   CLI->>D: daemon.status
