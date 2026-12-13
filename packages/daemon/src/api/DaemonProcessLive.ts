@@ -1,5 +1,5 @@
-import * as Fs from "node:fs/promises"
-import { type Duration, Effect, Layer } from "effect"
+import { type Duration, Effect, FileSystem, Layer } from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { DeviceGuard } from "../platform/DeviceGuard.ts"
 import { Home } from "../platform/Home.ts"
 import { socketAnswers } from "../platform/LifecycleLive.ts"
@@ -25,18 +25,24 @@ export const selfCommand = (args: ReadonlyArray<string>): ReadonlyArray<string> 
 
 const LOG_TAIL_LINES = 20
 
-const readLogTail = (logPath: string): Effect.Effect<string> =>
-  Effect.promise(() =>
-    Fs.readFile(logPath, "utf8").then(
-      (text) => text.trimEnd().split("\n").slice(-LOG_TAIL_LINES).join("\n"),
-      () => "",
-    ),
-  )
+/**
+ * The one gap in Effect's platform API: a child's stdout can be a file descriptor, but
+ * `FileSystem.File` does not expose its descriptor in its type. The Bun and Node File
+ * implementations keep it in `fd`; this reads it, and fails loudly if it is ever missing.
+ */
+const fileDescriptor = (file: FileSystem.File): Effect.Effect<number> => {
+  const fd = (file as unknown as { readonly fd?: unknown }).fd
+  return typeof fd === "number"
+    ? Effect.succeed(fd)
+    : Effect.die(new Error("FileSystem.File has no fd: cannot send daemon output to the log"))
+}
 
 /**
- * Spawns the daemon with `Bun.spawn` (`detached`: own session and process group, stdin closed,
- * stdout and stderr appended to `<home>/daemon.log`) and `unref`s it, so the CLI can exit.
- * The child gets `AGENT_OS_HOME = home.root`, so it uses the same home as the CLI.
+ * Spawns the daemon with Effect's `ChildProcessSpawner` (Bun implementation from
+ * `@effect/platform-bun`): detached (own process group), stdin ignored, stdout and stderr
+ * appended to `<home>/daemon.log`. The handle is `unref`ed: the daemon no longer belongs to
+ * the CLI's scope, so it outlives the CLI. The child gets `AGENT_OS_HOME = home.root`.
+ * Needs Home, DeviceGuard, FileSystem and ChildProcessSpawner (all in `BunServices`).
  */
 export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
   Layer.effect(
@@ -44,44 +50,53 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
     Effect.gen(function* () {
       const home = yield* Home
       const guard = yield* DeviceGuard
+      const fs = yield* FileSystem.FileSystem
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const startTimeout = options.startTimeout ?? "10 seconds"
       const [file, ...args] = options.command
       if (file === undefined) return yield* Effect.die(new Error("DaemonProcess: empty command"))
 
+      const readLogTail = fs.readFileString(home.logPath).pipe(
+        Effect.map((text) => text.trimEnd().split("\n").slice(-LOG_TAIL_LINES).join("\n")),
+        Effect.orElseSucceed(() => ""),
+      )
+
       const failed = (reason: string, exitCode?: number) =>
         Effect.flatMap(
-          readLogTail(home.logPath),
+          readLogTail,
           (logTail) =>
             new DaemonStartFailed(
               exitCode === undefined ? { reason, logTail } : { reason, logTail, exitCode },
             ),
         )
 
-      const readPid = Effect.promise(() =>
-        Fs.readFile(home.pidPath, "utf8").then(
-          (t) => Number.parseInt(t.trim(), 10),
-          () => -1,
-        ),
+      const readPid = fs.readFileString(home.pidPath).pipe(
+        Effect.map((t) => Number.parseInt(t.trim(), 10)),
+        Effect.orElseSucceed(() => -1),
       )
 
-      const spawn = Effect.gen(function* () {
+      const spawnDaemon = Effect.gen(function* () {
         yield* guard.allowWrite(home.logPath).pipe(Effect.orDie)
-        const log = yield* Effect.promise(() => Fs.open(home.logPath, "a", 0o600))
-        return yield* Effect.try({
-          try: () => {
-            const child = Bun.spawn([file, ...args], {
+        // The log is open only while we spawn; the child keeps its own copy of the descriptor.
+        const handle = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const log = yield* fs.open(home.logPath, { flag: "a", mode: 0o600 })
+            const fd = yield* fileDescriptor(log)
+            const command = ChildProcess.make(file, args, {
               detached: true,
-              stdio: ["ignore", log.fd, log.fd],
-              env: { ...process.env, AGENT_OS_HOME: home.root },
+              stdin: "ignore",
+              stdout: fd,
+              stderr: fd,
+              env: { AGENT_OS_HOME: home.root },
+              extendEnv: true,
             })
-            child.unref()
-            return child
-          },
-          catch: (e) => e,
-        }).pipe(
-          Effect.ensuring(Effect.promise(() => log.close())),
-          Effect.catch((e) => failed(`could not run ${file}: ${String(e)}`)),
-        )
+            const handle = yield* spawner.spawn(command)
+            // Before the scope closes: an unref'ed child is not stopped by the scope.
+            yield* handle.unref
+            return handle
+          }),
+        ).pipe(Effect.catch((e) => failed(`could not run ${file}: ${e.message}`)))
+        return handle
       })
 
       const start = Effect.gen(function* () {
@@ -89,13 +104,14 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
         if (yield* socketAnswers(home.socketPath)) {
           return { pid: yield* readPid, alreadyRunning: true }
         }
-        const child = yield* spawn
+        const handle = yield* spawnDaemon
 
         const wait = Effect.gen(function* () {
           while (true) {
             if (yield* socketAnswers(home.socketPath)) return
-            if (child.exitCode !== null || child.signalCode !== null) {
-              return yield* failed("the daemon exited at start", child.exitCode ?? -1)
+            if (!(yield* handle.isRunning.pipe(Effect.orElseSucceed(() => true)))) {
+              const code = yield* handle.exitCode.pipe(Effect.orElseSucceed(() => -1))
+              return yield* failed("the daemon exited at start", code)
             }
             yield* Effect.sleep("25 millis")
           }
@@ -103,10 +119,14 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
         yield* wait.pipe(
           Effect.timeoutOrElse({
             duration: startTimeout,
-            orElse: () => failed("the daemon did not answer in time"),
+            // Do not leave a daemon that never answered running in the background.
+            orElse: () =>
+              Effect.ignore(handle.kill()).pipe(
+                Effect.andThen(failed("the daemon did not answer in time")),
+              ),
           }),
         )
-        return { pid: child.pid, alreadyRunning: false }
+        return { pid: handle.pid, alreadyRunning: false }
       })
 
       return DaemonProcess.of({ start })
