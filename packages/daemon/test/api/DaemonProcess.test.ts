@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Cause, Effect, Exit, Layer, Option, Schema } from "effect"
 import { DaemonClient } from "../../src/api/DaemonClient.ts"
-import { DaemonClientLive } from "../../src/api/DaemonClientLive.ts"
+import { DaemonClientSocket } from "../../src/api/DaemonClientSocket.ts"
 import { DaemonProcess } from "../../src/api/DaemonProcess.ts"
 import { makeDaemonProcessLive, selfCommand } from "../../src/api/DaemonProcessLive.ts"
 import { Consent, DeviceGuard } from "../../src/platform/DeviceGuard.ts"
@@ -25,7 +25,7 @@ const layer = (command: ReadonlyArray<string>) => {
   const guard = DeviceGuardLive.pipe(Layer.provideMerge(env))
   return Layer.mergeAll(
     makeDaemonProcessLive({ command, startTimeout: "10 seconds" }),
-    DaemonClientLive,
+    DaemonClientSocket,
   ).pipe(Layer.provideMerge(guard))
 }
 
