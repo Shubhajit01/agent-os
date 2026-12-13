@@ -7,6 +7,8 @@ import { Context, type Effect, type Option, type Redacted } from "effect"
  * 1. `GET /api/v1/version` with no token: `reachable` and `serverVersion`.
  * 2. `GET /api/v1/user` with `Authorization: token <token>`: `authenticated` and `user`.
  * With `token` = `None`, it does step 1 only (wait for a new local Gitea to be ready).
+ * The `Authorization` header stays in Effect's redacted header names, so traces and logs
+ * never show the token.
  */
 export class ForgeProbe extends Context.Service<
   ForgeProbe,

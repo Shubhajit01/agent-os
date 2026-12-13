@@ -336,24 +336,37 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 
 ### Where data lives
 
-| Data              | Place                                   | Mode       | Written by                     |
-| ----------------- | --------------------------------------- | ---------- | ------------------------------ |
-| `ForgeConnection` | `~/.agent-os/forge.json`                | 0600       | `ForgeConfig`                  |
-| Token             | `~/.agent-os/secrets/forge/gitea`       | 0600, 0700 | `SecretStore`                  |
-| Local Gitea data  | `~/.agent-os/forge/gitea/` (bind mount) | 0700       | Docker; folder via DeviceGuard |
+| Data              | Place                                                        | Mode       | Written by                     |
+| ----------------- | ------------------------------------------------------------ | ---------- | ------------------------------ |
+| `ForgeConnection` | `~/.agent-os/forge.json`                                     | 0600       | `ForgeConfig`                  |
+| Token             | OS secret manager: service `agent-os`, account `forge/gitea` | OS         | `SecretStore`                  |
+| Token (fallback)  | `~/.agent-os/secrets/forge/gitea`, only if the user agreed   | 0600, 0700 | `SecretStore`                  |
+| Local Gitea data  | `~/.agent-os/forge/gitea/` (bind mount)                      | 0700       | Docker; folder via DeviceGuard |
 
-Rules for the token: it is `Redacted` in every type, so logs and errors print `<redacted>`.
-It never goes into events, `forge.json`, the forge, or a CLI flag.
+### Secrets and credentials (owner's rule: follow good practice)
+
+- Default store: the OS secret manager through `Bun.secrets` (macOS Keychain, libsecret on
+  Linux, Windows Credential Manager). Layer `SecretStoreKeychain`.
+- Fallback: a 0600 file per key (`SecretStoreFile`), only on a device with no OS secret
+  manager, and only when the user agrees at `agent-os setup` (prompt, or `--file-secrets`).
+  The choice is saved in `~/.agent-os/secret-backend.json`. The daemon never falls back on its
+  own: without consent it fails with `SecretStoreUnavailable` and the CLI says what to do.
+- Every secret is `Redacted` in every type, so logs and errors print `<redacted>`.
+- A secret never goes into events, logs, `forge.json`, the forge, a plain CLI flag, or a
+  command argument (the local token is read from `docker exec` stdout).
+- Least privilege: tokens get only `write:repository`, `write:issue`, `read:user`.
+- HTTP calls keep `Authorization` in Effect's redacted header names.
+- `forge disconnect` removes the token from the store.
 
 ### Services
 
-| Service       | Interface                                             | Live Layer (after approval)                            |
-| ------------- | ----------------------------------------------------- | ------------------------------------------------------ |
-| `SecretStore` | `set`, `get`, `remove` by `SecretKey`                 | `SecretStoreLive`: one 0600 file per key               |
-| `ForgeConfig` | `get`, `save`, `remove` (connection + token)          | `ForgeConfigLive`: `forge.json` + `SecretStore`        |
-| `ForgeProbe`  | `check({ provider, url, token })`, never fails        | `ForgeProbeLive`: Effect `HttpClient`                  |
-| `LocalGitea`  | `state`, `start`, `issueToken`, `stop`                | `LocalGiteaLive`: `docker` CLI via ChildProcessSpawner |
-| `ForgeSetup`  | `setup({ provider, target })`, `status`, `disconnect` | `ForgeSetupLive`: uses the four above + `ToolProbe`    |
+| Service       | Interface                                             | Live Layer (after approval)                                       |
+| ------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
+| `SecretStore` | `backend`, `set`, `get`, `remove` by `SecretKey`      | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile` |
+| `ForgeConfig` | `get`, `save`, `remove` (connection + token)          | `ForgeConfigLive`: `forge.json` + `SecretStore`                   |
+| `ForgeProbe`  | `check({ provider, url, token })`, never fails        | `ForgeProbeLive`: Effect `HttpClient`                             |
+| `LocalGitea`  | `state`, `start`, `issueToken`, `stop`                | `LocalGiteaLive`: `docker` CLI via ChildProcessSpawner            |
+| `ForgeSetup`  | `setup({ provider, target })`, `status`, `disconnect` | `ForgeSetupLive`: uses the four above + `ToolProbe`               |
 
 Errors (`forge/Errors.ts`): `ForgeConfigError`, `ForgeAlreadyConnected`, `ForgeNotConnected`,
 `DockerUnavailable`, `LocalGiteaError` (with the failed step), `ForgeUnreachable`,
@@ -397,7 +410,7 @@ sequenceDiagram
     FS->>S: ForgeProbe.check url, new token: GET /api/v1/user
   end
   FS->>S: ForgeConfig.save connection, token
-  S->>S: SecretStore.set forge/gitea, then write forge.json
+  S->>S: SecretStore.set forge/gitea in the OS secret manager, then write forge.json
   FS-->>D: ForgeStatus
   D-->>CLI: ForgeStatus
   CLI-->>U: Connected to Gitea 1.x at http://127.0.0.1:3330 as agent-os
@@ -474,12 +487,32 @@ sequenceDiagram
   CLI->>D: forge.disconnect stopLocal true
   D->>FS: ForgeSetup.disconnect
   FS->>S: ForgeConfig.get, else ForgeNotConnected
-  FS->>S: ForgeConfig.remove: delete forge.json, then SecretStore.remove forge/gitea
+  FS->>S: ForgeConfig.remove: delete forge.json, then SecretStore.remove forge/gitea from the OS secret manager
   opt stopLocal and mode local
     FS->>S: LocalGitea.stop: docker stop agent-os-gitea
   end
   D-->>CLI: ok
   CLI-->>U: Disconnected. Gitea data is kept in ~/.agent-os/forge/gitea
+```
+
+### Flow 2e. Choose where secrets are kept
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant S as Services
+  U->>CLI: agent-os setup, or agent-os daemon start
+  CLI->>S: SecretStoreKeychain: write, read, delete a test entry
+  alt the OS secret manager answers
+    Note over S: backend keychain, nothing to ask
+  else no OS secret manager, such as Linux without libsecret
+    CLI-->>U: No OS secret manager. Keep tokens in 0600 files in ~/.agent-os/secrets? y/N
+    U->>CLI: y, or --file-secrets in scripts
+    CLI->>S: DeviceGuard.allowWrite, write secret-backend.json with the consent
+    Note over S: backend file
+  end
+  Note over S: daemon start reads the choice. No consent and no keychain: SecretStoreUnavailable
 ```
 
 ### Library choices
@@ -491,11 +524,13 @@ sequenceDiagram
 - Docker: the `docker` CLI through Effect `ChildProcessSpawner`. It follows the user's Docker
   context (Docker Desktop, Colima, OrbStack) with no setup. The other choice is the Engine API
   over `BunHttpClient` on the Docker socket, but the socket path changes with the context.
-- Token on disk: a 0600 file behind `SecretStore`. An OS keychain Layer can replace it later.
+- Secrets: `Bun.secrets` (built into Bun, no extra dependency). Effect has `Redacted` but no
+  OS secret manager service.
 
 ### PRs after approval (one Layer per PR)
 
-1. `SecretStoreLive` and tests (temp home).
+1. `SecretStoreKeychain` and `SecretStoreFile`, the backend choice, and the consent step in
+   `agent-os setup`, with tests (keychain test skips where no secret manager answers).
 2. `ForgeConfigLive` and tests (with a memory `SecretStore`).
 3. `ForgeProbeLive` and tests (fake `HttpClient`).
 4. `LocalGiteaLive` and tests (fake `ChildProcessSpawner`; a real Docker test that skips

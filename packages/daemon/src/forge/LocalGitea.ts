@@ -25,7 +25,9 @@ export class LocalGitea extends Context.Service<
     readonly start: Effect.Effect<{ readonly url: string }, DockerUnavailable | LocalGiteaError>
     /**
      * Inside the container (`docker exec ... gitea admin`): makes the admin user `agent-os`
-     * if missing (random password, never shown or saved), then makes a new access token.
+     * if missing (random password, never shown or saved), then makes a new access token with
+     * the least scopes Agent OS needs: `write:repository`, `write:issue`, `read:user`.
+     * The token is read from the command's stdout only; it is never in a command argument.
      */
     readonly issueToken: Effect.Effect<
       { readonly user: string; readonly token: Redacted.Redacted<string> },

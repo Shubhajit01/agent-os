@@ -14,7 +14,10 @@ import type {
 export type ForgeTarget =
   /** Agent OS runs Gitea in Docker on this device and makes the token. */
   | { readonly _tag: "Local" }
-  /** A Gitea the user runs. The user gives the URL and a token. */
+  /**
+   * A Gitea the user runs. The user gives the URL and a token. The token should have only
+   * `write:repository`, `write:issue` and `read:user`; the CLI says so when it asks.
+   */
   | {
       readonly _tag: "External"
       readonly url: string
