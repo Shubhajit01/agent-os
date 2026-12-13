@@ -19,8 +19,12 @@ const SocketLive = Layer.unwrap(
   }),
 )
 
-/** The daemon's local API: Effect RPC, NDJSON frames, over `<home>/daemon.sock`. */
-export const DaemonServerLive = RpcServer.layer(DaemonCoreRpcs).pipe(
+/**
+ * The daemon's local API over the Unix socket `<home>/daemon.sock`: Effect RPC, NDJSON frames.
+ * Only the transport lives here. `DaemonHandlersLive` is shared, so later server Layers
+ * (`DaemonServerWebSocket` for the local GUI, `DaemonServerWebRtc` in Phase 2) reuse it.
+ */
+export const DaemonServerUnixSocket = RpcServer.layer(DaemonCoreRpcs).pipe(
   Layer.provide(DaemonHandlersLive),
   Layer.provide(RpcServer.layerProtocolSocketServer),
   Layer.provide(RpcSerialization.layerNdjson),
