@@ -1,6 +1,6 @@
 import type { ProjectId } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { ForgeError } from "../forge/Forge.ts"
+import type { ForgeApiError } from "../forge/ForgeApi.ts"
 import type { RecordError } from "../ledger/RecordError.ts"
 
 export interface ReconcileReport {
@@ -19,6 +19,6 @@ export class Reconciler extends Context.Service<
   {
     readonly reconcile: (
       project: ProjectId,
-    ) => Effect.Effect<ReconcileReport, ForgeError | RecordError>
+    ) => Effect.Effect<ReconcileReport, ForgeApiError | RecordError>
   }
 >()("@agent-os/daemon/execution/Reconciler") {}

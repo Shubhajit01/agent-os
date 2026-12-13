@@ -2,6 +2,8 @@ import {
   AgentId,
   Discussion,
   DiscussionId,
+  ForgeStatus,
+  ForgeUrl,
   ProjectId,
   Requirement,
   RequirementId,
@@ -49,21 +51,32 @@ export class DaemonCoreRpcs extends RpcGroup.make(
   Rpc.make("daemon.doctor", { success: Schema.Array(ToolCheck) }),
 ) {}
 
-// Step 3: forge
-export const ForgeStatus = Schema.Struct({
-  provider: Schema.Literals(["gitea", "github"]),
-  url: Schema.String,
-  reachable: Schema.Boolean,
-})
+// Step 3: forge (slice 2)
+/** Where the forge is. The token crosses the local socket as text and is `Redacted` on both ends. */
+export const ForgeTarget = Schema.Union([
+  Schema.TaggedStruct("Managed", {}),
+  Schema.TaggedStruct("External", {
+    url: ForgeUrl,
+    token: Schema.RedactedFromValue(Schema.NonEmptyString),
+  }),
+])
+export type ForgeTarget = typeof ForgeTarget.Type
 
-const ForgeApi = RpcGroup.make(
+/**
+ * The forge API. Errors are `ApiError` with `code` = the daemon error tag
+ * (`ForgeAlreadyConnected`, `ForgeNotConnected`, `DockerUnavailable`, `LocalForgeContainerError`,
+ * `ForgeUnreachable`, `ForgeAuthFailed`, `ForgeConnectionStoreError`); the CLI explains each code.
+ */
+export class ForgeRpcs extends RpcGroup.make(
   Rpc.make("forge.setup", {
-    payload: { provider: Schema.Literal("gitea"), url: Schema.optionalKey(Schema.String) },
+    payload: { provider: Schema.Literal("gitea"), target: ForgeTarget },
     success: ForgeStatus,
     error: ApiError,
   }),
-  Rpc.make("forge.status", { success: Schema.Array(ForgeStatus) }),
-)
+  Rpc.make("forge.status", { success: ForgeStatus, error: ApiError }),
+  /** In managed mode it also stops the Gitea container; the data is kept. */
+  Rpc.make("forge.disconnect", { error: ApiError }),
+) {}
 
 // Step 4: project
 export const ProjectSummary = Schema.Struct({
@@ -163,7 +176,7 @@ const TaskApi = RpcGroup.make(
 )
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
-  ForgeApi,
+  ForgeRpcs,
   ProjectApi,
   AgentApi,
   RequirementApi,
