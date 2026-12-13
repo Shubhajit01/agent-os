@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import * as Net from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { BunServices } from "@effect/platform-bun"
 import { Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
 import { Home, Lifecycle, LifecycleLive } from "../../src/index.ts"
 
@@ -26,7 +27,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const layer = () => LifecycleLive.pipe(Layer.provide(Layer.succeed(Home, home)))
+const layer = () =>
+  LifecycleLive.pipe(Layer.provide([Layer.succeed(Home, home), BunServices.layer]))
 
 /** Builds the Layer in a new scope. The caller closes the scope. */
 const build = Effect.gen(function* () {

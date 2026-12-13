@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { DeviceIdentity } from "../../src/platform/DeviceIdentity.ts"
 import { makeDeviceIdentityLive } from "../../src/platform/DeviceIdentityLive.ts"
@@ -9,6 +10,7 @@ import {
   type DeviceNameSources,
   nameFromHostname,
   readDeviceName,
+  systemDeviceNameSources,
 } from "../../src/platform/DeviceName.ts"
 import { Home } from "../../src/platform/Home.ts"
 import { IdGenerator } from "../../src/platform/IdGenerator.ts"
@@ -48,7 +50,9 @@ const load = (dir: string, id = ID_A, name = "laptop") =>
         return yield* DeviceIdentity
       }).pipe(
         Effect.provide(
-          makeDeviceIdentityLive(() => name).pipe(Layer.provide([homeLayer(dir), idsLayer(id)])),
+          makeDeviceIdentityLive(Effect.succeed(name)).pipe(
+            Layer.provide([homeLayer(dir), idsLayer(id), BunServices.layer]),
+          ),
         ),
       ),
     ),
@@ -60,14 +64,23 @@ const loadOk = async (dir: string, id = ID_A, name = "laptop") => {
   return exit.value
 }
 
-const sources = (over: Partial<DeviceNameSources>): DeviceNameSources => ({
-  platform: "linux",
-  run: () => undefined,
-  readFile: () => undefined,
-  env: () => undefined,
-  hostname: () => "box.local",
-  ...over,
+/** Plain functions in tests; the real sources are Effects. */
+interface PlainSources {
+  readonly platform?: NodeJS.Platform
+  readonly run?: (cmd: string, args: ReadonlyArray<string>) => string | undefined
+  readonly readFile?: (path: string) => string | undefined
+  readonly env?: (name: string) => string | undefined
+}
+
+const sources = (over: PlainSources): DeviceNameSources => ({
+  platform: over.platform ?? "linux",
+  run: (cmd, args) => Effect.succeed(over.run?.(cmd, args)),
+  readFile: (path) => Effect.succeed(over.readFile?.(path)),
+  env: (name) => Effect.succeed(over.env?.(name)),
+  hostname: Effect.succeed("box.local"),
 })
+
+const nameOf = (over: PlainSources) => Effect.runSync(readDeviceName(sources(over)))
 
 describe("readDeviceName", () => {
   test("macOS: the Computer Name from scutil", () => {
@@ -75,27 +88,36 @@ describe("readDeviceName", () => {
       cmd === "scutil" && args.join(" ") === "--get ComputerName"
         ? "Shubhajit's MacBook Pro"
         : undefined
-    expect(readDeviceName(sources({ platform: "darwin", run }))).toBe("Shubhajit's MacBook Pro")
+    expect(nameOf({ platform: "darwin", run })).toBe("Shubhajit's MacBook Pro")
   })
 
   test("Linux: the pretty hostname from hostnamectl", () => {
     const run = (cmd: string) => (cmd === "hostnamectl" ? "Build Server" : undefined)
-    expect(readDeviceName(sources({ run }))).toBe("Build Server")
+    expect(nameOf({ run })).toBe("Build Server")
   })
 
   test("Linux: /etc/machine-info when hostnamectl gives nothing", () => {
     const readFile = () => 'ID=x\nPRETTY_HOSTNAME="Home Lab"\n'
-    expect(readDeviceName(sources({ run: () => "", readFile }))).toBe("Home Lab")
+    expect(nameOf({ run: () => "", readFile })).toBe("Home Lab")
   })
 
   test("Windows: COMPUTERNAME", () => {
     const env = (n: string) => (n === "COMPUTERNAME" ? "DESKTOP-7Q2" : undefined)
-    expect(readDeviceName(sources({ platform: "win32", env }))).toBe("DESKTOP-7Q2")
+    expect(nameOf({ platform: "win32", env })).toBe("DESKTOP-7Q2")
+  })
+
+  test("the real sources give a name on this machine", async () => {
+    const name = await Effect.runPromise(
+      Effect.flatMap(systemDeviceNameSources, readDeviceName).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    )
+    expect(name.length).toBeGreaterThan(0)
   })
 
   test("falls back to the hostname without a local domain", () => {
-    expect(readDeviceName(sources({ platform: "darwin" }))).toBe("box")
-    expect(readDeviceName(sources({ platform: "freebsd" }))).toBe("box")
+    expect(nameOf({ platform: "darwin" })).toBe("box")
+    expect(nameOf({ platform: "freebsd" })).toBe("box")
   })
 })
 
