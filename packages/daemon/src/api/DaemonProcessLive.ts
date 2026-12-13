@@ -1,6 +1,5 @@
-import * as ChildProcess from "node:child_process"
 import * as Fs from "node:fs/promises"
-import { type Duration, Effect, Layer, Ref } from "effect"
+import { type Duration, Effect, Layer } from "effect"
 import { DeviceGuard } from "../platform/DeviceGuard.ts"
 import { Home } from "../platform/Home.ts"
 import { socketAnswers } from "../platform/LifecycleLive.ts"
@@ -35,7 +34,7 @@ const readLogTail = (logPath: string): Effect.Effect<string> =>
   )
 
 /**
- * Spawns the daemon with `node:child_process` (detached, own process group, stdin closed,
+ * Spawns the daemon with `Bun.spawn` (`detached`: own session and process group, stdin closed,
  * stdout and stderr appended to `<home>/daemon.log`) and `unref`s it, so the CLI can exit.
  * The child gets `AGENT_OS_HOME = home.root`, so it uses the same home as the CLI.
  */
@@ -70,7 +69,7 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
         const log = yield* Effect.promise(() => Fs.open(home.logPath, "a", 0o600))
         return yield* Effect.try({
           try: () => {
-            const child = ChildProcess.spawn(file, args, {
+            const child = Bun.spawn([file, ...args], {
               detached: true,
               stdio: ["ignore", log.fd, log.fd],
               env: { ...process.env, AGENT_OS_HOME: home.root },
@@ -91,14 +90,13 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
           return { pid: yield* readPid, alreadyRunning: true }
         }
         const child = yield* spawn
-        const exited = yield* Ref.make<number | null | undefined>(undefined)
-        child.once("exit", (code) => Effect.runSync(Ref.set(exited, code)))
 
         const wait = Effect.gen(function* () {
           while (true) {
             if (yield* socketAnswers(home.socketPath)) return
-            const code = yield* Ref.get(exited)
-            if (code !== undefined) return yield* failed("the daemon exited at start", code ?? -1)
+            if (child.exitCode !== null || child.signalCode !== null) {
+              return yield* failed("the daemon exited at start", child.exitCode ?? -1)
+            }
             yield* Effect.sleep("25 millis")
           }
         })
@@ -108,7 +106,7 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
             orElse: () => failed("the daemon did not answer in time"),
           }),
         )
-        return { pid: child.pid ?? (yield* readPid), alreadyRunning: false }
+        return { pid: child.pid, alreadyRunning: false }
       })
 
       return DaemonProcess.of({ start })
