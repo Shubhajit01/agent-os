@@ -1,4 +1,4 @@
-import { Config, Effect, FileSystem, Layer, Option, Path } from "effect"
+import { Config, Effect, Layer, Option, Path } from "effect"
 import { Home } from "./Home.ts"
 
 /** `AGENT_OS_HOME` when set (made absolute), else `$HOME/.agent-os`. */
@@ -26,20 +26,10 @@ export const makeHome = (root: string) =>
   })
 
 /**
- * Home at a given folder. Makes the folder if needed and sets it to mode 0700,
- * because it will hold the device key and forge tokens. Use it in tests with a temp folder.
+ * Home at a given folder. Computes paths only: it never creates or writes anything
+ * (device guard rule 1). `DeviceGuard.setup` makes the folder after the user agrees.
  */
-export const HomeAt = (root: string) =>
-  Layer.effect(
-    Home,
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const home = yield* makeHome(root)
-      yield* fs.makeDirectory(home.root, { recursive: true, mode: 0o700 })
-      yield* fs.chmod(home.root, 0o700)
-      return home
-    }),
-  )
+export const HomeAt = (root: string) => Layer.effect(Home, makeHome(root))
 
 /** Home from the environment: `AGENT_OS_HOME`, else `~/.agent-os`. */
 export const HomeLive = Layer.unwrap(Effect.map(resolveHomeRoot, HomeAt))

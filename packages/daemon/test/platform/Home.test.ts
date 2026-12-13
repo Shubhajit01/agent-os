@@ -40,36 +40,25 @@ describe("resolveHomeRoot", () => {
 })
 
 describe("HomeAt", () => {
-  test("makes the folder with mode 0700 and gives the paths under it", async () => {
-    await run(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem
-          const tmp = yield* fs.makeTempDirectoryScoped()
-          const root = `${tmp}/nested/home`
-          const home = yield* getHome.pipe(Effect.provide(HomeAt(root)))
-          expect(home.root).toBe(root)
-          expect(home.socketPath).toBe(`${root}/daemon.sock`)
-          expect(home.pidPath).toBe(`${root}/daemon.pid`)
-          expect(home.logPath).toBe(`${root}/daemon.log`)
-          expect(home.projectDir("prj_X")).toBe(`${root}/prj_X`)
-          const info = yield* fs.stat(root)
-          expect(info.type).toBe("Directory")
-          expect(Number(info.mode) & 0o777).toBe(0o700)
-        }),
-      ),
-    )
+  test("gives the paths under the root", async () => {
+    const root = "/tmp/agent-os-home-paths"
+    const home = await run(getHome.pipe(Effect.provide(HomeAt(root))))
+    expect(home.root).toBe(root)
+    expect(home.socketPath).toBe(`${root}/daemon.sock`)
+    expect(home.pidPath).toBe(`${root}/daemon.pid`)
+    expect(home.logPath).toBe(`${root}/daemon.log`)
+    expect(home.projectDir("prj_X")).toBe(`${root}/prj_X`)
   })
 
-  test("tightens an existing folder to 0700", async () => {
+  test("never creates the folder (device guard rule 1)", async () => {
     await run(
       Effect.scoped(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const tmp = yield* fs.makeTempDirectoryScoped()
-          yield* fs.chmod(tmp, 0o755)
-          yield* getHome.pipe(Effect.provide(HomeAt(tmp)))
-          expect(Number((yield* fs.stat(tmp)).mode) & 0o777).toBe(0o700)
+          const root = `${tmp}/not-made`
+          yield* getHome.pipe(Effect.provide(HomeAt(root)))
+          expect(yield* fs.exists(root)).toBe(false)
         }),
       ),
     )
