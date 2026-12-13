@@ -15,12 +15,19 @@ type ForgeError = {
 const toApiError = (e: ForgeError) =>
   new ApiError({ code: e._tag, message: e.message || describe(e) })
 
-/** Some errors have no message of their own; give their fields in words. */
+/**
+ * Some errors have no message of their own; give their fields in words. A `reason` already
+ * says what failed, so it stands alone (after the `step`, when there is one).
+ */
 const describe = (e: ForgeError): string => {
-  const fields = Object.entries(e)
+  const fields = e as unknown as Record<string, unknown>
+  if (typeof fields.reason === "string") {
+    return typeof fields.step === "string" ? `${fields.step}: ${fields.reason}` : fields.reason
+  }
+  const values = Object.entries(fields)
     .filter(([k, v]) => k !== "_tag" && typeof v === "string")
-    .map(([k, v]) => `${k}: ${v}`)
-  return fields.length > 0 ? fields.join(", ") : e._tag
+    .map(([, v]) => v)
+  return values.length > 0 ? values.join(", ") : e._tag
 }
 
 /**
