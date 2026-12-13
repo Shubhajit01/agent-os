@@ -1,6 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
-  "files": { "includes": ["**", "!**/dist", "!**/node_modules", "!**/*.tsbuildinfo"] },
+  "files": {
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/node_modules",
+      "!**/*.tsbuildinfo",
+      "!packages/gitea-client/src/GiteaClient.ts"
+    ]
+  },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "javascript": { "formatter": { "semicolons": "asNeeded" } },
   "plugins": [

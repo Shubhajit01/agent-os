@@ -563,10 +563,11 @@ sequenceDiagram
 
 ### Library choices
 
-- Gitea HTTP calls: Effect `HttpClient` (`effect/http`, with `BunHttpClient` from
-  `@effect/platform-bun`). Already a dependency, typed, and testable with a fake client.
-  `gitea-js` (generated client, last release January 2025) is the choice to review for the
-  full `ForgeApi` port later.
+- Gitea HTTP calls: `@agent-os/gitea-client`, a typed client that `@effect/openapi-generator`
+  makes from Gitea's own OpenAPI file for the pinned version, on Effect `HttpClient` and
+  `Schema`. Only the operations we call are generated (`packages/gitea-client/scripts/generate.ts`);
+  `ForgeApi` adds its operations there later. `gitea-js` was not chosen: its last release
+  (January 2025) matches Gitea 1.23, and it is Promise-based, so no Effect errors or Schema.
 - Docker: the `docker` CLI through Effect `ChildProcessSpawner`. It follows the user's Docker
   context (Docker Desktop, Colima, OrbStack) with no setup. The other choice is the Engine API
   over `BunHttpClient` on the Docker socket, but the socket path changes with the context.
