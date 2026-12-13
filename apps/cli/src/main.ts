@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import {
-  DaemonClientSocket,
+  DaemonClientUnixSocket,
   DeviceGuardLive,
   HomeLive,
   makeDaemonProcessLive,
@@ -18,7 +18,7 @@ import { agentOs } from "./Commands.ts"
  * device guard) and the daemon itself do.
  */
 const CliLive = Layer.mergeAll(
-  DaemonClientSocket,
+  DaemonClientUnixSocket,
   makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) }),
   ToolProbeLive,
 ).pipe(
