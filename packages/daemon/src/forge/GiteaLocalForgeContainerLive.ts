@@ -155,7 +155,10 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
           name,
           "--publish",
           `127.0.0.1:${port}:3000`,
-          ...(owner === undefined ? [] : ["--user", `${owner.uid}:${owner.gid}`]),
+          // A host user id has no name in the container; USER=git makes Gitea's run-user check pass.
+          ...(owner === undefined
+            ? []
+            : ["--user", `${owner.uid}:${owner.gid}`, "--env", "USER=git"]),
           "--volume",
           `${dataDir}/data:/var/lib/gitea`,
           "--volume",

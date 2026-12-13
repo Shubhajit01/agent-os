@@ -134,7 +134,7 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
     expect(runCall).toContain("--publish 127.0.0.1:3330:3000")
     expect(runCall).toContain(`--volume ${join(root, "forge", "gitea", "data")}:/var/lib/gitea`)
     expect(runCall).toContain(`--volume ${join(root, "forge", "gitea", "config")}:/etc/gitea`)
-    expect(runCall).toContain("--user 1234:5678")
+    expect(runCall).toContain("--user 1234:5678 --env USER=git")
     expect(runCall).toContain("GITEA__security__INSTALL_LOCK=true")
     expect(runCall).toContain("GITEA__service__DISABLE_REGISTRATION=true")
     expect(runCall).toContain("GITEA__server__DISABLE_SSH=true")
