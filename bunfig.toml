@@ -1,0 +1,3 @@
+[test]
+# Device guard rule 6: tests never touch the real ~/.agent-os.
+preload = ["./test-preload.ts"]

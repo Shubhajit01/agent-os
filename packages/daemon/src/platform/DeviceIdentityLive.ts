@@ -3,15 +3,18 @@ import { join } from "node:path"
 import { DeviceId } from "@agent-os/domain"
 import { Clock, Effect, Layer, Schema } from "effect"
 import { DeviceIdentity } from "./DeviceIdentity.ts"
+import { readDeviceName, systemDeviceNameSources } from "./DeviceName.ts"
 import { Home } from "./Home.ts"
 import { IdGenerator } from "./IdGenerator.ts"
 
-/** The file `<Home.root>/device.json`. Version 1. */
+/** The file `<Home.root>/device.json`. Version 1. `name` is absent in files made before it existed. */
 const DeviceFile = Schema.Struct({
   v: Schema.Literal(1),
   deviceId: DeviceId,
+  name: Schema.optionalKey(Schema.NonEmptyString),
   createdAt: Schema.DateFromString,
 })
+
 const DeviceJson = Schema.fromJsonString(DeviceFile, { space: 2 })
 const decode = Schema.decodeUnknownEffect(DeviceJson)
 const encode = Schema.encodeEffect(DeviceJson)
@@ -50,36 +53,49 @@ const create = (root: string, path: string, text: string) =>
 
 /**
  * Loads `<Home.root>/device.json`, or makes it with a new `dmn_` ID on first start.
+ * The name is read from the device once, on first start (see `readDeviceName`).
+ * A file without a name (made before names existed) gets that default in memory.
  * If two daemons start at the same time, the first write wins and the other one reads it.
  */
-export const DeviceIdentityLive = Layer.effect(
-  DeviceIdentity,
-  Effect.gen(function* () {
-    const home = yield* Home
-    const ids = yield* IdGenerator
-    const path = join(home.root, "device.json")
-    const fail = (reason: unknown) => new DeviceIdentityError({ path, reason: String(reason) })
+export const makeDeviceIdentityLive = (deviceName: () => string) =>
+  Layer.effect(
+    DeviceIdentity,
+    Effect.gen(function* () {
+      const home = yield* Home
+      const ids = yield* IdGenerator
+      const path = join(home.root, "device.json")
+      const fail = (reason: unknown) => new DeviceIdentityError({ path, reason: String(reason) })
 
-    const load = (text: string) => decode(text).pipe(Effect.mapError(fail))
+      const fallbackName = deviceName()
+      const load = (text: string) =>
+        decode(text).pipe(
+          Effect.map((file) => ({ ...file, name: file.name ?? fallbackName })),
+          Effect.mapError(fail),
+        )
 
-    const existing = yield* read(path)
-    if (existing !== undefined) return yield* load(existing)
+      const existing = yield* read(path)
+      if (existing !== undefined) return yield* load(existing)
 
-    const record = {
-      v: 1 as const,
-      deviceId: DeviceId.make(yield* ids.make("device")),
-      createdAt: new Date(yield* Clock.currentTimeMillis),
-    }
-    const text = yield* encode(record).pipe(Effect.mapError(fail))
-    return yield* create(home.root, path, text).pipe(
-      Effect.as(record),
-      Effect.catch((e) =>
-        isCode(e, "EEXIST")
-          ? read(path).pipe(
-              Effect.flatMap((t) => (t === undefined ? Effect.fail(fail(e)) : load(t))),
-            )
-          : Effect.fail(fail(e)),
-      ),
-    )
-  }).pipe(Effect.map(({ deviceId, createdAt }) => ({ deviceId, createdAt }))),
+      const record = {
+        v: 1 as const,
+        deviceId: DeviceId.make(yield* ids.make("device")),
+        name: fallbackName,
+        createdAt: new Date(yield* Clock.currentTimeMillis),
+      }
+      const text = yield* encode(record).pipe(Effect.mapError(fail))
+      return yield* create(home.root, path, text).pipe(
+        Effect.as(record),
+        Effect.catch((e) =>
+          isCode(e, "EEXIST")
+            ? read(path).pipe(
+                Effect.flatMap((t) => (t === undefined ? Effect.fail(fail(e)) : load(t))),
+              )
+            : Effect.fail(fail(e)),
+        ),
+      )
+    }).pipe(Effect.map(({ deviceId, name, createdAt }) => ({ deviceId, name, createdAt }))),
+  )
+
+export const DeviceIdentityLive = makeDeviceIdentityLive(() =>
+  readDeviceName(systemDeviceNameSources),
 )

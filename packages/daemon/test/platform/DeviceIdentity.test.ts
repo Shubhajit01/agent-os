@@ -4,7 +4,12 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Layer } from "effect"
 import { DeviceIdentity } from "../../src/platform/DeviceIdentity.ts"
-import { DeviceIdentityLive } from "../../src/platform/DeviceIdentityLive.ts"
+import { makeDeviceIdentityLive } from "../../src/platform/DeviceIdentityLive.ts"
+import {
+  type DeviceNameSources,
+  nameFromHostname,
+  readDeviceName,
+} from "../../src/platform/DeviceName.ts"
 import { Home } from "../../src/platform/Home.ts"
 import { IdGenerator } from "../../src/platform/IdGenerator.ts"
 
@@ -35,22 +40,76 @@ const idsLayer = (id: string) =>
     make: () => Effect.succeed(id as any),
   })
 
-const load = (dir: string, id = ID_A) =>
+const load = (dir: string, id = ID_A, name = "laptop") =>
   Effect.runPromise(
     Effect.exit(
       Effect.gen(function* () {
         return yield* DeviceIdentity
       }).pipe(
-        Effect.provide(DeviceIdentityLive.pipe(Layer.provide([homeLayer(dir), idsLayer(id)]))),
+        Effect.provide(
+          makeDeviceIdentityLive(() => name).pipe(Layer.provide([homeLayer(dir), idsLayer(id)])),
+        ),
       ),
     ),
   )
 
-const loadOk = async (dir: string, id = ID_A) => {
-  const exit = await load(dir, id)
+const loadOk = async (dir: string, id = ID_A, name = "laptop") => {
+  const exit = await load(dir, id, name)
   if (exit._tag !== "Success") throw new Error(String(exit.cause))
   return exit.value
 }
+
+const sources = (over: Partial<DeviceNameSources>): DeviceNameSources => ({
+  platform: "linux",
+  run: () => undefined,
+  readFile: () => undefined,
+  env: () => undefined,
+  hostname: () => "box.local",
+  ...over,
+})
+
+describe("readDeviceName", () => {
+  test("macOS: the Computer Name from scutil", () => {
+    const run = (cmd: string, args: ReadonlyArray<string>) =>
+      cmd === "scutil" && args.join(" ") === "--get ComputerName"
+        ? "Shubhajit's MacBook Pro"
+        : undefined
+    expect(readDeviceName(sources({ platform: "darwin", run }))).toBe("Shubhajit's MacBook Pro")
+  })
+
+  test("Linux: the pretty hostname from hostnamectl", () => {
+    const run = (cmd: string) => (cmd === "hostnamectl" ? "Build Server" : undefined)
+    expect(readDeviceName(sources({ run }))).toBe("Build Server")
+  })
+
+  test("Linux: /etc/machine-info when hostnamectl gives nothing", () => {
+    const readFile = () => 'ID=x\nPRETTY_HOSTNAME="Home Lab"\n'
+    expect(readDeviceName(sources({ run: () => "", readFile }))).toBe("Home Lab")
+  })
+
+  test("Windows: COMPUTERNAME", () => {
+    const env = (n: string) => (n === "COMPUTERNAME" ? "DESKTOP-7Q2" : undefined)
+    expect(readDeviceName(sources({ platform: "win32", env }))).toBe("DESKTOP-7Q2")
+  })
+
+  test("falls back to the hostname without a local domain", () => {
+    expect(readDeviceName(sources({ platform: "darwin" }))).toBe("box")
+    expect(readDeviceName(sources({ platform: "freebsd" }))).toBe("box")
+  })
+})
+
+describe("nameFromHostname", () => {
+  test("drops a local domain suffix and keeps the rest", () => {
+    expect(nameFromHostname("Shubhajits-MBP.local")).toBe("Shubhajits-MBP")
+    expect(nameFromHostname("ip-10-0-0-5.ec2.internal")).toBe("ip-10-0-0-5.ec2.internal")
+    expect(nameFromHostname("box.lan")).toBe("box")
+  })
+
+  test("never gives an empty name", () => {
+    expect(nameFromHostname("")).toBe("device")
+    expect(nameFromHostname("  ")).toBe("device")
+  })
+})
 
 describe("DeviceIdentityLive", () => {
   test("first start makes device.json with mode 0600 and a dmn_ ID", async () => {
@@ -65,8 +124,32 @@ describe("DeviceIdentityLive", () => {
     expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
       v: 1,
       deviceId: ID_A,
+      name: "laptop",
       createdAt: device.createdAt.toISOString(),
     })
+  })
+
+  test("the name is read on first start and kept, even if the device is renamed later", async () => {
+    expect((await loadOk(root, ID_A, "laptop")).name).toBe("laptop")
+    expect((await loadOk(root, ID_B, "renamed")).name).toBe("laptop")
+  })
+
+  test("a file made before names existed gets the default name in memory", async () => {
+    await loadOk(root)
+    const path = join(root, "device.json")
+    const { name: _, ...old } = JSON.parse(await readFile(path, "utf8"))
+    await writeFile(path, JSON.stringify(old))
+    const device = await loadOk(root, ID_B, "desk")
+    expect<string>(device.deviceId).toBe(ID_A)
+    expect(device.name).toBe("desk")
+  })
+
+  test("an empty name in device.json is refused", async () => {
+    await loadOk(root)
+    const path = join(root, "device.json")
+    const file = JSON.parse(await readFile(path, "utf8"))
+    await writeFile(path, JSON.stringify({ ...file, name: "" }))
+    expect((await load(root))._tag).toBe("Failure")
   })
 
   test("a second start reuses the same identity", async () => {
