@@ -11,7 +11,7 @@ import { Lifecycle } from "../platform/Lifecycle.ts"
 import { LifecycleLive } from "../platform/LifecycleLive.ts"
 import { ToolProbeLive } from "../platform/ToolProbeLive.ts"
 import { VERSION } from "../version.ts"
-import { DaemonServerLive } from "./DaemonServer.ts"
+import { DaemonServerUnixSocket } from "./DaemonServerUnixSocket.ts"
 
 /**
  * The platform services of slice 1, for a given Home.
@@ -40,7 +40,7 @@ export const serveDaemon = Effect.gen(function* () {
   )
   yield* lifecycle.awaitShutdown
   yield* Effect.logInfo("agent-os daemon stopping")
-}).pipe(Effect.provide(DaemonServerLive.pipe(Layer.provideMerge(PlatformLive))))
+}).pipe(Effect.provide(DaemonServerUnixSocket.pipe(Layer.provideMerge(PlatformLive))))
 
 /** `agent-os daemon run`: Home from the environment, real platform. */
 export const runDaemon = serveDaemon.pipe(

@@ -63,7 +63,7 @@ const start = Effect.gen(function* () {
   return fiber
 })
 
-describe("DaemonServerLive", () => {
+describe("DaemonServerUnixSocket", () => {
   test("serves status and doctor, then stops on shutdown and cleans up", async () => {
     await setup(root)
     await Effect.runPromise(
