@@ -9,8 +9,9 @@ import { Context, type Effect, Schema } from "effect"
  *    (an interactive prompt, or `--yes` in scripts). No TTY and no `--yes` = refuse.
  * 3. `setup` writes a marker file `.agent-os-home` in the folder. A folder that exists, is not
  *    empty and has no marker is not ours: `setup` refuses unless the user confirms to adopt it.
- * 4. Every daemon write first calls `allowWrite(path)`. Only paths inside the home folder, or
- *    inside a project repo that the user ran `agent-os init` on, pass.
+ * 4. Every daemon write first calls `allowWrite(path)`. Only paths inside the home folder pass,
+ *    following symlinks: so `<repo>/.agent-os/` of a linked project passes (through its link
+ *    in `projects/`), and the rest of the repo does not.
  * 5. Tests never see the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and
  *    `setup` refuses the real `$HOME/.agent-os` while running under `bun test`.
  */
@@ -56,6 +57,12 @@ export class RealHomeInTests extends Schema.TaggedError<RealHomeInTests>()("Real
   root: Schema.String,
 }) {}
 
+/** The link name is in use for another repo. */
+export class ProjectLinkTaken extends Schema.TaggedError<ProjectLinkTaken>()("ProjectLinkTaken", {
+  project: Schema.String,
+  target: Schema.String,
+}) {}
+
 export class GuardError extends Schema.TaggedError<GuardError>()("GuardError", {
   reason: Schema.String,
 }) {}
@@ -72,7 +79,16 @@ export class DeviceGuard extends Context.Service<
     readonly ensureReady: Effect.Effect<void, HomeNotSetUp | HomeNotOurs | GuardError>
     /** Every write path goes through this check. */
     readonly allowWrite: (path: string) => Effect.Effect<void, WriteOutsideAllowed>
-    /** Adds a project repo to the allowed roots (called by `Projects.init`). */
-    readonly allowProjectRoot: (path: string) => Effect.Effect<void, GuardError>
+    /**
+     * Called by `Projects.init` only. Makes `<repo>/.agent-os/` (mode 0700), adds it to
+     * `<repo>/.git/info/exclude` (never to the user's .gitignore), and links
+     * `~/.agent-os/projects/<project>` to it. Idempotent for the same project and repo.
+     */
+    readonly linkProject: (input: {
+      readonly project: string
+      readonly repo: string
+    }) => Effect.Effect<string, ProjectLinkTaken | GuardError>
+    /** Removes the link only; never deletes anything in the repo. For `agent-os projects forget`. */
+    readonly unlinkProject: (project: string) => Effect.Effect<void, GuardError>
   }
 >()("@agent-os/daemon/platform/DeviceGuard") {}

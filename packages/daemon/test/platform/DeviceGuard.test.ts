@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
@@ -22,7 +22,8 @@ const homeLayer = (dir: string) =>
     socketPath: join(dir, "daemon.sock"),
     pidPath: join(dir, "daemon.pid"),
     logPath: join(dir, "daemon.log"),
-    projectDir: (p) => join(dir, p),
+    projectsDir: join(dir, "projects"),
+    projectDir: (p) => join(dir, "projects", p),
   })
 
 const consent = (adoptExisting = false) =>
@@ -162,16 +163,76 @@ describe("DeviceGuardLive", () => {
     )
   })
 
-  test("project roots are allowed after allowProjectRoot, and kept across restarts", async () => {
+  test("linkProject makes <repo>/.agent-os, excludes it from git, and links it in projects/", async () => {
+    await ok((g) => g.setup(consent()))
+    const repo = join(base, "repo")
+    await mkdir(join(repo, ".git", "info"), { recursive: true })
+    await writeFile(join(repo, ".git", "info", "exclude"), "# git ls-files --others\n*.log")
+    const dir = await ok((g) => g.linkProject({ project: "prj_A", repo }))
+    expect(dir).toBe(join(repo, ".agent-os"))
+    expect((await stat(dir)).mode & 0o777).toBe(0o700)
+    expect(await readlink(join(root, "projects", "prj_A"))).toBe(dir)
+    expect(await readFile(join(repo, ".git", "info", "exclude"), "utf8")).toBe(
+      "# git ls-files --others\n*.log\n/.agent-os/\n",
+    )
+    await expect(stat(join(repo, ".gitignore"))).rejects.toThrow()
+  })
+
+  test("linkProject again for the same repo changes nothing", async () => {
+    await ok((g) => g.setup(consent()))
+    const repo = join(base, "repo")
+    await mkdir(join(repo, ".git"), { recursive: true })
+    await ok((g) => g.linkProject({ project: "prj_A", repo }))
+    await ok((g) => g.linkProject({ project: "prj_A", repo }))
+    expect(await readFile(join(repo, ".git", "info", "exclude"), "utf8")).toBe("/.agent-os/\n")
+  })
+
+  test("linkProject refuses a project ID that links to another repo", async () => {
+    await ok((g) => g.setup(consent()))
+    await mkdir(join(base, "a"))
+    await mkdir(join(base, "b"))
+    await ok((g) => g.linkProject({ project: "prj_A", repo: join(base, "a") }))
+    expect(
+      await failTag((g) => g.linkProject({ project: "prj_A", repo: join(base, "b") })),
+    ).toContain("ProjectLinkTaken")
+  })
+
+  test("allowWrite passes <repo>/.agent-os of a linked project, not the rest of the repo", async () => {
     await ok((g) => g.setup(consent()))
     const repo = join(base, "repo")
     await mkdir(repo)
-    expect(await failTag((g) => g.allowWrite(join(repo, "a.ts")))).toContain("WriteOutsideAllowed")
-    await ok((g) => g.allowProjectRoot(repo))
-    await ok((g) => g.allowProjectRoot(repo))
-    await ok((g) => g.allowWrite(join(repo, "src", "a.ts")))
-    const roots = JSON.parse(await readFile(join(root, "allowed-roots.json"), "utf8"))
-    expect(roots).toEqual([repo])
+    expect(await failTag((g) => g.allowWrite(join(repo, ".agent-os", "cache.sqlite")))).toContain(
+      "WriteOutsideAllowed",
+    )
+    await ok((g) => g.linkProject({ project: "prj_A", repo }))
+    await ok((g) => g.allowWrite(join(repo, ".agent-os", "cache.sqlite")))
+    await ok((g) => g.allowWrite(join(root, "projects", "prj_A", "runs", "x.log")))
+    expect(await failTag((g) => g.allowWrite(join(repo, "src", "a.ts")))).toContain(
+      "WriteOutsideAllowed",
+    )
+  })
+
+  test("unlinkProject removes only the link; the repo folder stays; writes are refused after", async () => {
+    await ok((g) => g.setup(consent()))
+    const repo = join(base, "repo")
+    await mkdir(repo)
+    const dir = await ok((g) => g.linkProject({ project: "prj_A", repo }))
+    await writeFile(join(dir, "cache.sqlite"), "data")
+    await ok((g) => g.unlinkProject("prj_A"))
+    await expect(readlink(join(root, "projects", "prj_A"))).rejects.toThrow()
+    expect(await readFile(join(dir, "cache.sqlite"), "utf8")).toBe("data")
+    expect(await failTag((g) => g.allowWrite(join(dir, "cache.sqlite")))).toContain(
+      "WriteOutsideAllowed",
+    )
+  })
+
+  test("a broken link (repo deleted) does not break allowWrite for home", async () => {
+    await ok((g) => g.setup(consent()))
+    const repo = join(base, "repo")
+    await mkdir(repo)
+    await ok((g) => g.linkProject({ project: "prj_A", repo }))
+    await rm(repo, { recursive: true })
+    await ok((g) => g.allowWrite(join(root, "daemon.log")))
   })
 })
 
