@@ -8,7 +8,7 @@ import { DaemonClient, DaemonNotRunning, DaemonUnreachable } from "./DaemonClien
 
 type Client = RpcClient.FromGroup<typeof DaemonCoreRpcs, RpcClientError.RpcClientError>
 
-export interface DaemonClientOptions {
+export interface DaemonClientSocketOptions {
   /** Limit for one call. Default 5 seconds. */
   readonly callTimeout?: Duration.Input
   /** Limit for the daemon to stop after `daemon.shutdown`. Default 5 seconds. */
@@ -17,10 +17,11 @@ export interface DaemonClientOptions {
 
 /**
  * Effect RPC client (the `effect/rpc` library) over `<home>/daemon.sock`, NDJSON frames.
+ * Each call opens a connection and closes it. Commands are short, so a pool gives nothing.
  * - A socket that does not answer gives `DaemonNotRunning`, before any RPC.
  * - Any RPC failure or a call over `callTimeout` gives `DaemonUnreachable`.
  */
-export const makeDaemonClientLive = (options: DaemonClientOptions = {}) =>
+export const makeDaemonClientSocket = (options: DaemonClientSocketOptions = {}) =>
   Layer.effect(
     DaemonClient,
     Effect.gen(function* () {
@@ -84,4 +85,4 @@ export const makeDaemonClientLive = (options: DaemonClientOptions = {}) =>
     }),
   )
 
-export const DaemonClientLive = makeDaemonClientLive()
+export const DaemonClientSocket = makeDaemonClientSocket()
