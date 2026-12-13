@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import * as Net from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -172,6 +172,24 @@ describe("LifecycleLive", () => {
         yield* Scope.close(a.scope, Exit.void)
         yield* Scope.close(b.scope, Exit.void)
         expect(existsSync(home.pidPath)).toBe(false)
+      }),
+    )
+  })
+
+  test("of many Lifecycles started at once, only one takes the lock and no temp file stays", async () => {
+    await run(
+      Effect.gen(function* () {
+        for (let round = 0; round < 20; round++) {
+          const all = yield* Effect.all(Array.from({ length: 8 }, () => build))
+          const results = yield* Effect.all(
+            all.map((x) => Effect.exit(x.lifecycle.acquire)),
+            { concurrency: "unbounded" },
+          )
+          expect(results.filter(Exit.isSuccess).length).toBe(1)
+          expect(readdirSync(root).filter((name) => name.startsWith("daemon.pid."))).toEqual([])
+          for (const x of all) yield* Scope.close(x.scope, Exit.void)
+          expect(existsSync(home.pidPath)).toBe(false)
+        }
       }),
     )
   })
