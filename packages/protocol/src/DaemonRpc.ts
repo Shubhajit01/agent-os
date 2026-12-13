@@ -40,6 +40,7 @@ export const ToolCheck = Schema.Struct({
   path: Schema.optionalKey(Schema.String),
   version: Schema.optionalKey(Schema.String),
 })
+export type ToolCheck = typeof ToolCheck.Type
 
 /** The daemon's own API (slice 1). The server serves this group until other modules get Layers. */
 export class DaemonCoreRpcs extends RpcGroup.make(
