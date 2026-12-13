@@ -41,11 +41,12 @@ export const ToolCheck = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
 })
 
-const DaemonApi = RpcGroup.make(
+/** The daemon's own API (slice 1). The server serves this group until other modules get Layers. */
+export class DaemonCoreRpcs extends RpcGroup.make(
   Rpc.make("daemon.status", { success: DaemonStatus }),
   Rpc.make("daemon.shutdown"),
   Rpc.make("daemon.doctor", { success: Schema.Array(ToolCheck) }),
-)
+) {}
 
 // Step 3: forge
 export const ForgeStatus = Schema.Struct({
@@ -160,7 +161,7 @@ const TaskApi = RpcGroup.make(
   }),
 )
 
-export class DaemonRpcs extends DaemonApi.merge(
+export class DaemonRpcs extends DaemonCoreRpcs.merge(
   ForgeApi,
   ProjectApi,
   AgentApi,
