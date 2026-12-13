@@ -11,6 +11,19 @@
         "typescript": "^5.9.0",
       },
     },
+    "apps/cli": {
+      "name": "@agent-os/cli",
+      "version": "0.0.0",
+      "bin": {
+        "agent-os": "./src/main.ts",
+      },
+      "dependencies": {
+        "@agent-os/daemon": "workspace:*",
+        "@agent-os/protocol": "workspace:*",
+        "@effect/platform-bun": "4.2.1",
+        "effect": "4.2.1",
+      },
+    },
     "packages/daemon": {
       "name": "@agent-os/daemon",
       "version": "0.0.0",
@@ -39,6 +52,8 @@
     },
   },
   "packages": {
+    "@agent-os/cli": ["@agent-os/cli@workspace:apps/cli"],
+
     "@agent-os/daemon": ["@agent-os/daemon@workspace:packages/daemon"],
 
     "@agent-os/domain": ["@agent-os/domain@workspace:packages/domain"],
