@@ -1,5 +1,5 @@
 import { DeviceId } from "@agent-os/domain"
-import { Clock, Effect, FileSystem, Layer, Path, Schema } from "effect"
+import { Clock, Effect, FileSystem, Layer, Path, Random, Schema } from "effect"
 import { DeviceIdentity } from "./DeviceIdentity.ts"
 import { readDeviceName, systemDeviceNameSources } from "./DeviceName.ts"
 import { Home } from "./Home.ts"
@@ -48,14 +48,25 @@ export const makeDeviceIdentityLive = <R>(deviceName: Effect.Effect<string, neve
           ),
         )
 
-      /** Writes device.json with mode 0600; fails with AlreadyExists when it is there (`wx`). */
+      /**
+       * Makes device.json with its full content, or fails with AlreadyExists when it is there.
+       * The text goes to a temp file (0600) first, then a hard link names it device.json:
+       * `link` fails when the target exists, and a reader never sees a half-written file
+       * (a plain `wx` write did allow that, so a second daemon could read an empty file).
+       */
       const create = (text: string) =>
-        Effect.andThen(
+        Effect.gen(function* () {
+          const temp = `${path}.tmp-${(yield* Random.nextInt).toString(36)}`
           // biome-ignore lint/plugin/fs-write-via-guard: runs only after guard.ensureReady (PlatformLive)
-          fs.makeDirectory(home.root, { recursive: true, mode: 0o700 }),
+          yield* fs.makeDirectory(home.root, { recursive: true, mode: 0o700 })
           // biome-ignore lint/plugin/fs-write-via-guard: runs only after guard.ensureReady (PlatformLive)
-          fs.writeFileString(path, `${text}\n`, { flag: "wx", mode: 0o600 }),
-        )
+          yield* fs.writeFileString(temp, `${text}\n`, { flag: "wx", mode: 0o600 })
+          // biome-ignore lint/plugin/fs-write-via-guard: runs only after guard.ensureReady (PlatformLive)
+          const linked = fs.link(temp, path)
+          // biome-ignore lint/plugin/fs-write-via-guard: removes our own temp file, linked or not
+          const cleanup = Effect.ignore(fs.remove(temp))
+          yield* linked.pipe(Effect.ensuring(cleanup))
+        })
 
       const fallbackName = yield* deviceName
       const load = (text: string) =>
