@@ -1,0 +1,25 @@
+name: commits
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+jobs:
+  conventional:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      # Squash merge makes the PR title the commit on main, so this check is the one that matters.
+      - name: PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | bunx --bun commitlint
+      - name: Commits in the PR
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bunx --bun commitlint --from "$BASE" --to "$HEAD"
