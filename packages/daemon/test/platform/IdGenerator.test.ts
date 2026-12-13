@@ -27,12 +27,12 @@ const run = <A>(
 ) => Effect.runPromise(program.pipe(Effect.provide(Layer.merge(layer, TestClock.layer()))))
 
 describe("IdGeneratorLive", () => {
-  test("event IDs are valid ULIDs", () => {
-    const ids = Effect.runSync(eventIds(100).pipe(Effect.provide(IdGeneratorLive)))
+  test("event IDs are valid ULIDs", async () => {
+    const ids = await Effect.runPromise(eventIds(100).pipe(Effect.provide(IdGeneratorLive)))
     expect(ids.every(isEventId)).toBe(true)
   })
 
-  test("make(kind) gives the IdPrefix of the kind and a valid ID", () => {
+  test("make(kind) gives the IdPrefix of the kind and a valid ID", async () => {
     const program = Effect.gen(function* () {
       const ids = yield* IdGenerator
       return {
@@ -42,7 +42,7 @@ describe("IdGeneratorLive", () => {
         agent: yield* ids.make("agent"),
       }
     })
-    const out = Effect.runSync(program.pipe(Effect.provide(IdGeneratorLive)))
+    const out = await Effect.runPromise(program.pipe(Effect.provide(IdGeneratorLive)))
     expect(Schema.is(TaskId)(out.task)).toBe(true)
     expect(Schema.is(ProjectId)(out.project)).toBe(true)
     expect(Schema.is(KeyId)(out.key)).toBe(true)

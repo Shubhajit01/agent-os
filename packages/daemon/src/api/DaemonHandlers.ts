@@ -28,6 +28,7 @@ export const DaemonHandlersLive = DaemonCoreRpcs.toLayer(
       "daemon.status": () =>
         Effect.succeed({
           version: VERSION,
+          // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for this (own pid)
           pid: process.pid,
           startedAt: DateTime.fromDateUnsafe(lifecycle.startedAt),
           deviceId: device.deviceId,

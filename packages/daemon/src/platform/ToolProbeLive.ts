@@ -60,7 +60,8 @@ export const makeToolProbe = (options: ToolProbeOptions = {}) =>
           const path =
             name.length === 0
               ? null
-              : Bun.which(name, options.path === undefined ? {} : { PATH: options.path })
+              : // biome-ignore lint/style/noRestrictedGlobals: Effect has no PATH lookup
+                Bun.which(name, options.path === undefined ? {} : { PATH: options.path })
           if (path === null) return { name, path: undefined, version: undefined } satisfies ToolInfo
           const version = yield* runVersion(spawner, path, timeout)
           return { name, path, version } satisfies ToolInfo

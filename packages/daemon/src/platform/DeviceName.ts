@@ -1,3 +1,4 @@
+// biome-ignore lint/style/noRestrictedImports: Effect has no hostname API
 import { hostname } from "node:os"
 import { Config, Effect, FileSystem, Option } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -60,6 +61,7 @@ export const systemDeviceNameSources: Effect.Effect<
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const fs = yield* FileSystem.FileSystem
   return {
+    // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for this (OS platform)
     platform: process.platform,
     run: (cmd, args) =>
       spawner.string(ChildProcess.make(cmd, args, { stdin: "ignore", stderr: "ignore" })).pipe(

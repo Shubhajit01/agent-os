@@ -1,3 +1,4 @@
+// biome-ignore-all lint/plugin/fs-write-via-guard: this module is the DeviceGuard; it makes home and project links
 import { Clock, Config, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import {
   Consent,
@@ -29,6 +30,7 @@ const MarkerJson = Schema.fromJsonString(Marker)
 /** `NODE_ENV=test` (set by `bun test`) and the real `$HOME/.agent-os`. */
 const TestContext = Config.all({
   nodeEnv: Config.String("NODE_ENV").pipe(Config.option),
+  // biome-ignore lint/plugin/no-real-home: the guard refuses the real $HOME/.agent-os under bun test
   userHome: Config.String("HOME").pipe(Config.option),
 })
 

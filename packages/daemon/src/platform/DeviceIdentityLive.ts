@@ -50,9 +50,12 @@ export const makeDeviceIdentityLive = <R>(deviceName: Effect.Effect<string, neve
 
       /** Writes device.json with mode 0600; fails with AlreadyExists when it is there (`wx`). */
       const create = (text: string) =>
-        fs
-          .makeDirectory(home.root, { recursive: true, mode: 0o700 })
-          .pipe(Effect.andThen(fs.writeFileString(path, `${text}\n`, { flag: "wx", mode: 0o600 })))
+        Effect.andThen(
+          // biome-ignore lint/plugin/fs-write-via-guard: runs only after guard.ensureReady (PlatformLive)
+          fs.makeDirectory(home.root, { recursive: true, mode: 0o700 }),
+          // biome-ignore lint/plugin/fs-write-via-guard: runs only after guard.ensureReady (PlatformLive)
+          fs.writeFileString(path, `${text}\n`, { flag: "wx", mode: 0o600 }),
+        )
 
       const fallbackName = yield* deviceName
       const load = (text: string) =>

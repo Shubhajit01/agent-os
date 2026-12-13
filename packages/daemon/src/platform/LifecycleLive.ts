@@ -21,6 +21,7 @@ export const socketAnswers = (socketPath: string): Effect.Effect<boolean> =>
  */
 export const processAlive = (pid: number): boolean => {
   try {
+    // biome-ignore lint/style/noRestrictedGlobals: Effect cannot probe a process it did not start
     process.kill(pid, 0)
     return true
   } catch (e) {
@@ -55,9 +56,12 @@ export const LifecycleLive = Layer.effect(
     )
 
     const removeFile = (path: string): Effect.Effect<void> =>
+      // biome-ignore lint/plugin/fs-write-via-guard: pid file and socket in home; runs after guard.ensureReady (PlatformLive)
       fs.remove(path, { force: true }).pipe(Effect.orDie)
 
     /** Creates the pid file only when it does not exist (`wx`). False when it exists. */
+    // biome-ignore-start lint/plugin/fs-write-via-guard: pid file in home; runs after guard.ensureReady (PlatformLive)
+    // biome-ignore-start lint/style/noRestrictedGlobals: Effect has no API for this (own pid)
     const createPidFile: Effect.Effect<boolean> = fs
       .writeFileString(home.pidPath, `${process.pid}\n`, { flag: "wx", mode: 0o600 })
       .pipe(
@@ -66,24 +70,31 @@ export const LifecycleLive = Layer.effect(
           e.reason._tag === "AlreadyExists" ? Effect.succeed(false) : Effect.die(e),
         ),
       )
+    // biome-ignore-end lint/style/noRestrictedGlobals: end of pid file block
+    // biome-ignore-end lint/plugin/fs-write-via-guard: end of pid file block
+
     const shutdown = yield* Deferred.make<void>()
     const held = yield* Ref.make(false)
 
     const requestShutdown = Deferred.succeed(shutdown, undefined).pipe(Effect.asVoid)
 
+    // biome-ignore lint/plugin/no-effect-run: an OS signal handler is an edge; it must start the Effect
     const onSignal = () => Effect.runFork(requestShutdown)
     yield* Effect.sync(() => {
+      // biome-ignore lint/style/noRestrictedGlobals: Effect has no OS signal API in a Layer
       for (const signal of SIGNALS) process.on(signal, onSignal)
     })
     yield* Scope.addFinalizer(
       scope,
       Effect.sync(() => {
+        // biome-ignore lint/style/noRestrictedGlobals: Effect has no OS signal API in a Layer
         for (const signal of SIGNALS) process.off(signal, onSignal)
       }),
     )
 
     const release = Effect.gen(function* () {
       // Remove the pid file only while it is still ours.
+      // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for this (own pid)
       if ((yield* readPid) === process.pid) yield* removeFile(home.pidPath)
       yield* removeFile(home.socketPath)
     })

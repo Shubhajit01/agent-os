@@ -14,5 +14,12 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["test-preload.ts", "packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"]
+  "include": [
+    "test-preload.ts",
+    "lint",
+    "packages/*/src",
+    "packages/*/test",
+    "apps/*/src",
+    "apps/*/test"
+  ]
 }

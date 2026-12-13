@@ -3,5 +3,119 @@
   "files": { "includes": ["**", "!**/dist", "!**/node_modules", "!**/*.tsbuildinfo"] },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "javascript": { "formatter": { "semicolons": "asNeeded" } },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+  "plugins": [
+    {
+      "path": "./lint/no-real-home.grit",
+      "includes": ["packages/*/src/**", "apps/*/src/**"]
+    },
+    {
+      "path": "./lint/fs-write-via-guard.grit",
+      "includes": ["packages/*/src/**", "apps/*/src/**"]
+    },
+    {
+      "path": "./lint/no-effect-run.grit",
+      "includes": ["packages/*/src/**"]
+    },
+    {
+      "path": "./lint/transport-layer-name.grit",
+      "includes": ["packages/*/src/**", "apps/*/src/**"]
+    },
+    {
+      "path": "./lint/no-runsync-with-testclock.grit",
+      "includes": ["packages/*/test/**", "apps/*/test/**"]
+    }
+  ],
+  "linter": {
+    "enabled": true,
+    "rules": { "preset": "recommended" }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/*/src/**", "apps/*/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "bun": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun.",
+                  "child_process": "Use ChildProcessSpawner from effect/process.",
+                  "fs": "Use FileSystem from effect.",
+                  "fs/promises": "Use FileSystem from effect.",
+                  "net": "Use Socket / SocketServer from @effect/platform-bun.",
+                  "os": "Use an Effect service. Read paths from Home, never os.homedir().",
+                  "path": "Use Path from effect."
+                },
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun, not node:* modules."
+                  },
+                  {
+                    "group": [
+                      "*",
+                      "!effect",
+                      "!effect/**",
+                      "!@effect/**",
+                      "!@agent-os/**",
+                      "!.*",
+                      "!bun",
+                      "!child_process",
+                      "!fs",
+                      "!fs/promises",
+                      "!net",
+                      "!os",
+                      "!path",
+                      "!node:*",
+                      "!node:*/**"
+                    ],
+                    "message": "Third-party libraries stay behind our service interfaces: import them only in a live Layer file (*Live.ts)."
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Bun": "Use Effect platform services, not Bun.* APIs. Allowed only where Effect has no equivalent (with a biome-ignore reason).",
+                  "process": "Use Config for env vars and Effect services for the rest. Allowed only where Effect has no equivalent (with a biome-ignore reason)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/*/src/**/*Live.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "bun": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun.",
+                  "child_process": "Use ChildProcessSpawner from effect/process.",
+                  "fs": "Use FileSystem from effect.",
+                  "fs/promises": "Use FileSystem from effect.",
+                  "net": "Use Socket / SocketServer from @effect/platform-bun.",
+                  "os": "Use an Effect service. Read paths from Home, never os.homedir().",
+                  "path": "Use Path from effect."
+                },
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun, not node:* modules."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

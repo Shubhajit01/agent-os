@@ -7,3 +7,4 @@
 - Workflow: domain first. Write service interfaces, get owner approval, then write Layers.
   Do not write live Layers without approval. Read docs/daemon-plan.md first.
 - Checks: `bun run check` and `bun test` must pass.
+- Lint rules from past lessons: see lint/README.md. Allow an exception only with a `biome-ignore` reason.

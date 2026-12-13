@@ -1,0 +1,10 @@
+// Only modules approved to write may call FileSystem write methods. Each one first
+// checks the DeviceGuard (ensureReady or allowWrite). The receiver must start in lower
+// case (`fs.remove`), so module functions such as `HashMap.remove` do not match.
+language js
+
+`$fs.$method($args)` where {
+  $method <: r"^writeFile$|^writeFileString$|^makeDirectory$|^makeTempDirectory$|^makeTempDirectoryScoped$|^makeTempFile$|^makeTempFileScoped$|^symlink$|^link$|^chmod$|^chown$|^truncate$|^rename$|^copy$|^copyFile$|^utimes$|^remove$|^open$|^sink$",
+  $fs <: r"^[a-z][A-Za-z0-9_]*$",
+  register_diagnostic(span=$method, message="This writes to disk. Only modules approved to write (behind the DeviceGuard) may do it.")
+}
