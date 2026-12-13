@@ -1,5 +1,5 @@
 import { BunSocket } from "@effect/platform-bun"
-import { Deferred, Effect, FileSystem, Layer, Ref, Scope } from "effect"
+import { Deferred, Effect, FileSystem, Layer, Random, Ref, Scope } from "effect"
 import { Home } from "./Home.ts"
 import { DaemonAlreadyRunning, Lifecycle } from "./Lifecycle.ts"
 
@@ -36,7 +36,7 @@ const SIGNALS = ["SIGINT", "SIGTERM"] as const
  * - A daemon that answers on the socket wins: `acquire` fails with `DaemonAlreadyRunning`.
  * - A pid file of a live process also wins (a daemon that starts now, or one in this process).
  * - Else the socket and pid file are stale: `acquire` removes them and writes its own pid file.
- *   The pid file is created with `wx`, so two starts cannot both take the lock.
+ *   The pid file is created by an atomic hard link, so two starts cannot both take the lock.
  * The Layer's scope removes the pid file and socket when it closes, if `acquire` took the lock.
  * SIGINT and SIGTERM complete `awaitShutdown`, as `requestShutdown` does.
  */
@@ -59,17 +59,26 @@ export const LifecycleLive = Layer.effect(
       // biome-ignore lint/plugin/fs-write-via-guard: pid file and socket in home; runs after guard.ensureReady (PlatformLive)
       fs.remove(path, { force: true }).pipe(Effect.orDie)
 
-    /** Creates the pid file only when it does not exist (`wx`). False when it exists. */
+    /**
+     * Creates the pid file only when it does not exist. False when it exists.
+     * The pid goes to a temp file first, then a hard link puts it at `pidPath`. The link is atomic
+     * and fails when `pidPath` exists, so a reader never sees an empty pid file. (With a `wx`
+     * write, open and write are two steps: a second start could read "", think the file is stale,
+     * remove it and take the lock too.)
+     */
     // biome-ignore-start lint/plugin/fs-write-via-guard: pid file in home; runs after guard.ensureReady (PlatformLive)
     // biome-ignore-start lint/style/noRestrictedGlobals: Effect has no API for this (own pid)
-    const createPidFile: Effect.Effect<boolean> = fs
-      .writeFileString(home.pidPath, `${process.pid}\n`, { flag: "wx", mode: 0o600 })
-      .pipe(
+    const createPidFile: Effect.Effect<boolean> = Effect.gen(function* () {
+      const tmp = `${home.pidPath}.${process.pid}.${yield* Random.nextIntBetween(0, 2 ** 31)}`
+      yield* fs.writeFileString(tmp, `${process.pid}\n`, { flag: "wx", mode: 0o600 })
+      return yield* fs.link(tmp, home.pidPath).pipe(
         Effect.as(true),
         Effect.catchTag("PlatformError", (e) =>
-          e.reason._tag === "AlreadyExists" ? Effect.succeed(false) : Effect.die(e),
+          e.reason._tag === "AlreadyExists" ? Effect.succeed(false) : Effect.fail(e),
         ),
+        Effect.ensuring(removeFile(tmp)),
       )
+    }).pipe(Effect.orDie)
     // biome-ignore-end lint/style/noRestrictedGlobals: end of pid file block
     // biome-ignore-end lint/plugin/fs-write-via-guard: end of pid file block
 
