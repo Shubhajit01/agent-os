@@ -1,7 +1,7 @@
 # Daemon plan: user journey, modules, services
 
-Status: service interfaces only. No live Layers yet. The owner approves the interfaces
-before any Layer is written.
+Status: slice 1 is live. Slice 2 (forge connection) has interfaces only. The owner approves
+the interfaces before any Layer is written.
 
 ## Workflow (owner's rule)
 
@@ -76,9 +76,10 @@ sequenceDiagram
   CLI->>D: daemon.status
   D-->>CLI: version, pid, deviceId
   U->>CLI: agent-os forge setup
-  CLI->>D: forge.setup gitea
-  D->>S: ForgeSetup.setup: start Gitea in Docker, store token
-  D-->>CLI: ForgeStatus reachable
+  CLI->>D: forge.setup gitea, target Local
+  D->>S: ForgeSetup.setup: LocalGitea.start, issueToken, ForgeProbe.check, ForgeConfig.save
+  D-->>CLI: ForgeStatus reachable, authenticated
+  Note over CLI,S: details in "Slice 2: forge connection"
   U->>CLI: agent-os init, in a git repo
   CLI->>D: project.init path
   D->>S: Projects.init: Git.isRepo, IdGenerator, KeyStore
@@ -314,6 +315,197 @@ in `platform/`.
 6. Tests never touch the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and setup
    refuses the real `$HOME/.agent-os` under `bun test`.
 
+## Slice 2: forge connection
+
+Goal: the user connects this device to a forge, the token stays on this device only, and the
+daemon can show at any time that it can reach the forge and that the token works.
+Phase 1: one forge per device, Gitea only.
+
+### What the user does
+
+| Command                                          | RPC                             | What happens                                                   |
+| ------------------------------------------------ | ------------------------------- | -------------------------------------------------------------- |
+| `agent-os forge setup`                           | `forge.setup`                   | Local mode: Agent OS runs Gitea in Docker and makes the token. |
+| `agent-os forge setup --url <url>`               | `forge.setup`                   | External mode: the CLI asks for the token (hidden input).      |
+| `agent-os forge setup --url <url> --token-stdin` | `forge.setup`                   | Same, for scripts: `echo $T \| agent-os forge setup ...`.      |
+| `agent-os forge status`                          | `forge.status`                  | Saved connection, container state, live check.                 |
+| `agent-os forge disconnect [--stop]`             | `forge.disconnect`              | Forgets the connection and token. `--stop` stops local Gitea.  |
+| `agent-os status`                                | `daemon.status`, `forge.status` | Adds one forge line to the daemon status.                      |
+
+The token is never a plain flag value, so it is not in the shell history or `ps`.
+
+### Where data lives
+
+| Data              | Place                                   | Mode       | Written by                     |
+| ----------------- | --------------------------------------- | ---------- | ------------------------------ |
+| `ForgeConnection` | `~/.agent-os/forge.json`                | 0600       | `ForgeConfig`                  |
+| Token             | `~/.agent-os/secrets/forge/gitea`       | 0600, 0700 | `SecretStore`                  |
+| Local Gitea data  | `~/.agent-os/forge/gitea/` (bind mount) | 0700       | Docker; folder via DeviceGuard |
+
+Rules for the token: it is `Redacted` in every type, so logs and errors print `<redacted>`.
+It never goes into events, `forge.json`, the forge, or a CLI flag.
+
+### Services
+
+| Service       | Interface                                             | Live Layer (after approval)                            |
+| ------------- | ----------------------------------------------------- | ------------------------------------------------------ |
+| `SecretStore` | `set`, `get`, `remove` by `SecretKey`                 | `SecretStoreLive`: one 0600 file per key               |
+| `ForgeConfig` | `get`, `save`, `remove` (connection + token)          | `ForgeConfigLive`: `forge.json` + `SecretStore`        |
+| `ForgeProbe`  | `check({ provider, url, token })`, never fails        | `ForgeProbeLive`: Effect `HttpClient`                  |
+| `LocalGitea`  | `state`, `start`, `issueToken`, `stop`                | `LocalGiteaLive`: `docker` CLI via ChildProcessSpawner |
+| `ForgeSetup`  | `setup({ provider, target })`, `status`, `disconnect` | `ForgeSetupLive`: uses the four above + `ToolProbe`    |
+
+Errors (`forge/Errors.ts`): `ForgeConfigError`, `ForgeAlreadyConnected`, `ForgeNotConnected`,
+`DockerUnavailable`, `LocalGiteaError` (with the failed step), `ForgeUnreachable`,
+`ForgeAuthFailed`. The RPC edge maps each to `ApiError` with `code` = the tag; the CLI prints
+the next step for each code.
+
+### Flow 2a. Set up a local Gitea
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant FS as ForgeSetup
+  participant S as Services
+  participant G as Gitea container
+  U->>CLI: agent-os forge setup
+  CLI->>D: forge.setup provider gitea, target Local
+  D->>FS: ForgeSetup.setup
+  FS->>S: ForgeConfig.get
+  alt saved and External
+    FS-->>D: ForgeAlreadyConnected
+  end
+  FS->>S: ToolProbe.find docker
+  alt no docker
+    FS-->>D: DockerUnavailable
+  end
+  FS->>S: LocalGitea.start
+  S->>S: DeviceGuard.allowWrite ~/.agent-os/forge/gitea, make folder 0700
+  S->>G: docker inspect, then docker run if absent, docker start if stopped
+  loop until ready or time limit
+    S->>G: ForgeProbe.check url, no token: GET /api/v1/version
+  end
+  alt saved token
+    FS->>S: ForgeProbe.check url, saved token
+  end
+  opt no saved token, or it does not work
+    FS->>S: LocalGitea.issueToken
+    S->>G: docker exec gitea admin user create agent-os, if missing
+    S->>G: docker exec gitea admin user generate-access-token --raw
+    FS->>S: ForgeProbe.check url, new token: GET /api/v1/user
+  end
+  FS->>S: ForgeConfig.save connection, token
+  S->>S: SecretStore.set forge/gitea, then write forge.json
+  FS-->>D: ForgeStatus
+  D-->>CLI: ForgeStatus
+  CLI-->>U: Connected to Gitea 1.x at http://127.0.0.1:3330 as agent-os
+```
+
+### Flow 2b. Connect a Gitea the user runs
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant FS as ForgeSetup
+  participant S as Services
+  U->>CLI: agent-os forge setup --url https://git.example.com
+  CLI-->>U: Token: (hidden input), or read from stdin with --token-stdin
+  CLI->>D: forge.setup provider gitea, target External url, token
+  D->>FS: ForgeSetup.setup
+  FS->>S: ForgeConfig.get
+  alt saved with another URL or mode
+    FS-->>D: ForgeAlreadyConnected
+  end
+  FS->>S: ForgeProbe.check url, token
+  alt not reachable
+    FS-->>D: ForgeUnreachable, nothing saved
+  else token refused
+    FS-->>D: ForgeAuthFailed, nothing saved
+  end
+  FS->>S: ForgeConfig.save
+  FS-->>D: ForgeStatus
+  D-->>CLI: ForgeStatus
+  CLI-->>U: Connected to Gitea at https://git.example.com as alice
+```
+
+### Flow 2c. Check the forge
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant FS as ForgeSetup
+  participant S as Services
+  U->>CLI: agent-os forge status, or agent-os status
+  CLI->>D: forge.status
+  D->>FS: ForgeSetup.status
+  FS->>S: ForgeConfig.get
+  alt nothing saved
+    FS-->>D: ForgeNotConnected
+    CLI-->>U: No forge. Run: agent-os forge setup
+  end
+  opt mode local
+    FS->>S: LocalGitea.state
+  end
+  FS->>S: ForgeProbe.check url, token
+  FS-->>D: ForgeStatus connection, check, container
+  D-->>CLI: ForgeStatus
+  CLI-->>U: url, user, reachable, authenticated, container state, problem if any
+```
+
+Status is read-only: it never starts the container. If the container is stopped, it says so
+and tells the user to run `agent-os forge setup` again.
+
+### Flow 2d. Disconnect
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant FS as ForgeSetup
+  participant S as Services
+  U->>CLI: agent-os forge disconnect --stop
+  CLI->>D: forge.disconnect stopLocal true
+  D->>FS: ForgeSetup.disconnect
+  FS->>S: ForgeConfig.get, else ForgeNotConnected
+  FS->>S: ForgeConfig.remove: delete forge.json, then SecretStore.remove forge/gitea
+  opt stopLocal and mode local
+    FS->>S: LocalGitea.stop: docker stop agent-os-gitea
+  end
+  D-->>CLI: ok
+  CLI-->>U: Disconnected. Gitea data is kept in ~/.agent-os/forge/gitea
+```
+
+### Library choices
+
+- Gitea HTTP calls: Effect `HttpClient` (`effect/http`, with `BunHttpClient` from
+  `@effect/platform-bun`). Already a dependency, typed, and testable with a fake client.
+  `gitea-js` (generated client, last release January 2025) is the choice to review for the
+  full `Forge` port later.
+- Docker: the `docker` CLI through Effect `ChildProcessSpawner`. It follows the user's Docker
+  context (Docker Desktop, Colima, OrbStack) with no setup. The other choice is the Engine API
+  over `BunHttpClient` on the Docker socket, but the socket path changes with the context.
+- Token on disk: a 0600 file behind `SecretStore`. An OS keychain Layer can replace it later.
+
+### PRs after approval (one Layer per PR)
+
+1. `SecretStoreLive` and tests (temp home).
+2. `ForgeConfigLive` and tests (with a memory `SecretStore`).
+3. `ForgeProbeLive` and tests (fake `HttpClient`).
+4. `LocalGiteaLive` and tests (fake `ChildProcessSpawner`; a real Docker test that skips
+   without Docker).
+5. `ForgeSetupLive` and tests (fakes for the four services above).
+6. RPC: `ForgeHandlersLive`; the server serves `DaemonCoreRpcs` and `ForgeRpcs`.
+7. CLI: `forge setup`, `forge status`, `forge disconnect`, and the forge line in `status`.
+
+PRs 1 to 4 do not depend on each other and can go in parallel.
+
 ## Packages
 
 | Package              | Holds                                                                |
@@ -327,7 +519,11 @@ in `platform/`.
 | Module      | Service                                                           | Kind                            | Journey  | Slice |
 | ----------- | ----------------------------------------------------------------- | ------------------------------- | -------- | ----- |
 | platform    | `Home`, `DeviceIdentity`, `IdGenerator`, `Lifecycle`, `ToolProbe` | infra                           | 1, 2, 11 | 1     |
+| platform    | `SecretStore`                                                     | infra (device-only secrets)     | 3        | 2     |
 | forge       | `ForgeSetup`                                                      | use case                        | 3        | 2     |
+| forge       | `ForgeConfig`                                                     | infra (`forge.json` + token)    | 3        | 2     |
+| forge       | `ForgeProbe`                                                      | port (Gitea HTTP API)           | 3        | 2     |
+| forge       | `LocalGitea`                                                      | port (docker CLI)               | 3        | 2     |
 | forge       | `Forge`                                                           | port (fake, Gitea, GitHub)      | 3, 8, 9  | 2     |
 | forge       | `Outbox`                                                          | infra                           | 8, 9, 11 | 6     |
 | git         | `Git`                                                             | port (git CLI)                  | 4, 8     | 3, 6  |
@@ -371,7 +567,9 @@ Rules:
 ## Slices (implementation order, after approval)
 
 1. Install, start: platform Layers, RPC server on a Unix socket, CLI.
-2. Forge: fake + Gitea `Forge`, `ForgeSetup`.
+2. Forge connection: `SecretStore`, `ForgeConfig`, `ForgeProbe`, `LocalGitea`, `ForgeSetup`,
+   RPC and CLI. See "Slice 2: forge connection". The `Forge` port (fake + Gitea) comes in the
+   slice that first calls it (`ensureRepo` in slice 3, issues and PRs in slice 6).
 3. Init: canonical JSON + ed25519 `Signer`, `KeyStore`, `EventStore`, `Projector`, `Projects`.
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
 5. Requirement and discussion.
