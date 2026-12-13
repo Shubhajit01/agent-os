@@ -30,166 +30,235 @@ before any Layer is written.
 | 11  | Restart or crash     | automatic recovery on start                    |
 | 12  | Upgrade or remove    | `agent-os upgrade`, `agent-os uninstall`       |
 
-## User flows
+## User flows by use case
 
-Each chart shows one journey step. Boxes name the service that does the work, so you can
-find it in `packages/daemon/src`. Rounded boxes are what the user does. Diamonds are checks.
+Each flow is one thing a user does. It shows the CLI command, the RPC it calls on the daemon
+(`DaemonRpcs` in `packages/protocol`), and the services that do the work
+(`packages/daemon/src`). The local GUI will call the same RPCs.
 
-### Overview: the whole journey
+| #   | Use case                      | CLI                                                          | RPC                                                                          |
+| --- | ----------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| 1   | First-time setup              | `doctor`, `daemon start`, `forge setup`, `init`, `agent add` | `daemon.doctor`, `daemon.status`, `forge.setup`, `project.init`, `agent.add` |
+| 2   | Add a requirement             | `req add "<text>"`                                           | `requirement.add`                                                            |
+| 3   | List and check requirements   | `req list`, `req show <id>`                                  | `requirement.list`, `requirement.get`                                        |
+| 4   | Answer a question             | `discuss`, `discuss answer <id> "<text>"`                    | `discussion.list`, `discussion.answer`                                       |
+| 5   | Watch tasks run               | `tasks`, `logs <task>`                                       | `task.list`, `task.logs` (stream)                                            |
+| 6   | Review and merge a PR         | merge in the forge, then `req show <id>`                     | none (Reconciler), then `requirement.get`                                    |
+| 7   | Change a requirement          | `req edit <id> "<text>"`                                     | `requirement.revise`                                                         |
+| 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                              |
+| 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
 
-```mermaid
-flowchart TD
-  A(["1 Install"]) --> B(["2 Start daemon"])
-  B --> C(["3 Connect forge"])
-  C --> D(["4 Init project"])
-  D --> E(["5 Connect agent"])
-  E --> F(["6 Give requirement"])
-  F --> G{"Clear?"}
-  G -- "no" --> H(["7 Answer questions"])
-  H --> F2["Compile again"]
-  F2 --> G
-  G -- "yes" --> I(["8 Watch plan run"])
-  I --> J(["9 Review and merge PRs"])
-  J --> K{"All tasks done?"}
-  K -- "no" --> I
-  K -- "yes" --> L(["Requirement done"])
-  J -. "user changes mind" .-> M(["10 Change requirement"])
-  M --> F2
-  B -. "crash or restart" .-> N(["11 Recover"])
-  N --> I
-```
+In every flow, a write goes through `EventLog.record`: check the schema, `Signer.sign`,
+`EventStore.append`, `Projector.apply`. The flows show it as one step.
 
-### 1-2. Install and start the daemon
-
-```mermaid
-flowchart TD
-  U1(["agent-os doctor"]) --> T["ToolProbe: find git, docker, ACP adapters"]
-  T --> T2{"git found?"}
-  T2 -- "no" --> X1["Show what is missing, exit 1"]
-  T2 -- "yes" --> OK1["Show report"]
-
-  U2(["agent-os daemon start"]) --> H["Home: resolve ~/.agent-os"]
-  H --> L{"Lifecycle.acquire: a daemon already answers?"}
-  L -- "yes" --> X2["DaemonAlreadyRunning"]
-  L -- "no, stale socket or pid" --> CL["Remove stale files"]
-  CL --> D["DeviceIdentity: load or make dmn_ id"]
-  L -- "no" --> D
-  D --> S["Start RPC server on daemon.sock"]
-  S --> R["Recovery flow, chart 11"]
-  R --> W["Wait for Lifecycle.awaitShutdown"]
-
-  U3(["agent-os status"]) --> RPC1["RPC daemon.status"]
-  U4(["agent-os daemon stop"]) --> RPC2["RPC daemon.shutdown"] --> W2["Lifecycle.requestShutdown, remove pid and socket"]
-```
-
-### 3. Connect a forge
-
-```mermaid
-flowchart TD
-  U(["agent-os forge setup"]) --> Q{"URL given?"}
-  Q -- "no" --> DK["ForgeSetup: start local Gitea in Docker"]
-  Q -- "yes" --> CN["ForgeSetup: connect to that Gitea"]
-  DK --> TK["Make access token, store on this device only"]
-  CN --> TK
-  TK --> P{"Forge reachable?"}
-  P -- "no" --> X["ForgeSetupError"]
-  P -- "yes" --> OK["forge.status shows it"]
-```
-
-### 4. Init a project
-
-```mermaid
-flowchart TD
-  U(["agent-os init, in a repo"]) --> G{"Git.isRepo?"}
-  G -- "no" --> X1["NotAGitRepo"]
-  G -- "yes" --> A{"Already has refs/agent-os/state?"}
-  A -- "yes" --> X2["ProjectAlreadyInitialized"]
-  A -- "no" --> ID["IdGenerator: new prj_ id"]
-  ID --> K["KeyStore: active key"]
-  K --> M["EventStore.init: write manifest with project id and trusted keys"]
-  M --> F["Forge.ensureRepo: link a forge repo"]
-  F --> C["Projector.rebuild: make cache.sqlite"]
-  C --> OK["Projects.list shows the project"]
-```
-
-### 5. Connect an agent
-
-```mermaid
-flowchart TD
-  U(["agent-os agent add claude"]) --> HS["AgentRuntime.handshake: run adapter, ACP initialize"]
-  HS --> Q{"Handshake OK?"}
-  Q -- "no" --> X["AgentStartError or AgentProtocolError"]
-  Q -- "yes" --> S["Agents.add: store config and protocol version"]
-  S --> OK["agent.list shows it"]
-```
-
-### 6-7. Give a requirement, answer questions
-
-```mermaid
-flowchart TD
-  U(["agent-os req add text"]) --> R["Requirements.add"]
-  R --> E1["EventLog.record requirement.created"]
-  E1 --> C["RequirementCompiler.compile, through the agent"]
-  C --> Q{"Result?"}
-  Q -- "Ambiguous" --> D["Discussions.open, one per question"]
-  D --> E2["EventLog.record discussion.opened"]
-  E2 --> O["Outbox: comment on the forge issue"]
-  O --> W(["User: agent-os discuss, answers"])
-  W --> A["Discussions.answer"]
-  A --> E3["EventLog.record discussion.resolved"]
-  E3 --> C
-  Q -- "Compiled" --> E4["EventLog.record requirement.compiled"]
-  E4 --> P["Plan flow, chart 8"]
-```
-
-### Every write: how an event is recorded
+### 1. First-time setup
 
 ```mermaid
 sequenceDiagram
-  participant UC as Use case
-  participant EL as EventLog
-  participant SG as Signer
-  participant ES as EventStore
-  participant PJ as Projector
-  UC->>EL: record(body, options)
-  EL->>EL: fill header, check schema
-  EL->>SG: sign(event)
-  SG-->>EL: signed event
-  EL->>ES: append(signed)
-  Note over ES: idempotent: same event again is a no-op
-  EL->>PJ: apply(signed)
-  Note over PJ: refuses a move that breaks an invariant
-  EL-->>UC: signed event
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: install binary, run agent-os doctor
+  CLI->>D: daemon.doctor
+  D->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
+  D-->>CLI: ToolCheck list
+  U->>CLI: agent-os daemon start
+  CLI->>S: Lifecycle.acquire, Home, DeviceIdentity
+  Note over S: makes ~/.agent-os and dmn_ id, starts RPC server
+  CLI->>D: daemon.status
+  D-->>CLI: version, pid, deviceId
+  U->>CLI: agent-os forge setup
+  CLI->>D: forge.setup gitea
+  D->>S: ForgeSetup.setup: start Gitea in Docker, store token
+  D-->>CLI: ForgeStatus reachable
+  U->>CLI: agent-os init, in a git repo
+  CLI->>D: project.init path
+  D->>S: Projects.init: Git.isRepo, IdGenerator, KeyStore
+  D->>S: EventStore.init manifest, Forge.ensureRepo, Projector.rebuild
+  D-->>CLI: ProjectSummary prj_ id
+  U->>CLI: agent-os agent add claude
+  CLI->>D: agent.add claude-agent-acp
+  D->>S: AgentRuntime.handshake, Agents.add
+  D-->>CLI: AgentSummary
+  CLI-->>U: Ready. Add a requirement next.
 ```
 
-### 8. Plan and run
+### 2. Add a requirement
 
 ```mermaid
-flowchart TD
-  CR["requirement.compiled"] --> PL["Planner.plan: task DAG"]
-  PL --> CY{"Cycle?"}
-  CY -- "yes" --> X["CycleDetected, plan again"]
-  CY -- "no" --> TP["EventLog.record task.planned per task"]
-  TP --> FI["Outbox: create forge issue per task"]
-  FI --> SC["Scheduler.tick"]
-  SC --> RD["ProjectState.readyTasks: deps done, no open discussion"]
-  RD --> N{"Any ready task?"}
-  N -- "no" --> SC
-  N -- "yes" --> CL["Claims.claim: lease"]
-  CL --> CQ{"Claimed?"}
-  CQ -- "already claimed or not claimable" --> SC
-  CQ -- "yes" --> WT["Git.addWorktree on agent-os/task/attempt"]
-  WT --> AG["AgentRuntime.open, prompt, stream to RunLog"]
-  AG --> HB["Claims.heartbeat while it runs"]
-  AG --> RS{"Outcome?"}
-  RS -- "changes" --> PR["Outbox: open PR"]
-  PR --> E1["task.pr.opened"]
-  RS -- "no change" --> E2["task.done, no-change record"]
-  RS -- "failed" --> E3["task.failed"]
-  E1 --> SC
-  E2 --> SC
-  E3 --> SC
-  U(["agent-os logs task"]) -.-> RL["RunLog.follow"]
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Background work
+  U->>CLI: agent-os req add "Add login with email"
+  CLI->>D: requirement.add project, text
+  D->>S: Requirements.add
+  S->>S: EventLog.record requirement.created
+  D-->>CLI: Requirement req_ id, status draft
+  CLI-->>U: Added req_..., compiling
+  Note over BG: runs after the reply
+  BG->>S: RequirementCompiler.compile via AgentRuntime
+  alt not clear
+    BG->>S: Discussions.open, EventLog.record discussion.opened
+    BG->>S: Outbox.enqueue forge comment
+    Note over U: status blocked, see flow 4
+  else clear
+    BG->>S: EventLog.record requirement.compiled
+    BG->>S: Planner.plan, EventLog.record task.planned per task
+    BG->>S: Outbox.enqueue forge issue per task
+    BG->>S: Scheduler.tick, see flow 5
+  end
+```
+
+### 3. List and check requirements
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: agent-os req list
+  CLI->>D: requirement.list project
+  D->>S: ProjectState.requirements
+  D-->>CLI: id, text, status, version per requirement
+  CLI-->>U: table of requirements
+  U->>CLI: agent-os req show req_...
+  CLI->>D: requirement.get project, requirement
+  D->>S: ProjectState.requirement
+  D->>S: ProjectState.tasks, filter by requirement
+  D->>S: ProjectState.openDiscussions, filter by requirement
+  D->>S: ProjectState.forgeLink per task
+  D-->>CLI: RequirementDetail
+  CLI-->>U: status, progress done of total, open questions, tasks with issue and PR links
+```
+
+### 4. Answer a question
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Background work
+  U->>CLI: agent-os discuss
+  CLI->>D: discussion.list project
+  D->>S: ProjectState.openDiscussions
+  D-->>CLI: question, requirement, blocked tasks
+  U->>CLI: agent-os discuss answer dsc_... "Use magic links"
+  CLI->>D: discussion.answer project, discussion, answer
+  D->>S: Discussions.answer
+  S->>S: EventLog.record discussion.resolved
+  D-->>CLI: Discussion resolved
+  BG->>S: RequirementCompiler.compile again, with the answer
+  Note over BG: then as flow 2: compile, plan, run
+  Note over S: blocked tasks become ready when no open discussion names them
+```
+
+### 5. Watch tasks run
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Scheduler loop
+  BG->>S: ProjectState.readyTasks
+  BG->>S: Claims.claim, EventLog.record task.claimed
+  BG->>S: TaskRunner.run: Git.addWorktree, AgentRuntime.open
+  BG->>S: RunLog.write per agent update
+  U->>CLI: agent-os tasks
+  CLI->>D: task.list project
+  D->>S: ProjectState.tasks
+  D-->>CLI: id, title, status, attempt
+  U->>CLI: agent-os logs tsk_...
+  CLI->>D: task.logs project, task
+  D->>S: RunLog.follow attempt
+  D-->>CLI: stream of RunLogLine
+  CLI-->>U: live agent output
+  BG->>S: Outbox.enqueue open PR, EventLog.record task.pr.opened
+  Note over U: task status in_review, see flow 6
+```
+
+### 6. Review and merge a PR
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant F as Forge web UI
+  participant BG as Reconciler timer
+  participant S as Services
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  U->>F: review the PR, merge it
+  BG->>S: Reconciler.reconcile
+  S->>S: Forge.getPullRequest per in_review task
+  S->>S: EventLog.record task.verified, task.done merged
+  Note over S: tasks that depend on it become ready
+  U->>CLI: agent-os req show req_...
+  CLI->>D: requirement.get
+  D-->>CLI: progress updated, status done when all tasks are done
+```
+
+### 7. Change a requirement
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  participant BG as Background work
+  U->>CLI: agent-os req edit req_... "Login with email and Google"
+  CLI->>D: requirement.revise project, requirement, text
+  D->>S: Requirements.revise
+  S->>S: EventLog.record requirement.revised, version + 1
+  D-->>CLI: Requirement, new version
+  BG->>S: ChangeManager.replaceSubtree
+  S->>S: collect finished work, EventLog.record subtree.discarded
+  Note over S: old unfinished tasks are frozen, done work is kept
+  BG->>S: compile and plan again, as flow 2
+```
+
+### 8. Daily start, or after a crash
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant S as Services
+  participant D as Daemon RPC
+  U->>CLI: agent-os daemon start
+  CLI->>S: Lifecycle.acquire, removes stale socket and pid
+  S->>S: Projector.verify, Projector.rebuild if it differs
+  S->>S: EventStore.sync
+  S->>S: Claims.expireStale, records attempt.abandoned
+  S->>S: Reconciler.reconcile, adopts PRs the log missed
+  S->>S: Outbox.drain, Scheduler.start
+  U->>CLI: agent-os status
+  CLI->>D: daemon.status
+  D-->>CLI: running, uptime
+```
+
+### 9. Stop the daemon
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: agent-os daemon stop
+  CLI->>D: daemon.shutdown
+  D->>S: Lifecycle.requestShutdown
+  S->>S: Scheduler.stop, Claims.release running attempts
+  S->>S: remove pid and socket
+  CLI-->>U: Daemon stopped
 ```
 
 ### Task lifecycle
@@ -217,51 +286,6 @@ stateDiagram-v2
     ready = planned, all deps done,
     no open discussion. Not stored.
   end note
-```
-
-### 9. Review and merge
-
-```mermaid
-flowchart TD
-  U(["User merges PR in the forge"]) --> T["Reconciler: on a timer and on start"]
-  T --> F["Forge.getPullRequest for each in_review task"]
-  F --> M{"PR state?"}
-  M -- "open" --> W["Wait"]
-  M -- "closed, not merged" --> FL["task.failed, can plan again"]
-  M -- "merged" --> V["task.verified"]
-  V --> D["task.done with PR and merge commit"]
-  D --> U2["Dependent tasks become ready"]
-```
-
-### 10. Change a requirement
-
-```mermaid
-flowchart TD
-  U(["agent-os req edit"]) --> R["Requirements.revise"]
-  R --> E1["requirement.revised, version + 1"]
-  E1 --> CM["ChangeManager.replaceSubtree"]
-  CM --> W["Collect finished work: commits, files, PRs"]
-  W --> E2["subtree.discarded with that record"]
-  E2 --> FZ["Old tasks are frozen forever"]
-  FZ --> C["Compile flow, chart 6-7"]
-  C --> P["Planner.plan with finished work as context"]
-```
-
-### 11. Restart or crash recovery
-
-```mermaid
-flowchart TD
-  S["Daemon starts"] --> V["Projector.verify: cache equals fresh replay?"]
-  V -- "no" --> RB["Projector.rebuild"]
-  V -- "yes" --> SY
-  RB --> SY["EventStore.sync: push local events, fetch remote"]
-  SY --> EX["Claims.expireStale: attempt.abandoned for dead leases"]
-  EX --> RC["Reconciler.reconcile"]
-  RC --> AD{"PR on forge that the log does not know?"}
-  AD -- "yes" --> AE["Find by branch name, record task.pr.opened"]
-  AD -- "no" --> OB
-  AE --> OB["Outbox.drain: send pending forge calls"]
-  OB --> SC["Scheduler.start"]
 ```
 
 ## Packages
