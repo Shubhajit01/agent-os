@@ -30,6 +30,240 @@ before any Layer is written.
 | 11  | Restart or crash     | automatic recovery on start                    |
 | 12  | Upgrade or remove    | `agent-os upgrade`, `agent-os uninstall`       |
 
+## User flows
+
+Each chart shows one journey step. Boxes name the service that does the work, so you can
+find it in `packages/daemon/src`. Rounded boxes are what the user does. Diamonds are checks.
+
+### Overview: the whole journey
+
+```mermaid
+flowchart TD
+  A(["1 Install"]) --> B(["2 Start daemon"])
+  B --> C(["3 Connect forge"])
+  C --> D(["4 Init project"])
+  D --> E(["5 Connect agent"])
+  E --> F(["6 Give requirement"])
+  F --> G{"Clear?"}
+  G -- "no" --> H(["7 Answer questions"])
+  H --> F2["Compile again"]
+  F2 --> G
+  G -- "yes" --> I(["8 Watch plan run"])
+  I --> J(["9 Review and merge PRs"])
+  J --> K{"All tasks done?"}
+  K -- "no" --> I
+  K -- "yes" --> L(["Requirement done"])
+  J -. "user changes mind" .-> M(["10 Change requirement"])
+  M --> F2
+  B -. "crash or restart" .-> N(["11 Recover"])
+  N --> I
+```
+
+### 1-2. Install and start the daemon
+
+```mermaid
+flowchart TD
+  U1(["agent-os doctor"]) --> T["ToolProbe: find git, docker, ACP adapters"]
+  T --> T2{"git found?"}
+  T2 -- "no" --> X1["Show what is missing, exit 1"]
+  T2 -- "yes" --> OK1["Show report"]
+
+  U2(["agent-os daemon start"]) --> H["Home: resolve ~/.agent-os"]
+  H --> L{"Lifecycle.acquire: a daemon already answers?"}
+  L -- "yes" --> X2["DaemonAlreadyRunning"]
+  L -- "no, stale socket or pid" --> CL["Remove stale files"]
+  CL --> D["DeviceIdentity: load or make dmn_ id"]
+  L -- "no" --> D
+  D --> S["Start RPC server on daemon.sock"]
+  S --> R["Recovery flow, chart 11"]
+  R --> W["Wait for Lifecycle.awaitShutdown"]
+
+  U3(["agent-os status"]) --> RPC1["RPC daemon.status"]
+  U4(["agent-os daemon stop"]) --> RPC2["RPC daemon.shutdown"] --> W2["Lifecycle.requestShutdown, remove pid and socket"]
+```
+
+### 3. Connect a forge
+
+```mermaid
+flowchart TD
+  U(["agent-os forge setup"]) --> Q{"URL given?"}
+  Q -- "no" --> DK["ForgeSetup: start local Gitea in Docker"]
+  Q -- "yes" --> CN["ForgeSetup: connect to that Gitea"]
+  DK --> TK["Make access token, store on this device only"]
+  CN --> TK
+  TK --> P{"Forge reachable?"}
+  P -- "no" --> X["ForgeSetupError"]
+  P -- "yes" --> OK["forge.status shows it"]
+```
+
+### 4. Init a project
+
+```mermaid
+flowchart TD
+  U(["agent-os init, in a repo"]) --> G{"Git.isRepo?"}
+  G -- "no" --> X1["NotAGitRepo"]
+  G -- "yes" --> A{"Already has refs/agent-os/state?"}
+  A -- "yes" --> X2["ProjectAlreadyInitialized"]
+  A -- "no" --> ID["IdGenerator: new prj_ id"]
+  ID --> K["KeyStore: active key"]
+  K --> M["EventStore.init: write manifest with project id and trusted keys"]
+  M --> F["Forge.ensureRepo: link a forge repo"]
+  F --> C["Projector.rebuild: make cache.sqlite"]
+  C --> OK["Projects.list shows the project"]
+```
+
+### 5. Connect an agent
+
+```mermaid
+flowchart TD
+  U(["agent-os agent add claude"]) --> HS["AgentRuntime.handshake: run adapter, ACP initialize"]
+  HS --> Q{"Handshake OK?"}
+  Q -- "no" --> X["AgentStartError or AgentProtocolError"]
+  Q -- "yes" --> S["Agents.add: store config and protocol version"]
+  S --> OK["agent.list shows it"]
+```
+
+### 6-7. Give a requirement, answer questions
+
+```mermaid
+flowchart TD
+  U(["agent-os req add text"]) --> R["Requirements.add"]
+  R --> E1["EventLog.record requirement.created"]
+  E1 --> C["RequirementCompiler.compile, through the agent"]
+  C --> Q{"Result?"}
+  Q -- "Ambiguous" --> D["Discussions.open, one per question"]
+  D --> E2["EventLog.record discussion.opened"]
+  E2 --> O["Outbox: comment on the forge issue"]
+  O --> W(["User: agent-os discuss, answers"])
+  W --> A["Discussions.answer"]
+  A --> E3["EventLog.record discussion.resolved"]
+  E3 --> C
+  Q -- "Compiled" --> E4["EventLog.record requirement.compiled"]
+  E4 --> P["Plan flow, chart 8"]
+```
+
+### Every write: how an event is recorded
+
+```mermaid
+sequenceDiagram
+  participant UC as Use case
+  participant EL as EventLog
+  participant SG as Signer
+  participant ES as EventStore
+  participant PJ as Projector
+  UC->>EL: record(body, options)
+  EL->>EL: fill header, check schema
+  EL->>SG: sign(event)
+  SG-->>EL: signed event
+  EL->>ES: append(signed)
+  Note over ES: idempotent: same event again is a no-op
+  EL->>PJ: apply(signed)
+  Note over PJ: refuses a move that breaks an invariant
+  EL-->>UC: signed event
+```
+
+### 8. Plan and run
+
+```mermaid
+flowchart TD
+  CR["requirement.compiled"] --> PL["Planner.plan: task DAG"]
+  PL --> CY{"Cycle?"}
+  CY -- "yes" --> X["CycleDetected, plan again"]
+  CY -- "no" --> TP["EventLog.record task.planned per task"]
+  TP --> FI["Outbox: create forge issue per task"]
+  FI --> SC["Scheduler.tick"]
+  SC --> RD["ProjectState.readyTasks: deps done, no open discussion"]
+  RD --> N{"Any ready task?"}
+  N -- "no" --> SC
+  N -- "yes" --> CL["Claims.claim: lease"]
+  CL --> CQ{"Claimed?"}
+  CQ -- "already claimed or not claimable" --> SC
+  CQ -- "yes" --> WT["Git.addWorktree on agent-os/task/attempt"]
+  WT --> AG["AgentRuntime.open, prompt, stream to RunLog"]
+  AG --> HB["Claims.heartbeat while it runs"]
+  AG --> RS{"Outcome?"}
+  RS -- "changes" --> PR["Outbox: open PR"]
+  PR --> E1["task.pr.opened"]
+  RS -- "no change" --> E2["task.done, no-change record"]
+  RS -- "failed" --> E3["task.failed"]
+  E1 --> SC
+  E2 --> SC
+  E3 --> SC
+  U(["agent-os logs task"]) -.-> RL["RunLog.follow"]
+```
+
+### Task lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> planned: task.planned
+  planned --> claimed: task.claimed
+  claimed --> planned: task.released or lease expired
+  claimed --> running: attempt.started
+  running --> planned: attempt.abandoned
+  running --> in_review: task.pr.opened
+  running --> done: task.done no-change
+  running --> failed: task.failed
+  in_review --> verified: task.verified
+  verified --> done: task.done merged
+  planned --> discarded: subtree.discarded
+  claimed --> discarded: subtree.discarded
+  running --> discarded: subtree.discarded
+  in_review --> discarded: subtree.discarded
+  done --> [*]
+  failed --> [*]
+  discarded --> [*]
+  note right of planned
+    ready = planned, all deps done,
+    no open discussion. Not stored.
+  end note
+```
+
+### 9. Review and merge
+
+```mermaid
+flowchart TD
+  U(["User merges PR in the forge"]) --> T["Reconciler: on a timer and on start"]
+  T --> F["Forge.getPullRequest for each in_review task"]
+  F --> M{"PR state?"}
+  M -- "open" --> W["Wait"]
+  M -- "closed, not merged" --> FL["task.failed, can plan again"]
+  M -- "merged" --> V["task.verified"]
+  V --> D["task.done with PR and merge commit"]
+  D --> U2["Dependent tasks become ready"]
+```
+
+### 10. Change a requirement
+
+```mermaid
+flowchart TD
+  U(["agent-os req edit"]) --> R["Requirements.revise"]
+  R --> E1["requirement.revised, version + 1"]
+  E1 --> CM["ChangeManager.replaceSubtree"]
+  CM --> W["Collect finished work: commits, files, PRs"]
+  W --> E2["subtree.discarded with that record"]
+  E2 --> FZ["Old tasks are frozen forever"]
+  FZ --> C["Compile flow, chart 6-7"]
+  C --> P["Planner.plan with finished work as context"]
+```
+
+### 11. Restart or crash recovery
+
+```mermaid
+flowchart TD
+  S["Daemon starts"] --> V["Projector.verify: cache equals fresh replay?"]
+  V -- "no" --> RB["Projector.rebuild"]
+  V -- "yes" --> SY
+  RB --> SY["EventStore.sync: push local events, fetch remote"]
+  SY --> EX["Claims.expireStale: attempt.abandoned for dead leases"]
+  EX --> RC["Reconciler.reconcile"]
+  RC --> AD{"PR on forge that the log does not know?"}
+  AD -- "yes" --> AE["Find by branch name, record task.pr.opened"]
+  AD -- "no" --> OB
+  AE --> OB["Outbox.drain: send pending forge calls"]
+  OB --> SC["Scheduler.start"]
+```
+
 ## Packages
 
 | Package              | Holds                                                                |
