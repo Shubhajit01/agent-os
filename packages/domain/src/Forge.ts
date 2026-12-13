@@ -12,10 +12,10 @@ export type ForgeProvider = typeof ForgeProvider.Type
 
 /**
  * Who runs the forge server.
- * - `local`: Agent OS runs Gitea in Docker on this device and made its token.
- * - `external`: the user gave a URL and a token for a server Agent OS does not run.
+ * - `managed`: Agent OS runs Gitea in a Docker container on this device and made its token.
+ * - `external`: the user runs the server (on this device or not) and gave a URL and a token.
  */
-export const ForgeMode = Schema.Literals(["local", "external"])
+export const ForgeMode = Schema.Literals(["managed", "external"])
 export type ForgeMode = typeof ForgeMode.Type
 
 /** An http(s) URL without a trailing slash, such as `http://127.0.0.1:3330`. */
@@ -39,7 +39,7 @@ export type ForgeConnection = typeof ForgeConnection.Type
  * The result of one live check of a forge: can the daemon reach it, and does the token work.
  * A check never fails: a problem is a value here, so `status` can always show it.
  */
-export const ForgeCheck = Schema.Struct({
+export const ForgeHealth = Schema.Struct({
   reachable: Schema.Boolean,
   /** True only when the forge accepted the token. */
   authenticated: Schema.Boolean,
@@ -50,21 +50,21 @@ export const ForgeCheck = Schema.Struct({
   problem: Schema.optionalKey(Schema.String),
   checkedAt: Schema.DateTimeUtcFromString,
 })
-export type ForgeCheck = typeof ForgeCheck.Type
+export type ForgeHealth = typeof ForgeHealth.Type
 
-/** The state of the Gitea container that Agent OS runs in local mode. */
-export const LocalForgeState = Schema.Literals([
-  "absent", // no container named agent-os-gitea
+/** The state of the forge container that Agent OS runs in managed mode. */
+export const LocalForgeContainerState = Schema.Literals([
+  "absent", // Agent OS has not made the container yet
   "stopped", // the container exists and is not running
   "running",
 ])
-export type LocalForgeState = typeof LocalForgeState.Type
+export type LocalForgeContainerState = typeof LocalForgeContainerState.Type
 
-/** What `agent-os forge status` shows: the saved connection and a live check of it. */
+/** What `agent-os forge status` shows: the saved connection and its live health. */
 export const ForgeStatus = Schema.Struct({
   connection: ForgeConnection,
-  check: ForgeCheck,
-  /** Only in local mode. */
-  container: Schema.optionalKey(LocalForgeState),
+  health: ForgeHealth,
+  /** Only in managed mode. */
+  container: Schema.optionalKey(LocalForgeContainerState),
 })
 export type ForgeStatus = typeof ForgeStatus.Type

@@ -1,6 +1,6 @@
 import { Context, type Effect, Schema } from "effect"
 
-export class ForgeError extends Schema.TaggedError<ForgeError>()("ForgeError", {
+export class ForgeApiError extends Schema.TaggedError<ForgeApiError>()("ForgeApiError", {
   operation: Schema.String,
   reason: Schema.String,
   retryable: Schema.Boolean,
@@ -19,21 +19,23 @@ export interface PullRequest {
 }
 
 /**
- * Provider port for a forge (ADR-6, ADR-7): issues are tasks, PRs are results,
+ * The forge's own API, used after the connection exists (slices 3 and 6). Provider port (ADR-6, ADR-7): issues are tasks, PRs are results,
  * comments carry discussions. Adapters: fake (tests), Gitea (Phase 1), GitHub (later).
  * Every write takes an idempotency key so that a retry never makes a second copy (invariant 9).
  */
-export class Forge extends Context.Service<
-  Forge,
+export class ForgeApi extends Context.Service<
+  ForgeApi,
   {
     readonly provider: "gitea" | "github"
-    readonly ensureRepo: (repo: RepoRef) => Effect.Effect<{ readonly cloneUrl: string }, ForgeError>
+    readonly ensureRepo: (
+      repo: RepoRef,
+    ) => Effect.Effect<{ readonly cloneUrl: string }, ForgeApiError>
     readonly createIssue: (input: {
       readonly repo: RepoRef
       readonly title: string
       readonly body: string
       readonly idempotencyKey: string
-    }) => Effect.Effect<{ readonly number: number }, ForgeError>
+    }) => Effect.Effect<{ readonly number: number }, ForgeApiError>
     readonly openPullRequest: (input: {
       readonly repo: RepoRef
       readonly branch: string
@@ -41,21 +43,21 @@ export class Forge extends Context.Service<
       readonly title: string
       readonly body: string
       readonly idempotencyKey: string
-    }) => Effect.Effect<PullRequest, ForgeError>
+    }) => Effect.Effect<PullRequest, ForgeApiError>
     readonly comment: (input: {
       readonly repo: RepoRef
       readonly issue: number
       readonly body: string
       readonly idempotencyKey: string
-    }) => Effect.Effect<void, ForgeError>
+    }) => Effect.Effect<void, ForgeApiError>
     /** Reconciliation finds a PR by the branch name, which holds the task ID and attempt. */
     readonly findPullRequestByBranch: (
       repo: RepoRef,
       branch: string,
-    ) => Effect.Effect<PullRequest | undefined, ForgeError>
+    ) => Effect.Effect<PullRequest | undefined, ForgeApiError>
     readonly getPullRequest: (
       repo: RepoRef,
       number: number,
-    ) => Effect.Effect<PullRequest, ForgeError>
+    ) => Effect.Effect<PullRequest, ForgeApiError>
   }
->()("@agent-os/daemon/forge/Forge") {}
+>()("@agent-os/daemon/forge/ForgeApi") {}

@@ -54,7 +54,7 @@ export class DaemonCoreRpcs extends RpcGroup.make(
 // Step 3: forge (slice 2)
 /** Where the forge is. The token crosses the local socket as text and is `Redacted` on both ends. */
 export const ForgeTarget = Schema.Union([
-  Schema.TaggedStruct("Local", {}),
+  Schema.TaggedStruct("Managed", {}),
   Schema.TaggedStruct("External", {
     url: ForgeUrl,
     token: Schema.RedactedFromValue(Schema.NonEmptyString),
@@ -64,8 +64,8 @@ export type ForgeTarget = typeof ForgeTarget.Type
 
 /**
  * The forge API. Errors are `ApiError` with `code` = the daemon error tag
- * (`ForgeAlreadyConnected`, `ForgeNotConnected`, `DockerUnavailable`, `LocalGiteaError`,
- * `ForgeUnreachable`, `ForgeAuthFailed`, `ForgeConfigError`); the CLI explains each code.
+ * (`ForgeAlreadyConnected`, `ForgeNotConnected`, `DockerUnavailable`, `LocalForgeContainerError`,
+ * `ForgeUnreachable`, `ForgeAuthFailed`, `ForgeConnectionStoreError`); the CLI explains each code.
  */
 export class ForgeRpcs extends RpcGroup.make(
   Rpc.make("forge.setup", {
@@ -74,10 +74,8 @@ export class ForgeRpcs extends RpcGroup.make(
     error: ApiError,
   }),
   Rpc.make("forge.status", { success: ForgeStatus, error: ApiError }),
-  Rpc.make("forge.disconnect", {
-    payload: { stopLocal: Schema.Boolean },
-    error: ApiError,
-  }),
+  /** In managed mode it also stops the Gitea container; the data is kept. */
+  Rpc.make("forge.disconnect", { error: ApiError }),
 ) {}
 
 // Step 4: project

@@ -6,9 +6,12 @@ import { Schema } from "effect"
  */
 
 /** `forge.json` or the token cannot be read or written. */
-export class ForgeConfigError extends Schema.TaggedError<ForgeConfigError>()("ForgeConfigError", {
-  reason: Schema.String,
-}) {}
+export class ForgeConnectionStoreError extends Schema.TaggedError<ForgeConnectionStoreError>()(
+  "ForgeConnectionStoreError",
+  {
+    reason: Schema.String,
+  },
+) {}
 
 /** The device is already connected to another forge. Run `agent-os forge disconnect` first. */
 export class ForgeAlreadyConnected extends Schema.TaggedError<ForgeAlreadyConnected>()(
@@ -29,10 +32,13 @@ export class DockerUnavailable extends Schema.TaggedError<DockerUnavailable>()(
 ) {}
 
 /** A step of the local Gitea failed (pull, create, start, wait for ready, make user or token). */
-export class LocalGiteaError extends Schema.TaggedError<LocalGiteaError>()("LocalGiteaError", {
-  step: Schema.Literals(["inspect", "pull", "create", "start", "ready", "user", "token", "stop"]),
-  reason: Schema.String,
-}) {}
+export class LocalForgeContainerError extends Schema.TaggedError<LocalForgeContainerError>()(
+  "LocalForgeContainerError",
+  {
+    step: Schema.Literals(["inspect", "pull", "create", "start", "ready", "user", "token", "stop"]),
+    reason: Schema.String,
+  },
+) {}
 
 /** Setup found no forge at the URL. Nothing was saved. */
 export class ForgeUnreachable extends Schema.TaggedError<ForgeUnreachable>()("ForgeUnreachable", {
