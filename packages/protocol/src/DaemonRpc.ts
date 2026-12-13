@@ -29,6 +29,7 @@ export const DaemonStatus = Schema.Struct({
   pid: Schema.Number,
   startedAt: Schema.DateTimeUtcFromString,
   deviceId: Schema.String,
+  deviceName: Schema.String,
   home: Schema.String,
 })
 export type DaemonStatus = typeof DaemonStatus.Type
