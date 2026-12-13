@@ -320,6 +320,11 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
         // Every file Gitea made in the data folder belongs to this user (rootless image).
         const notOurs = Bun.spawnSync(["find", root, "!", "-user", String(process.getuid?.())])
         expect(notOurs.stdout.toString().trim()).toBe("")
+      } catch (e) {
+        // Show why Gitea did not start, then fail.
+        console.error(Bun.spawnSync(["docker", "logs", "--tail", "60", name]).stderr.toString())
+        console.error(Bun.spawnSync(["docker", "logs", "--tail", "60", name]).stdout.toString())
+        throw e
       } finally {
         Bun.spawnSync(["docker", "rm", "--force", name], { stdout: "ignore", stderr: "ignore" })
       }
