@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { type Duration, Effect, Exit, Fiber, Layer, Schema } from "effect"
 import { DaemonClient } from "../../src/api/DaemonClient.ts"
-import { makeDaemonClientLive } from "../../src/api/DaemonClientLive.ts"
+import { makeDaemonClientSocket } from "../../src/api/DaemonClientSocket.ts"
 import { serveDaemon } from "../../src/api/DaemonMain.ts"
 import { Consent, DeviceGuard } from "../../src/platform/DeviceGuard.ts"
 import { DeviceGuardLive } from "../../src/platform/DeviceGuardLive.ts"
@@ -41,7 +41,7 @@ const run = <A, E>(
 ) =>
   Effect.runPromiseExit(
     effect.pipe(
-      Effect.provide(makeDaemonClientLive({ callTimeout }).pipe(Layer.provide(env(root)))),
+      Effect.provide(makeDaemonClientSocket({ callTimeout }).pipe(Layer.provide(env(root)))),
     ),
   )
 
@@ -52,7 +52,7 @@ const startServer = Effect.gen(function* () {
   return fiber
 })
 
-describe("DaemonClientLive", () => {
+describe("DaemonClientSocket", () => {
   test("no daemon: isRunning is false and calls fail with DaemonNotRunning", async () => {
     const exit = await run(
       Effect.gen(function* () {
