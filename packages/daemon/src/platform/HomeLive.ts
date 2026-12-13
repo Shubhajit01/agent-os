@@ -8,6 +8,7 @@ export const resolveHomeRoot = Effect.gen(function* () {
   if (Option.isSome(override) && override.value.trim() !== "") {
     return path.resolve(override.value)
   }
+  // biome-ignore lint/plugin/no-real-home: Home is the one place that resolves $HOME
   const userHome = yield* Config.String("HOME")
   return path.join(userHome, ".agent-os")
 })

@@ -1,0 +1,7 @@
+// Library code returns Effects. Only entry points (BunRuntime.runMain) and tests run them.
+language js
+
+`Effect.$run($args)` as $call where {
+  $run <: r"^runSync$|^runSyncExit$|^runPromise$|^runPromiseExit$|^runFork$|^runCallback$",
+  register_diagnostic(span=$call, message="Do not run Effects in library code. Return the Effect; the entry point runs it.")
+}

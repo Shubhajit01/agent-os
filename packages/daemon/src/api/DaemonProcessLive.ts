@@ -18,8 +18,10 @@ export interface DaemonProcessOptions {
  * Else Bun runs a script: the program is `bun <script>`.
  */
 export const selfCommand = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
+  // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for this (own script path)
   const script = process.argv[1]
   const compiled = script === undefined || script.startsWith("/$bunfs/") || script.includes("~BUN")
+  // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for this (own executable path)
   return compiled ? [process.execPath, ...args] : [process.execPath, script, ...args]
 }
 
@@ -80,6 +82,7 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
         // The log is open only while we spawn; the child keeps its own copy of the descriptor.
         const handle = yield* Effect.scoped(
           Effect.gen(function* () {
+            // biome-ignore lint/plugin/fs-write-via-guard: opens daemon.log after guard.allowWrite above
             const log = yield* fs.open(home.logPath, { flag: "a", mode: 0o600 })
             const fd = yield* fileDescriptor(log)
             const command = ChildProcess.make(file, args, {

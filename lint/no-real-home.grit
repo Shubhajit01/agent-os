@@ -1,0 +1,7 @@
+// Only Home and DeviceGuard read $HOME. Other code gets paths from the Home service,
+// which honours AGENT_OS_HOME, so tests never touch the real ~/.agent-os.
+language js
+
+`"HOME"` as $home where {
+  register_diagnostic(span=$home, message="Do not read $HOME here. Get paths from the Home service (it honours AGENT_OS_HOME).")
+}

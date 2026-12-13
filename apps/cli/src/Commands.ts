@@ -89,6 +89,7 @@ const setup = Command.make("setup", { yes, adopt: adoptFlag }, ({ yes, adopt: ad
       )
     }
     if (!yes) {
+      // biome-ignore lint/style/noRestrictedGlobals: effect/cli has no TTY check; Prompt needs a terminal
       if (!process.stdin.isTTY) {
         return yield* userError(
           `No terminal to ask in. Run: agent-os setup --yes${adopt ? " --adopt" : ""}`,

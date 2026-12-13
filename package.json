@@ -7,8 +7,8 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "biome check . && tsc",
-    "lint": "biome check .",
+    "check": "biome check --error-on-warnings . && tsc",
+    "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "tsc",
     "test": "bun test"

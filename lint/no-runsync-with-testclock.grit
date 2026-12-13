@@ -1,0 +1,8 @@
+// TestClock.adjust and TestClock.setTime are async. In a file that uses TestClock,
+// Effect.runSync fails with an AsyncFiberException, so use Effect.runPromise.
+language js
+
+`Effect.runSync($args)` as $call where {
+  $program <: contains `TestClock`,
+  register_diagnostic(span=$call, message="This file uses TestClock: use Effect.runPromise, not Effect.runSync.")
+}

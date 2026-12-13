@@ -1,0 +1,11 @@
+// A client or server Layer names its transport (DaemonClientUnixSocket, later
+// ...WebSocket, ...WebRtc), not "Live". Handlers stay shared across transports.
+language js
+
+or {
+  `export const $name = $_`,
+  `export function $name($params) { $body }`
+} where {
+  $name <: r".*ClientLive$|.*ServerLive$",
+  register_diagnostic(span=$name, message="Name the transport (for example ...UnixSocket, ...WebSocket, ...WebRtc), not Live.")
+}
