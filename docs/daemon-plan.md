@@ -63,7 +63,13 @@ sequenceDiagram
   CLI->>D: daemon.doctor
   D->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
   D-->>CLI: ToolCheck list
+  U->>CLI: agent-os setup
+  CLI->>S: DeviceGuard.state
+  CLI-->>U: Agent OS will create ~/.agent-os. Continue? y/N
+  U->>CLI: y, or --yes in scripts
+  CLI->>S: DeviceGuard.setup consent: folder mode 0700 and marker
   U->>CLI: agent-os daemon start
+  CLI->>S: DeviceGuard.ensureReady, else HomeNotSetUp
   CLI->>S: Lifecycle.acquire, Home, DeviceIdentity
   Note over S: makes ~/.agent-os and dmn_ id, starts RPC server
   CLI->>D: daemon.status
@@ -287,6 +293,22 @@ stateDiagram-v2
     no open discussion. Not stored.
   end note
 ```
+
+## Device guard
+
+The daemon never changes the user's real home without consent. Interface: `DeviceGuard`
+in `platform/`.
+
+1. `Home` only computes paths. It never creates or writes anything.
+2. Only `agent-os setup` makes the home folder, after a yes at a prompt or `--yes`.
+   With no TTY and no `--yes`, it refuses.
+3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not
+   ours: setup refuses unless the user confirms to adopt it.
+4. `daemon start` calls `DeviceGuard.ensureReady` first.
+5. Every write calls `DeviceGuard.allowWrite(path)`: only the home folder and repos the user
+   ran `agent-os init` on are allowed.
+6. Tests never touch the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and setup
+   refuses the real `$HOME/.agent-os` under `bun test`.
 
 ## Packages
 
