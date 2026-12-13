@@ -8,3 +8,5 @@
   Do not write live Layers without approval. Read docs/daemon-plan.md first.
 - Checks: `bun run check` and `bun test` must pass.
 - Lint rules from past lessons: see lint/README.md. Allow an exception only with a `biome-ignore` reason.
+- Commits and PR titles: Conventional Commits, `type(scope): subject`. CI checks them.
+  Types, scopes and examples: CONTRIBUTING.md (source: commitlint.config.ts).

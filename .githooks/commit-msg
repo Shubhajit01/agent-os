@@ -1,0 +1,3 @@
+#!/bin/sh
+# Check the commit message with commitlint. Turn on with: bun run hooks
+exec bunx --bun commitlint --edit "$1"
