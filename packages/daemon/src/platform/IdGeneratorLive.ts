@@ -14,7 +14,9 @@ import { IdGenerator } from "./IdGenerator.ts"
 export const makeIdGenerator = (prng?: PRNG) =>
   Effect.sync(() => {
     const factory = monotonicFactory(prng)
-    const next = Effect.map(Clock.currentTimeMillis, (now) => factory(Math.floor(now)))
+    // `ulid` reads time 0 as "no time" and then uses Date.now(). TestClock starts at 0,
+    // so use 1 ms at the minimum to keep the time under the control of Clock.
+    const next = Effect.map(Clock.currentTimeMillis, (now) => factory(Math.max(1, Math.floor(now))))
 
     return IdGenerator.of({
       eventId: next as Effect.Effect<EventId>,

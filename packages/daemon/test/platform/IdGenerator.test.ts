@@ -75,6 +75,14 @@ describe("IdGeneratorLive", () => {
     )
   })
 
+  test("at Clock time 0, the time part comes from Clock, not from Date.now()", async () => {
+    const id = await run(
+      Effect.flatMap(Effect.service(IdGenerator), (ids) => ids.eventId),
+      IdGeneratorLive,
+    )
+    expect(id.slice(0, 10)).toBe("0000000001")
+  })
+
   test("IDs stay in order when the clock goes back", async () => {
     const program = Effect.gen(function* () {
       const ids = yield* IdGenerator
