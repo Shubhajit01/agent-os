@@ -175,6 +175,12 @@ const TaskApi = RpcGroup.make(
   }),
 )
 
+/**
+ * The groups the daemon serves today: slice 1 core and slice 2 forge. Other groups join as
+ * their modules get Layers. Server and client both use this group.
+ */
+export class DaemonServedRpcs extends DaemonCoreRpcs.merge(ForgeRpcs) {}
+
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
   ForgeRpcs,
   ProjectApi,

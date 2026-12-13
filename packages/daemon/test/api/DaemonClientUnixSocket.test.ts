@@ -106,4 +106,23 @@ describe("DaemonClientUnixSocket", () => {
       await new Promise((resolve) => server.close(resolve))
     }
   })
+
+  test("forge calls over the socket: ApiError passes through with the daemon error tag", async () => {
+    await setup(root)
+    const exit = await run(
+      Effect.gen(function* () {
+        const client = yield* DaemonClient
+        const fiber = yield* startServer
+        const status = yield* Effect.flip(client.forgeStatus)
+        expect(status._tag).toBe("ApiError")
+        if (status._tag === "ApiError") expect(status.code).toBe("ForgeNotConnected")
+        const disconnect = yield* Effect.flip(client.forgeDisconnect)
+        expect(disconnect._tag).toBe("ApiError")
+        if (disconnect._tag === "ApiError") expect(disconnect.code).toBe("ForgeNotConnected")
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+      }),
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+  })
 })
