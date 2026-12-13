@@ -1,4 +1,5 @@
-import type { DaemonStatus, ToolCheck } from "@agent-os/protocol"
+import type { ForgeStatus } from "@agent-os/domain"
+import type { ApiError, DaemonStatus, ForgeTarget, ToolCheck } from "@agent-os/protocol"
 import { Context, type Effect, Schema } from "effect"
 
 /** No daemon answers on the socket. `agent-os daemon start` fixes it. */
@@ -28,5 +29,15 @@ export class DaemonClient extends Context.Service<
     readonly doctor: Effect.Effect<ReadonlyArray<ToolCheck>, DaemonCallError>
     /** Asks the daemon to stop and waits until the socket no longer answers. */
     readonly shutdown: Effect.Effect<void, DaemonCallError>
+    /**
+     * Connects the device to a forge (slice 2). `ApiError` carries the daemon error tag as
+     * `code`. Managed setup can pull an image, so its time limit is long.
+     */
+    readonly forgeSetup: (input: {
+      readonly provider: "gitea"
+      readonly target: ForgeTarget
+    }) => Effect.Effect<ForgeStatus, DaemonCallError | ApiError>
+    readonly forgeStatus: Effect.Effect<ForgeStatus, DaemonCallError | ApiError>
+    readonly forgeDisconnect: Effect.Effect<void, DaemonCallError | ApiError>
   }
 >()("@agent-os/daemon/api/DaemonClient") {}

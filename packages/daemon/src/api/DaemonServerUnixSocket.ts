@@ -1,10 +1,11 @@
-import { DaemonCoreRpcs } from "@agent-os/protocol"
+import { DaemonServedRpcs } from "@agent-os/protocol"
 import { BunSocketServer } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Home } from "../platform/Home.ts"
 import { Lifecycle } from "../platform/Lifecycle.ts"
 import { DaemonHandlersLive } from "./DaemonHandlers.ts"
+import { ForgeHandlersLive } from "./ForgeHandlers.ts"
 
 /**
  * Start order: the single-instance lock is taken (it removes a stale socket), then the socket
@@ -21,11 +22,12 @@ const SocketLive = Layer.unwrap(
 
 /**
  * The daemon's local API over the Unix socket `<home>/daemon.sock`: Effect RPC, NDJSON frames.
- * Only the transport lives here. `DaemonHandlersLive` is shared, so later server Layers
+ * Only the transport lives here. The handlers (`DaemonHandlersLive`, `ForgeHandlersLive`) are
+ * shared, so later server Layers
  * (`DaemonServerWebSocket` for the local GUI, `DaemonServerWebRtc` in Phase 2) reuse it.
  */
-export const DaemonServerUnixSocket = RpcServer.layer(DaemonCoreRpcs).pipe(
-  Layer.provide(DaemonHandlersLive),
+export const DaemonServerUnixSocket = RpcServer.layer(DaemonServedRpcs).pipe(
+  Layer.provide([DaemonHandlersLive, ForgeHandlersLive]),
   Layer.provide(RpcServer.layerProtocolSocketServer),
   Layer.provide(RpcSerialization.layerNdjson),
   Layer.provide(SocketLive),
