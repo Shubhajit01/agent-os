@@ -83,6 +83,7 @@ describe("ForgeHandlersLive", () => {
       ),
     )
     expect((error as ApiError).code).toBe("ForgeAuthFailed")
+    expect((error as ApiError).message).toBe("401")
     expect(JSON.stringify(error)).not.toContain(TOKEN)
     const input = seen[0] as { target: { token: Redacted.Redacted<string> } }
     expect(Redacted.isRedacted(input.target.token)).toBe(true)
