@@ -57,7 +57,9 @@ export const makeSecretStoreKeychain = (api: KeychainApi) =>
  * Needs Home. Where no secret manager answers (such as Linux without libsecret), every call
  * fails with `SecretStoreError`; the backend choice (a later PR) then asks for the file fallback.
  */
-export const SecretStoreKeychain = makeSecretStoreKeychain(
+/** The OS secret manager API of this process. */
+export const osKeychainApi: KeychainApi =
   // biome-ignore lint/style/noRestrictedGlobals: Effect has no OS secret manager service; Bun.secrets is the platform API
-  Bun.secrets,
-)
+  Bun.secrets
+
+export const SecretStoreKeychain = makeSecretStoreKeychain(osKeychainApi)
