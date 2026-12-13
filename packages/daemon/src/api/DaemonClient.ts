@@ -1,0 +1,31 @@
+import type { DaemonStatus, ToolCheck } from "@agent-os/protocol"
+import { Context, type Effect, Schema } from "effect"
+
+/** No daemon answers on the socket. `agent-os daemon start` fixes it. */
+export class DaemonNotRunning extends Schema.TaggedError<DaemonNotRunning>()("DaemonNotRunning", {
+  socketPath: Schema.String,
+}) {}
+
+/** A daemon answers on the socket, but the call failed (bad frame, closed early, timeout). */
+export class DaemonUnreachable extends Schema.TaggedError<DaemonUnreachable>()(
+  "DaemonUnreachable",
+  { socketPath: Schema.String, message: Schema.String },
+) {}
+
+export type DaemonCallError = DaemonNotRunning | DaemonUnreachable
+
+/**
+ * The CLI's view of the local daemon, over `<home>/daemon.sock`. Journey steps 2 and 11.
+ * Each call opens a connection and closes it. Commands are short, so a pool gives nothing.
+ */
+export class DaemonClient extends Context.Service<
+  DaemonClient,
+  {
+    /** True when a daemon answers on the socket. Never fails. */
+    readonly isRunning: Effect.Effect<boolean>
+    readonly status: Effect.Effect<DaemonStatus, DaemonCallError>
+    readonly doctor: Effect.Effect<ReadonlyArray<ToolCheck>, DaemonCallError>
+    /** Asks the daemon to stop and waits until the socket no longer answers. */
+    readonly shutdown: Effect.Effect<void, DaemonCallError>
+  }
+>()("@agent-os/daemon/api/DaemonClient") {}
