@@ -1,68 +1,17 @@
 import {
-  type DaemonCallError,
   DaemonClient,
   DaemonProcess,
-  type DaemonStartFailed,
   DeviceGuard,
   DOCTOR_TOOLS,
-  type GuardError,
   Home,
-  type HomeNotOurs,
-  type HomeNotSetUp,
   runDaemon,
   ToolProbe,
 } from "@agent-os/daemon"
-import { Console, DateTime, Effect } from "effect"
-import { CliError, Command, Flag, Prompt } from "effect/cli"
-
-/** A failure the CLI shows as one clear message (exit code 1). */
-const userError = (message: string, cause?: unknown) =>
-  new CliError.UserError({ cause, userMessage: message })
-
-type Known = DaemonCallError | DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError
-
-/** Turns our tagged errors into messages with the next step for the user. */
-const explain = (socketPath: string, root: string) => (error: Known) => {
-  switch (error._tag) {
-    case "DaemonNotRunning":
-      return userError(`The daemon is not running (${socketPath}). Run: agent-os daemon start`)
-    case "DaemonUnreachable":
-      return userError(`The daemon did not answer: ${error.message}`, error)
-    case "DaemonStartFailed":
-      return userError(
-        `The daemon did not start: ${error.reason}.${error.logTail ? `\n${error.logTail}` : ""}`,
-        error,
-      )
-    case "HomeNotSetUp":
-      return userError(`Agent OS is not set up on this device (${root}). Run: agent-os setup`)
-    case "HomeNotOurs":
-      return userError(
-        `${root} exists and was not made by Agent OS. Run: agent-os setup (it asks to adopt it)`,
-      )
-    case "GuardError":
-      return userError(`Cannot check ${root}: ${error.message}`, error)
-  }
-}
-
-const KNOWN = new Set<string>([
-  "DaemonNotRunning",
-  "DaemonUnreachable",
-  "DaemonStartFailed",
-  "HomeNotSetUp",
-  "HomeNotOurs",
-  "GuardError",
-])
-const isKnown = (e: unknown): e is Known =>
-  typeof e === "object" && e !== null && "_tag" in e && KNOWN.has(String(e._tag))
-
-const withExplain = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const home = yield* Home
-    const toUser = explain(home.socketPath, home.root)
-    return yield* effect.pipe(
-      Effect.mapError((e) => (isKnown(e) ? toUser(e) : (e as Exclude<E, Known>))),
-    )
-  })
+import { Console, DateTime, Effect, Stdio } from "effect"
+import { Command, Flag, Prompt } from "effect/cli"
+import { userError, withExplain } from "./Explain.ts"
+import { forge, forgeLines } from "./Forge.ts"
+import { secretsStep } from "./Secrets.ts"
 
 // agent-os setup [--yes]
 const yes = Flag.Boolean("yes").pipe(
@@ -76,43 +25,58 @@ const adoptFlag = Flag.Boolean("adopt").pipe(
   Flag.withDescription("With --yes: also take over a folder that Agent OS did not make."),
 )
 
-const setup = Command.make("setup", { yes, adopt: adoptFlag }, ({ yes, adopt: adoptAllowed }) =>
-  Effect.gen(function* () {
-    const home = yield* Home
-    const guard = yield* DeviceGuard
-    const state = yield* guard.state
-    if (state === "ready") return yield* Console.log(`Agent OS is already set up in ${home.root}.`)
-    const adopt = state === "foreign"
-    if (yes && adopt && !adoptAllowed) {
-      return yield* userError(
-        `${home.root} exists and was not made by Agent OS. To use it, run: agent-os setup --yes --adopt`,
-      )
-    }
-    if (!yes) {
-      // biome-ignore lint/style/noRestrictedGlobals: effect/cli has no TTY check; Prompt needs a terminal
-      if (!process.stdin.isTTY) {
+const fileSecretsFlag = Flag.Boolean("file-secrets").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "Allow secrets in files only you can read (0600), when no OS secret manager answers.",
+  ),
+)
+
+const setup = Command.make(
+  "setup",
+  { yes, adopt: adoptFlag, fileSecrets: fileSecretsFlag },
+  ({ yes, adopt: adoptAllowed, fileSecrets }) =>
+    Effect.gen(function* () {
+      const home = yield* Home
+      const guard = yield* DeviceGuard
+      const state = yield* guard.state
+      if (state === "ready") {
+        yield* Console.log(`Agent OS is already set up in ${home.root}.`)
+        return yield* secretsStep({ fileSecrets, yes })
+      }
+      const adopt = state === "foreign"
+      if (yes && adopt && !adoptAllowed) {
         return yield* userError(
-          `No terminal to ask in. Run: agent-os setup --yes${adopt ? " --adopt" : ""}`,
+          `${home.root} exists and was not made by Agent OS. To use it, run: agent-os setup --yes --adopt`,
         )
       }
-      const message = adopt
-        ? `${home.root} exists and was not made by Agent OS. Use it for Agent OS?`
-        : `Agent OS will create ${home.root}. Continue?`
-      const ok = yield* Prompt.run(Prompt.Confirm({ message, initial: false }))
-      if (!ok) return yield* Console.log("Nothing changed.")
-    }
-    yield* guard.setup({
-      via: yes ? "flag" : "prompt",
-      at: yield* DateTime.now,
-      adoptExisting: adopt,
-    })
-    yield* Console.log(`Agent OS is set up in ${home.root}. Next: agent-os daemon start`)
-  }).pipe(
-    Effect.catchTag("RealHomeInTests", (e) =>
-      Effect.fail(userError(`Refused: tests must not use the real ${e.root}.`)),
+      if (!yes) {
+        // Prompt needs a terminal.
+        if (!(yield* (yield* Stdio.Stdio).stdinIsTerminal)) {
+          return yield* userError(
+            `No terminal to ask in. Run: agent-os setup --yes${adopt ? " --adopt" : ""}`,
+          )
+        }
+        const message = adopt
+          ? `${home.root} exists and was not made by Agent OS. Use it for Agent OS?`
+          : `Agent OS will create ${home.root}. Continue?`
+        const ok = yield* Prompt.run(Prompt.Confirm({ message, initial: false }))
+        if (!ok) return yield* Console.log("Nothing changed.")
+      }
+      yield* guard.setup({
+        via: yes ? "flag" : "prompt",
+        at: yield* DateTime.now,
+        adoptExisting: adopt,
+      })
+      yield* Console.log(`Agent OS is set up in ${home.root}.`)
+      yield* secretsStep({ fileSecrets, yes })
+      yield* Console.log("Next: agent-os daemon start, then agent-os forge setup")
+    }).pipe(
+      Effect.catchTag("RealHomeInTests", (e) =>
+        Effect.fail(userError(`Refused: tests must not use the real ${e.root}.`)),
+      ),
+      withExplain,
     ),
-    withExplain,
-  ),
 ).pipe(Command.withDescription("Create the Agent OS home folder on this device (asks first)."))
 
 // agent-os daemon start | stop | run
@@ -153,7 +117,8 @@ const daemon = Command.make("daemon").pipe(
 const status = Command.make("status", {}, () =>
   withExplain(
     Effect.gen(function* () {
-      const s = yield* (yield* DaemonClient).status
+      const client = yield* DaemonClient
+      const s = yield* client.status
       yield* Console.log(
         [
           `daemon   running, pid ${s.pid}, version ${s.version}`,
@@ -162,9 +127,21 @@ const status = Command.make("status", {}, () =>
           `home     ${s.home}`,
         ].join("\n"),
       )
+      // The forge part never fails the command: a problem is a line.
+      const forgeStatus = yield* client.forgeStatus.pipe(Effect.result)
+      if (forgeStatus._tag === "Success") {
+        yield* Console.log(forgeLines(forgeStatus.success).join("\n"))
+      } else if (
+        forgeStatus.failure._tag === "ApiError" &&
+        forgeStatus.failure.code === "ForgeNotConnected"
+      ) {
+        yield* Console.log("forge    not connected: run agent-os forge setup")
+      } else {
+        yield* Console.log(`forge    unknown: ${forgeStatus.failure.message}`)
+      }
     }),
   ),
-).pipe(Command.withDescription("Show the daemon and this device."))
+).pipe(Command.withDescription("Show the daemon, this device and its forge."))
 
 // agent-os doctor: works before setup and without the daemon (journey step 1).
 const doctor = Command.make("doctor", {}, () =>
@@ -192,5 +169,5 @@ const doctor = Command.make("doctor", {}, () =>
 
 export const agentOs = Command.make("agent-os").pipe(
   Command.withDescription("Agent OS: a local daemon for coding agents."),
-  Command.withSubcommands([setup, daemon, status, doctor]),
+  Command.withSubcommands([setup, daemon, forge, status, doctor]),
 )
