@@ -47,7 +47,8 @@ describe("HomeAt", () => {
     expect(home.socketPath).toBe(`${root}/daemon.sock`)
     expect(home.pidPath).toBe(`${root}/daemon.pid`)
     expect(home.logPath).toBe(`${root}/daemon.log`)
-    expect(home.projectDir("prj_X")).toBe(`${root}/prj_X`)
+    expect(home.projectsDir).toBe(`${root}/projects`)
+    expect(home.projectDir("prj_X")).toBe(`${root}/projects/prj_X`)
   })
 
   test("never creates the folder (device guard rule 1)", async () => {
