@@ -132,9 +132,9 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
     const runCall = (await calls()).find((c) => c.startsWith("run "))
     expect(runCall).toContain(`--name ${CONTAINER_NAME}`)
     expect(runCall).toContain("--publish 127.0.0.1:3330:3000")
-    expect(runCall).toContain(`--volume ${join(root, "forge", "gitea")}:/data`)
-    expect(runCall).toContain("USER_UID=1234")
-    expect(runCall).toContain("USER_GID=5678")
+    expect(runCall).toContain(`--volume ${join(root, "forge", "gitea", "data")}:/var/lib/gitea`)
+    expect(runCall).toContain(`--volume ${join(root, "forge", "gitea", "config")}:/etc/gitea`)
+    expect(runCall).toContain("--user 1234:5678")
     expect(runCall).toContain("GITEA__security__INSTALL_LOCK=true")
     expect(runCall).toContain("GITEA__service__DISABLE_REGISTRATION=true")
     expect(runCall).toContain("GITEA__server__DISABLE_SSH=true")
@@ -218,7 +218,7 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
     const gen = done.filter((c) => c.includes("generate-access-token"))
     expect(gen).toHaveLength(2)
     expect(gen[0]).toContain("--scopes write:repository,write:issue,read:user")
-    expect(gen[0]).toContain("exec --user git")
+    expect(gen[0]).toContain(`exec ${CONTAINER_NAME} gitea admin user`)
     // The token is never a command argument.
     expect(done.join("\n")).not.toContain(TOKEN)
   })
@@ -317,6 +317,9 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
           ),
         )
         expect(result).toEqual({ login: "agent-os", state: "stopped" })
+        // Every file Gitea made in the data folder belongs to this user (rootless image).
+        const notOurs = Bun.spawnSync(["find", root, "!", "-user", String(process.getuid?.())])
+        expect(notOurs.stdout.toString().trim()).toBe("")
       } finally {
         Bun.spawnSync(["docker", "rm", "--force", name], { stdout: "ignore", stderr: "ignore" })
       }

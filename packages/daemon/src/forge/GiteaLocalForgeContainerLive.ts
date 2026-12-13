@@ -17,8 +17,12 @@ import { DockerUnavailable, LocalForgeContainerError } from "./Errors.ts"
 import { ForgeHealthCheck } from "./ForgeHealthCheck.ts"
 import { LocalForgeContainer } from "./LocalForgeContainer.ts"
 
-/** The pinned Gitea image. Change it in its own PR, after a test with the new version. */
-export const GITEA_IMAGE = "docker.gitea.com/gitea:1.26.4"
+/**
+ * The pinned Gitea image: the rootless variant. It runs as the given host user (no root in the
+ * container, no SSH server), so every file in the data folder belongs to the user.
+ * Change it in its own PR, after a test with the new version.
+ */
+export const GITEA_IMAGE = "docker.gitea.com/gitea:1.26.4-rootless"
 export const CONTAINER_NAME = "agent-os-gitea"
 /** The Gitea admin user that owns Agent OS tokens. */
 export const GITEA_USER = "agent-os"
@@ -51,7 +55,7 @@ const ENGINE_DOWN =
 const NO_SUCH = /no such (container|object)/i
 
 const thisUser = (): { uid: number; gid: number } | undefined => {
-  // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for the user id; Gitea must write the bind mount as this user
+  // biome-ignore lint/style/noRestrictedGlobals: Effect has no API for the user id; the rootless Gitea runs as this user so the data folder stays ours
   const p = process
   return typeof p.getuid === "function" && typeof p.getgid === "function"
     ? { uid: p.getuid(), gid: p.getgid() }
@@ -135,7 +139,9 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
       const makeDataDir = Effect.gen(function* () {
         yield* guard.allowWrite(dataDir)
         // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
-        yield* fs.makeDirectory(dataDir, { recursive: true, mode: 0o700 })
+        yield* fs.makeDirectory(path.join(dataDir, "data"), { recursive: true, mode: 0o700 })
+        // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
+        yield* fs.makeDirectory(path.join(dataDir, "config"), { recursive: true, mode: 0o700 })
       }).pipe(
         Effect.mapError((e) => new LocalForgeContainerError({ step: "create", reason: e.message })),
       )
@@ -149,11 +155,11 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
           name,
           "--publish",
           `127.0.0.1:${port}:3000`,
+          ...(owner === undefined ? [] : ["--user", `${owner.uid}:${owner.gid}`]),
           "--volume",
-          `${dataDir}:/data`,
-          ...(owner === undefined
-            ? []
-            : ["--env", `USER_UID=${owner.uid}`, "--env", `USER_GID=${owner.gid}`]),
+          `${dataDir}/data:/var/lib/gitea`,
+          "--volume",
+          `${dataDir}/config:/etc/gitea`,
           "--env",
           "GITEA__security__INSTALL_LOCK=true",
           "--env",
@@ -191,7 +197,7 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
       )
 
       const exec = (step: LocalForgeContainerError["step"], args: ReadonlyArray<string>) =>
-        must(step, ["exec", "--user", "git", name, "gitea", "admin", "user", ...args])
+        must(step, ["exec", name, "gitea", "admin", "user", ...args])
 
       return LocalForgeContainer.of({
         state,
