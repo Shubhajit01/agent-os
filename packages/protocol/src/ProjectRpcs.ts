@@ -27,9 +27,25 @@ export const ProjectSummary = Schema.Struct({
   status: Schema.Literals(["ok", "missing"]),
 })
 
+/**
+ * `project.init`: the forge repo name is taken. Not an `ApiError`, because the CLI needs the
+ * fields: it asks the user for another name, with `suggested` as the default, and calls
+ * `project.init` again with `name`. Nothing was written before this error.
+ */
+export class ForgeRepoNameTaken extends Schema.TaggedError<ForgeRepoNameTaken>()(
+  "ForgeRepoNameTaken",
+  {
+    /** `owner/name` that is taken. */
+    repo: Schema.String,
+    webUrl: Schema.String,
+    /** A free name, checked on the forge. */
+    suggested: Schema.String,
+  },
+) {}
+
 export const ProjectRpcs = RpcGroup.make(
   /**
-   * `agent-os init [--name <name>] [--forge-repo <name>]`. `path` is the CLI's working folder,
+   * `agent-os init [--name <name>] [--forge-repo <name>] [--yes]`. `path` is the CLI's working folder,
    * made absolute by the CLI. Errors: `ApiError` with `code` = the daemon error tag.
    */
   Rpc.make("project.init", {
@@ -39,7 +55,7 @@ export const ProjectRpcs = RpcGroup.make(
       forgeRepo: Schema.optionalKey(Schema.String),
     },
     success: ProjectSummary,
-    error: ApiError,
+    error: Schema.Union([ForgeRepoNameTaken, ApiError]),
   }),
   /** `agent-os projects`. */
   Rpc.make("project.list", { success: Schema.Array(ProjectSummary), error: ApiError }),

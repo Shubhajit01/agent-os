@@ -21,13 +21,16 @@ export class DetachedHead extends Schema.TaggedError<DetachedHead>()("DetachedHe
 }) {}
 
 /**
- * A forge repo with this name exists and the user did not choose it. Nothing was changed on
- * the forge. Use `--forge-repo <name>` to use that repo, or `--name` to pick another name.
+ * A forge repo with this name exists and the user did not choose it. Nothing was written,
+ * here or on the forge. `suggested` is a free name (`<name>-2`, `<name>-3`, ...), checked with
+ * `ForgeApi.getRepo`. The CLI asks the user for a name, with `suggested` as the default; in a
+ * script it fails and prints `--name <suggested>`, or takes it with `--yes`.
+ * `--forge-repo <name>` uses the existing repo instead.
  */
-export class ForgeRepoExists extends Schema.TaggedError<ForgeRepoExists>()("ForgeRepoExists", {
-  repo: Schema.String,
-  webUrl: Schema.String,
-}) {}
+export class ForgeRepoNameTaken extends Schema.TaggedError<ForgeRepoNameTaken>()(
+  "ForgeRepoNameTaken",
+  { repo: Schema.String, webUrl: Schema.String, suggested: Schema.String },
+) {}
 
 /** The repo has a git remote named `agent-os` that points somewhere else. We never change it. */
 export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRemoteTaken", {
