@@ -1,0 +1,220 @@
+import { ProjectId, ProjectNotFound } from "@agent-os/domain"
+import { DateTime, Effect, Layer, Option, Path, Schema } from "effect"
+import { DeviceGuard } from "../../device/index.ts"
+import { ForgeApi, ForgeConnectionStore, ForgeNotConnected } from "../../forge/index.ts"
+import { Git } from "../../git/index.ts"
+import { IdGenerator } from "../../ids/index.ts"
+import {
+  DetachedHead,
+  ForgeRepoNameTaken,
+  GitRemoteTaken,
+  NoCommits,
+  NotAGitRepo,
+  ProjectAlreadyInitialized,
+} from "../Errors.ts"
+import {
+  FORGE_REMOTE,
+  type ListedProject,
+  type ProjectRecord,
+  ProjectStore,
+} from "../ProjectStore.ts"
+import { type Project, Projects } from "../Projects.ts"
+
+/** How many `<name>-<n>` names init tries before it suggests a name with a random end. */
+const MAX_SUGGESTIONS = 50
+
+/**
+ * A name the forge accepts for a repo: letters, digits, `-`, `_`, `.`; other characters become
+ * `-`; no `-` or `.` at the ends; no `.git` at the end; at most 100 characters.
+ * An empty result is `project`.
+ */
+export const forgeRepoName = (raw: string): string => {
+  const name = raw
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/[^A-Za-z0-9_.-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/(\.git)+$/i, "")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 100)
+    .replace(/[-.]+$/g, "")
+  return name === "" ? "project" : name
+}
+
+const decodeProjectId = Schema.decodeUnknownEffect(ProjectId)
+
+const toProject = (repo: string, record: ProjectRecord): Project => ({
+  id: record.id,
+  name: record.name,
+  path: repo,
+  forge: record.forge,
+  status: "ok",
+})
+
+/**
+ * `Projects`: `agent-os init`, the list, forget. Flows 3a to 3c in docs/daemon-plan.md.
+ *
+ * `init` saves its progress in `project.json` after each step that changes something (record,
+ * forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,
+ * stops init in a state that `init` again finishes. Nothing is written before the name is free.
+ * It never force-pushes, never changes an existing remote, and never deletes anything.
+ */
+export const ProjectsLive = Layer.effect(
+  Projects,
+  Effect.gen(function* () {
+    const git = yield* Git
+    const store = yield* ProjectStore
+    const guard = yield* DeviceGuard
+    const forge = yield* ForgeApi
+    const connections = yield* ForgeConnectionStore
+    const ids = yield* IdGenerator
+    const path = yield* Path.Path
+
+    const connection = Effect.flatMap(connections.get, (s) =>
+      Option.match(s, {
+        onNone: () => Effect.fail(new ForgeNotConnected()),
+        onSome: (v) => Effect.succeed(v.connection),
+      }),
+    )
+
+    /** The first free `<name>-2`, `<name>-3`, ... on the forge. */
+    const suggest = (owner: string, name: string) =>
+      Effect.gen(function* () {
+        for (let n = 2; n <= MAX_SUGGESTIONS + 1; n++) {
+          const candidate = forgeRepoName(`${name}-${n}`)
+          if (Option.isNone(yield* forge.getRepo({ owner, name: candidate }))) return candidate
+        }
+        return forgeRepoName(`${name}-${(yield* ids.make("project")).slice(-6).toLowerCase()}`)
+      })
+
+    /** Forge repo, remote, push: the steps after the record exists. Each one resumes. */
+    const finish = (repo: string, start: ProjectRecord) =>
+      Effect.gen(function* () {
+        let record = start
+        const ref = { owner: record.forge.owner, name: record.forge.name }
+        yield* connection
+        // Ledger seam (part 2): keys, EventStore.init manifest, Projector.rebuild go here.
+        const found = yield* forge.getRepo(ref)
+        const forgeRepo = Option.isSome(found)
+          ? found.value
+          : yield* forge.createRepo({
+              name: ref.name,
+              description: `Agent OS project ${record.id}`,
+              private: true,
+              defaultBranch: record.forge.branch,
+            })
+        if (record.forge.webUrl !== forgeRepo.webUrl) {
+          record = { ...record, forge: { ...record.forge, webUrl: forgeRepo.webUrl } }
+          yield* store.save(record)
+        }
+
+        const remote = yield* git.remoteUrl(repo, FORGE_REMOTE)
+        if (Option.isNone(remote)) {
+          yield* git.addRemote(repo, FORGE_REMOTE, forgeRepo.cloneUrl)
+        } else if (remote.value !== forgeRepo.cloneUrl) {
+          return yield* new GitRemoteTaken({ remote: FORGE_REMOTE, url: remote.value })
+        }
+
+        const branch = record.forge.branch
+        // Ledger seam (part 2): also push refs/agent-os/state.
+        yield* git.push({
+          repo,
+          remote: FORGE_REMOTE,
+          refspecs: [`refs/heads/${branch}:refs/heads/${branch}`],
+          auth: yield* forge.gitAuth,
+        })
+        record = { ...record, forge: { ...record.forge, pushedAt: yield* DateTime.now } }
+        yield* store.save(record)
+        return toProject(repo, record)
+      })
+
+    const listed = (l: ListedProject): Project =>
+      l._tag === "Ok"
+        ? toProject(l.repo, l.record)
+        : {
+            id: l.id,
+            name: l.id,
+            path: path.dirname(l.target),
+            forge: undefined,
+            status: "missing",
+          }
+
+    const find = (id: ProjectId) =>
+      Effect.flatMap(store.list, (all) => {
+        const hit = all.find((l) => (l._tag === "Ok" ? l.record.id : l.id) === id)
+        return hit === undefined
+          ? Effect.fail(new ProjectNotFound({ project: id }))
+          : Effect.succeed(listed(hit))
+      })
+
+    return Projects.of({
+      init: ({ path: from, name, forgeRepo }) =>
+        Effect.gen(function* () {
+          const root = yield* git.repoRoot(from)
+          if (Option.isNone(root)) return yield* new NotAGitRepo({ path: from })
+          const repo = root.value
+
+          const existing = yield* store.readFromRepo(repo)
+          if (Option.isSome(existing)) {
+            const record = existing.value
+            const differs =
+              (name !== undefined && forgeRepoName(name) !== record.name) ||
+              (forgeRepo !== undefined && forgeRepoName(forgeRepo) !== record.forge.name)
+            if (differs) {
+              return yield* new ProjectAlreadyInitialized({
+                project: record.id,
+                name: record.name,
+                forgeRepo: `${record.forge.owner}/${record.forge.name}`,
+              })
+            }
+            yield* guard.linkProject({ project: record.id, repo })
+            if (record.forge.pushedAt !== undefined) return toProject(repo, record)
+            return yield* finish(repo, record)
+          }
+
+          if (Option.isNone(yield* git.headCommit(repo))) {
+            return yield* new NoCommits({ path: repo })
+          }
+          const branch = yield* git.currentBranch(repo)
+          if (Option.isNone(branch)) return yield* new DetachedHead({ path: repo })
+          const conn = yield* connection
+
+          const repoName = forgeRepoName(forgeRepo ?? name ?? path.basename(repo))
+          if (forgeRepo === undefined) {
+            const taken = yield* forge.getRepo({ owner: conn.user, name: repoName })
+            if (Option.isSome(taken)) {
+              return yield* new ForgeRepoNameTaken({
+                repo: `${conn.user}/${repoName}`,
+                webUrl: taken.value.webUrl,
+                suggested: yield* suggest(conn.user, repoName),
+              })
+            }
+          }
+
+          const id = yield* decodeProjectId(yield* ids.make("project")).pipe(Effect.orDie)
+          yield* guard.linkProject({ project: id, repo })
+          const record: ProjectRecord = {
+            v: 1,
+            id,
+            name: name === undefined ? repoName : forgeRepoName(name),
+            createdAt: yield* DateTime.now,
+            forge: {
+              provider: conn.provider,
+              url: conn.url,
+              owner: conn.user,
+              name: repoName,
+              branch: branch.value,
+            },
+          }
+          yield* store.save(record)
+          return yield* finish(repo, record)
+        }),
+
+      get: find,
+
+      list: Effect.map(store.list, (all) => all.map(listed)),
+
+      forget: (id) => Effect.flatMap(find(id), () => guard.unlinkProject(id)),
+    })
+  }),
+)

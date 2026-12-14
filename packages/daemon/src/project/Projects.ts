@@ -89,6 +89,8 @@ export class Projects extends Context.Service<
      * `.agent-os/` folder, the `agent-os` remote and the forge repo are not touched, so
      * `agent-os init` in the repo gives the same project back.
      */
-    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | GuardError>
+    readonly forget: (
+      id: ProjectId,
+    ) => Effect.Effect<void, ProjectNotFound | GuardError | ProjectStoreError>
   }
 >()("@agent-os/daemon/project/Projects") {}
