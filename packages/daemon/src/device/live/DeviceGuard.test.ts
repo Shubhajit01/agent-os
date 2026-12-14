@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -7,6 +8,20 @@ import { ConfigProvider, Effect, Layer, Schema } from "effect"
 import { Consent, DeviceGuard } from "../DeviceGuard.ts"
 import { Home } from "../Home.ts"
 import { DeviceGuardLive, MARKER_FILE } from "./DeviceGuardLive.ts"
+
+const sh = (cwd: string, ...args: Array<string>) =>
+  execFileSync("git", args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@t",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@t",
+    },
+  })
+    .toString()
+    .trim()
 
 let base: string
 let root: string
@@ -166,6 +181,8 @@ describe("DeviceGuardLive", () => {
   test("linkProject makes <repo>/.agent-os, excludes it from git, and links it in projects/", async () => {
     await ok((g) => g.setup(consent()))
     const repo = join(base, "repo")
+    await mkdir(repo, { recursive: true })
+    sh(repo, "init", "-q", "-b", "main")
     await mkdir(join(repo, ".git", "info"), { recursive: true })
     await writeFile(join(repo, ".git", "info", "exclude"), "# git ls-files --others\n*.log")
     const dir = await ok((g) => g.linkProject({ project: "prj_A", repo }))
@@ -181,10 +198,44 @@ describe("DeviceGuardLive", () => {
   test("linkProject again for the same repo changes nothing", async () => {
     await ok((g) => g.setup(consent()))
     const repo = join(base, "repo")
-    await mkdir(join(repo, ".git"), { recursive: true })
+    await mkdir(repo, { recursive: true })
+    sh(repo, "init", "-q", "-b", "main")
     await ok((g) => g.linkProject({ project: "prj_A", repo }))
     await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    expect(await readFile(join(repo, ".git", "info", "exclude"), "utf8")).toBe("/.agent-os/\n")
+    const exclude = (await readFile(join(repo, ".git", "info", "exclude"), "utf8")).split("\n")
+    expect(exclude.filter((l) => l === "/.agent-os/")).toHaveLength(1)
+  })
+
+  test("linkProject excludes .agent-os in a linked worktree, where .git is a file", async () => {
+    await ok((g) => g.setup(consent()))
+    const main = join(base, "main")
+    await mkdir(main)
+    sh(main, "init", "-q", "-b", "main")
+    sh(main, "commit", "-q", "--allow-empty", "-m", "c")
+    const wt = join(base, "wt")
+    sh(main, "worktree", "add", "-q", "-b", "side", wt)
+    expect((await stat(join(wt, ".git"))).isFile()).toBe(true)
+    await ok((g) => g.linkProject({ project: "prj_A", repo: wt }))
+    await ok((g) => g.linkProject({ project: "prj_A", repo: wt }))
+    await writeFile(join(wt, ".agent-os", "project.json"), "{}")
+    expect(sh(wt, "status", "--porcelain")).toBe("")
+  })
+
+  test("linkProject excludes .agent-os in a submodule, where .git is a file", async () => {
+    await ok((g) => g.setup(consent()))
+    const lib = join(base, "lib")
+    await mkdir(lib)
+    sh(lib, "init", "-q", "-b", "main")
+    sh(lib, "commit", "-q", "--allow-empty", "-m", "c")
+    const sup = join(base, "super")
+    await mkdir(sup)
+    sh(sup, "init", "-q", "-b", "main")
+    sh(sup, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "sub")
+    const sub = join(sup, "sub")
+    expect((await stat(join(sub, ".git"))).isFile()).toBe(true)
+    await ok((g) => g.linkProject({ project: "prj_A", repo: sub }))
+    await writeFile(join(sub, ".agent-os", "project.json"), "{}")
+    expect(sh(sub, "status", "--porcelain")).toBe("")
   })
 
   test("linkProject refuses a project ID that links to another repo", async () => {
