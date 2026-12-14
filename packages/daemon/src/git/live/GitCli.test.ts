@@ -60,6 +60,24 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }))
 
 describe("GitCli: repo facts", () => {
+  test("gitPath is absolute, also in a linked worktree; None outside a repo", async () => {
+    const repo = await newRepo("gp")
+    await commit(repo, "a.txt")
+    const wt = join(dir, "gp-wt")
+    sh(repo, "worktree", "add", "-q", "-b", "side", wt)
+    const real = await realpath(repo)
+    expect(await withGit((g) => g.gitPath(repo, "info/exclude"))).toEqual(
+      Option.some(join(repo, ".git", "info", "exclude")),
+    )
+    // the worktree shares the info/ folder of the main repo
+    expect(await withGit((g) => g.gitPath(wt, "info/exclude"))).toEqual(
+      Option.some(join(real, ".git", "info", "exclude")),
+    )
+    const outside = join(dir, "gp-outside")
+    await mkdir(outside)
+    expect(await withGit((g) => g.gitPath(outside, "info/exclude"))).toEqual(Option.none())
+  })
+
   test("repoRoot from a subfolder, None outside a repo", async () => {
     const repo = await newRepo("root")
     await mkdir(join(repo, "a", "b"), { recursive: true })

@@ -1,5 +1,6 @@
 // biome-ignore-all lint/plugin/fs-write-via-guard: this module is the DeviceGuard; it makes home and project links
 import { Clock, Config, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { Git, GitCli } from "../../git/index.ts"
 import {
   Consent,
   DeviceGuard,
@@ -34,10 +35,12 @@ const TestContext = Config.all({
   userHome: Config.String("HOME").pipe(Config.option),
 })
 
-export const DeviceGuardLive = Layer.effect(
+/** Needs `Git` (to find the git dir). `DeviceGuardLive` below adds the git CLI Layer. */
+export const DeviceGuardWithGit = Layer.effect(
   DeviceGuard,
   Effect.gen(function* () {
     const home = yield* Home
+    const git = yield* Git
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const ctx = yield* TestContext.pipe(
@@ -155,10 +158,10 @@ export const DeviceGuardLive = Layer.effect(
             yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 })
             yield* fs.chmod(dir, 0o700)
             // Keep .agent-os/ out of git without touching the user's .gitignore.
-            const gitDir = path.join(repoRoot, ".git")
-            const gitInfo = yield* fs.stat(gitDir).pipe(Effect.option)
-            if (Option.isSome(gitInfo) && gitInfo.value.type === "Directory") {
-              const exclude = path.join(gitDir, "info", "exclude")
+            // `git rev-parse --git-path` also works when `.git` is a file (worktree, submodule).
+            const excludePath = yield* git.gitPath(repoRoot, "info/exclude")
+            if (Option.isSome(excludePath)) {
+              const exclude = excludePath.value
               yield* fs.makeDirectory(path.dirname(exclude), { recursive: true })
               const current = yield* fs.readFileString(exclude).pipe(Effect.orElseSucceed(() => ""))
               if (!current.split("\n").some((l) => l.trim() === `/${PROJECT_DIR}/`)) {
@@ -185,3 +188,6 @@ export const DeviceGuardLive = Layer.effect(
     })
   }),
 )
+
+/** The device guard with the git CLI for the git dir. Needs the Effect platform services. */
+export const DeviceGuardLive = DeviceGuardWithGit.pipe(Layer.provide(GitCli))

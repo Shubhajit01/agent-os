@@ -43,6 +43,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
   })
 
   const git = Layer.succeed(Git, {
+    gitPath: () => Effect.succeed(Option.none()),
     isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
     repoRoot: (p) => Effect.succeed(p.startsWith(w.root) ? Option.some(w.root) : Option.none()),
     headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
