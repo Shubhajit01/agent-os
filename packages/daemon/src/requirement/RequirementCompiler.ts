@@ -1,6 +1,6 @@
 import type { CompiledRequirement, Requirement } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentProtocolError, AgentStartError } from "../agent/Errors.ts"
+import type { AgentProtocolError, AgentStartError } from "../agent/index.ts"
 
 /** The compile result: a hidden schema, or questions instead of a guess (ADR-5). */
 export type CompileResult =

@@ -1,9 +1,9 @@
 import type { Lease, ProjectId, TaskId } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentProtocolError, AgentStartError } from "../agent/Errors.ts"
-import type { OutboxError } from "../forge/Outbox.ts"
-import type { GitError } from "../git/Git.ts"
-import type { RecordError } from "../ledger/RecordError.ts"
+import type { AgentProtocolError, AgentStartError } from "../agent/index.ts"
+import type { OutboxError } from "../forge/index.ts"
+import type { GitError } from "../git/index.ts"
+import type { RecordError } from "../ledger/index.ts"
 
 export type AttemptOutcome =
   | { readonly _tag: "PullRequestQueued"; readonly branch: string }
