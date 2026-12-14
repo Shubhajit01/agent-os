@@ -213,6 +213,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
     "packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts",
     "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
     "packages/daemon/src/lifecycle/live/LifecycleLive.ts",
+    "packages/daemon/src/project/live/ProjectStoreLive.ts",
     "packages/daemon/src/secrets/live/SecretStoreFile.ts",
     "packages/daemon/src/secrets/live/SecretStoreLive.ts",
   ],
