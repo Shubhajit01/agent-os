@@ -1,7 +1,7 @@
 # Daemon plan: user journey, modules, services
 
-Status: slice 1 is live. Slice 2 (forge connection) has interfaces only. The owner approves
-the interfaces before any Layer is written.
+Status: slices 1 and 2 are live. Slice 3 part 1 (init a project) has interfaces only.
+The owner approves the interfaces before any Layer is written.
 
 ## Workflow (owner's rule)
 
@@ -82,8 +82,9 @@ sequenceDiagram
   Note over CLI,S: details in "Slice 2: forge connection"
   U->>CLI: agent-os init, in a git repo
   CLI->>D: project.init path
-  D->>S: Projects.init: Git.isRepo, IdGenerator, KeyStore
-  D->>S: EventStore.init manifest, ForgeApi.ensureRepo, Projector.rebuild
+  D->>S: Projects.init: Git.repoRoot, IdGenerator, DeviceGuard.linkProject, ProjectStore.save
+  D->>S: ForgeApi.getRepo, createRepo, Git.addRemote, Git.push
+  Note over D,S: details in "Slice 3 part 1: init a project"; part 2 adds the ledger
   D-->>CLI: ProjectSummary prj_ id
   U->>CLI: agent-os agent add claude
   CLI->>D: agent.add claude-agent-acp
@@ -589,6 +590,226 @@ sequenceDiagram
 
 PRs 1 to 4 do not depend on each other and can go in parallel.
 
+## Slice 3 part 1: init a project
+
+Goal: in a git repo, `agent-os init` registers the repo as a project on this device and
+connects it to the forge: the forge has a repo with the same commits, and the local repo has a
+git remote to it. Later slices open issues and PRs there.
+
+Not in this part: the signed event ledger (`refs/agent-os/state`, ADR-9a to 9c). That is part 2. The flows below mark the place where part 2 adds its steps ("ledger seam").
+
+### What the user does
+
+| Command                             | RPC              | What happens                                                                   |
+| ----------------------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `agent-os init`                     | `project.init`   | New forge repo named after the folder, remote `agent-os`, push current branch. |
+| `agent-os init --name <name>`       | `project.init`   | Same, with another project and repo name.                                      |
+| `agent-os init --forge-repo <name>` | `project.init`   | Use a forge repo that exists (owned by the token user). Push is never forced.  |
+| `agent-os init` again               | `project.init`   | Finished: shows the project. Stopped half way: goes on from where it stopped.  |
+| `agent-os projects`                 | `project.list`   | ID, name, path, forge repo, status (`missing` if the repo moved).              |
+| `agent-os projects forget <id>`     | `project.forget` | Removes the link only. The repo, `.agent-os/` and the forge repo stay.         |
+
+`init` works from any folder in the repo. It needs a connected forge (`agent-os forge setup`)
+and at least one commit on a branch.
+
+### Where data lives
+
+| Data           | Place                                                           | Written by                   |
+| -------------- | --------------------------------------------------------------- | ---------------------------- |
+| Project folder | `<repo>/.agent-os/` (0700), in `<repo>/.git/info/exclude`       | `DeviceGuard.linkProject`    |
+| Project link   | `~/.agent-os/projects/<prj_id>` -> `<repo>/.agent-os/`          | `DeviceGuard.linkProject`    |
+| Project record | `<repo>/.agent-os/project.json`: ID, name, forge repo, progress | `ProjectStore`               |
+| Git remote     | `agent-os` in `<repo>/.git/config`, URL with no credentials     | `Git.addRemote` (git itself) |
+| Forge repo     | `<token user>/<name>` on the forge, private                     | `ForgeApi.createRepo`        |
+| Token          | unchanged: OS secret manager (slice 2)                          | not written by init          |
+
+The project ID is in the repo folder, not in `~/.agent-os`. So `projects forget`, then `init`,
+gives the same ID. Part 2 moves the durable identity to the manifest on `refs/agent-os/state`
+(it goes to the forge with the push); `project.json` then is a local copy of it, and a second
+device that clones the repo gets the same ID.
+
+### Secrets
+
+- The token is never in the remote URL, `.git/config`, a command argument or `project.json`.
+- `Git.push` gets `GitHttpAuth` from `ForgeApi.gitAuth` for one call. The git Layer gives it
+  to git in environment variables (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0=http.extraHeader`),
+  which only the same OS user can read, and only while git runs.
+- Errors and logs show `<redacted>` (the password is `Redacted`).
+
+### Services
+
+| Service        | Interface (this PR)                                                     | Live Layer (after approval)                      |
+| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `Projects`     | `init`, `get`, `list`, `forget`                                         | `ProjectsLive`: use case over the services below |
+| `ProjectStore` | `readFromRepo`, `save`, `list`                                          | `ProjectStoreLive`: Effect `FileSystem`, atomic  |
+| `Git`          | new: `repoRoot`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
+| `ForgeApi`     | new: `getRepo`, `createRepo`, `gitAuth` (was `ensureRepo`)              | `GiteaForgeApi`: `@agent-os/gitea-client`        |
+| `DeviceGuard`  | unchanged: `linkProject`, `unlinkProject`                               | done (slice 1)                                   |
+| `IdGenerator`  | unchanged: `make("project")`                                            | done (slice 1)                                   |
+
+Gitea calls to add to the `@agent-os/gitea-client` allowlist (`OPERATIONS`): `repoGet`,
+`createCurrentUserRepo`. Both are in Gitea 1.26.4.
+
+Errors (`project/Errors.ts`, plus the ones of the services it calls): `NotAGitRepo`,
+`NoCommits`, `DetachedHead`, `ForgeRepoExists`, `GitRemoteTaken`, `ProjectAlreadyInitialized`,
+`ProjectStoreError`;
+`PushRejected` (`git/`). The RPC edge maps each to `ApiError` with `code` = the tag, and the
+CLI prints the next step, as for the forge.
+
+### Flow 3a. Init a new project
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant P as Projects
+  participant S as Services
+  participant F as Forge
+  U->>CLI: agent-os init, in any folder of the repo
+  CLI->>D: project.init path = absolute working folder
+  D->>P: Projects.init
+  P->>S: Git.repoRoot path
+  alt not in a git work tree
+    P-->>D: NotAGitRepo
+  end
+  P->>S: ProjectStore.readFromRepo root
+  opt record found
+    Note over P: go to flow 3b
+  end
+  P->>S: Git.headCommit, Git.currentBranch
+  alt no commit, or HEAD detached
+    P-->>D: NoCommits or DetachedHead, nothing written
+  end
+  P->>S: ForgeConnectionStore.get
+  alt no forge
+    P-->>D: ForgeNotConnected, nothing written
+  end
+  P->>S: IdGenerator.make project
+  P->>S: DeviceGuard.linkProject: make .agent-os/, git exclude, link in ~/.agent-os/projects
+  P->>S: ProjectStore.save: id, name, forge owner/name/branch, chosen = --forge-repo given
+  Note over P,S: ledger seam (part 2): KeyStore, EventStore.init manifest, Projector.rebuild
+  P->>F: ForgeApi.getRepo owner/name
+  alt exists and not chosen
+    P-->>D: ForgeRepoExists, nothing changed on the forge
+  else exists and chosen
+    Note over P: use it
+  else absent
+    P->>S: ProjectStore.save chosen = true
+    P->>F: ForgeApi.createRepo name, private, default branch = current branch
+  end
+  P->>S: ProjectStore.save webUrl
+  P->>S: Git.remoteUrl agent-os
+  alt remote points somewhere else
+    P-->>D: GitRemoteTaken
+  else no remote
+    P->>S: Git.addRemote agent-os, cloneUrl
+  end
+  P->>S: ForgeApi.gitAuth
+  P->>F: Git.push agent-os, refs/heads/branch, never forced
+  Note over P,F: ledger seam (part 2): also push refs/agent-os/state
+  alt not a fast-forward
+    P-->>D: PushRejected, nothing lost on either side
+  end
+  P->>S: ProjectStore.save pushedAt
+  P-->>D: Project
+  D-->>CLI: ProjectSummary
+  CLI-->>U: Project prj_... at owner/name on the forge. Next: agent-os agent add claude
+```
+
+### Flow 3b. Init again (finished, or stopped half way)
+
+Each step saves its result in `project.json` before the next step, and each step is safe to
+do twice. So `init` again finds the record and goes on.
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant P as Projects
+  participant S as Services
+  participant F as Forge
+  U->>CLI: agent-os init, for example after the forge was down
+  CLI->>D: project.init path
+  D->>P: Projects.init
+  P->>S: Git.repoRoot, ProjectStore.readFromRepo: record found
+  P->>S: DeviceGuard.linkProject: same ID, same repo, so no change (link back after forget)
+  alt pushedAt set
+    P-->>D: Project as it is
+  else not finished
+    P->>S: ForgeConnectionStore.get
+    P->>F: ForgeApi.getRepo: exists and chosen, so use it; absent, so createRepo
+    P->>S: Git.remoteUrl, Git.addRemote if absent
+    P->>F: ForgeApi.gitAuth, Git.push
+    P->>S: ProjectStore.save pushedAt
+    P-->>D: Project
+  end
+  D-->>CLI: ProjectSummary
+```
+
+`--name` and `--forge-repo` on a project that has a record: if they differ from the record,
+init fails with `ProjectAlreadyInitialized` and shows the saved values. It
+never renames a project or moves it to another forge repo.
+
+### Flow 3c. List and forget projects
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant P as Projects
+  participant S as Services
+  U->>CLI: agent-os projects
+  CLI->>D: project.list
+  D->>P: Projects.list
+  P->>S: ProjectStore.list: readdir ~/.agent-os/projects, read project.json per link
+  P-->>D: Project per link, status missing when the link is broken
+  D-->>CLI: ProjectSummary list
+  CLI-->>U: table: id, name, path, forge repo, status
+  U->>CLI: agent-os projects forget prj_...
+  CLI->>D: project.forget id
+  D->>P: Projects.forget
+  P->>S: ProjectStore.list, else ProjectNotFound
+  P->>S: DeviceGuard.unlinkProject
+  D-->>CLI: ok
+  CLI-->>U: Forgotten on this device. The repo and the forge repo are not changed.
+```
+
+### Decisions (recommended; the owner confirms)
+
+| #   | Question                       | Recommended                                                                | Other choice                         |
+| --- | ------------------------------ | -------------------------------------------------------------------------- | ------------------------------------ |
+| 1   | Git remote name                | `agent-os`: the user's `origin` (for example GitHub) is not touched        | Use `origin` when it is absent       |
+| 2   | Forge repo name is taken       | Refuse with `ForgeRepoExists`; use it only with `--forge-repo <name>`      | Use it when empty                    |
+| 3   | What init pushes               | The current branch only, never forced; it becomes the forge default branch | All branches and tags                |
+| 4   | Forge repo visibility          | Private                                                                    | Public, or a flag                    |
+| 5   | Repo with no commit            | Refuse with `NoCommits`                                                    | Make the forge repo, push later      |
+| 6   | No forge connected             | Refuse with `ForgeNotConnected` before any write                           | Local-only project, connect later    |
+| 7   | Where the project ID lives now | `<repo>/.agent-os/project.json` (part 2 adds the manifest)                 | `~/.agent-os/projects.json`          |
+| 8   | Forge repo owner               | The token user (`agent-os` in managed mode)                                | An organization, with a flag (later) |
+
+### Known gap
+
+`DeviceGuardLive.linkProject` writes the git exclude only when `<repo>/.git` is a folder. In a
+linked worktree or a submodule, `.git` is a file. The `ProjectsLive` PR fixes it with
+`git rev-parse --git-common-dir` through `Git`.
+
+### PRs after approval (one Layer per PR)
+
+1. `GitCli` (new `Git` calls, push with `GitHttpAuth` in the environment) and tests on a temp
+   repo, with a bare repo as the remote.
+2. `GiteaForgeApi` (`getRepo`, `createRepo`, `gitAuth`), the allowlist and the regenerated
+   client, tests with a fake `HttpClient`; a real Gitea test that skips without Docker.
+3. `ProjectStoreLive` and tests (temp home, atomic write, broken links).
+4. `ProjectsLive` and tests (fakes for the services above, a crash after each step, then init
+   again).
+5. RPC: `ProjectHandlersLive`, `ProjectRpcs` joins `DaemonServedRpcs`.
+6. CLI: `init`, `projects`, `projects forget`, the next step for each error code.
+
+PRs 1 to 3 do not depend on each other and can go in parallel.
+
 ## Packages
 
 | Package              | Holds                                                                |
@@ -618,6 +839,7 @@ PRs 1 to 4 do not depend on each other and can go in parallel.
 | ledger      | `EventLog`                                | use case: the only write path   | all      | 3     |
 | state       | `Projector`, `ProjectState`               | read model (SQLite)             | all      | 3     |
 | project     | `Projects`                                | use case                        | 4        | 3     |
+| project     | `ProjectStore`                            | infra (`project.json`, links)   | 4        | 3     |
 | agent       | `Agents`                                  | use case                        | 5        | 4     |
 | agent       | `AgentRuntime`                            | port (fake, ACP)                | 5, 6, 8  | 4     |
 | agent       | `RunLog`                                  | infra (local only)              | 8        | 6     |
@@ -655,8 +877,10 @@ Rules:
 1. Install, start: platform Layers, RPC server on a Unix socket, CLI.
 2. Forge connection: `SecretStore`, `ForgeConnectionStore`, `ForgeHealthCheck`, `LocalForgeContainer`, `ForgeConnector`,
    RPC and CLI. See "Slice 2: forge connection". The `ForgeApi` port (fake + Gitea) comes in the
-   slice that first calls it (`ensureRepo` in slice 3, issues and PRs in slice 6).
-3. Init: canonical JSON + ed25519 `Signer`, `KeyStore`, `EventStore`, `Projector`, `Projects`.
+   slice that first calls it (`getRepo`, `createRepo` in slice 3, issues and PRs in slice 6).
+3. Init. Part 1: `Projects`, `ProjectStore`, `Git` (root, remote, push), `ForgeApi` (repo); see
+   "Slice 3 part 1: init a project". Part 2: canonical JSON + ed25519 `Signer`, `KeyStore`,
+   `EventStore`, `Projector`.
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
 5. Requirement and discussion.
 6. Plan and run (walking skeleton on fakes): `Planner`, `Claims`, `Scheduler`, `TaskRunner`, `Outbox`, `RunLog`.
