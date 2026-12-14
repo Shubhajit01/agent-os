@@ -105,6 +105,23 @@ describe("DaemonClientUnixSocket", () => {
     }
   })
 
+  test("project calls over the socket: list, and init outside a repo", async () => {
+    await setup(root)
+    const exit = await run(
+      Effect.gen(function* () {
+        const fiber = yield* startServer
+        const client = yield* DaemonClient
+        expect(yield* client.projectList).toEqual([])
+        const init = yield* Effect.flip(client.projectInit({ path: root }))
+        expect(init._tag).toBe("ApiError")
+        if (init._tag === "ApiError") expect(init.code).toBe("NotAGitRepo")
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+      }),
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+  })
+
   test("forge calls over the socket: ApiError passes through with the daemon error tag", async () => {
     await setup(root)
     const exit = await run(

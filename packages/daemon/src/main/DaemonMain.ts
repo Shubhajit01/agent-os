@@ -11,11 +11,13 @@ import {
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
+import { ProjectLive } from "../project/index.ts"
 import { DaemonServerUnixSocket } from "../rpc/index.ts"
 import { VERSION } from "../version.ts"
 
 /**
- * The platform services of slice 1 and the forge services of slice 2, for a given Home.
+ * The platform services of slice 1, the forge services of slice 2 and the project services of
+ * slice 3, for a given Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes.
  */
@@ -23,12 +25,10 @@ export const PlatformLive = Layer.unwrap(
   Effect.gen(function* () {
     const guard = yield* DeviceGuard
     yield* guard.ensureReady
-    const base = Layer.mergeAll(
-      DeviceIdentityLive.pipe(Layer.provide(IdGeneratorLive)),
-      LifecycleLive,
-      ToolProbeLive,
+    const base = Layer.mergeAll(DeviceIdentityLive, LifecycleLive, ToolProbeLive).pipe(
+      Layer.provideMerge(IdGeneratorLive),
     )
-    return ForgeLive.pipe(Layer.provideMerge(base))
+    return ProjectLive.pipe(Layer.provideMerge(ForgeLive), Layer.provideMerge(base))
   }),
 ).pipe(Layer.provideMerge(DeviceGuardLive))
 

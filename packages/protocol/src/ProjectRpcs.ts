@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Step 4: project (slice 3 part 1). Not served yet: it joins `DaemonServedRpcs` with its Layer.
+// Step 4: project (slice 3 part 1).
 
 /** Where the project is on the forge. No secret. */
 export const ProjectForge = Schema.Struct({

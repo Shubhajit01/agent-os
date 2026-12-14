@@ -1,4 +1,4 @@
-import { ApiError, DaemonServedRpcs } from "@agent-os/protocol"
+import { ApiError, DaemonServedRpcs, ForgeRepoNameTaken } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { Cause, type Duration, Effect, Layer, Option } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
@@ -15,6 +15,8 @@ export interface DaemonClientUnixSocketOptions {
   readonly stopTimeout?: Duration.Input
   /** Limit for `forge.setup`, which can pull the Gitea image. Default 10 minutes. */
   readonly setupTimeout?: Duration.Input
+  /** Limit for `project.init`, which can make a forge repo and push. Default 10 minutes. */
+  readonly initTimeout?: Duration.Input
 }
 
 /**
@@ -33,6 +35,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
       const callTimeout = options.callTimeout ?? "5 seconds"
       const stopTimeout = options.stopTimeout ?? "5 seconds"
       const setupTimeout = options.setupTimeout ?? "10 minutes"
+      const initTimeout = options.initTimeout ?? "10 minutes"
 
       const unreachable = (message: string) => new DaemonUnreachable({ socketPath, message })
 
@@ -42,11 +45,13 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         Layer.provide(BunServices.layer),
       )
 
-      /** One call. Forge calls can fail with `ApiError`; it passes through to the caller. */
+      /**
+       * One call. Use-case errors (`ApiError`, `ForgeRepoNameTaken`) pass through to the caller.
+       */
       const callApi = <A, E = never>(
         use: (client: Client) => Effect.Effect<A, RpcClientError.RpcClientError | E>,
         timeout: Duration.Input = callTimeout,
-      ): Effect.Effect<A, DaemonNotRunning | DaemonUnreachable | ApiError> =>
+      ): Effect.Effect<A, DaemonNotRunning | DaemonUnreachable | ApiError | ForgeRepoNameTaken> =>
         Effect.gen(function* () {
           if (!(yield* socketAnswers(socketPath)))
             return yield* new DaemonNotRunning({ socketPath })
@@ -68,8 +73,10 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
             Effect.catchCause((cause) =>
               Effect.fail(
                 Option.match(Cause.findErrorOption(cause), {
-                  onSome: (e): ApiError | DaemonUnreachable =>
-                    e instanceof ApiError ? e : unreachable(errorMessage(e)),
+                  onSome: (e): ApiError | ForgeRepoNameTaken | DaemonUnreachable =>
+                    e instanceof ApiError || e instanceof ForgeRepoNameTaken
+                      ? e
+                      : unreachable(errorMessage(e)),
                   onNone: () => unreachable("the connection closed before the reply"),
                 }),
               ),
@@ -77,9 +84,20 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
           )
         })
 
+      /** A call whose RPC has no `ForgeRepoNameTaken`: one can only mean a wrong daemon. */
+      const callApiOnly = <A>(
+        use: (client: Client) => Effect.Effect<A, RpcClientError.RpcClientError | ApiError>,
+        timeout?: Duration.Input,
+      ) =>
+        callApi(use, timeout).pipe(
+          Effect.catchTag("ForgeRepoNameTaken", (e) => Effect.fail(unreachable(e._tag))),
+        )
+
       /** A core call: its RPC has no `ApiError`, so one can only mean a wrong daemon. */
       const call = <A>(use: (client: Client) => Effect.Effect<A, RpcClientError.RpcClientError>) =>
-        callApi(use).pipe(Effect.catchTag("ApiError", (e) => Effect.fail(unreachable(e.message))))
+        callApiOnly(use).pipe(
+          Effect.catchTag("ApiError", (e) => Effect.fail(unreachable(e.message))),
+        )
 
       const waitUntilStopped = Effect.gen(function* () {
         while (yield* socketAnswers(socketPath)) yield* Effect.sleep("25 millis")
@@ -95,9 +113,12 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         status: call((c) => c["daemon.status"]()),
         doctor: call((c) => c["daemon.doctor"]()),
         shutdown: call((c) => c["daemon.shutdown"]()).pipe(Effect.andThen(waitUntilStopped)),
-        forgeSetup: (input) => callApi((c) => c["forge.setup"](input), setupTimeout),
-        forgeStatus: callApi((c) => c["forge.status"]()),
-        forgeDisconnect: callApi((c) => c["forge.disconnect"]()),
+        forgeSetup: (input) => callApiOnly((c) => c["forge.setup"](input), setupTimeout),
+        forgeStatus: callApiOnly((c) => c["forge.status"]()),
+        forgeDisconnect: callApiOnly((c) => c["forge.disconnect"]()),
+        projectInit: (input) => callApi((c) => c["project.init"](input), initTimeout),
+        projectList: callApiOnly((c) => c["project.list"]()),
+        projectForget: (id) => callApiOnly((c) => c["project.forget"]({ id })),
       })
     }),
   )

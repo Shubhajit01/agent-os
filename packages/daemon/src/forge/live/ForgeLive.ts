@@ -4,6 +4,7 @@ import { SecretStore, SecretStoreError, SecretStoreLive } from "../../secrets/in
 import { ForgeConnectionStoreLive } from "./ForgeConnectionStoreLive.ts"
 import { ForgeConnectorLive } from "./ForgeConnectorLive.ts"
 import { ForgeHealthCheckLive } from "./ForgeHealthCheckLive.ts"
+import { GiteaForgeApiLive } from "./GiteaForgeApiLive.ts"
 import { GiteaLocalForgeContainerLive } from "./GiteaLocalForgeContainerLive.ts"
 
 /**
@@ -26,13 +27,12 @@ const SecretStoreForDaemon = SecretStoreLive.pipe(
 const HealthLive = ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer))
 
 /**
- * The forge services of slice 2, wired: `ForgeConnector` on the connection store (secrets in
- * the OS secret manager, or files with consent), the Gitea health check over `fetch`, and the
- * managed Gitea container. Needs the platform: Home, DeviceGuard, ToolProbe, FileSystem, Path,
+ * The forge services, wired: `ForgeConnector` (slice 2), `ForgeApi` for Gitea (slice 3) and the
+ * `ForgeConnectionStore` they share (secrets in the OS secret manager, or files with consent).
+ * HTTP goes over `fetch`. Needs the platform: Home, DeviceGuard, ToolProbe, FileSystem, Path,
  * ChildProcessSpawner.
  */
-export const ForgeLive = ForgeConnectorLive.pipe(
-  Layer.provide(ForgeConnectionStoreLive.pipe(Layer.provide(SecretStoreForDaemon))),
-  Layer.provide(GiteaLocalForgeContainerLive),
-  Layer.provide(HealthLive),
-)
+export const ForgeLive = Layer.mergeAll(
+  ForgeConnectorLive.pipe(Layer.provide(GiteaLocalForgeContainerLive), Layer.provide(HealthLive)),
+  GiteaForgeApiLive.pipe(Layer.provide(FetchHttpClient.layer)),
+).pipe(Layer.provideMerge(ForgeConnectionStoreLive.pipe(Layer.provide(SecretStoreForDaemon))))
