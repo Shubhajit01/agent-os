@@ -1,0 +1,51 @@
+import { Schema } from "effect"
+
+/**
+ * Errors of `agent-os init` and the project list (slice 3). Each one says what the user can do
+ * next. The RPC edge maps them to `ApiError` with `code` = the tag, as the forge errors are.
+ */
+
+/** The folder is not inside a git work tree. Run `git init` first, or `cd` into the repo. */
+export class NotAGitRepo extends Schema.TaggedError<NotAGitRepo>()("NotAGitRepo", {
+  path: Schema.String,
+}) {}
+
+/** The repo has no commit. Agents need a base commit, and an empty push has nothing to send. */
+export class NoCommits extends Schema.TaggedError<NoCommits>()("NoCommits", {
+  path: Schema.String,
+}) {}
+
+/** HEAD is detached, so there is no branch to push. Check out a branch first. */
+export class DetachedHead extends Schema.TaggedError<DetachedHead>()("DetachedHead", {
+  path: Schema.String,
+}) {}
+
+/**
+ * A forge repo with this name exists and the user did not choose it. Nothing was changed on
+ * the forge. Use `--forge-repo <name>` to use that repo, or `--name` to pick another name.
+ */
+export class ForgeRepoExists extends Schema.TaggedError<ForgeRepoExists>()("ForgeRepoExists", {
+  repo: Schema.String,
+  webUrl: Schema.String,
+}) {}
+
+/** The repo has a git remote named `agent-os` that points somewhere else. We never change it. */
+export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRemoteTaken", {
+  remote: Schema.String,
+  url: Schema.String,
+}) {}
+
+/** `<repo>/.agent-os/project.json` cannot be read or written, or is not valid. */
+export class ProjectStoreError extends Schema.TaggedError<ProjectStoreError>()(
+  "ProjectStoreError",
+  { path: Schema.String, reason: Schema.String },
+) {}
+
+/**
+ * `init` with `--name` or `--forge-repo` in a repo that is already a project, and the values
+ * differ from its record. Init never renames a project or moves it to another forge repo.
+ */
+export class ProjectAlreadyInitialized extends Schema.TaggedError<ProjectAlreadyInitialized>()(
+  "ProjectAlreadyInitialized",
+  { project: Schema.String, name: Schema.String, forgeRepo: Schema.String },
+) {}

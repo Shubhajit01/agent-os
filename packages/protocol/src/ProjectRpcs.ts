@@ -3,18 +3,46 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Step 4: project
+// Step 4: project (slice 3 part 1). Not served yet: it joins `DaemonServedRpcs` with its Layer.
+
+/** Where the project is on the forge. No secret. */
+export const ProjectForge = Schema.Struct({
+  provider: Schema.Literals(["gitea", "github"]),
+  /** `owner/name` on the forge. */
+  repo: Schema.String,
+  /** The page of the repo in the forge web UI, when the repo exists. */
+  webUrl: Schema.optionalKey(Schema.String),
+  /** The branch that init pushed. */
+  branch: Schema.String,
+  /** False when init stopped before the push: run `agent-os init` again to finish. */
+  pushed: Schema.Boolean,
+})
+
 export const ProjectSummary = Schema.Struct({
   id: ProjectId,
+  name: Schema.String,
   path: Schema.String,
-  forgeRepo: Schema.optionalKey(Schema.String),
+  forge: Schema.optionalKey(ProjectForge),
+  /** `missing`: the repo was moved or deleted. Run `agent-os projects forget <id>`. */
+  status: Schema.Literals(["ok", "missing"]),
 })
 
 export const ProjectRpcs = RpcGroup.make(
+  /**
+   * `agent-os init [--name <name>] [--forge-repo <name>]`. `path` is the CLI's working folder,
+   * made absolute by the CLI. Errors: `ApiError` with `code` = the daemon error tag.
+   */
   Rpc.make("project.init", {
-    payload: { path: Schema.String },
+    payload: {
+      path: Schema.String,
+      name: Schema.optionalKey(Schema.String),
+      forgeRepo: Schema.optionalKey(Schema.String),
+    },
     success: ProjectSummary,
     error: ApiError,
   }),
-  Rpc.make("project.list", { success: Schema.Array(ProjectSummary) }),
+  /** `agent-os projects`. */
+  Rpc.make("project.list", { success: Schema.Array(ProjectSummary), error: ApiError }),
+  /** `agent-os projects forget <id>`: removes the link only. */
+  Rpc.make("project.forget", { payload: { id: ProjectId }, error: ApiError }),
 )
