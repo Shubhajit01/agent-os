@@ -11,6 +11,6 @@ Projects on this device: `agent-os init`, the project list, forget.
 
 - Slice: 3 part 1. The signed ledger (part 2) adds its steps to `init` later. Plan:
   [docs/daemon-plan.md](../../../../docs/daemon-plan.md), "Slice 3 part 1: init a project".
-- Writes to disk: Not yet (no live Layer). `ProjectStoreLive` will write `project.json`
+- Writes to disk: Yes: `ProjectStoreLive` writes `project.json`
   through the project link, after `DeviceGuard.allowWrite`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).
