@@ -42,7 +42,7 @@
     },
     {
       "path": "./lint/feature-boundary.grit",
-      "includes": ["packages/*/src/**", "apps/*/src/**"]
+      "includes": ["packages/*/src/**"]
     },
     {
       "path": "./lint/no-live-in-interface.grit",

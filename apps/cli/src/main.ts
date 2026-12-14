@@ -11,7 +11,7 @@ import {
 import { BunRuntime, BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { Command } from "effect/cli"
-import { agentOs } from "./Commands.ts"
+import { agentOs } from "./Root.ts"
 
 /**
  * The services the commands use. Nothing here writes to home: only `setup` (through the
