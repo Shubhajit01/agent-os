@@ -605,12 +605,19 @@ Not in this part: the signed event ledger (`refs/agent-os/state`, ADR-9a to 9c).
 | `agent-os init`                     | `project.init`   | New forge repo named after the folder, remote `agent-os`, push current branch. |
 | `agent-os init --name <name>`       | `project.init`   | Same, with another project and repo name.                                      |
 | `agent-os init --forge-repo <name>` | `project.init`   | Use a forge repo that exists (owned by the token user). Push is never forced.  |
+| `agent-os init --yes`               | `project.init`   | For scripts: if the name is taken, take the suggested free name, no prompt.    |
 | `agent-os init` again               | `project.init`   | Finished: shows the project. Stopped half way: goes on from where it stopped.  |
 | `agent-os projects`                 | `project.list`   | ID, name, path, forge repo, status (`missing` if the repo moved).              |
 | `agent-os projects forget <id>`     | `project.forget` | Removes the link only. The repo, `.agent-os/` and the forge repo stay.         |
 
 `init` works from any folder in the repo. It needs a connected forge (`agent-os forge setup`)
 and at least one commit on a branch.
+
+If the forge repo name is taken (owner's decision): the CLI asks for another name and shows a
+free one as the default, such as `Forge repo agent-os/app exists. Name for the new repo
+[app-2]:`. Enter takes the suggestion. With no terminal (a script), init fails and prints the
+command to run: `agent-os init --name app-2`, or `--yes` to take the suggestion, or
+`--forge-repo app` to use the existing repo. Nothing is written before the name is free.
 
 ### Where data lives
 
@@ -651,7 +658,7 @@ Gitea calls to add to the `@agent-os/gitea-client` allowlist (`OPERATIONS`): `re
 `createCurrentUserRepo`. Both are in Gitea 1.26.4.
 
 Errors (`project/Errors.ts`, plus the ones of the services it calls): `NotAGitRepo`,
-`NoCommits`, `DetachedHead`, `ForgeRepoExists`, `GitRemoteTaken`, `ProjectAlreadyInitialized`,
+`NoCommits`, `DetachedHead`, `ForgeRepoNameTaken`, `GitRemoteTaken`, `ProjectAlreadyInitialized`,
 `ProjectStoreError`;
 `PushRejected` (`git/`). The RPC edge maps each to `ApiError` with `code` = the tag, and the
 CLI prints the next step, as for the forge.
@@ -685,17 +692,29 @@ sequenceDiagram
   alt no forge
     P-->>D: ForgeNotConnected, nothing written
   end
+  P->>F: ForgeApi.getRepo owner/name
+  alt exists and no --forge-repo
+    loop ForgeApi.getRepo name-2, name-3, ... until one is free
+      P->>F: ForgeApi.getRepo
+    end
+    P-->>D: ForgeRepoNameTaken repo, webUrl, suggested; nothing written
+    D-->>CLI: ForgeRepoNameTaken
+    alt --yes
+      CLI->>D: project.init path, name = suggested
+    else terminal
+      CLI-->>U: Forge repo owner/name exists. Name for the new repo [suggested]:
+      U->>CLI: Enter, or another name
+      CLI->>D: project.init path, name
+    else no terminal
+      CLI-->>U: error, and the command to run with --name, --yes or --forge-repo
+    end
+    Note over CLI,P: init starts again with the new name; a taken name asks again
+  end
   P->>S: IdGenerator.make project
   P->>S: DeviceGuard.linkProject: make .agent-os/, git exclude, link in ~/.agent-os/projects
-  P->>S: ProjectStore.save: id, name, forge owner/name/branch, chosen = --forge-repo given
+  P->>S: ProjectStore.save: id, name, forge owner/name/branch
   Note over P,S: ledger seam (part 2): KeyStore, EventStore.init manifest, Projector.rebuild
-  P->>F: ForgeApi.getRepo owner/name
-  alt exists and not chosen
-    P-->>D: ForgeRepoExists, nothing changed on the forge
-  else exists and chosen
-    Note over P: use it
-  else absent
-    P->>S: ProjectStore.save chosen = true
+  opt repo absent
     P->>F: ForgeApi.createRepo name, private, default branch = current branch
   end
   P->>S: ProjectStore.save webUrl
@@ -739,7 +758,7 @@ sequenceDiagram
     P-->>D: Project as it is
   else not finished
     P->>S: ForgeConnectionStore.get
-    P->>F: ForgeApi.getRepo: exists and chosen, so use it; absent, so createRepo
+    P->>F: ForgeApi.getRepo: exists, so use it (the record chose it); absent, so createRepo
     P->>S: Git.remoteUrl, Git.addRemote if absent
     P->>F: ForgeApi.gitAuth, Git.push
     P->>S: ProjectStore.save pushedAt
@@ -779,16 +798,16 @@ sequenceDiagram
 
 ### Decisions (recommended; the owner confirms)
 
-| #   | Question                       | Recommended                                                                | Other choice                         |
-| --- | ------------------------------ | -------------------------------------------------------------------------- | ------------------------------------ |
-| 1   | Git remote name                | `agent-os`: the user's `origin` (for example GitHub) is not touched        | Use `origin` when it is absent       |
-| 2   | Forge repo name is taken       | Refuse with `ForgeRepoExists`; use it only with `--forge-repo <name>`      | Use it when empty                    |
-| 3   | What init pushes               | The current branch only, never forced; it becomes the forge default branch | All branches and tags                |
-| 4   | Forge repo visibility          | Private                                                                    | Public, or a flag                    |
-| 5   | Repo with no commit            | Refuse with `NoCommits`                                                    | Make the forge repo, push later      |
-| 6   | No forge connected             | Refuse with `ForgeNotConnected` before any write                           | Local-only project, connect later    |
-| 7   | Where the project ID lives now | `<repo>/.agent-os/project.json` (part 2 adds the manifest)                 | `~/.agent-os/projects.json`          |
-| 8   | Forge repo owner               | The token user (`agent-os` in managed mode)                                | An organization, with a flag (later) |
+| #   | Question                       | Recommended                                                                           | Other choice                                 |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1   | Git remote name                | `agent-os`: the user's `origin` (for example GitHub) is not touched                   | Use `origin` when it is absent               |
+| 2   | Forge repo name is taken       | DECIDED (owner): ask for a name, suggest a free one; `--yes` and `--name` for scripts | `--forge-repo <name>` uses the existing repo |
+| 3   | What init pushes               | The current branch only, never forced; it becomes the forge default branch            | All branches and tags                        |
+| 4   | Forge repo visibility          | Private                                                                               | Public, or a flag                            |
+| 5   | Repo with no commit            | Refuse with `NoCommits`                                                               | Make the forge repo, push later              |
+| 6   | No forge connected             | Refuse with `ForgeNotConnected` before any write                                      | Local-only project, connect later            |
+| 7   | Where the project ID lives now | `<repo>/.agent-os/project.json` (part 2 adds the manifest)                            | `~/.agent-os/projects.json`                  |
+| 8   | Forge repo owner               | The token user (`agent-os` in managed mode)                                           | An organization, with a flag (later)         |
 
 ### Known gap
 

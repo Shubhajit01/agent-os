@@ -8,7 +8,11 @@ export const FORGE_REMOTE = "agent-os"
 /** The file in `<repo>/.agent-os/` that holds the project record. Git-excluded. */
 export const PROJECT_FILE = "project.json"
 
-/** Where the project is on the forge, and how far `agent-os init` got. */
+/**
+ * Where the project is on the forge, and how far `agent-os init` got. Init saves it only after
+ * the name is free (or the user chose an existing repo with `--forge-repo`), so a re-run uses
+ * this repo without asking, also after a crash between "make repo" and the next save.
+ */
 export const ProjectForgeLink = Schema.Struct({
   provider: Schema.Literals(["gitea", "github"]),
   /** The forge URL at init time, such as `http://127.0.0.1:3330`. */
@@ -17,12 +21,6 @@ export const ProjectForgeLink = Schema.Struct({
   name: Schema.String,
   /** The branch that init pushed; the base branch for task PRs later. */
   branch: Schema.String,
-  /**
-   * True when the user chose an existing repo (`--forge-repo`), or init made it. A re-run of
-   * init uses this repo again without asking. Set before the repo is made, so a crash between
-   * "make repo" and "save" does not make init refuse its own repo.
-   */
-  chosen: Schema.Boolean,
   /** Set when the forge repo exists. */
   webUrl: Schema.optionalKey(Schema.String),
   /** Set after the first push of `branch`. Init is done when this is set. */

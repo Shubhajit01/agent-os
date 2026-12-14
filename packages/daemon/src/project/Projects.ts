@@ -5,7 +5,7 @@ import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { GitError, PushRejected } from "../git/index.ts"
 import type {
   DetachedHead,
-  ForgeRepoExists,
+  ForgeRepoNameTaken,
   GitRemoteTaken,
   NoCommits,
   NotAGitRepo,
@@ -27,7 +27,11 @@ export interface Project {
 export interface InitInput {
   /** Any folder in the repo. The CLI sends its working folder. */
   readonly path: string
-  /** The project name. Default: the repo folder name, made safe for a forge repo name. */
+  /**
+   * The project name, also the forge repo name. Default: the repo folder name, made safe
+   * for a forge repo name. When it is taken, init fails with `ForgeRepoNameTaken` and a
+   * suggested free name; the CLI asks the user and calls init again with this field.
+   */
   readonly name: string | undefined
   /**
    * Use this existing forge repo (owned by the token user) and do not make a new one.
@@ -42,7 +46,7 @@ export type InitError =
   | DetachedHead
   | ForgeAccessError
   | ForgeApiError
-  | ForgeRepoExists
+  | ForgeRepoNameTaken
   | GitRemoteTaken
   | ProjectAlreadyInitialized
   | GitError
@@ -67,9 +71,10 @@ export class Projects extends Context.Service<
     /**
      * Registers the repo as a project and connects it to the forge:
      * Git.repoRoot, ProjectStore.readFromRepo (resume), Git.headCommit, Git.currentBranch,
-     * ForgeConnectionStore.get, IdGenerator.make project, DeviceGuard.linkProject,
-     * ProjectStore.save, ForgeApi.getRepo / createRepo, Git.remoteUrl / addRemote,
-     * ForgeApi.gitAuth, Git.push, ProjectStore.save with `pushedAt`.
+     * ForgeConnectionStore.get, ForgeApi.getRepo (name taken: `ForgeRepoNameTaken` with a
+     * suggested free name, nothing written), IdGenerator.make project,
+     * DeviceGuard.linkProject, ProjectStore.save, ForgeApi.createRepo, Git.remoteUrl /
+     * addRemote, ForgeApi.gitAuth, Git.push, ProjectStore.save with `pushedAt`.
      *
      * Safe to run again: a finished project is returned as it is; a project that stopped
      * half way (crash, forge down) goes on from the step after the last one saved. It never
