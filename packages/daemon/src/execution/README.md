@@ -1,0 +1,10 @@
+# execution
+
+Run tasks and keep the world in step.
+
+- `Claims`, `TaskRunner`, `Scheduler`: run tasks.
+- `Reconciler`: repair after a crash.
+
+- Slice: 6, 7. Plan: [docs/daemon-plan.md](../../../../docs/daemon-plan.md).
+- Writes to disk: Not yet (no live Layer).
+- Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

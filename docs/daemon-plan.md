@@ -300,7 +300,7 @@ stateDiagram-v2
 ## Device guard
 
 The daemon never changes the user's real home without consent. Interface: `DeviceGuard`
-in `platform/`.
+in `device/`.
 
 1. `Home` only computes paths. It never creates or writes anything.
 2. Only `agent-os setup` makes the home folder, after a yes at a prompt or `--yes`.
@@ -595,36 +595,39 @@ PRs 1 to 4 do not depend on each other and can go in parallel.
 | -------------------- | -------------------------------------------------------------------- |
 | `@agent-os/domain`   | IDs, models, the event schemas, domain errors. Pure `effect/Schema`. |
 | `@agent-os/protocol` | `DaemonRpcs`: the local API (`effect/rpc`), grouped by journey step. |
-| `@agent-os/daemon`   | Service interfaces by module (below). Layers come later.             |
+| `@agent-os/daemon`   | One folder per module (below); layout in `folder-layout.md`.         |
 
 ## Modules and services
 
-| Module      | Service                                                           | Kind                            | Journey  | Slice |
-| ----------- | ----------------------------------------------------------------- | ------------------------------- | -------- | ----- |
-| platform    | `Home`, `DeviceIdentity`, `IdGenerator`, `Lifecycle`, `ToolProbe` | infra                           | 1, 2, 11 | 1     |
-| platform    | `SecretStore`                                                     | infra (device-only secrets)     | 3        | 2     |
-| forge       | `ForgeConnector`                                                  | use case                        | 3        | 2     |
-| forge       | `ForgeConnectionStore`                                            | infra (`forge.json` + token)    | 3        | 2     |
-| forge       | `ForgeHealthCheck`                                                | port (Gitea HTTP API)           | 3        | 2     |
-| forge       | `LocalForgeContainer`                                             | port (docker CLI)               | 3        | 2     |
-| forge       | `ForgeApi`                                                        | port (fake, Gitea, GitHub)      | 3, 8, 9  | 2     |
-| forge       | `Outbox`                                                          | infra                           | 8, 9, 11 | 6     |
-| git         | `Git`                                                             | port (git CLI)                  | 4, 8     | 3, 6  |
-| ledger      | `KeyStore`, `Signer`                                              | infra                           | 4        | 3     |
-| ledger      | `EventStore`                                                      | port (per-event files on a ref) | 4, 11    | 3     |
-| ledger      | `EventLog`                                                        | use case: the only write path   | all      | 3     |
-| state       | `Projector`, `ProjectState`                                       | read model (SQLite)             | all      | 3     |
-| project     | `Projects`                                                        | use case                        | 4        | 3     |
-| agent       | `Agents`                                                          | use case                        | 5        | 4     |
-| agent       | `AgentRuntime`                                                    | port (fake, ACP)                | 5, 6, 8  | 4     |
-| agent       | `RunLog`                                                          | infra (local only)              | 8        | 6     |
-| requirement | `Requirements`, `Discussions`                                     | use case                        | 6, 7, 10 | 5     |
-| requirement | `RequirementCompiler`                                             | domain service (via agent)      | 6        | 5     |
-| planning    | `Planner`                                                         | domain service (via agent)      | 8        | 6     |
-| planning    | `ChangeManager`                                                   | use case                        | 10       | 8     |
-| execution   | `Claims`                                                          | use case                        | 8, 11    | 6     |
-| execution   | `TaskRunner`, `Scheduler`                                         | use case                        | 8        | 6     |
-| execution   | `Reconciler`                                                      | use case                        | 9, 11    | 7     |
+| Module      | Service                                   | Kind                            | Journey  | Slice |
+| ----------- | ----------------------------------------- | ------------------------------- | -------- | ----- |
+| device      | `Home`, `DeviceGuard`, `DeviceIdentity`   | infra                           | 1, 2     | 1     |
+| ids         | `IdGenerator`                             | infra                           | all      | 1     |
+| lifecycle   | `Lifecycle`, `DaemonProcess`, `ToolProbe` | infra                           | 1, 2, 11 | 1     |
+| rpc         | `DaemonClient` (+ transports)             | port (Unix socket, later WS)    | all      | 1     |
+| secrets     | `SecretStore`                             | infra (device-only secrets)     | 3        | 2     |
+| forge       | `ForgeConnector`                          | use case                        | 3        | 2     |
+| forge       | `ForgeConnectionStore`                    | infra (`forge.json` + token)    | 3        | 2     |
+| forge       | `ForgeHealthCheck`                        | port (Gitea HTTP API)           | 3        | 2     |
+| forge       | `LocalForgeContainer`                     | port (docker CLI)               | 3        | 2     |
+| forge       | `ForgeApi`                                | port (fake, Gitea, GitHub)      | 3, 8, 9  | 2     |
+| forge       | `Outbox`                                  | infra                           | 8, 9, 11 | 6     |
+| git         | `Git`                                     | port (git CLI)                  | 4, 8     | 3, 6  |
+| ledger      | `KeyStore`, `Signer`                      | infra                           | 4        | 3     |
+| ledger      | `EventStore`                              | port (per-event files on a ref) | 4, 11    | 3     |
+| ledger      | `EventLog`                                | use case: the only write path   | all      | 3     |
+| state       | `Projector`, `ProjectState`               | read model (SQLite)             | all      | 3     |
+| project     | `Projects`                                | use case                        | 4        | 3     |
+| agent       | `Agents`                                  | use case                        | 5        | 4     |
+| agent       | `AgentRuntime`                            | port (fake, ACP)                | 5, 6, 8  | 4     |
+| agent       | `RunLog`                                  | infra (local only)              | 8        | 6     |
+| requirement | `Requirements`, `Discussions`             | use case                        | 6, 7, 10 | 5     |
+| requirement | `RequirementCompiler`                     | domain service (via agent)      | 6        | 5     |
+| planning    | `Planner`                                 | domain service (via agent)      | 8        | 6     |
+| planning    | `ChangeManager`                           | use case                        | 10       | 8     |
+| execution   | `Claims`                                  | use case                        | 8, 11    | 6     |
+| execution   | `TaskRunner`, `Scheduler`                 | use case                        | 8        | 6     |
+| execution   | `Reconciler`                              | use case                        | 9, 11    | 7     |
 
 Rules:
 
