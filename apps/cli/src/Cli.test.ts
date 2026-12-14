@@ -20,8 +20,17 @@ afterEach(async () => {
 const cli = (...args: Array<string>) => cliWithInput(undefined, ...args)
 
 /** Same, with `input` on stdin. */
-const cliWithInput = async (input: string | undefined, ...args: Array<string>) => {
+const cliWithInput = (input: string | undefined, ...args: Array<string>) =>
+  cliAt(undefined, input, ...args)
+
+/** Same, in the folder `cwd`. */
+const cliAt = async (
+  cwd: string | undefined,
+  input: string | undefined,
+  ...args: Array<string>
+) => {
   const child = Bun.spawn([process.execPath, MAIN, ...args], {
+    ...(cwd === undefined ? {} : { cwd }),
     env: { ...process.env, AGENT_OS_HOME: home },
     stdin: input === undefined ? "ignore" : new Blob([input]),
     stdout: "pipe",
@@ -120,5 +129,47 @@ describe("agent-os CLI", () => {
     expect(nobody.text).not.toContain(TOKEN)
     expect(await readFile(join(home, "daemon.log"), "utf8")).not.toContain(TOKEN)
     await expect(stat(join(home, "forge.json"))).rejects.toThrow()
+  }, 30_000)
+
+  test("init and projects without a forge: each stop says what to do, nothing is written", async () => {
+    expect((await cli("setup", "--yes", "--file-secrets")).code).toBe(0)
+    expect((await cli("daemon", "start")).code).toBe(0)
+    expect((await cli("projects")).text).toContain("No projects. In a git repo, run: agent-os init")
+
+    const plain = join(dir, "plain")
+    await mkdir(plain)
+    const notRepo = await cliAt(plain, undefined, "init")
+    expect(notRepo.code).toBe(1)
+    expect(notRepo.text).toContain("not in a git repo")
+
+    const repo = join(dir, "repo")
+    await mkdir(join(repo, "sub"), { recursive: true })
+    const git = (...args: Array<string>) =>
+      Bun.spawnSync(["git", ...args], {
+        cwd: repo,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@t",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@t",
+        },
+      })
+    git("init", "-q", "-b", "main")
+    const empty = await cliAt(join(repo, "sub"), undefined, "init")
+    expect(empty.code).toBe(1)
+    expect(empty.text).toContain("no commit yet")
+
+    await writeFile(join(repo, "a.txt"), "a")
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "a")
+    const noForge = await cliAt(repo, undefined, "init", "--yes")
+    expect(noForge.code).toBe(1)
+    expect(noForge.text).toContain("No forge is connected. Run: agent-os forge setup")
+    await expect(stat(join(repo, ".agent-os"))).rejects.toThrow()
+
+    const bad = await cli("projects", "forget", "nope")
+    expect(bad.code).toBe(1)
+    expect(bad.text).toContain("Not a project ID")
   }, 30_000)
 })

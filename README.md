@@ -11,7 +11,8 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
 | 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                   |
 | 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent |
-| 3 to 9              | Interfaces only (see the plan)                                                                             |
+| 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                          |
+| 3 (ledger) to 9     | Interfaces only (see the plan)                                                                             |
 
 ## Use the CLI
 
@@ -26,6 +27,8 @@ bun apps/cli/src/main.ts forge setup     # runs Gitea in Docker on 127.0.0.1:333
 bun apps/cli/src/main.ts forge setup --url https://git.example.com   # your Gitea; asks for the token (hidden)
 echo "$TOKEN" | bun apps/cli/src/main.ts forge setup --url https://git.example.com --token-stdin
 bun apps/cli/src/main.ts forge status    # checks the forge now
+cd ~/code/my-app && bun ~/agent-os/apps/cli/src/main.ts init   # forge repo, remote agent-os, push
+bun apps/cli/src/main.ts projects        # projects on this device
 bun apps/cli/src/main.ts status          # daemon, device and forge
 bun apps/cli/src/main.ts forge disconnect  # deletes the token; a local Gitea stops, its data stays
 bun apps/cli/src/main.ts daemon stop

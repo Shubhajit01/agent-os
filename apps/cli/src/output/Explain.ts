@@ -18,7 +18,7 @@ type Known =
   DaemonCallError | DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError | ApiError
 
 /**
- * The next step for each forge error code. `ApiError.code` is the daemon error tag;
+ * The next step for each forge and project error code. `ApiError.code` is the daemon error tag;
  * `ApiError.message` is the daemon's own words.
  */
 const explainForge = (error: ApiError): string => {
@@ -37,6 +37,28 @@ const explainForge = (error: ApiError): string => {
       return `The forge did not accept the token: ${error.message}\nMake a token with only these scopes: ${TOKEN_SCOPES.join(", ")}. Nothing was saved.`
     case "ForgeConnectionStoreError":
       return `Cannot read or save the forge connection: ${error.message}`
+    case "NotAGitRepo":
+      return "This folder is not in a git repo. Run git init, or cd into the repo."
+    case "NoCommits":
+      return "The repo has no commit yet. Make a first commit, then run agent-os init again."
+    case "DetachedHead":
+      return "HEAD is not on a branch. Check out a branch (git switch <branch>), then run agent-os init again."
+    case "GitRemoteTaken":
+      return `The repo has a git remote named agent-os that points somewhere else (${error.message}). Agent OS does not change it. Remove or rename it, then run agent-os init again.`
+    case "PushRejected":
+      return `The forge repo has commits that this branch does not have (${error.message}). Agent OS never force-pushes. Pull or merge them, then run agent-os init again.`
+    case "ProjectAlreadyInitialized":
+      return `This repo is already a project (${error.message}). It cannot get another name or forge repo.`
+    case "ProjectLinkTaken":
+      return `The project link is in use for another folder: ${error.message}`
+    case "ProjectNotFound":
+      return "No project with this ID on this device. See: agent-os projects"
+    case "ProjectStoreError":
+      return `Cannot read or write the project file: ${error.message}`
+    case "ForgeApiError":
+      return `The forge call failed: ${error.message}\nNothing is lost: run the command again when the forge works.`
+    case "GitError":
+      return `git failed: ${error.message}`
     default:
       return `${error.code}: ${error.message}`
   }
