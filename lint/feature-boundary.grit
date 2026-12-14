@@ -1,0 +1,13 @@
+// A file imports another feature only through that feature's index.ts, so each feature
+// folder keeps one public API. Same-feature subfolders (live/, testing/, fixtures/) are fine.
+language js
+
+or {
+  `import $_ from $source`,
+  `export $_ from $source`
+} where {
+  $source <: r"^['\"](?:\.\./)+[a-z][a-z0-9-]*/.*['\"]$",
+  not $source <: r"^['\"](?:\.\./)+[a-z][a-z0-9-]*/index\.ts['\"]$",
+  not $source <: r"^['\"]\.\./(?:live|testing|fixtures)/.*['\"]$",
+  register_diagnostic(span=$source, message="Import another feature through its index.ts, not a file inside it.")
+}

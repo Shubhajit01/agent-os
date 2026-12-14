@@ -1,0 +1,11 @@
+// Interface files at a feature's root (services, errors, handlers) never import the feature's
+// live Layers. Only live/ files, index.ts, tests and the composition root wire live code.
+language js
+
+or {
+  `import $_ from $source`,
+  `export $_ from $source`
+} where {
+  $source <: r"^['\"]\./live/.*['\"]$",
+  register_diagnostic(span=$source, message="An interface file must not import a live Layer. Move this code to live/, or depend on the interface.")
+}

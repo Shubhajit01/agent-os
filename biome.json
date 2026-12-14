@@ -9,37 +9,55 @@
       "!packages/gitea-client/src/GiteaClient.ts"
     ]
   },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "javascript": { "formatter": { "semicolons": "asNeeded" } },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "semicolons": "asNeeded"
+    }
+  },
   "plugins": [
     {
       "path": "./lint/no-real-home.grit",
-      "includes": ["packages/*/src/**", "apps/*/src/**"]
+      "includes": ["packages/*/src/**", "apps/*/src/**", "!**/*.test.ts", "!**/fixtures/**"]
     },
     {
       "path": "./lint/fs-write-via-guard.grit",
-      "includes": ["packages/*/src/**", "apps/*/src/**"]
+      "includes": ["packages/*/src/**", "apps/*/src/**", "!**/*.test.ts", "!**/fixtures/**"]
     },
     {
       "path": "./lint/no-effect-run.grit",
-      "includes": ["packages/*/src/**"]
+      "includes": ["packages/*/src/**", "!**/*.test.ts", "!**/fixtures/**"]
     },
     {
       "path": "./lint/transport-layer-name.grit",
-      "includes": ["packages/*/src/**", "apps/*/src/**"]
+      "includes": ["packages/*/src/**", "apps/*/src/**", "!**/*.test.ts", "!**/fixtures/**"]
     },
     {
       "path": "./lint/no-runsync-with-testclock.grit",
-      "includes": ["packages/*/test/**", "apps/*/test/**"]
+      "includes": ["**/*.test.ts"]
+    },
+    {
+      "path": "./lint/feature-boundary.grit",
+      "includes": ["packages/*/src/**", "apps/*/src/**"]
+    },
+    {
+      "path": "./lint/no-live-in-interface.grit",
+      "includes": ["packages/*/src/*/*.ts", "!packages/*/src/*/index.ts", "!**/*.test.ts"]
     }
   ],
   "linter": {
     "enabled": true,
-    "rules": { "preset": "recommended" }
+    "rules": {
+      "preset": "recommended"
+    }
   },
   "overrides": [
     {
-      "includes": ["packages/*/src/**", "apps/*/src/**"],
+      "includes": ["packages/*/src/**", "apps/*/src/**", "!**/*.test.ts", "!**/fixtures/**"],
       "linter": {
         "rules": {
           "style": {
@@ -97,7 +115,7 @@
       }
     },
     {
-      "includes": ["packages/*/src/**/*Live.ts"],
+      "includes": ["packages/*/src/**/live/**", "!**/*.test.ts", "!**/fixtures/**"],
       "linter": {
         "rules": {
           "style": {

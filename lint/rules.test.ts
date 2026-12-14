@@ -18,13 +18,39 @@ const files: Record<string, string> = {
     'import { ulid } from "ulid"',
     "export const all = [readFile, hostname, ulid]",
   ].join("\n"),
-  "packages/demo/src/ThingLive.ts": [
+  "packages/demo/src/thing/live/ThingLive.ts": [
     'import { ulid } from "ulid"',
     'import { Effect } from "effect"',
     'import { DaemonCoreRpcs } from "@agent-os/protocol"',
     'import { BunServices } from "@effect/platform-bun"',
     'import { x } from "./x.ts"',
-    "export const ok = [ulid, Effect, DaemonCoreRpcs, BunServices, x]",
+    'import { Thing } from "../Thing.ts"',
+    'import { FakeThing } from "../testing/FakeThing.ts"',
+    'import { Other } from "../../other/index.ts"',
+    "export const ok = [ulid, Effect, DaemonCoreRpcs, BunServices, x, Thing, FakeThing, Other]",
+  ].join("\n"),
+  "packages/demo/src/thing/live/ThingKeychain.ts": [
+    'import { ulid } from "ulid"',
+    "export const ok = ulid",
+  ].join("\n"),
+  "packages/demo/src/thing/OldLive.ts": [
+    'import { ulid } from "ulid"',
+    "export const notLive = ulid",
+  ].join("\n"),
+  "packages/demo/src/thing/Deep.ts": [
+    'import { Other } from "../other/Other.ts"',
+    'import { OtherToo } from "../other/index.ts"',
+    'import { ThingLive } from "./live/ThingLive.ts"',
+    'import { Thing } from "./Thing.ts"',
+    "export const all = [Other, OtherToo, ThingLive, Thing]",
+  ].join("\n"),
+  "packages/demo/src/thing/live/DeepLive.ts": [
+    'import { OtherLive } from "../../other/live/OtherLive.ts"',
+    "export const all = [OtherLive]",
+  ].join("\n"),
+  "packages/demo/src/thing/index.ts": [
+    'export * from "./Thing.ts"',
+    'export * from "./live/ThingLive.ts"',
   ].join("\n"),
   "packages/demo/src/BadGlobals.ts": [
     'export const a = Bun.which("git")',
@@ -52,15 +78,21 @@ const files: Record<string, string> = {
     "// biome-ignore lint/style/noRestrictedGlobals: Effect has no PATH lookup",
     'export const a = Bun.which("git")',
   ].join("\n"),
-  "packages/demo/test/Clock.test.ts": [
+  "packages/demo/src/thing/Clock.test.ts": [
     'import { Effect, TestClock } from "effect"',
     "export const t = TestClock",
     "export const x = Effect.runSync(Effect.void)",
   ].join("\n"),
-  "packages/demo/test/NoClock.test.ts": [
+  "packages/demo/src/thing/live/NoClock.test.ts": [
     'import { Effect } from "effect"',
     'import { readFile } from "node:fs/promises"',
-    "export const x = [Effect.runSync(Effect.void), readFile]",
+    'import { Thing } from "../Thing.ts"',
+    "export const x = [Effect.runSync(Effect.void), readFile, Thing]",
+  ].join("\n"),
+  "packages/demo/src/thing/live/fixtures/run.ts": [
+    'import { Effect } from "effect"',
+    'import { join } from "node:path"',
+    "export const x = [Effect.runSync(Effect.void), join]",
   ].join("\n"),
 }
 
@@ -106,7 +138,7 @@ afterAll(async () => {
 })
 
 describe("lint rules", () => {
-  test("src: no node:* or Node built-ins, no third-party libs outside *Live.ts", () => {
+  test("src: no node:* or Node built-ins, no third-party libs outside live/", () => {
     expect(rulesIn("BadImports.ts")).toEqual([
       "lint/style/noRestrictedImports",
       "lint/style/noRestrictedImports",
@@ -115,8 +147,19 @@ describe("lint rules", () => {
     ])
   })
 
-  test("*Live.ts may import third-party libs; effect, @effect, @agent-os and relative are fine", () => {
+  test("live/ may import third-party libs; effect, @effect, @agent-os and relative are fine", () => {
     expect(rulesIn("ThingLive.ts")).toEqual([])
+    expect(rulesIn("ThingKeychain.ts")).toEqual([])
+  })
+
+  test("a *Live.ts name outside live/ does not allow third-party libs", () => {
+    expect(rulesIn("OldLive.ts")).toEqual(["lint/style/noRestrictedImports"])
+  })
+
+  test("features: other features only through index.ts; interface files never import live/", () => {
+    expect(rulesIn("thing/Deep.ts")).toEqual(["plugin", "plugin"])
+    expect(rulesIn("DeepLive.ts")).toEqual(["plugin"])
+    expect(rulesIn("thing/index.ts")).toEqual([])
   })
 
   test("src: no Bun or process globals", () => {
@@ -152,7 +195,49 @@ describe("lint rules", () => {
     expect(rulesIn("Clock.test.ts")).toEqual(["plugin"])
   })
 
-  test("tests are out of scope for the src rules", () => {
+  test("tests and fixtures are out of scope for the src rules", () => {
     expect(rulesIn("NoClock.test.ts")).toEqual([])
+    expect(rulesIn("fixtures/run.ts")).toEqual([])
+  })
+})
+
+/**
+ * Modules approved to write to disk (each checks the DeviceGuard first) and the two modules
+ * that may read $HOME. A new exception needs a change to this list, so review sees it.
+ */
+const APPROVED: Record<string, ReadonlyArray<string>> = {
+  "lint/plugin/fs-write-via-guard": [
+    "packages/daemon/src/device/live/DeviceGuardLive.ts",
+    "packages/daemon/src/device/live/DeviceIdentityLive.ts",
+    "packages/daemon/src/forge/live/ForgeConnectionStoreLive.ts",
+    "packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts",
+    "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
+    "packages/daemon/src/lifecycle/live/LifecycleLive.ts",
+    "packages/daemon/src/secrets/live/SecretStoreFile.ts",
+    "packages/daemon/src/secrets/live/SecretStoreLive.ts",
+  ],
+  "lint/plugin/no-real-home": [
+    "packages/daemon/src/device/live/DeviceGuardLive.ts",
+    "packages/daemon/src/device/live/HomeLive.ts",
+  ],
+}
+
+describe("approved exceptions", () => {
+  const sources = Array.from(
+    new Bun.Glob("{packages,apps}/*/src/**/*.ts").scanSync({ cwd: ROOT }),
+  ).filter((path) => !path.endsWith(".test.ts") && !path.includes("/fixtures/"))
+
+  for (const [rule, approved] of Object.entries(APPROVED)) {
+    test(`only approved modules suppress ${rule}`, async () => {
+      const found: Array<string> = []
+      for (const path of sources) {
+        if ((await Bun.file(join(ROOT, path)).text()).includes(rule)) found.push(path)
+      }
+      expect(found.sort()).toEqual([...approved].sort())
+    })
+  }
+
+  test("every approved module is a live Layer", () => {
+    for (const path of Object.values(APPROVED).flat()) expect(path).toContain("/live/")
   })
 })
