@@ -35,3 +35,9 @@ Add `!` after the type or scope for a breaking change.
 
 `bun run hooks` sets `core.hooksPath` to `.githooks`. The `commit-msg` hook then runs commitlint
 on each commit. No Node needed.
+
+## Where code goes
+
+Code is grouped by feature. See [docs/folder-layout.md](docs/folder-layout.md): one folder per
+feature, interfaces at its root, live Layers in `live/`, tests next to the code. Lint checks the
+rules.

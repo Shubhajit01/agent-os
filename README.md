@@ -40,13 +40,15 @@ and every write is checked by the device guard (see "Device guard" in the plan).
 
 ## Repository layout
 
+Code is grouped by feature. Rules and the shape of a feature folder: [docs/folder-layout.md](docs/folder-layout.md).
+
 | Path                    | Holds                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------- |
 | `packages/domain`       | IDs, models, event schemas, forge types. Pure `effect/Schema`.                         |
-| `packages/protocol`     | `DaemonRpcs`: the daemon's local API (`effect/rpc`). The CLI and later the GUI use it. |
-| `packages/daemon`       | Service interfaces by module, their live Layers, the RPC server and client.            |
+| `packages/protocol`     | The daemon's local API (`effect/rpc`), one file per RPC group, merged in `DaemonRpcs`. |
+| `packages/daemon`       | One folder per feature: interfaces, handlers, live Layers in `live/`, tests.           |
 | `packages/gitea-client` | Typed Gitea API client, generated from Gitea's OpenAPI file (see below).               |
-| `apps/cli`              | The `agent-os` command (`effect/cli`).                                                 |
+| `apps/cli`              | The `agent-os` command (`effect/cli`), one file per command in `commands/`.            |
 | `lint`                  | Biome GritQL rules from past lessons, with tests.                                      |
 | `docs/daemon-plan.md`   | User journey, use-case flows with the APIs they call, modules, slices.                 |
 
@@ -57,7 +59,7 @@ the OpenAPI file of the pinned Gitea version. It uses Effect `HttpClient` and `S
 holds only the operations we call. To add one: put its `operationId` in `OPERATIONS` in
 `packages/gitea-client/scripts/generate.ts`, then run
 `bun run --cwd packages/gitea-client generate`. Do not edit the generated file. Keep
-`GITEA_VERSION` in step with the pinned image in `GiteaLocalForgeContainerLive.ts`.
+`GITEA_VERSION` in step with the pinned image in `packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts`.
 
 ## Secrets and credentials
 
@@ -83,7 +85,7 @@ bun run format  # Biome fixes
   then one live Layer per PR. See `CLAUDE.md`.
 - Effect 4: services are `Context.Service`; prefer Effect platform services (FileSystem, Path,
   ChildProcessSpawner, HttpClient) over Node or Bun APIs.
-- Lint rules (no `node:*`/`Bun`/`process` in `src`, third-party libraries only in `*Live.ts`,
+- Lint rules (no `node:*`/`Bun`/`process` in `src`, third-party libraries only in `live/`,
   writes only behind the device guard, and more): [lint/README.md](lint/README.md). An exception
   needs a `biome-ignore` comment with its reason.
 - Commits and PR titles: Conventional Commits, checked in CI. See

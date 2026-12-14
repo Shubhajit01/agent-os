@@ -6,6 +6,8 @@
   Example: `Schema.TaggedError`, `Schema.Literals([...])`, `Schema.DateTimeUtcFromString`, `Config.String`.
 - Workflow: domain first. Write service interfaces, get owner approval, then write Layers.
   Do not write live Layers without approval. Read docs/daemon-plan.md first.
+- Layout: feature folders; interfaces at the feature root, live Layers in `live/`, tests next to
+  the code, other features only through `index.ts`. Read docs/folder-layout.md before adding files.
 - Checks: `bun run check` and `bun test` must pass.
 - Lint rules from past lessons: see lint/README.md. Allow an exception only with a `biome-ignore` reason.
 - Commits and PR titles: Conventional Commits, `type(scope): subject`. CI checks them.
