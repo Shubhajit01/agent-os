@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
@@ -185,6 +185,17 @@ describe("DeviceIdentityLive", () => {
   test("two starts at the same time agree on one identity", async () => {
     const [a, b] = await Promise.all([loadOk(root, ID_A), loadOk(root, ID_B)])
     expect(a.deviceId).toBe(b.deviceId)
+  })
+
+  test("many starts at the same time never read a half-written file, and leave no temp file", async () => {
+    // Before the fix, a start could read device.json while another start was writing it.
+    for (let round = 0; round < 25; round++) {
+      const dir = join(base, `race-${round}`)
+      const ids = [ID_A, ID_B, ID_A, ID_B, ID_A, ID_B, ID_A, ID_B]
+      const all = await Promise.all(ids.map((id) => loadOk(dir, id)))
+      expect(new Set(all.map((d) => d.deviceId)).size).toBe(1)
+      expect(await readdir(dir)).toEqual(["device.json"])
+    }
   })
 
   test("a corrupt device.json fails with DeviceIdentityError and is not replaced", async () => {
