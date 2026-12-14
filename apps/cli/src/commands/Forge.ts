@@ -3,7 +3,7 @@ import { type ForgeStatus, ForgeUrl } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import { Console, DateTime, Effect, Option, Redacted, Schema, Stdio, Stream } from "effect"
 import { Command, Flag, Prompt } from "effect/cli"
-import { userError, withExplain } from "./Explain.ts"
+import { userError, withExplain } from "../output/Explain.ts"
 
 /** The lines of `forge status`, and the forge part of `agent-os status`. */
 export const forgeLines = (s: ForgeStatus): Array<string> => {
