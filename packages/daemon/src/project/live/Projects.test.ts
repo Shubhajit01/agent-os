@@ -1,0 +1,332 @@
+import { describe, expect, test } from "bun:test"
+import type { ProjectId } from "@agent-os/domain"
+import { BunServices } from "@effect/platform-bun"
+import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
+import fc from "fast-check"
+import { DeviceGuard } from "../../device/index.ts"
+import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
+import { Git, GitError } from "../../git/index.ts"
+import { IdGeneratorSeeded } from "../../ids/index.ts"
+import { type ProjectRecord, ProjectStore } from "../ProjectStore.ts"
+import { type InitInput, Projects } from "../Projects.ts"
+import { forgeRepoName, ProjectsLive } from "./ProjectsLive.ts"
+
+/** One in-memory world: a repo, the forge, the device. `failAt` fails the n-th call of a step. */
+const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null } = {}) => {
+  const w = {
+    root: "/work/my app",
+    head: opts.head ?? true,
+    branch: opts.branch === undefined ? "main" : opts.branch,
+    remotes: new Map<string, string>(),
+    pushes: [] as Array<string>,
+    forgeRepos: new Map<string, ForgeRepo>(),
+    created: [] as Array<string>,
+    connected: opts.forge ?? true,
+    links: new Map<string, string>(),
+    records: new Map<string, ProjectRecord>(),
+    failAt: new Map<string, number>(),
+    calls: new Map<string, number>(),
+    log: [] as Array<string>,
+  }
+  const failing = (step: string) => {
+    const n = (w.calls.get(step) ?? 0) + 1
+    w.calls.set(step, n)
+    return w.failAt.get(step) === n
+  }
+  const repoOf = (name: string): ForgeRepo => ({
+    ref: { owner: "agent-os", name },
+    cloneUrl: `http://forge/agent-os/${name}.git`,
+    webUrl: `http://forge/agent-os/${name}`,
+    defaultBranch: "main",
+    private: true,
+    empty: false,
+  })
+
+  const git = Layer.succeed(Git, {
+    isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
+    repoRoot: (p) => Effect.succeed(p.startsWith(w.root) ? Option.some(w.root) : Option.none()),
+    headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
+    currentBranch: () => Effect.succeed(Option.fromNullishOr(w.branch)),
+    remoteUrl: (_repo, name) => Effect.succeed(Option.fromNullishOr(w.remotes.get(name))),
+    addRemote: (_repo, name, url) =>
+      Effect.sync(() => {
+        w.log.push(`addRemote ${name}`)
+        w.remotes.set(name, url)
+      }),
+    addWorktree: () => Effect.die("unused"),
+    removeWorktree: () => Effect.die("unused"),
+    commitsSince: () => Effect.die("unused"),
+    changedFiles: () => Effect.die("unused"),
+    push: ({ remote, refspecs, auth }) =>
+      failing("push")
+        ? Effect.fail(new GitError({ command: "git push", exitCode: 128, stderr: "down" }))
+        : Effect.sync(() => {
+            w.log.push(`push ${remote} ${refspecs.join(" ")} as ${auth?.username}`)
+            w.pushes.push(refspecs.join(" "))
+          }),
+  })
+
+  const forge = Layer.succeed(ForgeApi, {
+    provider: "gitea",
+    getRepo: ({ name }) =>
+      failing("getRepo")
+        ? Effect.fail(new ForgeApiError({ operation: "getRepo", reason: "down", retryable: true }))
+        : Effect.succeed(Option.fromNullishOr(w.forgeRepos.get(name))),
+    createRepo: ({ name, private: isPrivate, defaultBranch }) =>
+      failing("createRepo")
+        ? Effect.fail(
+            new ForgeApiError({ operation: "createRepo", reason: "down", retryable: true }),
+          )
+        : Effect.sync(() => {
+            w.log.push(`createRepo ${name} private=${isPrivate} branch=${defaultBranch}`)
+            w.created.push(name)
+            const r = repoOf(name)
+            w.forgeRepos.set(name, r)
+            return r
+          }),
+    gitAuth: Effect.succeed({ username: "agent-os", password: Redacted.make("t") }),
+    createIssue: () => Effect.die("unused"),
+    openPullRequest: () => Effect.die("unused"),
+    comment: () => Effect.die("unused"),
+    findPullRequestByBranch: () => Effect.die("unused"),
+    getPullRequest: () => Effect.die("unused"),
+  })
+
+  const connections = Layer.succeed(ForgeConnectionStore, {
+    get: Effect.sync(() =>
+      w.connected
+        ? Option.some({
+            connection: {
+              provider: "gitea" as const,
+              mode: "managed" as const,
+              url: "http://forge",
+              user: "agent-os",
+              connectedAt: DateTime.makeUnsafe("2026-12-14T00:00:00Z"),
+            },
+            token: Redacted.make("t"),
+          })
+        : Option.none(),
+    ),
+    save: () => Effect.void,
+    remove: Effect.void,
+  })
+
+  const guard = Layer.succeed(DeviceGuard, {
+    state: Effect.succeed("ready" as const),
+    setup: () => Effect.void,
+    ensureReady: Effect.void,
+    allowWrite: () => Effect.void,
+    linkProject: ({ project, repo }) =>
+      Effect.sync(() => {
+        w.log.push("link")
+        w.links.set(project, repo)
+        return `${repo}/.agent-os`
+      }),
+    unlinkProject: (project) => Effect.sync(() => void w.links.delete(project)),
+  })
+
+  const store = Layer.succeed(ProjectStore, {
+    readFromRepo: (repo) => Effect.succeed(Option.fromNullishOr(w.records.get(repo))),
+    save: (record) =>
+      Effect.sync(() => {
+        const repo = w.links.get(record.id)
+        if (repo === undefined) throw new Error("save before link")
+        w.log.push(`save${record.forge.pushedAt ? " pushed" : record.forge.webUrl ? " web" : ""}`)
+        w.records.set(repo, record)
+      }),
+    list: Effect.sync(() =>
+      [...w.links].map(([id, repo]) => {
+        const record = w.records.get(repo)
+        return record === undefined
+          ? { _tag: "Missing" as const, id: id as ProjectId, target: `${repo}/.agent-os` }
+          : { _tag: "Ok" as const, repo, record }
+      }),
+    ),
+  })
+
+  const layer = ProjectsLive.pipe(
+    Layer.provide([git, forge, connections, guard, store, IdGeneratorSeeded(7), BunServices.layer]),
+  )
+  return { w, layer, repoOf }
+}
+
+type World = ReturnType<typeof world>
+
+const run = <A, E>(wd: World, f: (p: Projects["Service"]) => Effect.Effect<A, E>) =>
+  Effect.runPromise(Effect.exit(Effect.flatMap(Projects, f)).pipe(Effect.provide(wd.layer)))
+
+const init = (wd: World, input: Partial<InitInput> = {}) =>
+  run(wd, (p) =>
+    p.init({ path: "/work/my app/src", name: undefined, forgeRepo: undefined, ...input }),
+  )
+
+const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined
+
+describe("ProjectsLive.init: a new project (flow 3a)", () => {
+  test("from a subfolder: link, record, private repo, remote, push, then done", async () => {
+    const wd = world()
+    const exit = await init(wd)
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(wd.w.log).toEqual([
+      "link",
+      "save",
+      "createRepo my-app private=true branch=main",
+      "save web",
+      "addRemote agent-os",
+      "push agent-os refs/heads/main:refs/heads/main as agent-os",
+      "save pushed",
+    ])
+    expect(wd.w.remotes.get("agent-os")).toBe("http://forge/agent-os/my-app.git")
+    if (Exit.isSuccess(exit)) {
+      expect(exit.value).toMatchObject({
+        name: "my-app",
+        path: "/work/my app",
+        status: "ok",
+        forge: { owner: "agent-os", name: "my-app", branch: "main" },
+      })
+      expect(exit.value.id).toMatch(/^prj_/)
+      expect(exit.value.forge?.pushedAt).toBeDefined()
+    }
+  })
+
+  test("not a repo, no commit, detached HEAD, no forge: an error and nothing written", async () => {
+    const cases: Array<[World, string, Partial<InitInput>]> = [
+      [world(), "NotAGitRepo", { path: "/elsewhere" }],
+      [world({ head: false }), "NoCommits", {}],
+      [world({ branch: null }), "DetachedHead", {}],
+      [world({ forge: false }), "ForgeNotConnected", {}],
+    ]
+    for (const [wd, tag, input] of cases) {
+      expect(errorOf(await init(wd, input))).toMatchObject({ _tag: tag })
+      expect(wd.w.log).toEqual([])
+    }
+  })
+
+  test("a taken name: ForgeRepoNameTaken with the first free name, nothing written", async () => {
+    const wd = world()
+    wd.w.forgeRepos.set("my-app", wd.repoOf("my-app"))
+    wd.w.forgeRepos.set("my-app-2", wd.repoOf("my-app-2"))
+    expect(errorOf(await init(wd))).toEqual(
+      expect.objectContaining({
+        _tag: "ForgeRepoNameTaken",
+        repo: "agent-os/my-app",
+        webUrl: "http://forge/agent-os/my-app",
+        suggested: "my-app-3",
+      }),
+    )
+    expect(wd.w.log).toEqual([])
+    // The CLI calls again with the name the user chose.
+    expect(Exit.isSuccess(await init(wd, { name: "my-app-3" }))).toBe(true)
+    expect(wd.w.created).toEqual(["my-app-3"])
+  })
+
+  test("--forge-repo: uses the existing repo, no create, still never forced", async () => {
+    const wd = world()
+    wd.w.forgeRepos.set("old", wd.repoOf("old"))
+    const exit = await init(wd, { forgeRepo: "old" })
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(wd.w.created).toEqual([])
+    expect(wd.w.pushes).toEqual(["refs/heads/main:refs/heads/main"])
+  })
+
+  test("an agent-os remote to another place: GitRemoteTaken, the remote is not changed", async () => {
+    const wd = world()
+    wd.w.remotes.set("agent-os", "https://elsewhere/x.git")
+    expect(errorOf(await init(wd))).toMatchObject({ _tag: "GitRemoteTaken" })
+    expect(wd.w.remotes.get("agent-os")).toBe("https://elsewhere/x.git")
+    expect(wd.w.pushes).toEqual([])
+  })
+})
+
+describe("ProjectsLive.init: again (flow 3b)", () => {
+  for (const step of ["getRepo", "createRepo", "push"]) {
+    test(`a failure at ${step}, then init again: done, one repo, same ID`, async () => {
+      const wd = world()
+      // getRepo: call 1 is the name check; call 2 is the step after the record is saved.
+      wd.w.failAt.set(step, step === "getRepo" ? 2 : 1)
+      expect(Exit.isFailure(await init(wd))).toBe(true)
+      const firstId = [...wd.w.records.values()][0]?.id
+      const again = await init(wd)
+      expect(Exit.isSuccess(again)).toBe(true)
+      if (Exit.isSuccess(again)) expect(again.value.id).toBe(firstId as ProjectId)
+      expect(wd.w.created).toEqual(["my-app"])
+      expect(wd.w.pushes).toEqual(["refs/heads/main:refs/heads/main"])
+    })
+  }
+
+  test("a finished project: returned as it is, no forge or git calls", async () => {
+    const wd = world()
+    await init(wd)
+    wd.w.log.length = 0
+    const again = await init(wd)
+    expect(Exit.isSuccess(again)).toBe(true)
+    expect(wd.w.log).toEqual(["link"])
+  })
+
+  test("after forget: init links the same project again", async () => {
+    const wd = world()
+    const first = await init(wd)
+    const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
+    await run(wd, (p) => p.forget(id))
+    expect(wd.w.links.size).toBe(0)
+    const again = await init(wd)
+    expect(Exit.isSuccess(again) && again.value.id).toBe(id)
+    expect(wd.w.links.get(id)).toBe("/work/my app")
+  })
+
+  test("another --name or --forge-repo: ProjectAlreadyInitialized", async () => {
+    const wd = world()
+    await init(wd)
+    expect(errorOf(await init(wd, { name: "other" }))).toMatchObject({
+      _tag: "ProjectAlreadyInitialized",
+      name: "my-app",
+      forgeRepo: "agent-os/my-app",
+    })
+    expect(errorOf(await init(wd, { forgeRepo: "other" }))).toMatchObject({
+      _tag: "ProjectAlreadyInitialized",
+    })
+    expect(Exit.isSuccess(await init(wd, { name: "my app" }))).toBe(true)
+  })
+})
+
+describe("ProjectsLive: list, get, forget (flow 3c)", () => {
+  test("list shows ok and missing projects; get and forget find by ID", async () => {
+    const wd = world()
+    const first = await init(wd)
+    const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
+    const gone = "prj_01JF000000000000000000000Z" as ProjectId
+    wd.w.links.set(gone, "/moved/repo")
+    const list = await run(wd, (p) => p.list)
+    expect(Exit.isSuccess(list) && list.value.map((p) => [p.id, p.status])).toEqual([
+      [id, "ok"],
+      [gone, "missing"],
+    ])
+    expect(Exit.isSuccess(await run(wd, (p) => p.get(id)))).toBe(true)
+    const unknown = "prj_01JF000000000000000000000Y" as ProjectId
+    expect(errorOf(await run(wd, (p) => p.get(unknown)))).toMatchObject({ _tag: "ProjectNotFound" })
+    expect(errorOf(await run(wd, (p) => p.forget(unknown)))).toMatchObject({
+      _tag: "ProjectNotFound",
+    })
+  })
+})
+
+describe("forgeRepoName", () => {
+  test("examples", () => {
+    expect(forgeRepoName("my app")).toBe("my-app")
+    expect(forgeRepoName("..Ünïcode repo!!.git")).toBe("Unicode-repo")
+    expect(forgeRepoName("---")).toBe("project")
+    expect(forgeRepoName("a".repeat(150))).toHaveLength(100)
+  })
+
+  test("always a name the forge accepts, and stable", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 200 }), (raw) => {
+        const name = forgeRepoName(raw)
+        expect(name).toMatch(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$/)
+        expect(name).not.toMatch(/[-.]$|\.git$/i)
+        expect(forgeRepoName(name)).toBe(name)
+      }),
+    )
+  })
+})
