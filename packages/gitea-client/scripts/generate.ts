@@ -17,7 +17,12 @@ import { join } from "node:path"
 export const GITEA_VERSION = "1.26.4"
 
 /** Gitea operationIds that Agent OS calls. */
-export const OPERATIONS = ["getVersion", "userGetCurrent"] as const
+export const OPERATIONS = [
+  "getVersion",
+  "userGetCurrent",
+  "repoGet",
+  "createCurrentUserRepo",
+] as const
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type Obj = { [key: string]: Json }
