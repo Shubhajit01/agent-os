@@ -7,22 +7,27 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 
 ## Status
 
-| Slice               | State                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                      |
-| 2. Forge connection | Interfaces and live Layers merged. Next: secret backend consent, `ForgeConnectorLive`, forge RPC, `forge` CLI |
-| 3 to 9              | Interfaces only (see the plan)                                                                                |
+| Slice               | State                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                   |
+| 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent |
+| 3 to 9              | Interfaces only (see the plan)                                                                             |
 
 ## Use the CLI
 
-Needs [Bun](https://bun.sh) 1.4 or later, and git. Docker is needed later for the managed Gitea.
+Needs [Bun](https://bun.sh) 1.4 or later, and git. Docker is needed for the managed Gitea.
 
 ```sh
 bun install
 bun apps/cli/src/main.ts doctor          # tools on this device; works without the daemon
 bun apps/cli/src/main.ts setup           # asks before it creates ~/.agent-os (--yes for scripts)
 bun apps/cli/src/main.ts daemon start    # background daemon, log in ~/.agent-os/daemon.log
-bun apps/cli/src/main.ts status
+bun apps/cli/src/main.ts forge setup     # runs Gitea in Docker on 127.0.0.1:3330 and makes its token
+bun apps/cli/src/main.ts forge setup --url https://git.example.com   # your Gitea; asks for the token (hidden)
+echo "$TOKEN" | bun apps/cli/src/main.ts forge setup --url https://git.example.com --token-stdin
+bun apps/cli/src/main.ts forge status    # checks the forge now
+bun apps/cli/src/main.ts status          # daemon, device and forge
+bun apps/cli/src/main.ts forge disconnect  # deletes the token; a local Gitea stops, its data stays
 bun apps/cli/src/main.ts daemon stop
 bun apps/cli/src/main.ts daemon run      # foreground, for debugging
 ```
@@ -58,7 +63,8 @@ holds only the operations we call. To add one: put its `operationId` in `OPERATI
 
 - Tokens go to the OS secret manager (macOS Keychain, libsecret, Windows Credential Manager)
   through `Bun.secrets`. A 0600 file in `~/.agent-os/secrets/` is only a fallback, and only
-  after the user agrees.
+  after the user agrees in `agent-os setup` (prompt, or `--file-secrets`). Restart the daemon
+  after you change it.
 - Every secret is `Redacted` in code, so logs and errors show `<redacted>`. It never goes into
   events, logs, config files such as `forge.json`, a plain CLI flag, or a command argument.
 - Forge tokens get only the scopes Agent OS needs: `write:repository`, `write:issue`, `read:user`.
