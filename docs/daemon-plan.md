@@ -819,7 +819,7 @@ linked worktree or a submodule, `.git` is a file. The `ProjectsLive` PR fixes it
 
 1. `GitCli` (new `Git` calls, push with `GitHttpAuth` in the environment) and tests on a temp
    repo, with a bare repo as the remote.
-2. `GiteaForgeApi` (`getRepo`, `createRepo`, `gitAuth`), the allowlist and the regenerated
+2. `GiteaForgeApiLive` (`getRepo`, `createRepo`, `gitAuth`), the allowlist and the regenerated
    client, tests with a fake `HttpClient`; a real Gitea test that skips without Docker.
 3. `ProjectStoreLive` and tests (temp home, atomic write, broken links).
 4. `ProjectsLive` and tests (fakes for the services above, a crash after each step, then init
