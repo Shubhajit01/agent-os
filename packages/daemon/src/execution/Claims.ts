@@ -8,7 +8,7 @@ import type {
   TaskNotFound,
 } from "@agent-os/domain"
 import { Context, type Duration, type Effect } from "effect"
-import type { RecordError } from "../ledger/RecordError.ts"
+import type { RecordError } from "../ledger/index.ts"
 
 /**
  * Atomic claim with typed conflicts, as a lease with an expiry (invariant 1).

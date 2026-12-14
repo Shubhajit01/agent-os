@@ -1,6 +1,6 @@
 import type { InvalidEvent, ProjectId, SignedEvent, TaskFrozen } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { EventStoreError } from "../ledger/Errors.ts"
+import type { EventStoreError } from "../ledger/index.ts"
 import type { ProjectionError, ReplayMismatch } from "./Errors.ts"
 
 /**

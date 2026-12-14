@@ -6,7 +6,7 @@ import type {
   RequirementText,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { RecordError } from "../ledger/RecordError.ts"
+import type { RecordError } from "../ledger/index.ts"
 
 /**
  * Journey steps 6 and 10. `add` records `requirement.created`; `revise` records

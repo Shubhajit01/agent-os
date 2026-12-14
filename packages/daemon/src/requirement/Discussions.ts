@@ -7,7 +7,7 @@ import type {
   TaskId,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { RecordError } from "../ledger/RecordError.ts"
+import type { RecordError } from "../ledger/index.ts"
 
 /**
  * Journey step 7. An open discussion blocks the tasks it names (invariant 8).

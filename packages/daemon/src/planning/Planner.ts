@@ -1,6 +1,6 @@
 import type { CompiledRequirement, CycleDetected, TaskId, TaskSpec } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentProtocolError, AgentStartError } from "../agent/Errors.ts"
+import type { AgentProtocolError, AgentStartError } from "../agent/index.ts"
 
 export interface PlannedTask {
   /** Local key inside the plan; the Core gives real task IDs when it records the plan. */
