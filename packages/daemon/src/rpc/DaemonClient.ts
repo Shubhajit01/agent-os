@@ -1,5 +1,12 @@
-import type { ForgeStatus } from "@agent-os/domain"
-import type { ApiError, DaemonStatus, ForgeTarget, ToolCheck } from "@agent-os/protocol"
+import type { ForgeStatus, ProjectId } from "@agent-os/domain"
+import type {
+  ApiError,
+  DaemonStatus,
+  ForgeRepoNameTaken,
+  ForgeTarget,
+  ProjectSummary,
+  ToolCheck,
+} from "@agent-os/protocol"
 import { Context, type Effect, Schema } from "effect"
 
 /** No daemon answers on the socket. `agent-os daemon start` fixes it. */
@@ -39,5 +46,20 @@ export class DaemonClient extends Context.Service<
     }) => Effect.Effect<ForgeStatus, DaemonCallError | ApiError>
     readonly forgeStatus: Effect.Effect<ForgeStatus, DaemonCallError | ApiError>
     readonly forgeDisconnect: Effect.Effect<void, DaemonCallError | ApiError>
+    /**
+     * `agent-os init` (slice 3). `path` is absolute. A taken forge repo name is
+     * `ForgeRepoNameTaken` with a suggested free name; the CLI asks and calls again. Init can
+     * make a repo and push, so its time limit is long.
+     */
+    readonly projectInit: (input: {
+      readonly path: string
+      readonly name?: string
+      readonly forgeRepo?: string
+    }) => Effect.Effect<typeof ProjectSummary.Type, DaemonCallError | ApiError | ForgeRepoNameTaken>
+    readonly projectList: Effect.Effect<
+      ReadonlyArray<typeof ProjectSummary.Type>,
+      DaemonCallError | ApiError
+    >
+    readonly projectForget: (id: ProjectId) => Effect.Effect<void, DaemonCallError | ApiError>
   }
 >()("@agent-os/daemon/api/DaemonClient") {}

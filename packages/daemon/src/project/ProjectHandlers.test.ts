@@ -1,0 +1,84 @@
+import { describe, expect, test } from "bun:test"
+import type { ProjectId } from "@agent-os/domain"
+import { ProjectRpcs } from "@agent-os/protocol"
+import { DateTime, Effect, Layer } from "effect"
+import { type RpcClient, RpcTest } from "effect/rpc"
+import { ForgeRepoNameTaken, NotAGitRepo } from "./Errors.ts"
+import { ProjectHandlersLive } from "./ProjectHandlers.ts"
+import { type Project, Projects } from "./Projects.ts"
+
+const id = `prj_01JF${"0".repeat(22)}` as ProjectId
+
+const project: Project = {
+  id,
+  name: "app",
+  path: "/work/app",
+  status: "ok",
+  forge: {
+    provider: "gitea",
+    url: "http://forge",
+    owner: "agent-os",
+    name: "app",
+    branch: "main",
+    webUrl: "http://forge/agent-os/app",
+    pushedAt: DateTime.makeUnsafe("2026-12-14T00:00:00Z"),
+  },
+}
+
+const fake = (init: Projects["Service"]["init"]) =>
+  Layer.succeed(Projects, {
+    init,
+    get: () => Effect.succeed(project),
+    list: Effect.succeed([project, { ...project, status: "missing" as const, forge: undefined }]),
+    forget: () => Effect.void,
+  })
+
+const withClient = <A, E>(
+  layer: Layer.Layer<Projects>,
+  f: (client: RpcClient.FromGroup<typeof ProjectRpcs>) => Effect.Effect<A, E>,
+) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* f(yield* RpcTest.makeClient(ProjectRpcs))
+    }).pipe(Effect.scoped, Effect.provide(ProjectHandlersLive.pipe(Layer.provide(layer)))),
+  )
+
+describe("ProjectHandlersLive", () => {
+  test("init and list give ProjectSummary", async () => {
+    const [made, list] = await withClient(
+      fake(() => Effect.succeed(project)),
+      (c) => Effect.all([c["project.init"]({ path: "/work/app" }), c["project.list"]()]),
+    )
+    expect(made).toEqual({
+      id,
+      name: "app",
+      path: "/work/app",
+      status: "ok",
+      forge: {
+        provider: "gitea",
+        repo: "agent-os/app",
+        branch: "main",
+        pushed: true,
+        webUrl: "http://forge/agent-os/app",
+      },
+    })
+    expect(list[1]).toEqual({ id, name: "app", path: "/work/app", status: "missing" })
+  })
+
+  test("a taken name keeps its fields; other errors are ApiError with code = tag", async () => {
+    const taken = await withClient(
+      fake(() =>
+        Effect.fail(
+          new ForgeRepoNameTaken({ repo: "agent-os/app", webUrl: "http://w", suggested: "app-2" }),
+        ),
+      ),
+      (c) => Effect.flip(c["project.init"]({ path: "/work/app" })),
+    )
+    expect(taken).toMatchObject({ _tag: "ForgeRepoNameTaken", suggested: "app-2" })
+    const other = await withClient(
+      fake(() => Effect.fail(new NotAGitRepo({ path: "/tmp" }))),
+      (c) => Effect.flip(c["project.init"]({ path: "/tmp" })),
+    )
+    expect(other).toMatchObject({ _tag: "ApiError", code: "NotAGitRepo", message: "path /tmp" })
+  })
+})
