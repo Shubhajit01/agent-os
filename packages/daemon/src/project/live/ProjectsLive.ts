@@ -1,6 +1,5 @@
 import { ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Option, Path, Schema } from "effect"
-import { DeviceGuard } from "../../device/index.ts"
 import { ForgeApi, ForgeConnectionStore, ForgeNotConnected } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
@@ -54,8 +53,8 @@ const toProject = (repo: string, record: ProjectRecord): Project => ({
 /**
  * `Projects`: `agent-os init`, the list, forget. Flows 3a to 3c in docs/daemon-plan.md.
  *
- * `init` saves its progress in `project.json` after each step that changes something (record,
- * forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,
+ * `init` saves its progress in `~/.agent-os/projects/<id>.json` after each step that changes
+ * something (record, forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,
  * stops init in a state that `init` again finishes. Nothing is written before the name is free.
  * It never force-pushes, never changes an existing remote, and never deletes anything.
  */
@@ -64,7 +63,6 @@ export const ProjectsLive = Layer.effect(
   Effect.gen(function* () {
     const git = yield* Git
     const store = yield* ProjectStore
-    const guard = yield* DeviceGuard
     const forge = yield* ForgeApi
     const connections = yield* ForgeConnectionStore
     const ids = yield* IdGenerator
@@ -102,8 +100,14 @@ export const ProjectsLive = Layer.effect(
               private: true,
               defaultBranch: record.forge.branch,
             })
-        if (record.forge.webUrl !== forgeRepo.webUrl) {
-          record = { ...record, forge: { ...record.forge, webUrl: forgeRepo.webUrl } }
+        if (
+          record.forge.webUrl !== forgeRepo.webUrl ||
+          record.forge.cloneUrl !== forgeRepo.cloneUrl
+        ) {
+          record = {
+            ...record,
+            forge: { ...record.forge, webUrl: forgeRepo.webUrl, cloneUrl: forgeRepo.cloneUrl },
+          }
           yield* store.save(record)
         }
 
@@ -126,20 +130,34 @@ export const ProjectsLive = Layer.effect(
         return toProject(repo, record)
       })
 
-    const listed = (l: ListedProject): Project =>
-      l._tag === "Ok"
-        ? toProject(l.repo, l.record)
-        : {
-            id: l.id,
-            name: l.id,
-            path: path.dirname(l.target),
-            forge: undefined,
-            status: "missing",
-          }
+    const listed = (l: ListedProject): Project => ({
+      ...toProject(l.record.repo, l.record),
+      status: l._tag === "Ok" ? "ok" : "missing",
+    })
+
+    /**
+     * The record of this repo: by path, or else by the URL of its `agent-os` remote when the
+     * record's own folder is gone (the clone moved). A moved record is saved with the new path.
+     */
+    const recordOf = (repo: string) =>
+      Effect.gen(function* () {
+        const all = yield* store.list
+        const byPath = all.find((l) => l.record.repo === repo)
+        if (byPath !== undefined) return Option.some(byPath.record)
+        const remote = yield* git.remoteUrl(repo, FORGE_REMOTE)
+        if (Option.isNone(remote)) return Option.none<ProjectRecord>()
+        const moved = all.find(
+          (l) => l._tag === "Missing" && l.record.forge.cloneUrl === remote.value,
+        )
+        if (moved === undefined) return Option.none<ProjectRecord>()
+        const record: ProjectRecord = { ...moved.record, repo }
+        yield* store.save(record)
+        return Option.some(record)
+      })
 
     const find = (id: ProjectId) =>
       Effect.flatMap(store.list, (all) => {
-        const hit = all.find((l) => (l._tag === "Ok" ? l.record.id : l.id) === id)
+        const hit = all.find((l) => l.record.id === id)
         return hit === undefined
           ? Effect.fail(new ProjectNotFound({ project: id }))
           : Effect.succeed(listed(hit))
@@ -152,7 +170,7 @@ export const ProjectsLive = Layer.effect(
           if (Option.isNone(root)) return yield* new NotAGitRepo({ path: from })
           const repo = root.value
 
-          const existing = yield* store.readFromRepo(repo)
+          const existing = yield* recordOf(repo)
           if (Option.isSome(existing)) {
             const record = existing.value
             const differs =
@@ -165,7 +183,6 @@ export const ProjectsLive = Layer.effect(
                 forgeRepo: `${record.forge.owner}/${record.forge.name}`,
               })
             }
-            yield* guard.linkProject({ project: record.id, repo })
             if (record.forge.pushedAt !== undefined) return toProject(repo, record)
             return yield* finish(repo, record)
           }
@@ -190,10 +207,10 @@ export const ProjectsLive = Layer.effect(
           }
 
           const id = yield* decodeProjectId(yield* ids.make("project")).pipe(Effect.orDie)
-          yield* guard.linkProject({ project: id, repo })
           const record: ProjectRecord = {
             v: 1,
             id,
+            repo,
             name: name === undefined ? repoName : forgeRepoName(name),
             createdAt: yield* DateTime.now,
             forge: {
@@ -212,7 +229,7 @@ export const ProjectsLive = Layer.effect(
 
       list: Effect.map(store.list, (all) => all.map(listed)),
 
-      forget: (id) => Effect.flatMap(find(id), () => guard.unlinkProject(id)),
+      forget: (id) => Effect.flatMap(find(id), () => store.delete(id)),
     })
   }),
 )

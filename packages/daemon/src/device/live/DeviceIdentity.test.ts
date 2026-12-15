@@ -33,7 +33,7 @@ const homeLayer = (dir: string) =>
     pidPath: join(dir, "daemon.pid"),
     logPath: join(dir, "daemon.log"),
     projectsDir: join(dir, "projects"),
-    projectDir: (p) => join(dir, "projects", p),
+    projectFile: (p) => join(dir, "projects", `${p}.json`),
   })
 
 const idsLayer = (id: string) =>

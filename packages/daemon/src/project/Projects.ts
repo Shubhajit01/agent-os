@@ -1,6 +1,5 @@
 import type { ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { GuardError, ProjectLinkTaken } from "../device/index.ts"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { GitError, PushRejected } from "../git/index.ts"
 import type {
@@ -17,10 +16,10 @@ import type { ProjectForgeLink } from "./ProjectStore.ts"
 export interface Project {
   readonly id: ProjectId
   readonly name: string
-  /** The repo root: the parent of the `.agent-os/` that the link points to. */
+  /** The repo root, as saved in the project record. */
   readonly path: string
   readonly forge: ProjectForgeLink | undefined
-  /** `missing` when the link is broken: the repo was moved or deleted. */
+  /** `missing` when the repo folder is gone: moved or deleted. */
   readonly status: "ok" | "missing"
 }
 
@@ -51,13 +50,11 @@ export type InitError =
   | ProjectAlreadyInitialized
   | GitError
   | PushRejected
-  | ProjectLinkTaken
-  | GuardError
   | ProjectStoreError
 
 /**
  * Projects on this device. Journey step 4 (`agent-os init`). Use case over `Git`,
- * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator`, `DeviceGuard` and `ProjectStore`.
+ * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator` and `ProjectStore`.
  * Flows: docs/daemon-plan.md, "Slice 3 part 1: init a project".
  *
  * The Core state (docs/core-state.md) adds no step to `init`: it is one file in `~/.agent-os/`,
@@ -68,10 +65,11 @@ export class Projects extends Context.Service<
   {
     /**
      * Registers the repo as a project and connects it to the forge:
-     * Git.repoRoot, ProjectStore.readFromRepo (resume), Git.headCommit, Git.currentBranch,
+     * Git.repoRoot, ProjectStore.list (resume: by repo path, or by the `agent-os` remote URL
+     * if the clone moved), Git.headCommit, Git.currentBranch,
      * ForgeConnectionStore.get, ForgeApi.getRepo (name taken: `ForgeRepoNameTaken` with a
      * suggested free name, nothing written), IdGenerator.make project,
-     * DeviceGuard.linkProject, ProjectStore.save, ForgeApi.createRepo, Git.remoteUrl /
+     * ProjectStore.save, ForgeApi.createRepo, Git.remoteUrl /
      * addRemote, ForgeApi.gitAuth, Git.push, ProjectStore.save with `pushedAt`.
      *
      * Safe to run again: a finished project is returned as it is; a project that stopped
@@ -80,15 +78,13 @@ export class Projects extends Context.Service<
      */
     readonly init: (input: InitInput) => Effect.Effect<Project, InitError>
     readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectNotFound | ProjectStoreError>
-    /** `ProjectStore.list`. A broken link gives status `missing`. */
+    /** `ProjectStore.list`. A repo folder that is gone gives status `missing`. */
     readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectStoreError>
     /**
-     * Drops a project from this device: `DeviceGuard.unlinkProject` only. The repo, its
-     * `.agent-os/` folder, the `agent-os` remote and the forge repo are not touched, so
-     * `agent-os init` in the repo gives the same project back.
+     * Drops a project from this device: `ProjectStore.delete` (the record file). The repo, the
+     * `agent-os` remote and the forge repo are not touched. `agent-os init` again makes a new
+     * project ID. (The Core state rows of the project go too, once the Store Layer exists.)
      */
-    readonly forget: (
-      id: ProjectId,
-    ) => Effect.Effect<void, ProjectNotFound | GuardError | ProjectStoreError>
+    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
   }
 >()("@agent-os/daemon/project/Projects") {}

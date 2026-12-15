@@ -43,7 +43,7 @@ const layers = (secrets: Layer.Layer<SecretStore>, checked: string[] = []) =>
         pidPath: join(root, "daemon.pid"),
         logPath: join(root, "daemon.log"),
         projectsDir: join(root, "projects"),
-        projectDir: (p) => join(root, "projects", p),
+        projectFile: (p) => join(root, "projects", `${p}.json`),
       }),
       Layer.succeed(DeviceGuard, {
         state: Effect.succeed("ready" as const),
@@ -55,8 +55,6 @@ const layers = (secrets: Layer.Layer<SecretStore>, checked: string[] = []) =>
             ? Effect.void
             : Effect.fail(new WriteOutsideAllowed({ path }))
         },
-        linkProject: () => Effect.succeed(""),
-        unlinkProject: () => Effect.void,
       }),
     ]),
   )

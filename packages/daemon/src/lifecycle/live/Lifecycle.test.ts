@@ -19,7 +19,7 @@ beforeEach(() => {
     pidPath: join(root, "daemon.pid"),
     logPath: join(root, "daemon.log"),
     projectsDir: join(root, "projects"),
-    projectDir: (project) => join(root, "projects", project),
+    projectFile: (project) => join(root, "projects", `${project}.json`),
   }
 })
 

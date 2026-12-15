@@ -197,23 +197,14 @@ sequenceDiagram
   M->>RC: reconcile: open PRs for verified tasks, see merges
 ```
 
-## Init changes (separate PR, after PR 41)
+## Init: nothing in the clone (done after PR 41)
 
-Today `agent-os init` (merged, slice 3 part 1) makes `<repo>/.agent-os/`, adds it to
-`.git/info/exclude`, writes `project.json` there, and links `~/.agent-os/projects/<id>` to it.
-DeviceGuard allows writes through those links. With nothing in the clone:
-
-- `init` writes no folder in the repo and no git exclude entry.
-- The project record (id, repo path, forge repo) moves to `~/.agent-os/projects/<id>.json`, and
-  later to a `projects` table in `agent-os.sqlite` once the Store Layer exists.
-- A command run in a repo finds its project by repo path (then by the `agent-os` remote URL, if
-  the clone moved).
-- `Home.projectDir` (a symlink) goes; DeviceGuard drops the project-link rules: all writes are
-  under `~/.agent-os/`.
-- `agent-os projects forget` deletes the record and the project's rows.
-
-This changes merged Layers (`ProjectStoreLive`, `ProjectsLive`, `DeviceGuardLive`, `HomeLive`),
-so it is its own PR, not part of the interfaces PR.
+`agent-os init` writes no folder and no git exclude entry in the repo. The project record (id,
+repo path, forge repo, clone URL) is `~/.agent-os/projects/<id>.json`. A command run in a repo
+finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
+DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
+`agent-os projects forget` deletes the record (and the project's Store rows, once the Store
+Layer exists); `init --forge-repo <name>` brings the project back with a new ID.
 
 ## Product changes
 

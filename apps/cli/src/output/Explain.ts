@@ -49,8 +49,6 @@ const explainForge = (error: ApiError): string => {
       return `The forge repo has commits that this branch does not have (${error.message}). Agent OS never force-pushes. Pull or merge them, then run agent-os init again.`
     case "ProjectAlreadyInitialized":
       return `This repo is already a project (${error.message}). It cannot get another name or forge repo.`
-    case "ProjectLinkTaken":
-      return `The project link is in use for another folder: ${error.message}`
     case "ProjectNotFound":
       return "No project with this ID on this device. See: agent-os projects"
     case "ProjectStoreError":

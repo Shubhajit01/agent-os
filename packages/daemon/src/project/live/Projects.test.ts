@@ -3,7 +3,6 @@ import type { ProjectId } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
 import fc from "fast-check"
-import { DeviceGuard } from "../../device/index.ts"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
 import { Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
@@ -22,7 +21,8 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     forgeRepos: new Map<string, ForgeRepo>(),
     created: [] as Array<string>,
     connected: opts.forge ?? true,
-    links: new Map<string, string>(),
+    /** Repo folders that exist. */
+    dirs: new Set<string>(["/work/my app"]),
     records: new Map<string, ProjectRecord>(),
     failAt: new Map<string, number>(),
     calls: new Map<string, number>(),
@@ -43,7 +43,6 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
   })
 
   const git = Layer.succeed(Git, {
-    gitPath: () => Effect.succeed(Option.none()),
     isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
     repoRoot: (p) => Effect.succeed(p.startsWith(w.root) ? Option.some(w.root) : Option.none()),
     headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
@@ -103,41 +102,23 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     remove: Effect.void,
   })
 
-  const guard = Layer.succeed(DeviceGuard, {
-    state: Effect.succeed("ready" as const),
-    setup: () => Effect.void,
-    ensureReady: Effect.void,
-    allowWrite: () => Effect.void,
-    linkProject: ({ project, repo }) =>
-      Effect.sync(() => {
-        w.log.push("link")
-        w.links.set(project, repo)
-        return `${repo}/.agent-os`
-      }),
-    unlinkProject: (project) => Effect.sync(() => void w.links.delete(project)),
-  })
-
   const store = Layer.succeed(ProjectStore, {
-    readFromRepo: (repo) => Effect.succeed(Option.fromNullishOr(w.records.get(repo))),
     save: (record) =>
       Effect.sync(() => {
-        const repo = w.links.get(record.id)
-        if (repo === undefined) throw new Error("save before link")
         w.log.push(`save${record.forge.pushedAt ? " pushed" : record.forge.webUrl ? " web" : ""}`)
-        w.records.set(repo, record)
+        w.records.set(record.id, record)
       }),
+    delete: (id) => Effect.sync(() => void w.records.delete(id)),
     list: Effect.sync(() =>
-      [...w.links].map(([id, repo]) => {
-        const record = w.records.get(repo)
-        return record === undefined
-          ? { _tag: "Missing" as const, id: id as ProjectId, target: `${repo}/.agent-os` }
-          : { _tag: "Ok" as const, repo, record }
-      }),
+      [...w.records.values()].map((record) => ({
+        _tag: w.dirs.has(record.repo) ? ("Ok" as const) : ("Missing" as const),
+        record,
+      })),
     ),
   })
 
   const layer = ProjectsLive.pipe(
-    Layer.provide([git, forge, connections, guard, store, IdGeneratorSeeded(7), BunServices.layer]),
+    Layer.provide([git, forge, connections, store, IdGeneratorSeeded(7), BunServices.layer]),
   )
   return { w, layer, repoOf }
 }
@@ -156,12 +137,11 @@ const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined
 
 describe("ProjectsLive.init: a new project (flow 3a)", () => {
-  test("from a subfolder: link, record, private repo, remote, push, then done", async () => {
+  test("from a subfolder: record, private repo, remote, push, then done", async () => {
     const wd = world()
     const exit = await init(wd)
     expect(Exit.isSuccess(exit)).toBe(true)
     expect(wd.w.log).toEqual([
-      "link",
       "save",
       "createRepo my-app private=true branch=main",
       "save web",
@@ -253,18 +233,33 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
     wd.w.log.length = 0
     const again = await init(wd)
     expect(Exit.isSuccess(again)).toBe(true)
-    expect(wd.w.log).toEqual(["link"])
+    expect(wd.w.log).toEqual([])
   })
 
-  test("after forget: init links the same project again", async () => {
+  test("after forget: the record is gone; init --forge-repo adopts the forge repo, new ID", async () => {
     const wd = world()
     const first = await init(wd)
     const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
     await run(wd, (p) => p.forget(id))
-    expect(wd.w.links.size).toBe(0)
-    const again = await init(wd)
-    expect(Exit.isSuccess(again) && again.value.id).toBe(id)
-    expect(wd.w.links.get(id)).toBe("/work/my app")
+    expect(wd.w.records.size).toBe(0)
+    expect(errorOf(await init(wd))).toMatchObject({ _tag: "ForgeRepoNameTaken" })
+    const again = await init(wd, { forgeRepo: "my-app" })
+    expect(Exit.isSuccess(again) && again.value.id).not.toBe(id)
+    expect(wd.w.created).toEqual(["my-app"])
+  })
+
+  test("a moved clone: found by its agent-os remote, the record gets the new path", async () => {
+    const wd = world()
+    const first = await init(wd)
+    const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
+    wd.w.dirs.delete("/work/my app")
+    wd.w.root = "/work/moved"
+    wd.w.dirs.add("/work/moved")
+    wd.w.log.length = 0
+    const again = await init(wd, { path: "/work/moved" })
+    expect(Exit.isSuccess(again) && [again.value.id, again.value.path]).toEqual([id, "/work/moved"])
+    expect(wd.w.records.get(id)?.repo).toBe("/work/moved")
+    expect(wd.w.log).toEqual(["save pushed"])
   })
 
   test("another --name or --forge-repo: ProjectAlreadyInitialized", async () => {
@@ -288,7 +283,8 @@ describe("ProjectsLive: list, get, forget (flow 3c)", () => {
     const first = await init(wd)
     const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
     const gone = "prj_01JF000000000000000000000Z" as ProjectId
-    wd.w.links.set(gone, "/moved/repo")
+    const record = wd.w.records.get(id)
+    if (record !== undefined) wd.w.records.set(gone, { ...record, id: gone, repo: "/moved/repo" })
     const list = await run(wd, (p) => p.list)
     expect(Exit.isSuccess(list) && list.value.map((p) => [p.id, p.status])).toEqual([
       [id, "ok"],

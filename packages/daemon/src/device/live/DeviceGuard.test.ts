@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
-import { mkdir, mkdtemp, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
@@ -38,7 +38,7 @@ const homeLayer = (dir: string) =>
     pidPath: join(dir, "daemon.pid"),
     logPath: join(dir, "daemon.log"),
     projectsDir: join(dir, "projects"),
-    projectDir: (p) => join(dir, "projects", p),
+    projectFile: (p) => join(dir, "projects", `${p}.json`),
   })
 
 const consent = (adoptExisting = false) =>
@@ -178,112 +178,14 @@ describe("DeviceGuardLive", () => {
     )
   })
 
-  test("linkProject makes <repo>/.agent-os, excludes it from git, and links it in projects/", async () => {
+  test("allowWrite refuses any path in a repo clone (Agent OS writes nothing there)", async () => {
     await ok((g) => g.setup(consent()))
     const repo = join(base, "repo")
-    await mkdir(repo, { recursive: true })
+    await mkdir(repo)
     sh(repo, "init", "-q", "-b", "main")
-    await mkdir(join(repo, ".git", "info"), { recursive: true })
-    await writeFile(join(repo, ".git", "info", "exclude"), "# git ls-files --others\n*.log")
-    const dir = await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    expect(dir).toBe(join(repo, ".agent-os"))
-    expect((await stat(dir)).mode & 0o777).toBe(0o700)
-    expect(await readlink(join(root, "projects", "prj_A"))).toBe(dir)
-    expect(await readFile(join(repo, ".git", "info", "exclude"), "utf8")).toBe(
-      "# git ls-files --others\n*.log\n/.agent-os/\n",
-    )
-    await expect(stat(join(repo, ".gitignore"))).rejects.toThrow()
-  })
-
-  test("linkProject again for the same repo changes nothing", async () => {
-    await ok((g) => g.setup(consent()))
-    const repo = join(base, "repo")
-    await mkdir(repo, { recursive: true })
-    sh(repo, "init", "-q", "-b", "main")
-    await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    const exclude = (await readFile(join(repo, ".git", "info", "exclude"), "utf8")).split("\n")
-    expect(exclude.filter((l) => l === "/.agent-os/")).toHaveLength(1)
-  })
-
-  test("linkProject excludes .agent-os in a linked worktree, where .git is a file", async () => {
-    await ok((g) => g.setup(consent()))
-    const main = join(base, "main")
-    await mkdir(main)
-    sh(main, "init", "-q", "-b", "main")
-    sh(main, "commit", "-q", "--allow-empty", "-m", "c")
-    const wt = join(base, "wt")
-    sh(main, "worktree", "add", "-q", "-b", "side", wt)
-    expect((await stat(join(wt, ".git"))).isFile()).toBe(true)
-    await ok((g) => g.linkProject({ project: "prj_A", repo: wt }))
-    await ok((g) => g.linkProject({ project: "prj_A", repo: wt }))
-    await writeFile(join(wt, ".agent-os", "project.json"), "{}")
-    expect(sh(wt, "status", "--porcelain")).toBe("")
-  })
-
-  test("linkProject excludes .agent-os in a submodule, where .git is a file", async () => {
-    await ok((g) => g.setup(consent()))
-    const lib = join(base, "lib")
-    await mkdir(lib)
-    sh(lib, "init", "-q", "-b", "main")
-    sh(lib, "commit", "-q", "--allow-empty", "-m", "c")
-    const sup = join(base, "super")
-    await mkdir(sup)
-    sh(sup, "init", "-q", "-b", "main")
-    sh(sup, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib, "sub")
-    const sub = join(sup, "sub")
-    expect((await stat(join(sub, ".git"))).isFile()).toBe(true)
-    await ok((g) => g.linkProject({ project: "prj_A", repo: sub }))
-    await writeFile(join(sub, ".agent-os", "project.json"), "{}")
-    expect(sh(sub, "status", "--porcelain")).toBe("")
-  })
-
-  test("linkProject refuses a project ID that links to another repo", async () => {
-    await ok((g) => g.setup(consent()))
-    await mkdir(join(base, "a"))
-    await mkdir(join(base, "b"))
-    await ok((g) => g.linkProject({ project: "prj_A", repo: join(base, "a") }))
-    expect(
-      await failTag((g) => g.linkProject({ project: "prj_A", repo: join(base, "b") })),
-    ).toContain("ProjectLinkTaken")
-  })
-
-  test("allowWrite passes <repo>/.agent-os of a linked project, not the rest of the repo", async () => {
-    await ok((g) => g.setup(consent()))
-    const repo = join(base, "repo")
-    await mkdir(repo)
-    expect(await failTag((g) => g.allowWrite(join(repo, ".agent-os", "cache.sqlite")))).toContain(
+    expect(await failTag((g) => g.allowWrite(join(repo, ".agent-os", "project.json")))).toContain(
       "WriteOutsideAllowed",
     )
-    await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    await ok((g) => g.allowWrite(join(repo, ".agent-os", "cache.sqlite")))
-    await ok((g) => g.allowWrite(join(root, "projects", "prj_A", "runs", "x.log")))
-    expect(await failTag((g) => g.allowWrite(join(repo, "src", "a.ts")))).toContain(
-      "WriteOutsideAllowed",
-    )
-  })
-
-  test("unlinkProject removes only the link; the repo folder stays; writes are refused after", async () => {
-    await ok((g) => g.setup(consent()))
-    const repo = join(base, "repo")
-    await mkdir(repo)
-    const dir = await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    await writeFile(join(dir, "cache.sqlite"), "data")
-    await ok((g) => g.unlinkProject("prj_A"))
-    await expect(readlink(join(root, "projects", "prj_A"))).rejects.toThrow()
-    expect(await readFile(join(dir, "cache.sqlite"), "utf8")).toBe("data")
-    expect(await failTag((g) => g.allowWrite(join(dir, "cache.sqlite")))).toContain(
-      "WriteOutsideAllowed",
-    )
-  })
-
-  test("a broken link (repo deleted) does not break allowWrite for home", async () => {
-    await ok((g) => g.setup(consent()))
-    const repo = join(base, "repo")
-    await mkdir(repo)
-    await ok((g) => g.linkProject({ project: "prj_A", repo }))
-    await rm(repo, { recursive: true })
-    await ok((g) => g.allowWrite(join(root, "daemon.log")))
   })
 })
 

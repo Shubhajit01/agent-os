@@ -22,7 +22,7 @@ const homeLayer = () =>
     pidPath: join(root, "daemon.pid"),
     logPath: join(root, "daemon.log"),
     projectsDir: join(root, "projects"),
-    projectDir: (p) => join(root, "projects", p),
+    projectFile: (p) => join(root, "projects", `${p}.json`),
   })
 
 /** A guard that allows the home folder only, and records each checked path. */
@@ -37,8 +37,6 @@ const guardLayer = (checked: string[] = []) =>
         ? Effect.void
         : Effect.fail(new WriteOutsideAllowed({ path }))
     },
-    linkProject: () => Effect.succeed(""),
-    unlinkProject: () => Effect.void,
   })
 
 const run = <A, E>(body: Effect.Effect<A, E, SecretStore>, checked: string[] = []) =>
@@ -101,8 +99,6 @@ describe("SecretStoreFile", () => {
       setup: () => Effect.void,
       ensureReady: Effect.void,
       allowWrite: (path) => Effect.fail(new WriteOutsideAllowed({ path })),
-      linkProject: () => Effect.succeed(""),
-      unlinkProject: () => Effect.void,
     })
     const error = await Effect.runPromise(
       Effect.flip(Effect.flatMap(SecretStore, (s) => s.set(key, Redacted.make("s3cret")))).pipe(
