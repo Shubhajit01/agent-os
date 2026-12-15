@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, realpath, rm, stat } from "node:fs/promises"
+import { chmod, mkdtemp, realpath, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
@@ -160,6 +160,51 @@ describe("StoreSqlite: file and migrations", () => {
     await run((s) => s.requirements(P))
     expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }])
     await expect(stat(join(home, `${STATE_FILE}.before-2`))).rejects.toThrow()
+  })
+
+  test("only this user can read the file and its WAL files (0600), also a file made before", async () => {
+    await run((s) => s.requirements(P))
+    await chmod(join(home, STATE_FILE), 0o644)
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE))
+    db.run("CREATE TABLE t (x TEXT) STRICT")
+    for (const name of [STATE_FILE, `${STATE_FILE}-wal`, `${STATE_FILE}-shm`]) {
+      expect({ name, mode: (await stat(join(home, name))).mode & 0o777 }).toEqual({
+        name,
+        mode: 0o600,
+      })
+    }
+    db.close()
+  })
+
+  test("a write waits for another process's write lock (busy timeout)", async () => {
+    await run((s) => s.requirements(P))
+    // Another process (bun:sqlite blocks this thread while it waits) holds the lock for 500 ms.
+    const holder = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `const { Database } = require("bun:sqlite")
+         const db = new Database(process.argv[1])
+         db.run("BEGIN IMMEDIATE")
+         console.log("locked")
+         setTimeout(() => { db.run("COMMIT"); db.close() }, 500)`,
+        join(home, STATE_FILE),
+      ],
+      { stdout: "pipe" },
+    )
+    const reader = holder.stdout.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain("locked")
+    const started = Date.now()
+    await run((s) =>
+      apply(s, {
+        type: "requirement.created",
+        payload: { requirement: R, text: "Login" as RequirementText },
+      }),
+    )
+    expect(Date.now() - started).toBeGreaterThanOrEqual(200)
+    expect(await holder.exited).toBe(0)
+    expect((await run((s) => s.requirements(P))).map((r) => r.id)).toEqual([R])
   })
 
   test("the file is in WAL mode", async () => {

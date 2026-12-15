@@ -79,6 +79,19 @@ describe("ProjectStoreSqlite", () => {
     expect(await readdir(repo)).toEqual([".git"])
   })
 
+  test("save: a second project on the same repo is refused", async () => {
+    await newRepo("app1")
+    const result = await run((store) =>
+      Effect.gen(function* () {
+        yield* store.save(record(1))
+        const error = yield* Effect.flip(store.save({ ...record(2), repo: record(1).repo }))
+        return { error, listed: yield* store.list }
+      }),
+    )
+    expect(result.error._tag).toBe("ProjectStoreError")
+    expect(result.listed).toEqual([{ _tag: "Ok", record: record(1) }])
+  })
+
   test("list: a broken row is ProjectStoreError", async () => {
     const result = await run((store, sql) =>
       Effect.gen(function* () {

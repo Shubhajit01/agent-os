@@ -96,6 +96,8 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       created_at TEXT NOT NULL,
       forge TEXT NOT NULL
     ) STRICT`,
+    // A repo is one project: commands find their project by repo path.
+    `CREATE UNIQUE INDEX projects_repo ON projects (repo)`,
     `CREATE TABLE forge (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
       provider TEXT NOT NULL,

@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
-import { json, row } from "../../sql/index.ts"
+import { column, json, row } from "../../sql/index.ts"
 import { ProjectStoreError } from "../Errors.ts"
 import {
   type ListedProject,
@@ -9,8 +9,14 @@ import {
   ProjectStore,
 } from "../ProjectStore.ts"
 
-/** The `projects` table: one row per project on this device. */
+/** The `projects` table: one row per project on this device; `repo` is unique. */
 export const ProjectRow = row({ ...ProjectRecord.fields, forge: json(ProjectForgeLink) })
+
+/** `SET` of the upsert: every column but the key, from the row schema. */
+const UPDATE_ALL = Object.keys(ProjectRow.from.fields)
+  .filter((k) => k !== "id")
+  .map((k) => `${column(k)} = excluded.${column(k)}`)
+  .join(", ")
 
 const storeError = (e: unknown) =>
   new ProjectStoreError({
@@ -22,7 +28,8 @@ const storeError = (e: unknown) =>
 
 /**
  * `ProjectStore` on the `projects` table of the state database. Nothing in the repo clone.
- * - `save`: insert, or replace the row with the same ID.
+ * - `save`: insert, or update the row with the same ID. Another project on the same repo is
+ *   refused (`ProjectStoreError`).
  * - `delete`: deletes the row; no row is fine.
  * - `list`: all rows, oldest ID first. A record whose repo folder is gone is `Missing`.
  * Needs `SqlClient` (`StateDatabaseSqlite`) and `FileSystem` (the repo check).
@@ -34,7 +41,8 @@ export const ProjectStoreSqlite = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const save = SqlSchema.void({
       Request: ProjectRow,
-      execute: (r) => sql`INSERT OR REPLACE INTO projects ${sql.insert(r)}`,
+      execute: (r) =>
+        sql`INSERT INTO projects ${sql.insert(r)} ON CONFLICT (id) DO UPDATE SET ${sql.literal(UPDATE_ALL)}`,
     })
     const all = SqlSchema.findAll({
       Request: Schema.Void,

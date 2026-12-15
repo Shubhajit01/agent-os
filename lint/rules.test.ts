@@ -213,6 +213,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
     "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
     "packages/daemon/src/lifecycle/live/LifecycleLive.ts",
     "packages/daemon/src/secrets/live/SecretStoreFile.ts",
+    "packages/daemon/src/state/live/StateDatabaseSqlite.ts",
   ],
   "lint/plugin/no-real-home": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",

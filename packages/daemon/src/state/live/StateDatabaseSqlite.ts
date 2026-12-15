@@ -1,5 +1,5 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
-import { Effect, Layer, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient } from "effect/sql"
 import { DeviceGuard, Home } from "../../device/index.ts"
@@ -23,9 +23,9 @@ export const stateError = (e: unknown) =>
  * The `SqlClient` on `~/.agent-os/agent-os.sqlite`, opened once and shared by every Layer that
  * keeps state on this device (`StoreSqlite`, `DeviceIdentitySqlite`, `ProjectStoreSqlite`,
  * `ForgeConnectionStoreSqlite`, the secret backend choice). On open: `DeviceGuard.allowWrite`,
- * foreign keys on, WAL mode, then `SqliteMigrator` runs `migrations.ts`. Before it migrates a
+ * mode 0600 (the -wal and -shm files follow it), WAL mode and a 5 s busy timeout (client options), foreign keys on, then `SqliteMigrator` runs `migrations.ts`. Before it migrates a
  * file that has data, it copies it with `VACUUM INTO agent-os.sqlite.before-<version>`.
- * `migrations` is for tests. Needs `Home`, `DeviceGuard` and `Path`.
+ * `migrations` is for tests. Needs `Home`, `DeviceGuard`, `FileSystem` and `Path`.
  */
 export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
   Layer.effect(
@@ -35,11 +35,18 @@ export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIO
       const guard = yield* DeviceGuard
       const file = (yield* Path.Path).join(home.root, STATE_FILE)
       yield* guard.allowWrite(file)
-      const sql = yield* SqliteClient.make({ filename: file }).pipe(
+      // Only this OS user may read the file. SQLite gives its -wal and -shm files the same mode.
+      const fs = yield* FileSystem.FileSystem
+      // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the file above
+      yield* fs.writeFileString(file, "", { flag: "a", mode: 0o600 })
+      // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the file above
+      yield* fs.chmod(file, 0o600)
+      // WAL mode is the client's default. The CLI and the daemon both open the file: a write
+      // waits up to 5 s for the other's lock (the client's default too; set here to keep it).
+      const sql = yield* SqliteClient.make({ filename: file, busyTimeout: "5 seconds" }).pipe(
         Effect.provide(Reactivity.layer),
       )
       yield* sql`PRAGMA foreign_keys = ON`
-      yield* sql`PRAGMA journal_mode = WAL`
       const latest = Math.max(0, ...Object.keys(migrations).map((k) => Number.parseInt(k, 10)))
       const done = yield* sql<{ n: number | null }>`
         SELECT max(migration_id) AS n FROM effect_sql_migrations`.pipe(

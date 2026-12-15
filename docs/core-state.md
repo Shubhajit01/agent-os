@@ -54,7 +54,7 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 ## Local records (owner, 2026-12-15: everything goes in the SQLite file)
 
 The device's own records are tables of the same file (migration `2_local_records`), not JSON
-files. `StateDatabaseSqlite` opens and migrates the file once; each Layer that keeps state uses
+files. The file and its `-wal` and `-shm` files have mode 0600. `StateDatabaseSqlite` opens and migrates the file once; each Layer that keeps state uses
 that `SqlClient` and defines its row schema from its domain model (`sql/` helpers).
 
 | Table                  | Was                   | Layer                                    |
@@ -66,14 +66,15 @@ that `SqlClient` and defines its row schema from its domain model (`sql/` helper
 
 These stay files, on purpose:
 
-| File                         | Why                                                                         |
-| ---------------------------- | --------------------------------------------------------------------------- |
-| `.agent-os-home`             | The consent marker; checked before the database may be opened.              |
-| `secrets/<key>`              | Token fallback (Linux without libsecret). Secrets never go in the database. |
-| `daemon.pid`, `daemon.sock`  | Process lock and socket; they must work when the database is locked or bad. |
-| `daemon.log`                 | The CLI shows it when the daemon does not start; the database can be why.   |
-| `forge/gitea/`               | Gitea's own data (repos, its own database), mounted into the container.     |
-| `agent-os.sqlite.before-<n>` | The copy made before a migration.                                           |
+| File                         | Why                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `.agent-os-home`             | The consent marker; checked before the database may be opened.                                     |
+| `secrets/<key>`              | Token fallback (Linux without libsecret). Secrets never go in the database.                        |
+| `daemon.pid`, `daemon.sock`  | Process lock and socket; they must work when the database is locked or bad.                        |
+| `daemon.log`                 | The CLI shows it when the daemon does not start; the database can be why.                          |
+| `forge/gitea/`               | Gitea's own data (repos, its own database), mounted into the container.                            |
+| `agent-os.sqlite.before-<n>` | The copy made before a migration.                                                                  |
+| `runs/<project>/` (slice 4)  | Agent run logs and ACP traces: large streamed text, deleted by age, not state (owner, 2026-12-15). |
 
 Files from before this change are not imported: run `agent-os setup`, `agent-os forge setup`
 and `agent-os init` again (pre-release, no users yet).

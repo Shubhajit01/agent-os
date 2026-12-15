@@ -56,7 +56,7 @@ export interface ListedProject {
 export class ProjectStore extends Context.Service<
   ProjectStore,
   {
-    /** Inserts the record, or replaces the one with the same ID. */
+    /** Inserts the record, or updates the one with the same ID. One project per repo. */
     readonly save: (record: ProjectRecord) => Effect.Effect<void, ProjectStoreError>
     /** Deletes the record. Nothing in the repo or on the forge. No record: no error. */
     readonly delete: (id: ProjectId) => Effect.Effect<void, ProjectStoreError>
