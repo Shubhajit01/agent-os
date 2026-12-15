@@ -58,7 +58,8 @@ below (see [lint/README.md](../lint/README.md)).
 4. A client or server Layer names its transport (`DaemonServerUnixSocket`), not `Live`.
    Handlers stay in their feature and are shared by every transport.
 5. Disk writes and `$HOME` reads are allowed only in the modules listed in
-   `lint/rules.test.ts` (`APPROVED`). All of them are in `live/`.
+   `lint/rules.test.ts` (`APPROVED`). All of them are in `live/`. `state/live/StoreSqlite.ts`
+   also writes, through SQLite (lint cannot see it); it calls `DeviceGuard.allowWrite` first.
 6. A new feature is one new folder (with `README.md` and `index.ts`) and one line in
    `src/index.ts`. A new RPC group is one new file in `packages/protocol/src`. A new CLI
    command is one new file in `apps/cli/src/commands`.

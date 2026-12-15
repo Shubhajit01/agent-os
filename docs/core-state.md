@@ -1,6 +1,6 @@
 # Core state: where it lives and how it is kept
 
-Status: design decided by the owner (2026-12-15). No Layer for it yet. It replaces ADR-9a to 9c
+Status: design decided by the owner (2026-12-15). Live Layer: `StoreSqlite` (`state/live/`). It replaces ADR-9a to 9c
 (signed per-event files on `refs/agent-os/state`).
 
 Design doc with the full comparison of the options:
