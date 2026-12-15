@@ -1,6 +1,6 @@
 # Core state: where it lives and how it is kept
 
-Status: design decided by the owner (2026-12-15). No Layer for it yet. It replaces ADR-9a to 9c
+Status: design decided by the owner (2026-12-15). Live Layer: `StoreSqlite` (`state/live/`). It replaces ADR-9a to 9c
 (signed per-event files on `refs/agent-os/state`).
 
 Design doc with the full comparison of the options:
@@ -53,7 +53,17 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 
 ## Tables
 
-`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode.
+`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode. Each table has
+one Effect Schema in `state/live/rows.ts` that maps a row to the domain model in both
+directions (snake_case columns derived from the field names, NULL to absent, JSON columns, millis to DateTime).
+`SqlSchema` decodes every query result straight to domain models; there are no mapping
+functions. A task's `dependsOn` and `pr` come from computed columns (`TASK_COLUMNS`). The tables are plain DDL in `state/live/migrations.ts`, run by
+`SqliteMigrator`. A test checks that each table has exactly the columns of its schema.
+
+Decision (owner, 2026-12-15): pure Effect, no Drizzle for now. Only the Drizzle 1.0 release
+candidate supports Effect 4 (`@effect/sql-drizzle` is Effect 3 only), and drizzle-kit would add
+generated SQL and snapshots for six tables. Revisit when Drizzle 1.0 with Effect 4 support is
+stable, or when the queries get more complex; the change then touches only `StoreSqlite`.
 
 - `requirements`: `project_id`, `id`, `version`, `text`, `compiled` (JSON).
 - `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON),
@@ -61,8 +71,9 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`).
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`,
   `answer`.
-- `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: a trigger
-  refuses UPDATE and DELETE. A record for people, not a source of state.
+- `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers
+  refuse UPDATE and DELETE, except `Store.forgetProject`, which deletes all rows of one project
+  (history included) for `agent-os projects forget`. A record for people, not a source of state.
 
 One write path: `Store.apply(project, change, actor)` runs one transaction. It checks the change
 against the current rows, updates the tables, and appends one `history` row. A crash leaves
@@ -100,7 +111,7 @@ why a task ended; there is no reason enum.
 | 2   | Acyclic graph             | `Planner` and `Store.apply` (`task.edge.added`) refuse a cycle (`CycleDetected`).              |
 | 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                |
 | 4   | One task, one result      | One branch per task; one PR per task (`pr_number`); `task.done` names the merge commit.        |
-| 5   | History kept              | `history` is append-only (trigger).                                                            |
+| 5   | History kept              | `history` is append-only (triggers); only forgetting the whole project deletes it.             |
 | 6   | Deterministic             | The tables are the state; no replay. Tests use a seeded `IdGenerator` and `TestClock`.         |
 | 7   | Discarded means frozen    | `task.discarded` is applied before the new plan; final statuses refuse all changes.            |
 | 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion.                                     |
@@ -203,8 +214,9 @@ sequenceDiagram
 repo path, forge repo, clone URL) is `~/.agent-os/projects/<id>.json`. A command run in a repo
 finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
 DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
-`agent-os projects forget` deletes the record (and the project's Store rows, once the Store
-Layer exists); `init --forge-repo <name>` brings the project back with a new ID.
+`agent-os projects forget` deletes the record and, through `Store.forgetProject`, all the
+project's rows, history included (owner, 2026-12-15; called once the Store is wired in).
+`init --forge-repo <name>` brings the project back with a new ID.
 
 ## Product changes
 

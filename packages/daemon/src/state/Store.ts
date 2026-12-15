@@ -1,6 +1,7 @@
 import type {
   Actor,
   Change,
+  ClaimLost,
   Discussion,
   DiscussionId,
   HistoryEntry,
@@ -56,14 +57,23 @@ export class Store extends Context.Service<
       task: TaskId,
       ttl: Duration.Input,
     ) => Effect.Effect<Task, TaskAlreadyClaimed | TaskNotClaimable | TaskNotFound | ChangeError>
-    /** Moves `lease_until` on. Not a change: no `history` row. */
+    /**
+     * Moves `lease_until` on. Not a change: no `history` row. Fails with `ClaimLost` when this
+     * device no longer holds the claim, so the runner stops.
+     */
     readonly heartbeat: (
       project: ProjectId,
       task: TaskId,
       ttl: Duration.Input,
-    ) => Effect.Effect<void, StateError>
+    ) => Effect.Effect<void, ClaimLost | StateError>
     /** Applies `task.released` to each task whose lease has expired (crash recovery). */
     readonly expireStale: (project: ProjectId) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
+
+    /**
+     * Deletes every row of the project, history included, in one transaction (for
+     * `agent-os projects forget`). The only way history rows are ever deleted.
+     */
+    readonly forgetProject: (project: ProjectId) => Effect.Effect<void, StateError>
 
     // Reads.
 

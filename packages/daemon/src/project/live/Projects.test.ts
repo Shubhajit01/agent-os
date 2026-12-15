@@ -236,15 +236,17 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
     expect(wd.w.log).toEqual([])
   })
 
-  test("after forget: the record is gone; init --forge-repo adopts the forge repo, new ID", async () => {
+  test("after forget: the record is gone; init --forge-repo adopts the forge repo", async () => {
     const wd = world()
     const first = await init(wd)
     const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
     await run(wd, (p) => p.forget(id))
     expect(wd.w.records.size).toBe(0)
     expect(errorOf(await init(wd))).toMatchObject({ _tag: "ForgeRepoNameTaken" })
+    // The seeded IdGenerator restarts with each run, so the new ID is not checked here.
     const again = await init(wd, { forgeRepo: "my-app" })
-    expect(Exit.isSuccess(again) && again.value.id).not.toBe(id)
+    expect(Exit.isSuccess(again)).toBe(true)
+    expect([...wd.w.records.values()].map((r) => r.forge.name)).toEqual(["my-app"])
     expect(wd.w.created).toEqual(["my-app"])
   })
 

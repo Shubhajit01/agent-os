@@ -1,0 +1,495 @@
+import { Database } from "bun:sqlite"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type {
+  Actor,
+  Change,
+  DeviceId,
+  DiscussionId,
+  ProjectId,
+  RequirementId,
+  RequirementText,
+  RequirementVersion,
+  TaskId,
+} from "@agent-os/domain"
+import { BunServices } from "@effect/platform-bun"
+import { ConfigProvider, Effect, Exit, Layer, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
+import {
+  Consent,
+  DeviceGuard,
+  DeviceGuardLive,
+  DeviceIdentity,
+  HomeAt,
+} from "../../device/index.ts"
+import { Store } from "../Store.ts"
+import { MIGRATIONS } from "./migrations.ts"
+import { TABLES } from "./rows.ts"
+import { makeStoreSqlite, STATE_FILE } from "./StoreSqlite.ts"
+
+let base: string
+let home: string
+beforeEach(async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), "agent-os-store-")))
+  home = join(base, "home")
+})
+afterEach(() => rm(base, { recursive: true, force: true }))
+
+const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
+const P = `prj_${ulid(1)}` as ProjectId
+const Q = `prj_${ulid(2)}` as ProjectId
+const R = `req_${ulid(1)}` as RequirementId
+const T = (n: number) => `tsk_${ulid(n)}` as TaskId
+const D = `dsc_${ulid(1)}` as DiscussionId
+const DEVICE = `dmn_${ulid(9)}` as DeviceId
+const me: Actor = { kind: "daemon", id: DEVICE }
+const v = (n: number) => n as RequirementVersion
+const spec = { title: "Do it", instructions: "", acceptanceCriteria: [] }
+
+const guardLayer = DeviceGuardLive.pipe(
+  Layer.provide(
+    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NODE_ENV: "test", HOME: "/nowhere" } })),
+  ),
+)
+
+const identity = Layer.succeed(DeviceIdentity, {
+  deviceId: DEVICE,
+  name: "test",
+  createdAt: new Date(0),
+})
+
+const setUpHome = () =>
+  Effect.gen(function* () {
+    const guard = yield* DeviceGuard
+    yield* guard.setup(
+      Schema.decodeUnknownSync(Consent)({
+        via: "flag",
+        at: new Date().toISOString(),
+        adoptExisting: false,
+      }),
+    )
+  }).pipe(
+    Effect.provide(guardLayer),
+    Effect.provide(HomeAt(home)),
+    Effect.provide(BunServices.layer),
+  )
+
+/** A fresh Store on the temp home (set up with consent), with a TestClock. */
+const run = <A, E>(
+  f: (s: Store["Service"]) => Effect.Effect<A, E, TestClock.TestClock>,
+  migrations = MIGRATIONS,
+) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      yield* setUpHome()
+      return yield* Effect.scoped(
+        Effect.gen(function* () {
+          return yield* f(yield* Store)
+        }).pipe(
+          Effect.provide(
+            makeStoreSqlite(migrations).pipe(
+              Layer.provide([guardLayer, identity]),
+              Layer.provideMerge(HomeAt(home)),
+              Layer.provide(BunServices.layer),
+            ),
+          ),
+        ),
+      )
+    }).pipe(Effect.provide(TestClock.layer())),
+  )
+
+const apply = (s: Store["Service"], change: Change, project = P) => s.apply(project, change, me)
+
+/** A requirement, compiled, with tasks 1..n planned, and the edges given (`from` waits for `to`). */
+const plan = (s: Store["Service"], n: number, edges: ReadonlyArray<[number, number]> = []) =>
+  Effect.gen(function* () {
+    yield* apply(s, {
+      type: "requirement.created",
+      payload: { requirement: R, text: "Login" as RequirementText },
+    })
+    yield* s.transaction(
+      P,
+      Effect.gen(function* () {
+        for (let i = 1; i <= n; i++) {
+          yield* apply(s, {
+            type: "task.planned",
+            payload: { task: T(i), requirement: R, version: v(1), spec },
+          })
+        }
+        for (const [from, to] of edges) {
+          yield* apply(s, { type: "task.edge.added", payload: { from: T(from), to: T(to) } })
+        }
+      }),
+    )
+  })
+
+const failure = <A, E>(effect: Effect.Effect<A, E, TestClock.TestClock>) =>
+  Effect.map(Effect.exit(effect), (exit) =>
+    Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined,
+  )
+
+const migrationIds = () => {
+  const db = new Database(join(home, STATE_FILE), { readonly: true })
+  const ids = db.query("SELECT migration_id AS id FROM effect_sql_migrations ORDER BY 1").all()
+  db.close()
+  return ids
+}
+
+describe("StoreSqlite: file and migrations", () => {
+  test("makes ~/.agent-os/agent-os.sqlite with every migration; a second open changes nothing", async () => {
+    await run((s) => s.requirements(P))
+    await run((s) => s.requirements(P))
+    expect(migrationIds()).toEqual([{ id: 1 }])
+    await expect(stat(join(home, `${STATE_FILE}.before-1`))).rejects.toThrow()
+  })
+
+  test("the file is in WAL mode", async () => {
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE), { readonly: true })
+    const mode = db.query("PRAGMA journal_mode").get()
+    db.close()
+    expect(mode).toEqual({ journal_mode: "wal" })
+  })
+
+  test("before a migration, a copy of the file with its data is kept", async () => {
+    await run((s) =>
+      apply(s, {
+        type: "requirement.created",
+        payload: { requirement: R, text: "Login" as RequirementText },
+      }),
+    )
+    const next = {
+      ...MIGRATIONS,
+      "2_extra": Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`CREATE TABLE extra (id TEXT PRIMARY KEY) STRICT`
+      }),
+    }
+    expect((await run((s) => s.requirements(P), next)).map((r) => r.id)).toEqual([R])
+    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }])
+    const copy = new Database(join(home, `${STATE_FILE}.before-2`), { readonly: true })
+    expect(copy.query("SELECT id FROM requirements").all()).toEqual([{ id: R }])
+    expect(copy.query("SELECT max(migration_id) AS n FROM effect_sql_migrations").get()).toEqual({
+      n: 1,
+    })
+    copy.close()
+  })
+
+  test("each table has exactly the columns of its row schema (rows.ts)", async () => {
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE), { readonly: true })
+    for (const [table, { row, generated }] of Object.entries(TABLES)) {
+      const columns = db
+        .query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${table}')`)
+        .all()
+        .map((c) => c.name)
+      expect({ table, columns: columns.sort() }).toEqual({
+        table,
+        // The encoded side of the row schema: column names, plus the ones SQLite makes.
+        columns: [...Object.keys(row.from.fields), ...generated].sort(),
+      })
+    }
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'effect_sql_migrations'",
+      )
+      .all()
+      .map((t) => t.name)
+    expect(tables.sort()).toEqual(Object.keys(TABLES).sort())
+    db.close()
+  })
+})
+
+describe("StoreSqlite: plan, claim, run, review, done", () => {
+  test("the whole path of a task, with the ready queue and the requirement status", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 2, [[2, 1]])
+        const ready1 = (yield* s.readyTasks(P)).map((t) => t.id)
+        const claimed = yield* s.claim(P, T(1), "10 minutes")
+        const again = yield* failure(s.claim(P, T(1), "10 minutes"))
+        yield* apply(s, { type: "task.verified", payload: { task: T(1) } })
+        yield* apply(s, {
+          type: "pr.linked",
+          payload: { task: T(1), pr: 12, url: "http://forge/pulls/12" },
+        })
+        const inReview = yield* s.task(P, T(1))
+        yield* apply(s, {
+          type: "task.done",
+          payload: { task: T(1), result: { kind: "merged", commit: "abc" } },
+        })
+        const ready2 = (yield* s.readyTasks(P)).map((t) => t.id)
+        const planned = (yield* s.requirement(P, R)).status
+        yield* s.claim(P, T(2), "10 minutes")
+        yield* apply(s, {
+          type: "task.done",
+          payload: { task: T(2), result: { kind: "no-change", note: "already there" } },
+        })
+        const done = yield* s.requirement(P, R)
+        const t2 = yield* s.task(P, T(2))
+        return { ready1, claimed, again, inReview, ready2, planned, done, t2 }
+      }),
+    )
+    expect(result.ready1).toEqual([T(1)])
+    expect(result.claimed).toMatchObject({ status: "claimed", claimedBy: DEVICE, attempts: 1 })
+    expect(result.claimed.leaseUntil).toBeDefined()
+    expect(result.again).toMatchObject({ _tag: "TaskAlreadyClaimed", holder: DEVICE })
+    expect(result.inReview).toMatchObject({
+      status: "in_review",
+      pr: { number: 12, url: "http://forge/pulls/12" },
+    })
+    expect(result.inReview.claimedBy).toBeUndefined()
+    expect(result.ready2).toEqual([T(2)])
+    expect(result.planned).toBe("planned")
+    expect(result.done.status).toBe("done")
+    expect(result.t2).toMatchObject({ status: "done", note: "already there", dependsOn: [T(1)] })
+  })
+
+  test("claim: TaskNotFound, and TaskNotClaimable for a task that is not ready", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 2, [[2, 1]])
+        return [
+          yield* failure(s.claim(P, T(9), "1 minute")),
+          yield* failure(s.claim(P, T(2), "1 minute")),
+        ]
+      }),
+    )
+    expect(result[0]).toMatchObject({ _tag: "TaskNotFound" })
+    expect(result[1]).toMatchObject({ _tag: "TaskNotClaimable", status: "planned" })
+  })
+
+  test("an expired lease: expireStale releases the task, and it is ready again", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* s.claim(P, T(1), "1 minute")
+        yield* TestClock.adjust("30 seconds")
+        yield* s.heartbeat(P, T(1), "1 minute")
+        yield* TestClock.adjust("45 seconds")
+        const early = yield* s.expireStale(P)
+        yield* TestClock.adjust("1 minute")
+        const expired = yield* s.expireStale(P)
+        const task = yield* s.task(P, T(1))
+        const ready = (yield* s.readyTasks(P)).map((t) => t.id)
+        const lost = yield* failure(s.heartbeat(P, T(1), "1 minute"))
+        return { early, expired, task, ready, lost }
+      }),
+    )
+    expect(result.early).toEqual([])
+    expect(result.expired).toEqual([T(1)])
+    expect(result.task).toMatchObject({ status: "planned", note: "lease expired", attempts: 1 })
+    expect(result.task.claimedBy).toBeUndefined()
+    expect(result.ready).toEqual([T(1)])
+    expect(result.lost).toMatchObject({ _tag: "ClaimLost", task: T(1) })
+  })
+})
+
+describe("StoreSqlite: guards", () => {
+  test("a cycle is refused with its path; a self edge too", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 3, [
+          [2, 1],
+          [3, 2],
+        ])
+        return [
+          yield* failure(apply(s, { type: "task.edge.added", payload: { from: T(1), to: T(3) } })),
+          yield* failure(apply(s, { type: "task.edge.added", payload: { from: T(1), to: T(1) } })),
+        ]
+      }),
+    )
+    expect(result[0]).toMatchObject({ _tag: "CycleDetected", path: [T(1), T(3), T(2), T(1)] })
+    expect(result[1]).toMatchObject({ _tag: "CycleDetected" })
+  })
+
+  test("a discarded task never changes again; discard needs a newer version", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        const sameVersion = yield* failure(
+          apply(s, { type: "task.discarded", payload: { task: T(1), version: v(1) } }),
+        )
+        yield* apply(s, {
+          type: "requirement.revised",
+          payload: { requirement: R, version: v(2), text: "Login v2" as RequirementText },
+        })
+        yield* apply(s, { type: "task.discarded", payload: { task: T(1), version: v(2) } })
+        const claim = yield* failure(s.claim(P, T(1), "1 minute"))
+        const fail = yield* failure(
+          apply(s, { type: "task.failed", payload: { task: T(1), note: "x" } }),
+        )
+        return { sameVersion, claim, fail, task: yield* s.task(P, T(1)) }
+      }),
+    )
+    expect(result.sameVersion).toMatchObject({ _tag: "InvalidChange" })
+    expect(result.claim).toMatchObject({ _tag: "TaskNotClaimable", status: "discarded" })
+    expect(result.fail).toMatchObject({ _tag: "InvalidChange", change: "task.failed" })
+    expect(result.task.status).toBe("discarded")
+  })
+
+  test("a plan in a transaction: a bad change rolls back all of it", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* apply(s, {
+          type: "requirement.created",
+          payload: { requirement: R, text: "Login" as RequirementText },
+        })
+        const error = yield* failure(
+          s.transaction(
+            P,
+            Effect.gen(function* () {
+              yield* apply(s, {
+                type: "task.planned",
+                payload: { task: T(1), requirement: R, version: v(1), spec },
+              })
+              yield* apply(s, {
+                type: "task.planned",
+                payload: { task: T(2), requirement: R, version: v(7), spec },
+              })
+            }),
+          ),
+        )
+        return { error, tasks: yield* s.tasks(P), history: yield* s.history(P, T(1)) }
+      }),
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "task.planned" })
+    expect(result.tasks).toEqual([])
+    expect(result.history).toEqual([])
+  })
+
+  test("projects do not see each other's rows", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        return { q: yield* s.tasks(Q), p: yield* s.tasks(P) }
+      }),
+    )
+    expect(result.q).toEqual([])
+    expect(result.p.map((t) => t.id)).toEqual([T(1)])
+  })
+})
+
+describe("StoreSqlite: discussions and history", () => {
+  test("an open discussion blocks its tasks and the requirement; the answer frees them", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* apply(s, {
+          type: "discussion.opened",
+          payload: { discussion: D, requirement: R, question: "Which login?", blocks: [T(1)] },
+        })
+        const blocked = {
+          ready: yield* s.readyTasks(P),
+          open: (yield* s.openDiscussions(P)).map((d) => d.id),
+          status: (yield* s.requirement(P, R)).status,
+        }
+        yield* apply(s, {
+          type: "discussion.resolved",
+          payload: { discussion: D, answer: "Email" },
+        })
+        const freed = {
+          ready: (yield* s.readyTasks(P)).map((t) => t.id),
+          open: yield* s.openDiscussions(P),
+          status: (yield* s.requirement(P, R)).status,
+        }
+        return { blocked, freed, history: yield* s.history(P, D) }
+      }),
+    )
+    expect(result.blocked).toEqual({ ready: [], open: [D], status: "blocked" })
+    expect(result.freed).toEqual({ ready: [T(1)], open: [], status: "planned" })
+    expect(result.history.map((h) => h.change.type)).toEqual([
+      "discussion.opened",
+      "discussion.resolved",
+    ])
+  })
+
+  test("a revised requirement stays blocked while a discussion is open", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* apply(s, {
+          type: "discussion.opened",
+          payload: { discussion: D, requirement: R, question: "Which login?", blocks: [T(1)] },
+        })
+        yield* apply(s, {
+          type: "requirement.revised",
+          payload: { requirement: R, version: v(2), text: "Email login" as RequirementText },
+        })
+        const blocked = yield* s.requirement(P, R)
+        yield* apply(s, {
+          type: "discussion.resolved",
+          payload: { discussion: D, answer: "Email" },
+        })
+        return { blocked, freed: yield* s.requirement(P, R) }
+      }),
+    )
+    expect(result.blocked).toMatchObject({ version: 2, status: "blocked" })
+    expect(result.blocked.compiled).toBeUndefined()
+    expect(result.freed.status).toBe("draft")
+  })
+
+  test("history: one row per change, by subject, oldest first; it cannot be changed", async () => {
+    const history = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* s.claim(P, T(1), "1 minute")
+        return {
+          task: yield* s.history(P, T(1)),
+          requirement: yield* s.history(P, R),
+        }
+      }),
+    )
+    expect(history.task.map((h) => [h.subject, h.change.type, h.actor])).toEqual([
+      [T(1), "task.planned", me],
+      [T(1), "task.claimed", me],
+    ])
+    expect(history.requirement.map((h) => h.change.type)).toEqual(["requirement.created"])
+    const db = new Database(join(home, STATE_FILE))
+    expect(() => db.run("UPDATE history SET subject = 'x'")).toThrow("append-only")
+    expect(() => db.run("DELETE FROM history")).toThrow("append-only")
+    db.close()
+  })
+
+  test("forgetProject deletes every row of one project, history too; other projects stay", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 2, [[2, 1]])
+        yield* apply(s, {
+          type: "discussion.opened",
+          payload: { discussion: D, requirement: R, question: "Which?", blocks: [T(1)] },
+        })
+        yield* apply(
+          s,
+          {
+            type: "requirement.created",
+            payload: { requirement: R, text: "Other" as RequirementText },
+          },
+          Q,
+        )
+        yield* s.forgetProject(P)
+        return {
+          p: [
+            yield* s.tasks(P),
+            yield* s.requirements(P),
+            yield* s.openDiscussions(P),
+            yield* s.history(P, T(1)),
+            yield* s.history(P, R),
+          ],
+          q: (yield* s.requirements(Q)).map((r) => r.id),
+          qHistory: (yield* s.history(Q, R)).length,
+        }
+      }),
+    )
+    expect(result.p).toEqual([[], [], [], [], []])
+    expect(result.q).toEqual([R])
+    expect(result.qHistory).toBe(1)
+    const db = new Database(join(home, STATE_FILE))
+    expect(db.query("SELECT count(*) AS n FROM forgetting").get()).toEqual({ n: 0 })
+    expect(() => db.run("DELETE FROM history")).toThrow("append-only")
+    db.close()
+  })
+})

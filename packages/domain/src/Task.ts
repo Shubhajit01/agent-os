@@ -23,6 +23,12 @@ export const TaskStatus = Schema.Literals([
 ])
 export type TaskStatus = typeof TaskStatus.Type
 
+/** The final statuses: no change applies to a task in one of them again (invariant 7). */
+export const FinalTaskStatus = TaskStatus.pick(["done", "failed", "discarded"])
+
+/** The statuses that hold a claim (invariant 1): `claimedBy` and `leaseUntil` are set. */
+export const ClaimedTaskStatus = TaskStatus.pick(["claimed", "running"])
+
 /** What the planner writes for one task (payload of `task.planned`). */
 export const TaskSpec = Schema.Struct({
   title: Schema.NonEmptyString,
