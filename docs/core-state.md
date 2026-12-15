@@ -53,7 +53,15 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 
 ## Tables
 
-`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode.
+`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode. Each row is defined
+once, as an Effect Schema (`Model.Class` in `state/live/rows.ts`); every query result is decoded
+with `SqlSchema`. The tables are plain DDL in `state/live/migrations.ts`, run by
+`SqliteMigrator`. A test checks that each table has exactly the columns of its schema.
+
+Decision (owner, 2026-12-15): pure Effect, no Drizzle for now. Only the Drizzle 1.0 release
+candidate supports Effect 4 (`@effect/sql-drizzle` is Effect 3 only), and drizzle-kit would add
+generated SQL and snapshots for six tables. Revisit when Drizzle 1.0 with Effect 4 support is
+stable, or when the queries get more complex; the change then touches only `StoreSqlite`.
 
 - `requirements`: `project_id`, `id`, `version`, `text`, `compiled` (JSON).
 - `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON),

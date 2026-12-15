@@ -16,6 +16,7 @@ import type {
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { ConfigProvider, Effect, Exit, Layer, Schema } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import {
   Consent,
@@ -26,6 +27,7 @@ import {
 } from "../../device/index.ts"
 import { Store } from "../Store.ts"
 import { MIGRATIONS } from "./migrations.ts"
+import { TABLES } from "./rows.ts"
 import { makeStoreSqlite, STATE_FILE } from "./StoreSqlite.ts"
 
 let base: string
@@ -129,13 +131,18 @@ const failure = <A, E>(effect: Effect.Effect<A, E, TestClock.TestClock>) =>
     Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined,
   )
 
+const migrationIds = () => {
+  const db = new Database(join(home, STATE_FILE), { readonly: true })
+  const ids = db.query("SELECT migration_id AS id FROM effect_sql_migrations ORDER BY 1").all()
+  db.close()
+  return ids
+}
+
 describe("StoreSqlite: file and migrations", () => {
-  test("makes ~/.agent-os/agent-os.sqlite at the last version; a second open changes nothing", async () => {
+  test("makes ~/.agent-os/agent-os.sqlite with every migration; a second open changes nothing", async () => {
     await run((s) => s.requirements(P))
     await run((s) => s.requirements(P))
-    const db = new Database(join(home, STATE_FILE))
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: MIGRATIONS.length })
-    db.close()
+    expect(migrationIds()).toEqual([{ id: 1 }])
     await expect(stat(join(home, `${STATE_FILE}.before-1`))).rejects.toThrow()
   })
 
@@ -146,12 +153,44 @@ describe("StoreSqlite: file and migrations", () => {
         payload: { requirement: R, text: "Login" as RequirementText },
       }),
     )
-    const next = [...MIGRATIONS, ["CREATE TABLE extra (id TEXT PRIMARY KEY) STRICT"]]
+    const next = {
+      ...MIGRATIONS,
+      "2_extra": Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`CREATE TABLE extra (id TEXT PRIMARY KEY) STRICT`
+      }),
+    }
     expect((await run((s) => s.requirements(P), next)).map((r) => r.id)).toEqual([R])
+    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }])
     const copy = new Database(join(home, `${STATE_FILE}.before-2`), { readonly: true })
     expect(copy.query("SELECT id FROM requirements").all()).toEqual([{ id: R }])
-    expect(copy.query("PRAGMA user_version").get()).toEqual({ user_version: 1 })
+    expect(copy.query("SELECT max(migration_id) AS n FROM effect_sql_migrations").get()).toEqual({
+      n: 1,
+    })
     copy.close()
+  })
+
+  test("each table has exactly the columns of its row schema (rows.ts)", async () => {
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE), { readonly: true })
+    for (const [table, row] of Object.entries(TABLES)) {
+      const columns = db
+        .query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${table}')`)
+        .all()
+        .map((c) => c.name)
+      expect({ table, columns: columns.sort() }).toEqual({
+        table,
+        columns: Object.keys(row.fields).sort(),
+      })
+    }
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'effect_sql_migrations'",
+      )
+      .all()
+      .map((t) => t.name)
+    expect(tables.sort()).toEqual(Object.keys(TABLES).sort())
+    db.close()
   })
 })
 

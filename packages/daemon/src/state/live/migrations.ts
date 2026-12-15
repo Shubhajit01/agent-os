@@ -1,10 +1,22 @@
+import { Effect } from "effect"
+import { SqlClient } from "effect/sql"
+
+/** Runs the statements of one migration in order. */
+const statements = (list: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    for (const statement of list) yield* sql.unsafe(statement)
+  })
+
 /**
- * The schema of `~/.agent-os/agent-os.sqlite`, one entry per version (`PRAGMA user_version`).
- * Never edit a shipped entry: add a new one. Every row has a `project_id`.
+ * The schema of `~/.agent-os/agent-os.sqlite` for `SqliteMigrator` (`fromRecord`): keys are
+ * `<id>_<name>`. Never edit a shipped entry: add a new one. Every row has a `project_id`.
+ * Plain DDL, so the triggers sit next to the tables. `rows.ts` holds the row schemas;
+ * `rows.test.ts` checks that they match.
  */
-export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  // 1: the Core state tables (docs/core-state.md, "Tables").
-  [
+export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
+  // The Core state tables (docs/core-state.md, "Tables").
+  "1_core_state": statements([
     `CREATE TABLE requirements (
       project_id TEXT NOT NULL,
       id TEXT NOT NULL,
@@ -68,5 +80,5 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
     `CREATE TRIGGER history_no_delete BEFORE DELETE ON history
       WHEN NOT EXISTS (SELECT 1 FROM forgetting WHERE project_id = OLD.project_id)
       BEGIN SELECT RAISE(ABORT, 'history is append-only'); END`,
-  ],
-]
+  ]),
+}
