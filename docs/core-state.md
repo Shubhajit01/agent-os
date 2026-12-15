@@ -53,9 +53,11 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 
 ## Tables
 
-`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode. Each row is defined
-once, as an Effect Schema (`Model.Class` in `state/live/rows.ts`); every query result is decoded
-with `SqlSchema`. The tables are plain DDL in `state/live/migrations.ts`, run by
+`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode. Each table has
+one Effect Schema in `state/live/rows.ts` that maps a row to the domain model in both
+directions (`encodeKeys` for snake_case, NULL to absent, JSON columns, millis to DateTime).
+`SqlSchema` decodes every query result straight to domain models; there are no mapping
+functions. A task's `dependsOn` and `pr` come from computed columns (`TASK_COLUMNS`). The tables are plain DDL in `state/live/migrations.ts`, run by
 `SqliteMigrator`. A test checks that each table has exactly the columns of its schema.
 
 Decision (owner, 2026-12-15): pure Effect, no Drizzle for now. Only the Drizzle 1.0 release

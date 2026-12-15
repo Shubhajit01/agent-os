@@ -173,14 +173,15 @@ describe("StoreSqlite: file and migrations", () => {
   test("each table has exactly the columns of its row schema (rows.ts)", async () => {
     await run((s) => s.requirements(P))
     const db = new Database(join(home, STATE_FILE), { readonly: true })
-    for (const [table, row] of Object.entries(TABLES)) {
+    for (const [table, { row, generated }] of Object.entries(TABLES)) {
       const columns = db
         .query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${table}')`)
         .all()
         .map((c) => c.name)
       expect({ table, columns: columns.sort() }).toEqual({
         table,
-        columns: Object.keys(row.fields).sort(),
+        // The encoded side of the row schema: column names, plus the ones SQLite makes.
+        columns: [...Object.keys(row.from.fields), ...generated].sort(),
       })
     }
     const tables = db

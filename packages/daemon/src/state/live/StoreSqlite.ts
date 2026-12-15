@@ -2,9 +2,7 @@ import {
   type Actor,
   type Change,
   CycleDetected,
-  type Discussion,
   type DiscussionId,
-  type HistoryEntry,
   InvalidChange,
   type ProjectId,
   type Requirement,
@@ -13,7 +11,7 @@ import {
   type RequirementVersion,
   type Task,
   TaskAlreadyClaimed,
-  TaskId,
+  type TaskId,
   TaskNotClaimable,
   TaskNotFound,
   type TaskStatus,
@@ -27,7 +25,17 @@ import type { ChangeError } from "../ChangeError.ts"
 import { StateError } from "../Errors.ts"
 import { Store } from "../Store.ts"
 import { MIGRATIONS } from "./migrations.ts"
-import { DiscussionRow, HistoryRow, RequirementRow, TaskRow } from "./rows.ts"
+import {
+  DiscussionFromRow,
+  DiscussionRow,
+  HistoryFromRow,
+  HistoryRow,
+  RequirementFromRow,
+  RequirementRow,
+  TASK_COLUMNS,
+  TaskFromRow,
+  TaskRow,
+} from "./rows.ts"
 
 /** The Core state file, for all projects. */
 export const STATE_FILE = "agent-os.sqlite"
@@ -45,55 +53,7 @@ const stateError = (e: unknown) =>
             : String(e),
       })
 
-/** A `tasks` row with the IDs it waits for (from `edges`, as a JSON array). */
-const TaskQuery = Schema.Struct({
-  ...TaskRow.fields,
-  depends_on: Schema.fromJsonString(Schema.Array(TaskId)),
-})
-type TaskQuery = typeof TaskQuery.Type
-
 const ProjectAndId = Schema.Struct({ project: Schema.String, id: Schema.String })
-
-const toTask = (r: TaskQuery): Task => ({
-  id: r.id,
-  requirementId: r.requirement_id,
-  requirementVersion: r.requirement_version,
-  ...(r.parent === null ? {} : { parent: r.parent }),
-  dependsOn: r.depends_on,
-  spec: r.spec,
-  status: r.status,
-  ...(r.claimed_by === null ? {} : { claimedBy: r.claimed_by }),
-  ...(r.lease_until === null ? {} : { leaseUntil: r.lease_until }),
-  attempts: r.attempts,
-  ...(r.pr_number === null || r.pr_url === null
-    ? {}
-    : { pr: { number: r.pr_number, url: r.pr_url } }),
-  ...(r.note === null ? {} : { note: r.note }),
-})
-
-const toRequirement = (r: RequirementRow): Requirement => ({
-  id: r.id,
-  version: r.version,
-  text: r.text,
-  status: r.status,
-  ...(r.compiled === null ? {} : { compiled: r.compiled }),
-})
-
-const toDiscussion = (r: DiscussionRow): Discussion => ({
-  id: r.id,
-  requirementId: r.requirement_id,
-  question: r.question,
-  blocks: r.blocks,
-  status: r.status,
-  ...(r.answer === null ? {} : { answer: r.answer }),
-})
-
-const toHistoryEntry = (r: HistoryRow): HistoryEntry => ({
-  subject: r.subject,
-  at: r.at,
-  actor: r.actor,
-  change: r.change,
-})
 
 /** The task, requirement or discussion a change is about: the `subject` of its history row. */
 const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
@@ -115,8 +75,8 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
 
 /**
  * `Store` on one SQLite file, `~/.agent-os/agent-os.sqlite` (docs/core-state.md), through
- * `@effect/sql-sqlite-bun`. Rows are the Effect Schemas of `rows.ts`; every query result is
- * decoded with `SqlSchema`. On start `SqliteMigrator` runs the migrations of `migrations.ts`;
+ * `@effect/sql-sqlite-bun`. The schemas of `rows.ts` map rows to domain models both ways:
+ * `SqlSchema` decodes every query result and encodes every insert with them. On start `SqliteMigrator` runs the migrations of `migrations.ts`;
  * before it migrates a file that has data, the Layer copies it with
  * `VACUUM INTO agent-os.sqlite.before-<version>`. Each write is one transaction.
  * `migrations` is for tests. Needs `Home`, `DeviceGuard` (the file must be in the home folder), `DeviceIdentity` (the
@@ -173,25 +133,20 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
       const taskRows = (project: ProjectId, where: string, params: ReadonlyArray<unknown>) =>
         SqlSchema.findAll({
           Request: Schema.String,
-          Result: TaskQuery,
+          Result: TaskFromRow,
           execute: (p) =>
             sql.unsafe(
-              `SELECT t.*, (SELECT json_group_array(e.to_task) FROM edges e
-                 WHERE e.project_id = t.project_id AND e.from_task = t.id) AS depends_on
-               FROM tasks t WHERE t.project_id = ? ${where} ORDER BY t.id`,
+              `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.project_id = ? ${where} ORDER BY t.id`,
               [p, ...params],
             ),
-        })(project).pipe(
-          Effect.map((rows) => rows.map(toTask)),
-          Effect.mapError(stateError),
-        )
+        })(project).pipe(Effect.mapError(stateError))
 
       const findTask = (project: ProjectId, id: string) =>
         Effect.map(taskRows(project, "AND t.id = ?", [id]), (rows) => rows[0])
 
       const findRequirement = SqlSchema.findOneOption({
         Request: ProjectAndId,
-        Result: RequirementRow,
+        Result: RequirementFromRow,
         execute: (r) =>
           sql`SELECT * FROM requirements WHERE project_id = ${r.project} AND id = ${r.id}`,
       })
@@ -203,7 +158,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
 
       const findDiscussion = SqlSchema.findOneOption({
         Request: ProjectAndId,
-        Result: DiscussionRow,
+        Result: DiscussionFromRow,
         execute: (r) =>
           sql`SELECT * FROM discussions WHERE project_id = ${r.project} AND id = ${r.id}`,
       })
@@ -214,36 +169,36 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
         )
 
       const insertRequirement = SqlSchema.void({
-        Request: RequirementRow.insert,
+        Request: RequirementRow,
         execute: (row) => sql`INSERT INTO requirements ${sql.insert(row)}`,
       })
       const insertTask = SqlSchema.void({
-        Request: TaskRow.insert,
+        Request: TaskRow,
         execute: (row) => sql`INSERT INTO tasks ${sql.insert(row)}`,
       })
       const insertDiscussion = SqlSchema.void({
-        Request: DiscussionRow.insert,
+        Request: DiscussionRow,
         execute: (row) => sql`INSERT INTO discussions ${sql.insert(row)}`,
       })
       const insertHistory = SqlSchema.void({
-        Request: HistoryRow.insert,
+        Request: HistoryRow,
         execute: (row) => sql`INSERT INTO history ${sql.insert(row)}`,
       })
       const listRequirements = SqlSchema.findAll({
         Request: Schema.String,
-        Result: RequirementRow,
+        Result: RequirementFromRow,
         execute: (project) =>
           sql`SELECT * FROM requirements WHERE project_id = ${project} ORDER BY id`,
       })
       const listOpenDiscussions = SqlSchema.findAll({
         Request: Schema.String,
-        Result: DiscussionRow,
+        Result: DiscussionFromRow,
         execute: (project) => sql`SELECT * FROM discussions
           WHERE project_id = ${project} AND status = 'open' ORDER BY id`,
       })
       const listHistory = SqlSchema.findAll({
         Request: ProjectAndId,
-        Result: HistoryRow,
+        Result: HistoryFromRow,
         execute: (r) => sql`SELECT * FROM history
           WHERE project_id = ${r.project} AND subject = ${r.id} ORDER BY seq`,
       })
@@ -299,7 +254,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
                 ? tasks?.n === tasks?.done
                   ? "done"
                   : "planned"
-                : req.compiled !== null
+                : req.compiled !== undefined
                   ? "compiled"
                   : "draft"
           yield* run(
@@ -339,12 +294,11 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               }
               yield* run(
                 insertRequirement({
-                  project_id: project,
+                  projectId: project,
                   id: requirement,
                   version: 1 as RequirementVersion,
                   text,
                   status: "draft",
-                  compiled: null,
                 }),
               )
               return
@@ -387,13 +341,12 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               for (const task of blocks) yield* openTask(task)
               yield* run(
                 insertDiscussion({
-                  project_id: project,
+                  projectId: project,
                   id: discussion,
-                  requirement_id: requirement,
+                  requirementId: requirement,
                   question,
                   blocks,
                   status: "open",
-                  answer: null,
                 }),
               )
               yield* refreshRequirement(project, requirement)
@@ -408,7 +361,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
                 return yield* invalid(`discussion ${discussion} is resolved`)
               yield* run(sql`UPDATE discussions SET status = 'resolved', answer = ${answer}
               WHERE project_id = ${project} AND id = ${discussion}`)
-              yield* refreshRequirement(project, row.requirement_id)
+              yield* refreshRequirement(project, row.requirementId)
               return
             }
             case "task.planned": {
@@ -427,19 +380,16 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               }
               yield* run(
                 insertTask({
-                  project_id: project,
+                  projectId: project,
                   id: task,
-                  requirement_id: requirement,
-                  requirement_version: version,
-                  parent: parent ?? null,
+                  requirementId: requirement,
+                  requirementVersion: version,
+                  ...(parent === undefined ? {} : { parent }),
                   spec,
                   status: "planned",
-                  claimed_by: null,
-                  lease_until: null,
                   attempts: 0,
-                  pr_number: null,
-                  pr_url: null,
-                  note: null,
+                  prNumber: null,
+                  prUrl: null,
                 }),
               )
               yield* refreshRequirement(project, requirement)
@@ -533,7 +483,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
           yield* write(project, change)
           yield* run(
             insertHistory({
-              project_id: project,
+              projectId: project,
               subject: subjectOf(change),
               at: yield* DateTime.now,
               actor,
@@ -627,14 +577,10 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
             (row): Effect.Effect<Requirement, RequirementNotFound> =>
               row === undefined
                 ? Effect.fail(new RequirementNotFound({ requirement: id }))
-                : Effect.succeed(toRequirement(row)),
+                : Effect.succeed(row),
           ),
 
-        requirements: (project) =>
-          listRequirements(project).pipe(
-            Effect.map((rows) => rows.map(toRequirement)),
-            Effect.mapError(stateError),
-          ),
+        requirements: (project) => listRequirements(project).pipe(Effect.mapError(stateError)),
 
         task: (project, id) =>
           Effect.flatMap(
@@ -648,16 +594,10 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
         readyTasks,
 
         openDiscussions: (project) =>
-          listOpenDiscussions(project).pipe(
-            Effect.map((rows) => rows.map(toDiscussion)),
-            Effect.mapError(stateError),
-          ),
+          listOpenDiscussions(project).pipe(Effect.mapError(stateError)),
 
         history: (project, subject) =>
-          listHistory({ project, id: subject }).pipe(
-            Effect.map((rows) => rows.map(toHistoryEntry)),
-            Effect.mapError(stateError),
-          ),
+          listHistory({ project, id: subject }).pipe(Effect.mapError(stateError)),
       })
     }),
   )
