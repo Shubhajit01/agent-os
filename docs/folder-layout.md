@@ -18,16 +18,16 @@ below (see [lint/README.md](../lint/README.md)).
 
 `packages/daemon/src/<feature>/`, one per module of [daemon-plan.md](daemon-plan.md):
 
-| Feature                                                                              | Holds                                                                       |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `device`                                                                             | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`               |
-| `ids`                                                                                | `IdGenerator`                                                               |
-| `secrets`                                                                            | `SecretStore` (backends: OS keychain, 0600 files)                           |
-| `lifecycle`                                                                          | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers |
-| `rpc`                                                                                | `DaemonClient` and the transports (`...UnixSocket`, later `...WebSocket`)   |
-| `main`                                                                               | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                |
-| `forge`                                                                              | `ForgeConnector` and its ports, forge RPC handlers                          |
-| `git`, `ledger`, `state`, `project`, `agent`, `requirement`, `planning`, `execution` | Interfaces for later slices                                                 |
+| Feature                                                                    | Holds                                                                       |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `device`                                                                   | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`               |
+| `ids`                                                                      | `IdGenerator`                                                               |
+| `secrets`                                                                  | `SecretStore` (backends: OS keychain, 0600 files)                           |
+| `lifecycle`                                                                | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers |
+| `rpc`                                                                      | `DaemonClient` and the transports (`...UnixSocket`, later `...WebSocket`)   |
+| `main`                                                                     | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                |
+| `forge`                                                                    | `ForgeConnector` and its ports, forge RPC handlers                          |
+| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution` | Interfaces for later slices                                                 |
 
 `src/index.ts` re-exports each feature's `index.ts`. `src/version.ts` is shared.
 

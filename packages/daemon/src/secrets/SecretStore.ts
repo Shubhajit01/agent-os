@@ -40,7 +40,7 @@ export class SecretStoreUnavailable extends Schema.TaggedError<SecretStoreUnavai
  *
  * Rules for every secret and credential:
  * - The value is `Redacted` in every type, so a log or an error that prints it shows `<redacted>`.
- * - It never goes into events, logs, config files (`forge.json`), the forge, or a plain CLI flag.
+ * - It never goes into the Core state, logs, config files (`forge.json`), the forge, or a plain CLI flag.
  * - It is read only when a call needs it, and is not kept in other services.
  *
  * Layers (after approval):

@@ -7,11 +7,11 @@ import type {
   TaskId,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { RecordError } from "../ledger/index.ts"
+import type { ChangeError } from "../state/index.ts"
 
 /**
  * Journey step 7. An open discussion blocks the tasks it names (invariant 8).
- * Mirrored to the forge as an issue comment through the outbox.
+ * People answer in Agent OS (CLI, later the GUI), not in the forge.
  */
 export class Discussions extends Context.Service<
   Discussions,
@@ -21,12 +21,12 @@ export class Discussions extends Context.Service<
       readonly requirement: RequirementId
       readonly question: string
       readonly blocks: ReadonlyArray<TaskId>
-    }) => Effect.Effect<Discussion, RecordError>
+    }) => Effect.Effect<Discussion, ChangeError>
     readonly answer: (
       project: ProjectId,
       id: DiscussionId,
       answer: string,
-    ) => Effect.Effect<Discussion, DiscussionNotFound | RecordError>
+    ) => Effect.Effect<Discussion, DiscussionNotFound | ChangeError>
     readonly listOpen: (project: ProjectId) => Effect.Effect<ReadonlyArray<Discussion>>
   }
 >()("@agent-os/daemon/requirement/Discussions") {}

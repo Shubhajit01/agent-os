@@ -38,7 +38,6 @@ const homeLayer = (dir: string) =>
 
 const idsLayer = (id: string) =>
   Layer.succeed(IdGenerator, {
-    eventId: Effect.die("not used"),
     // biome-ignore lint/suspicious/noExplicitAny: fixed ID for any kind in tests
     make: () => Effect.succeed(id as any),
   })

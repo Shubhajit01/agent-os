@@ -1,172 +1,171 @@
 # Core state: where it lives and how it is kept
 
-Status: design decided by the owner (2026-12-15). No code for it yet. It replaces ADR-9a to 9c
+Status: design decided by the owner (2026-12-15). No Layer for it yet. It replaces ADR-9a to 9c
 (signed per-event files on `refs/agent-os/state`).
 
-Design doc with the full comparison of the two options:
+Design doc with the full comparison of the options:
 [Agent OS: daemon-owned state, Gitea for code only](https://claude.ai/artifact/NNbzXoZPFk7VqZJER6jMKe).
+This file wins where the two differ (plain tables, no outbox, one file, no backup service).
 
 ## Decision
 
 The daemon owns all Core state. The forge (Gitea) holds code only: the repo, branches and PRs.
 Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not in the forge.
 
-| #   | Question                                     | Decision (owner, 2026-12-15)                                 |
-| --- | -------------------------------------------- | ------------------------------------------------------------ |
-| 1   | Who owns Core state                          | The daemon. Gitea for code and PRs only.                     |
-| 2   | Event log or plain tables                    | Event log in SQLite                                          |
-| 3   | Backup                                       | A simple copy outside the clone: `~/.agent-os/backups/<id>/` |
-| 4   | Sign events in Phase 1                       | No. No signature, no hash chain (see "Cleanup" below).       |
-| 5   | Export tasks to forge issues                 | No                                                           |
-| 6   | Phase 2 claims (server order or server lock) | Decide in Phase 2                                            |
-| 7   | Keep PRs for review                          | Yes. A task's result is one PR.                              |
+| #   | Question                     | Decision (owner, 2026-12-15)                                         |
+| --- | ---------------------------- | -------------------------------------------------------------------- |
+| 1   | Who owns Core state          | The daemon. Gitea for code and PRs only.                             |
+| 2   | Event log or plain tables    | Plain tables, with a status column. No event log, no replay.         |
+| 3   | Where the file is            | One SQLite file for all projects: `~/.agent-os/agent-os.sqlite`      |
+| 4   | Backup                       | No backup service. A copy of the file before each migration only.    |
+| 5   | Outbox                       | No. PRs open from task status (see "Open a PR").                     |
+| 6   | Sign changes in Phase 1      | No. No signature, no hash chain.                                     |
+| 7   | Export tasks to forge issues | No                                                                   |
+| 8   | Phase 2 sync and claims      | Own design in Phase 2. Phase 2 moves the state off the local device. |
+| 9   | Keep PRs for review          | Yes. A task's result is one PR.                                      |
 
 ## ADR changes
 
-| ADR        | Before                                                                                   | Now                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| ADR-6      | Forge is the source of truth: issues = tasks, PRs = results, discussions = clarification | The daemon owns Core state. The forge holds code; PRs = results.                         |
-| ADR-8      | Live state local; durable results go to the forge                                        | Durable state is local (Phase 1), with a server copy in Phase 2. Live state stays local. |
-| ADR-9      | State in `.agent-os` as signed JSON                                                      | Append-only event table in SQLite. Signing is decided in Phase 2.                        |
-| ADR-9a, 9b | Own git ref, one file per event                                                          | Dropped                                                                                  |
-| ADR-9c     | Deletes are explicit events                                                              | Kept                                                                                     |
-| Phase 2    | Thin server that stores nothing                                                          | Thin server that stores encrypted, ordered event rows it cannot read (direction only)    |
+| ADR        | Before                                                                                   | Now                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| ADR-6      | Forge is the source of truth: issues = tasks, PRs = results, discussions = clarification | The daemon owns Core state. The forge holds code; PRs = results.    |
+| ADR-8      | Live state local; durable results go to the forge                                        | Durable state is local in Phase 1; Phase 2 moves it off the device. |
+| ADR-9      | State in `.agent-os` as signed JSON                                                      | Plain SQLite tables in `~/.agent-os/agent-os.sqlite`.               |
+| ADR-9a, 9b | Own git ref, one file per event                                                          | Dropped                                                             |
+| ADR-9c     | Deletes are explicit events                                                              | Kept as: a task is never deleted, it is set to `discarded`.         |
+| Phase 2    | Thin server that stores nothing                                                          | The server holds the state. Design later.                           |
 
 ## Where each piece of data lives
 
-| Data                                    | Gitea                                      | Project SQLite (Phase 1 truth)       |
-| --------------------------------------- | ------------------------------------------ | ------------------------------------ |
-| Code, branches                          | Repo, `agent-os/<task>/<attempt>` branches | Branch name in `task.claimed`        |
-| Task result                             | PR (review, merge)                         | `pr.linked`, `task.done` events      |
-| Requirements, versions, compiled schema | None                                       | Events                               |
-| Task graph (DAG)                        | None                                       | Events + projection                  |
-| Claims, leases                          | None                                       | Claim events; heartbeats in a table  |
-| Questions (discussions) and answers     | None                                       | Events; shown in the CLI and GUI     |
-| Verified                                | Optional commit status on the PR head      | `task.verified` event                |
-| Discarded subtree                       | Open PRs closed by the Core                | `subtree.discarded` event            |
-| Outbox (pending forge calls)            | None                                       | Table, same transaction as the event |
-| Live agent output, ACP traces           | None                                       | `runs/<attempt>/` files + index      |
-| Projections (ready queue, task view)    | None                                       | Tables, rebuilt from events          |
-| Backup                                  | None                                       | Copy in `~/.agent-os/backups/<id>/`  |
+| Data                                    | Gitea                                        | `~/.agent-os/agent-os.sqlite` (Phase 1 truth)          |
+| --------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+| Code, branches                          | Repo, one branch per task: `agent-os/<task>` | `tasks.attempts` counts the attempts                   |
+| Task result                             | PR (review, merge)                           | `tasks.pr_number`, `tasks.pr_url`, `tasks.status`      |
+| Requirements, versions, compiled schema | None                                         | `requirements`                                         |
+| Task graph (DAG)                        | None                                         | `tasks.parent`, `edges`                                |
+| Claims, leases                          | None                                         | `tasks.claimed_by`, `tasks.lease_until`                |
+| Questions (discussions) and answers     | None                                         | `discussions`; shown in the CLI and GUI                |
+| Why a task ended                        | None                                         | `tasks.status` (done, failed, discarded), `tasks.note` |
+| Who changed what, and when              | None                                         | `task_history` (append-only)                           |
+| Live agent output, ACP traces           | None                                         | Files in `~/.agent-os/runs/<project>/`                 |
 
-One SQLite file per project: `<repo>/.agent-os/state.sqlite` (reached through the project link
-`~/.agent-os/projects/<id>`). The `events` table is the truth. Every other table can be dropped
-and rebuilt from it, except `leases` and run logs, which are disposable.
+Nothing is in the clone. Each row has a `project_id`. One file gives one migration path.
 
-## The event log
+## Tables
 
-Tables (`@effect/sql-sqlite-bun`):
+`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode.
 
-- `events`: `seq` (local order), `id` (ULID), `type`, `v`, `occurred_at`, `actor`, `subject`,
-  `correlation_id`, `causation_id`, `idempotency_key` (unique), `payload` (JSON).
-  Append-only: SQLite triggers refuse UPDATE and DELETE.
-- `outbox`: pending forge calls, keyed by idempotency key.
-- Projections: `requirements`, `tasks`, `edges`, `claims`, `discussions`, `pr_links`.
-- `leases`: heartbeats. Disposable.
+- `requirements`: `project_id`, `id`, `version`, `text`, `compiled` (JSON).
+- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON),
+  `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `note`.
+- `edges`: `project_id`, `from`, `to` (`from` waits for `to`).
+- `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`,
+  `answer`.
+- `task_history`: `project_id`, `task`, `at`, `actor`, `change` (JSON). Append-only: a trigger
+  refuses UPDATE and DELETE. A record for people, not a source of state.
 
-One write path: `EventLog.record` runs one SQLite transaction. It inserts the event, applies it
-to the projections, and inserts the outbox rows the use case gives. A crash leaves all or nothing.
+One write path: `Store.apply(project, change, actor)` runs one transaction. It checks the change
+against the current rows, updates the tables, and appends one `task_history` row. A crash leaves
+all or nothing. `Store.transaction` groups several changes (a plan, a discarded subtree).
 
-Corruption: `Projector.verify` runs `PRAGMA integrity_check` and compares the projections with
-a fresh replay. A person who edits the file by hand is not a threat we guard against on one
-device (no hash chain, no signature).
+Migrations run when the daemon starts. Before a migration, the Store copies the file to
+`agent-os.sqlite.before-<version>`. That is the only backup. Restore is a manual file copy.
 
-Envelope: as in `Events.ts` today, with no `sig`. If Phase 2 signs events, it adds an optional
-field then; old events stay valid.
+### Changes (`domain/Changes.ts`)
 
-### Event types
+| Group       | Changes                                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| Requirement | `requirement.created`, `requirement.revised`, `requirement.compiled`                                      |
+| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                       |
+| Planning    | `task.planned`, `task.edge.added`                                                                         |
+| Execution   | `task.claimed` (holder, lease; attempts + 1), `task.released` (back to planned, optional note)            |
+| Result      | `task.verified`, `pr.linked` (number, url), `task.done` (merged with commit, or no-change), `task.failed` |
+| Change      | `task.discarded`, one per task of the old subtree, in one transaction                                     |
 
-| Group       | Events                                                                                      | Change from `Events.ts` today                            |
-| ----------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Requirement | `requirement.created`, `requirement.revised`, `requirement.compiled`                        | None                                                     |
-| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                         | None (no forge comment any more)                         |
-| Planning    | `task.planned`, `task.edge.added`                                                           | None                                                     |
-| Execution   | `task.claimed` (+ branch), `task.released` (reason: finished, expired, failed, cancelled)   | `attempt.started` and `attempt.abandoned` fold in        |
-| Result      | `pr.linked`, `task.verified`, `task.done` (merged with commit, or no-change), `task.failed` | `pr.linked` replaces `task.pr.opened` and `forge.linked` |
-| Change      | `subtree.discarded` (refs to PRs and commits)                                               | None                                                     |
-| Keys        | None in Phase 1                                                                             | `key.added`, `key.rotated` removed until Phase 2         |
+Forge facts enter as changes: the `Reconciler` applies `task.done` after it sees a merged PR
+and checks with git that the merge commit is in the default branch.
 
-Forge facts enter the log as events: the `Reconciler` records `task.done` after it sees a merged
-PR and checks with git that the merge commit is in the default branch. So replay needs no forge.
+## Task status
+
+`planned` -> `claimed` -> `running` -> `verified` -> `in_review` -> `done`. Any open status ->
+`failed` or `discarded`. `claimed`/`running` -> `planned` on `task.released`. `done`, `failed`
+and `discarded` are final: `apply` refuses any change to them (`InvalidChange`). The status says
+why a task ended; there is no reason enum.
 
 ## Invariants
 
-| #   | Invariant                 | How it holds                                                                                          |
-| --- | ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | One live claim            | `Claims` checks `claims` and `leases` in the same transaction as `task.claimed`.                      |
-| 2   | Acyclic graph             | `Planner` and `Projector` refuse a cycle before the event is written.                                 |
-| 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                       |
-| 4   | One task, one result      | One branch per attempt; `pr.linked` per attempt; `task.done` names the merged PR and commit.          |
-| 5   | Append-only               | SQLite triggers refuse UPDATE and DELETE. ("Signed" in the design doc is dropped in Phase 1.)         |
-| 6   | Deterministic replay      | Replay reads only `events`.                                                                           |
-| 7   | Discarded means frozen    | `subtree.discarded` is written before the new plan. A late merge is logged; the task stays discarded. |
-| 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion (`discussion.opened`, not resolved).        |
-| 9   | No duplicate side effects | Outbox row in the event's transaction. `findPullRequestByBranch` before `openPullRequest`.            |
+| #   | Invariant                 | How it holds                                                                                   |
+| --- | ------------------------- | ---------------------------------------------------------------------------------------------- |
+| 1   | One live claim            | `Store.claim` checks `claimed_by` and `lease_until` in the same transaction as `task.claimed`. |
+| 2   | Acyclic graph             | `Planner` and `Store.apply` (`task.edge.added`) refuse a cycle (`CycleDetected`).              |
+| 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                |
+| 4   | One task, one result      | One branch per task; one PR per task (`pr_number`); `task.done` names the merge commit.        |
+| 5   | History kept              | `task_history` is append-only (trigger).                                                       |
+| 6   | Deterministic             | The tables are the state; no replay. Tests use a seeded `IdGenerator` and `TestClock`.         |
+| 7   | Discarded means frozen    | `task.discarded` is applied before the new plan; final statuses refuse all changes.            |
+| 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion.                                     |
+| 9   | No duplicate side effects | The Reconciler looks for a PR on the task branch before it opens one.                          |
 
 ## Crash windows
 
 | Crash happens                                 | State left behind       | Recovery                                                       |
 | --------------------------------------------- | ----------------------- | -------------------------------------------------------------- |
-| Inside `EventLog.record`                      | Nothing (rolled back)   | None needed                                                    |
-| After `task.claimed`, before the agent starts | Claim, no work          | Lease expires: `task.released` (expired)                       |
-| While the agent runs                          | Branch, partial commits | Lease expires; the next attempt gets a new branch              |
-| After the push, before the PR                 | Outbox row, no PR       | `Outbox.drain`: `findPullRequestByBranch`, then open           |
-| After the PR, before `pr.linked`              | Outbox row, PR exists   | `findPullRequestByBranch` finds it; record `pr.linked`         |
-| A person merges while the daemon is off       | Merged PR               | `Reconciler` at start-up records `task.done`                   |
-| SQLite file corrupt                           | Integrity check fails   | Restore the last backup, then `Reconciler` finds PRs by branch |
-| Clone deleted or disk lost                    | Nothing                 | Restore from backup (Phase 1), from the server (Phase 2)       |
-| Forge down                                    | Outbox rows wait        | Agents keep running; PRs open later                            |
+| Inside `Store.apply`                          | Nothing (rolled back)   | None needed                                                    |
+| After `task.claimed`, before the agent starts | Claim, no work          | Lease expires: `task.released`                                 |
+| While the agent runs                          | Branch, partial commits | Lease expires; the next attempt continues on the same branch   |
+| After `task.verified`, before the PR          | Verified, no PR         | Reconciler: no PR on the branch, so it opens one               |
+| After the PR, before `pr.linked`              | PR exists, not linked   | Reconciler finds the PR by branch and applies `pr.linked`      |
+| A person merges while the daemon is off       | Merged PR               | Reconciler at start-up applies `task.done`                     |
+| Failed migration                              | Old file copied         | Copy `agent-os.sqlite.before-<version>` back by hand           |
+| Disk lost                                     | Nothing                 | Code and PRs are in Gitea; tasks are lost (Phase 2 fixes this) |
+| Forge down                                    | Verified tasks wait     | Agents keep running; the Reconciler opens PRs later            |
 
 ## Flows
 
-### Record any change (the one write path)
+### Apply any change (the one write path)
 
 ```mermaid
 sequenceDiagram
   participant U as Use case
-  participant L as EventLog
-  participant E as EventStore
-  participant R as Projector
-  participant O as Outbox
-  U->>L: record(body, options, outbox entries?)
-  L->>E: BEGIN
-  L->>E: append(event, prev_hash -> hash)
-  L->>R: apply(event), same transaction
-  L->>O: enqueue(entry), same transaction
-  L->>E: COMMIT
+  participant S as Store
+  U->>S: apply(project, change, actor)
+  S->>S: BEGIN
+  S->>S: check rows (claim, cycle, final status)
+  S->>S: update tables
+  S->>S: insert task_history row
+  S->>S: COMMIT
 ```
 
-### Init a project (slice 3 part 2)
+### Claim and run (slice 6)
 
 ```mermaid
 sequenceDiagram
-  participant P as Projects
-  participant E as EventStore
-  participant B as Backup
-  P->>E: open(project): create state.sqlite, run migrations
-  P->>E: init(project row: id, forge repo)
-  P->>B: schedule(project)
-```
-
-### Claim, run, open a PR (slice 6)
-
-```mermaid
-sequenceDiagram
-  participant S as Scheduler
-  participant C as Claims
+  participant SC as Scheduler
+  participant S as Store
   participant T as TaskRunner
   participant G as Git
-  participant L as EventLog
-  participant O as Outbox
-  participant F as ForgeApi
-  S->>C: claim(task, ttl) -> Lease{attemptId, branch}
-  T->>G: push agent-os/task/attempt
-  T->>L: record(task.verified, outbox: OpenPullRequest)
-  O->>F: findPullRequestByBranch(branch)
-  O->>F: openPullRequest, only if none
-  O->>L: record(pr.linked)
-  T->>C: release(attempt, finished)
+  SC->>S: readyTasks(project)
+  SC->>S: claim(task, ttl) -> Task (attempts + 1)
+  T->>G: worktree on agent-os/<task>, agent runs, push
+  T->>S: apply(task.verified)
 ```
+
+### Open a PR (no outbox)
+
+```mermaid
+sequenceDiagram
+  participant RC as Reconciler
+  participant S as Store
+  participant F as ForgeApi
+  RC->>S: tasks with status verified
+  RC->>F: findPullRequestByBranch(agent-os/<task>)
+  alt none
+    RC->>F: openPullRequest
+  end
+  RC->>S: apply(pr.linked {number, url})
+```
+
+The Reconciler runs at start-up, after each change, and on a timer.
 
 ### See a merge (slice 7)
 
@@ -175,31 +174,46 @@ sequenceDiagram
   participant RC as Reconciler
   participant F as ForgeApi
   participant G as Git
-  participant L as EventLog
-  RC->>F: listPullRequests(linked, state all)
-  F-->>RC: PR 12 merged, mergeCommit
+  participant S as Store
+  RC->>S: tasks with status in_review
+  RC->>F: getPullRequest(pr_number)
+  F-->>RC: merged, mergeCommit
   RC->>G: fetch, isAncestor(mergeCommit, default branch)
-  RC->>L: record(task.done merged, pr 12, commit)
+  RC->>S: apply(task.done merged, commit)
 ```
 
-### Start-up and restore (slice 9)
+### Start-up (slice 9)
 
 ```mermaid
 sequenceDiagram
   participant M as DaemonMain
-  participant R as Projector
-  participant B as Backup
+  participant S as Store
   participant RC as Reconciler
-  participant C as Claims
-  participant O as Outbox
-  M->>R: verify(project): integrity_check + replay
-  alt corrupt or missing
-    M->>B: restore(latest)
+  M->>S: open ~/.agent-os/agent-os.sqlite
+  alt migration needed
+    S->>S: copy file to agent-os.sqlite.before-<version>, migrate
   end
-  M->>RC: reconcile: PRs by branch, merges
-  M->>C: expireStale -> task.released(expired)
-  M->>O: drain(project)
+  M->>S: expireStale -> task.released
+  M->>RC: reconcile: open PRs for verified tasks, see merges
 ```
+
+## Init changes (separate PR, after PR 41)
+
+Today `agent-os init` (merged, slice 3 part 1) makes `<repo>/.agent-os/`, adds it to
+`.git/info/exclude`, writes `project.json` there, and links `~/.agent-os/projects/<id>` to it.
+DeviceGuard allows writes through those links. With nothing in the clone:
+
+- `init` writes no folder in the repo and no git exclude entry.
+- The project record (id, repo path, forge repo) moves to `~/.agent-os/projects/<id>.json`, and
+  later to a `projects` table in `agent-os.sqlite` once the Store Layer exists.
+- A command run in a repo finds its project by repo path (then by the `agent-os` remote URL, if
+  the clone moved).
+- `Home.projectDir` (a symlink) goes; DeviceGuard drops the project-link rules: all writes are
+  under `~/.agent-os/`.
+- `agent-os projects forget` deletes the record and the project's rows.
+
+This changes merged Layers (`ProjectStoreLive`, `ProjectsLive`, `DeviceGuardLive`, `HomeLive`),
+so it is its own PR, not part of the interfaces PR.
 
 ## Product changes
 
@@ -210,19 +224,16 @@ sequenceDiagram
 | Where people review results   | PR in the forge                             | Unchanged                                                             |
 | GUI priority                  | Nice to have                                | Higher: task list, DAG view and question inbox are the main surface   |
 | Offline use                   | Degraded when the forge is down             | Full, except opening PRs and seeing merges                            |
-| Backup                        | The forge held state                        | Automatic copy, `agent-os backup` and `agent-os restore`              |
+| Backup                        | The forge held state                        | None in Phase 1 (copy before migrations only); Phase 2 holds state    |
+| The repo clone                | Held `.agent-os/`                           | Holds nothing of Agent OS but the `agent-os` remote                   |
 | Teams (Phase 2)               | Follow work in the forge without Agent OS   | Teammates need the Agent OS web app                                   |
 | Other forges                  | Large adapter (issues, labels, discussions) | Small adapter: repo, push, PRs                                        |
 
 ## Phase 2 (direction only, nothing built in Phase 1)
 
-The server is an ordered, encrypted log relay. For each project it stores event rows it cannot
-read and gives each one a global sequence number. Devices push new rows, pull rows after their
-last sequence number, and replay in server order. How claims from two offline devices are
-settled, and whether events are signed, is decided in Phase 2.
-
-Phase 1 keeps the door open: ULID event IDs, a unique idempotency key per event, and replay
-rules that do not depend on the local `seq`.
+State moves off the device to the Phase 2 server; there is no local copy in the end. How devices
+sync and how claims from two devices are settled needs its own design then. Phase 1 adds nothing
+for it.
 
 ## Cleanup (owner, 2026-12-15): keep only what a current slice uses
 
@@ -231,22 +242,19 @@ N", and no fields or methods for Phase 2. Interface-only modules for later slice
 requirement, planning, execution, state) stay as the design map; each is checked again when its
 slice starts.
 
-Removed as dead design: signing (`Signer`, `KeyStore`, `Signature`, `KeyId`, `key.*` events),
-the `refs/agent-os/state` manifest and `EventStore.sync`, forge issues and comments
-(`createIssue`, `comment`, outbox `CreateIssue`/`Comment`, `forge.linked`, the `write:issue`
-token scope), the hash chain. Removed as dead code: PR calls stubbed until slice 6, the git
-worktree calls with no caller yet, `EventType`, `taskBranch`. They come back with the slice that
-calls them.
+Removed as dead design: signing, the `refs/agent-os/state` manifest, forge issues and comments,
+the hash chain, then (plain tables) the event log, `EventStore`, `EventLog`, `Projector`, replay,
+`Outbox`, `Backup`, `Claims`, the `claims`, `leases` and `pr_links` tables, attempt IDs and
+per-attempt branches, `ReleaseReason`, `DiscardedWork`, `TaskFrozen`.
 
-## Interface changes (next PR, after approval)
+## Interfaces (PR 41)
 
-- `domain/Events.ts`: the event set above (`pr.linked`; no `attempt.*`, `task.pr.opened`).
-- `ledger/EventStore`: on SQLite; `init(project)`, `append`, `readAll`.
-- `ledger/EventLog`: adds `transaction`; `record` and `Outbox.enqueue` inside it share one SQLite
-  transaction.
-- `state/Projector.verify`: `integrity_check` + replay.
-- `state/Backup` (new): `backup`, `restore` (the newest copy).
-- `forge/Outbox`: `OpenPullRequest` only (later `ClosePullRequest`).
-- `requirement/Discussions`: no forge comment; `discussion.*` RPCs unchanged.
+- `domain/Changes.ts`: `Change` (the set above) and `HistoryEntry`. `Task` has the claim, PR and
+  note columns; `Lease`, `AttemptId`, `EventId` are gone.
+- `state/Store`: one service: `apply`, `transaction`, `claim`, `heartbeat`, `expireStale`, and
+  reads (`requirement(s)`, `task(s)`, `readyTasks`, `openDiscussions`, `history`). Errors:
+  `StateError`; `ChangeError` = `InvalidChange | CycleDetected | StateError`.
+- `execution/TaskRunner.run(project, task)`, `execution/Reconciler` (status-driven PRs).
+- `agent/RunLog`: keyed by task and attempt number.
 - Slice 6 adds the PR calls to `ForgeApi` and the worktree calls to `Git`. Slice 7 adds
-  `listPullRequests`, `Git.fetch` and `Git.isAncestor` for the `Reconciler`.
+  `getPullRequest`, `Git.fetch` and `Git.isAncestor` for the `Reconciler`.

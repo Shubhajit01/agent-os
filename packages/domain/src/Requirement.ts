@@ -34,7 +34,7 @@ export const RequirementStatus = Schema.Literals([
 ])
 export type RequirementStatus = typeof RequirementStatus.Type
 
-/** The read model of one requirement (a projection of its events). */
+/** One row of the `requirements` table. */
 export const Requirement = Schema.Struct({
   id: RequirementId,
   version: RequirementVersion,

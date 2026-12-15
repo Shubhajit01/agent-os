@@ -1,24 +1,27 @@
 import type { ProjectId } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeApiError } from "../forge/index.ts"
-import type { RecordError } from "../ledger/index.ts"
+import type { ChangeError } from "../state/index.ts"
 
 export interface ReconcileReport {
-  /** PRs found on the forge that the log did not know (crash after the forge call). */
-  readonly adoptedPullRequests: number
-  /** Merged PRs recorded as `task.done` (journey step 9). */
+  /** Verified tasks with no PR that now have one (opened, or found by branch). */
+  readonly linkedPullRequests: number
+  /** Merged PRs applied as `task.done` (journey step 9). */
   readonly completedTasks: number
 }
 
 /**
- * Compares the log with the forge on start-up and on a timer, and writes missing events.
- * Never makes a forge call that could duplicate a side effect (invariant 9).
+ * Brings the Core state and the forge in line, driven by task status (no outbox): on start-up,
+ * after each change and on a timer.
+ * - A task `verified` with no PR: find a PR on its branch `agent-os/<task>`, open one only if there is none,
+ *   then apply `pr.linked`. So a crash never makes a second PR (invariant 9).
+ * - A task `in_review` whose PR is merged: apply `task.done`.
  */
 export class Reconciler extends Context.Service<
   Reconciler,
   {
     readonly reconcile: (
       project: ProjectId,
-    ) => Effect.Effect<ReconcileReport, ForgeApiError | RecordError>
+    ) => Effect.Effect<ReconcileReport, ForgeApiError | ChangeError>
   }
 >()("@agent-os/daemon/execution/Reconciler") {}

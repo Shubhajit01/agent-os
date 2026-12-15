@@ -1,20 +1,22 @@
 import { Schema } from "effect"
-import { AttemptId, DeviceId, RequirementId, TaskId } from "./Ids.ts"
+import { DeviceId, RequirementId, TaskId } from "./Ids.ts"
 import { RequirementVersion } from "./Requirement.ts"
 
 /**
- * Task lifecycle. Each move is one event type, except `claimed` -> `running`: the agent
- * started, which only the local run log knows.
+ * Task lifecycle: the `status` column of the `tasks` table. Each move is one `Change`, except
+ * `claimed` -> `running`: the agent started, which only the local run log knows.
  * `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
  * `done`, and no open discussion names it (invariant 8).
- * `done`, `failed`*, and `discarded` are final (* `failed` can be re-planned by a new subtree only).
+ * The status says why a task ended, so there is no separate reason enum:
+ * `done`, `failed` and `discarded` are final, and no change applies to them again (invariant 7).
+ * A `failed` task is planned again only as a new task, in a new subtree.
  */
 export const TaskStatus = Schema.Literals([
   "planned",
   "claimed",
   "running",
-  "in_review", // a PR is open
   "verified",
+  "in_review", // a PR is open
   "done",
   "failed",
   "discarded",
@@ -29,27 +31,33 @@ export const TaskSpec = Schema.Struct({
 })
 export type TaskSpec = typeof TaskSpec.Type
 
-/** A claim is a lease with an expiry (invariant 1). */
-export const Lease = Schema.Struct({
-  holder: DeviceId,
-  attempt: Schema.Int,
-  attemptId: AttemptId,
-  /** `agent-os/<task>/<attempt>`: one branch, and at most one PR, per attempt. */
-  branch: Schema.String,
-  leaseUntil: Schema.DateTimeUtcFromString,
+/** The PR of a task: the `pr_number` and `pr_url` columns. One task, one PR (invariant 4). */
+export const TaskPr = Schema.Struct({
+  number: Schema.Int,
+  url: Schema.String,
 })
-export type Lease = typeof Lease.Type
+export type TaskPr = typeof TaskPr.Type
 
-/** The read model of one task (a projection of its events). */
+/**
+ * One row of the `tasks` table. The claim, the PR link and the end note are columns of the
+ * row, not tables of their own.
+ */
 export const Task = Schema.Struct({
   id: TaskId,
   requirementId: RequirementId,
   requirementVersion: RequirementVersion, // invariant 3: one version of one requirement
   parent: Schema.optionalKey(TaskId),
+  /** From the `edges` table. */
   dependsOn: Schema.Array(TaskId),
   spec: TaskSpec,
   status: TaskStatus,
-  lease: Schema.optionalKey(Lease),
+  /** The claim (invariant 1): set while `claimed` or `running`, cleared on release. */
+  claimedBy: Schema.optionalKey(DeviceId),
+  leaseUntil: Schema.optionalKey(Schema.DateTimeUtcFromString),
+  /** How many times the task was claimed. All attempts use one branch: `agent-os/<task>`. */
   attempts: Schema.Int,
+  pr: Schema.optionalKey(TaskPr),
+  /** Why the task ended or was released, for people. */
+  note: Schema.optionalKey(Schema.String),
 })
 export type Task = typeof Task.Type

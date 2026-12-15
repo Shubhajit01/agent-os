@@ -15,7 +15,7 @@ export interface Plan {
   readonly tasks: ReadonlyArray<PlannedTask>
 }
 
-/** Compiled requirement to a task DAG. Records nothing; the Core records `task.planned` events. */
+/** Compiled requirement to a task DAG. Writes nothing; the use case applies `task.planned` changes. */
 export class Planner extends Context.Service<
   Planner,
   {

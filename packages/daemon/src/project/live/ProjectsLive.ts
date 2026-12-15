@@ -93,7 +93,6 @@ export const ProjectsLive = Layer.effect(
         let record = start
         const ref = { owner: record.forge.owner, name: record.forge.name }
         yield* connection
-        // Core state seam (part 2): EventStore.init goes here.
         const found = yield* forge.getRepo(ref)
         const forgeRepo = Option.isSome(found)
           ? found.value

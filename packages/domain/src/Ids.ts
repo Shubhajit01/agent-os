@@ -9,12 +9,6 @@ const ULID = "[0-9A-HJKMNP-TV-Z]{26}"
 const prefixed = (prefix: string) =>
   Schema.String.check(Schema.isPattern(new RegExp(`^${prefix}_${ULID}$`)))
 
-/** A bare ULID, used for event IDs (the file name of an event). */
-export const EventId = Schema.String.check(Schema.isPattern(new RegExp(`^${ULID}$`))).pipe(
-  Schema.brand("EventId"),
-)
-export type EventId = typeof EventId.Type
-
 export const DeviceId = prefixed("dmn").pipe(Schema.brand("DeviceId"))
 export type DeviceId = typeof DeviceId.Type
 
@@ -33,9 +27,6 @@ export type TaskId = typeof TaskId.Type
 export const DiscussionId = prefixed("dsc").pipe(Schema.brand("DiscussionId"))
 export type DiscussionId = typeof DiscussionId.Type
 
-export const AttemptId = prefixed("att").pipe(Schema.brand("AttemptId"))
-export type AttemptId = typeof AttemptId.Type
-
 export const AgentId = prefixed("agt").pipe(Schema.brand("AgentId"))
 export type AgentId = typeof AgentId.Type
 
@@ -47,7 +38,6 @@ export const IdPrefix = {
   requirement: "req",
   task: "tsk",
   discussion: "dsc",
-  attempt: "att",
   agent: "agt",
 } as const
 export type IdKind = keyof typeof IdPrefix
