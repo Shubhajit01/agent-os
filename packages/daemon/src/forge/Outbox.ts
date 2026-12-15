@@ -1,4 +1,4 @@
-import type { ProjectId } from "@agent-os/domain"
+import type { AttemptId, ProjectId, TaskId } from "@agent-os/domain"
 import { Context, type Effect, Schema } from "effect"
 
 export class OutboxError extends Schema.TaggedError<OutboxError>()("OutboxError", {
@@ -8,8 +8,10 @@ export class OutboxError extends Schema.TaggedError<OutboxError>()("OutboxError"
 /** A forge call waiting to be sent. Recorded before the call (invariant 9). */
 export type OutboxCommand = {
   readonly _tag: "OpenPullRequest"
-  readonly task: string
+  readonly task: TaskId
+  readonly attemptId: AttemptId
   readonly branch: string
+  readonly base: string
   readonly title: string
   readonly body: string
 }
@@ -29,9 +31,13 @@ export interface OutboxEntry {
 export class Outbox extends Context.Service<
   Outbox,
   {
-    /** Same idempotency key twice is a no-op. */
+    /** Joins the open `EventLog.transaction`. Same idempotency key twice is a no-op. */
     readonly enqueue: (entry: Omit<OutboxEntry, "attempts">) => Effect.Effect<void, OutboxError>
-    /** Sends what is pending, records results as events. Returns how many were sent. */
+    /**
+     * Sends what is pending. For a PR: find it by branch first, open it only if there is none,
+     * then `EventLog.record(pr.linked)` and drop the row, in one transaction. A crash at any
+     * step repeats it with no second PR (invariant 9). Returns how many were sent.
+     */
     readonly drain: (project: ProjectId) => Effect.Effect<number, OutboxError>
     readonly pending: (project: ProjectId) => Effect.Effect<ReadonlyArray<OutboxEntry>, OutboxError>
   }

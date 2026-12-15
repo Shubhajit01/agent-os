@@ -19,13 +19,16 @@ import { TaskSpec } from "./Task.ts"
  * Payloads are a first cut; they change with the ACP traces and the evals.
  */
 
-/** Finished work kept when a subtree is discarded (invariant 7). */
+/** Finished work kept when a subtree is discarded (invariant 7): refs only; git and the forge hold the content. */
 export const DiscardedWork = Schema.Struct({
   task: TaskId,
   commits: Schema.Array(Schema.String),
-  files: Schema.Array(Schema.String),
   prs: Schema.Array(Schema.Int),
 })
+
+/** Why an attempt ends. A closed set; `detail` carries the text. */
+export const ReleaseReason = Schema.Literals(["finished", "expired", "failed", "cancelled"])
+export type ReleaseReason = typeof ReleaseReason.Type
 
 const def = <const T extends string, P extends Schema.Struct.Fields>(type: T, payload: P) =>
   Schema.Struct({ type: Schema.Literal(type), payload: Schema.Struct(payload) })
@@ -59,19 +62,30 @@ export const EventBody = Schema.Union([
   }),
   def("task.edge.added", { from: TaskId, to: TaskId }),
   // Execution
+  /** Also starts the attempt, on branch `agent-os/<task>/<attempt>`. */
   def("task.claimed", {
     task: TaskId,
     attempt: Schema.Int,
     attemptId: AttemptId,
     holder: DeviceId,
+    branch: Schema.String,
     leaseUntil: Schema.DateTimeUtcFromString,
   }),
-  def("task.released", { task: TaskId, attemptId: AttemptId, reason: Schema.String }),
-  def("attempt.started", { task: TaskId, attemptId: AttemptId, branch: Schema.String }),
-  def("attempt.abandoned", { task: TaskId, attemptId: AttemptId, reason: Schema.String }),
-  def("task.pr.opened", { task: TaskId, attemptId: AttemptId, pr: Schema.Int }),
+  def("task.released", {
+    task: TaskId,
+    attemptId: AttemptId,
+    reason: ReleaseReason,
+    detail: Schema.String,
+  }),
   // Result
   def("task.verified", { task: TaskId, attemptId: AttemptId }),
+  /** The PR of one attempt. Found again by its branch after a crash (invariant 9). */
+  def("pr.linked", {
+    task: TaskId,
+    attemptId: AttemptId,
+    branch: Schema.String,
+    pr: Schema.Int,
+  }),
   def("task.done", {
     task: TaskId,
     result: Schema.Union([

@@ -37,6 +37,7 @@ describe("events", () => {
         attempt: 3,
         attemptId: "att_01JDQ8X7K3M9ABCDEFGHJKMNPQ",
         holder: "dmn_01JDQ8X7K3M9ABCDEFGHJKMNPQ",
+        branch: "agent-os/tsk_01JDQ8X7K3M9ABCDEFGHJKMNPQ/3",
         leaseUntil: "2026-11-30T13:10:05.000Z",
       },
     },
@@ -45,6 +46,12 @@ describe("events", () => {
   test("the envelope decodes and encodes back to the same JSON", () => {
     const decoded = Schema.decodeUnknownSync(LedgerEvent)(sample)
     expect(Schema.encodeSync(LedgerEvent)(decoded)).toEqual(sample as never)
+  })
+
+  test("removed event types are refused", () => {
+    for (const type of ["attempt.started", "attempt.abandoned", "task.pr.opened"]) {
+      expect(Schema.is(EventBody)({ type, payload: {} })).toBe(false)
+    }
   })
 
   test("an unknown event type is refused (closed set)", () => {

@@ -28,7 +28,7 @@ export class Claims extends Context.Service<
       attempt: AttemptId,
       reason: string,
     ) => Effect.Effect<void, RecordError>
-    /** Expires stale leases and records `attempt.abandoned` (crash recovery). */
+    /** Expires stale leases and records `task.released` with reason `expired` (crash recovery). */
     readonly expireStale: (project: ProjectId) => Effect.Effect<ReadonlyArray<TaskId>, RecordError>
   }
 >()("@agent-os/daemon/execution/Claims") {}

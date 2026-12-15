@@ -1,4 +1,5 @@
 import type {
+  AttemptId,
   Discussion,
   ProjectId,
   Requirement,
@@ -10,6 +11,14 @@ import type {
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ProjectionError } from "./Errors.ts"
+
+/** The PR of one attempt of a task (`pr.linked`). */
+export interface PrLink {
+  readonly task: TaskId
+  readonly attemptId: AttemptId
+  readonly branch: string
+  readonly pr: number
+}
 
 /** Read-only queries on the read model of one project. */
 export class ProjectState extends Context.Service<
@@ -35,5 +44,10 @@ export class ProjectState extends Context.Service<
     readonly openDiscussions: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Discussion>, ProjectionError>
+    /** The PR of the task's latest attempt, if it has one. */
+    readonly prLink: (
+      project: ProjectId,
+      task: TaskId,
+    ) => Effect.Effect<PrLink | undefined, ProjectionError>
   }
 >()("@agent-os/daemon/state/ProjectState") {}

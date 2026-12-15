@@ -3,14 +3,15 @@ import { Context, type Effect, type Stream } from "effect"
 import type { EventConflict, EventStoreError } from "./Errors.ts"
 
 /**
- * Durable, append-only store of a project's events (invariant 5).
- * Port. The adapter is a table in the project's SQLite file (docs/core-state.md).
- * Callers never see SQL or files.
+ * Durable, append-only store of a project's events (invariant 5): the `events` table in
+ * `<repo>/.agent-os/state.sqlite` (docs/core-state.md). SQLite triggers refuse UPDATE and
+ * DELETE. The projections and the outbox live in the same file, so `EventLog.transaction`
+ * covers all three. Callers never see SQL or files.
  */
 export class EventStore extends Context.Service<
   EventStore,
   {
-    /** Makes the store for a project. Safe to run again. */
+    /** Makes `state.sqlite` and runs the migrations. Safe to run again (`init` resumes). */
     readonly init: (project: ProjectId) => Effect.Effect<void, EventStoreError>
     /**
      * Appends one event. Idempotent: the same event again is a no-op;

@@ -3,7 +3,8 @@ import { AttemptId, DeviceId, RequirementId, TaskId } from "./Ids.ts"
 import { RequirementVersion } from "./Requirement.ts"
 
 /**
- * Task lifecycle. Each move is one event type.
+ * Task lifecycle. Each move is one event type, except `claimed` -> `running`: the agent
+ * started, which only the local run log knows.
  * `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
  * `done`, and no open discussion names it (invariant 8).
  * `done`, `failed`*, and `discarded` are final (* `failed` can be re-planned by a new subtree only).
@@ -33,6 +34,8 @@ export const Lease = Schema.Struct({
   holder: DeviceId,
   attempt: Schema.Int,
   attemptId: AttemptId,
+  /** `agent-os/<task>/<attempt>`: one branch, and at most one PR, per attempt. */
+  branch: Schema.String,
   leaseUntil: Schema.DateTimeUtcFromString,
 })
 export type Lease = typeof Lease.Type
