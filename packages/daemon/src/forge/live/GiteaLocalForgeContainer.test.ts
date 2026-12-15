@@ -216,7 +216,7 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
     expect(done.filter((c) => c.includes("user create"))).toHaveLength(1)
     const gen = done.filter((c) => c.includes("generate-access-token"))
     expect(gen).toHaveLength(2)
-    expect(gen[0]).toContain("--scopes write:repository,write:issue,read:user")
+    expect(gen[0]).toContain("--scopes write:repository,read:user")
     expect(gen[0]).toContain(`exec ${CONTAINER_NAME} gitea admin user`)
     // The token is never a command argument.
     expect(done.join("\n")).not.toContain(TOKEN)

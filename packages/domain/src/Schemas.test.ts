@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
 import fc from "fast-check"
-import { EventBody, SignedEvent, TaskId } from "./index.ts"
+import { EventBody, LedgerEvent, TaskId } from "./index.ts"
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const ulid = fc
@@ -40,12 +40,11 @@ describe("events", () => {
         leaseUntil: "2026-11-30T13:10:05.000Z",
       },
     },
-    sig: { alg: "ed25519", keyId: "k_01JDQ8X7K3M9ABCDEFGHJKMNPQ", value: "c2ln" },
   }
 
-  test("the design-doc envelope decodes and encodes back to the same JSON", () => {
-    const decoded = Schema.decodeUnknownSync(SignedEvent)(sample)
-    expect(Schema.encodeSync(SignedEvent)(decoded)).toEqual(sample as never)
+  test("the envelope decodes and encodes back to the same JSON", () => {
+    const decoded = Schema.decodeUnknownSync(LedgerEvent)(sample)
+    expect(Schema.encodeSync(LedgerEvent)(decoded)).toEqual(sample as never)
   })
 
   test("an unknown event type is refused (closed set)", () => {

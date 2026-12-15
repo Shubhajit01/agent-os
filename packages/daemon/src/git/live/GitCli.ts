@@ -47,7 +47,7 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
 /**
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `addRemote` (repo
- * config), `addWorktree` and `removeWorktree`, and `push` (the remote). Never a forced push.
+ * config) and `push` (the remote). Never a forced push.
  */
 export const makeGitCli = (options: GitCliOptions = {}) =>
   Layer.effect(
@@ -108,8 +108,6 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               : Effect.fail(fail(args, r)),
         )
 
-      const lines = (s: string) => s.split("\n").filter((l) => l.length > 0)
-
       return Git.of({
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(
@@ -158,20 +156,6 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
 
         addRemote: (repo, name, url) =>
           Effect.asVoid(must(repo, ["remote", "add", "--", name, url])),
-
-        addWorktree: ({ repo, branch, from, path }) =>
-          must(repo, ["worktree", "add", "-b", branch, "--", path, from]).pipe(
-            Effect.as({ path, branch }),
-          ),
-
-        removeWorktree: (repo, path) =>
-          Effect.asVoid(must(repo, ["worktree", "remove", "--", path])),
-
-        commitsSince: (worktree, base) =>
-          Effect.map(must(worktree, ["rev-list", "--reverse", `${base}..HEAD`]), lines),
-
-        changedFiles: (worktree, base) =>
-          Effect.map(must(worktree, ["diff", "--name-only", `${base}...HEAD`]), lines),
 
         push: ({ repo, remote, refspecs, auth }) =>
           Effect.gen(function* () {

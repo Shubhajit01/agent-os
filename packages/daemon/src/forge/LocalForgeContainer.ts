@@ -40,7 +40,7 @@ export class LocalForgeContainer extends Context.Service<
     /**
      * Inside the container (Gitea: `docker exec ... gitea admin`): makes the admin user `agent-os`
      * if missing (random password, never shown or saved), then makes a new access token with
-     * the least scopes Agent OS needs: `write:repository`, `write:issue`, `read:user`.
+     * the least scopes Agent OS needs: `write:repository`, `read:user`.
      * The token is read from the command's stdout only; it is never in a command argument.
      */
     readonly issueToken: Effect.Effect<

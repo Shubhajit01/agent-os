@@ -54,10 +54,6 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
         w.log.push(`addRemote ${name}`)
         w.remotes.set(name, url)
       }),
-    addWorktree: () => Effect.die("unused"),
-    removeWorktree: () => Effect.die("unused"),
-    commitsSince: () => Effect.die("unused"),
-    changedFiles: () => Effect.die("unused"),
     push: ({ remote, refspecs, auth }) =>
       failing("push")
         ? Effect.fail(new GitError({ command: "git push", exitCode: 128, stderr: "down" }))
@@ -86,11 +82,6 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
             return r
           }),
     gitAuth: Effect.succeed({ username: "agent-os", password: Redacted.make("t") }),
-    createIssue: () => Effect.die("unused"),
-    openPullRequest: () => Effect.die("unused"),
-    comment: () => Effect.die("unused"),
-    findPullRequestByBranch: () => Effect.die("unused"),
-    getPullRequest: () => Effect.die("unused"),
   })
 
   const connections = Layer.succeed(ForgeConnectionStore, {

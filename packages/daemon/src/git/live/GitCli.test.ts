@@ -110,22 +110,6 @@ describe("GitCli: repo facts", () => {
     const again = await withGitExit((g) => g.addRemote(repo, "agent-os", "http://x/y.git"))
     expect(Exit.isFailure(again)).toBe(true)
   })
-
-  test("worktree, commitsSince, changedFiles", async () => {
-    const repo = await newRepo("wt")
-    const base = await commit(repo, "a.txt")
-    const path = join(dir, "wt-1")
-    const wt = await withGit((g) =>
-      g.addWorktree({ repo, branch: "agent-os/t/1", from: base, path }),
-    )
-    expect(wt).toEqual({ path, branch: "agent-os/t/1" })
-    const c1 = await commit(path, "b.txt")
-    const c2 = await commit(path, "c.txt")
-    expect(await withGit((g) => g.commitsSince(path, base))).toEqual([c1, c2])
-    expect(await withGit((g) => g.changedFiles(path, base))).toEqual(["b.txt", "c.txt"])
-    await withGit((g) => g.removeWorktree(repo, path))
-    expect(sh(repo, "worktree", "list")).not.toContain("wt-1")
-  })
 })
 
 describe("GitCli: push", () => {

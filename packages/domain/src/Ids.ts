@@ -36,9 +36,6 @@ export type DiscussionId = typeof DiscussionId.Type
 export const AttemptId = prefixed("att").pipe(Schema.brand("AttemptId"))
 export type AttemptId = typeof AttemptId.Type
 
-export const KeyId = prefixed("k").pipe(Schema.brand("KeyId"))
-export type KeyId = typeof KeyId.Type
-
 export const AgentId = prefixed("agt").pipe(Schema.brand("AgentId"))
 export type AgentId = typeof AgentId.Type
 
@@ -51,7 +48,6 @@ export const IdPrefix = {
   task: "tsk",
   discussion: "dsc",
   attempt: "att",
-  key: "k",
   agent: "agt",
 } as const
 export type IdKind = keyof typeof IdPrefix

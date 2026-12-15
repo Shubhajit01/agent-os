@@ -31,9 +31,7 @@ export type ProjectForgeLink = typeof ProjectForgeLink.Type
 /**
  * `<repo>/.agent-os/project.json`: the local record of a project on this device.
  *
- * Part 1 of slice 3: this file is where the project ID lives. Part 2 (the signed ledger) puts
- * the durable identity in the manifest on `refs/agent-os/state`; then this file is a local
- * copy, rebuilt from the manifest when missing. Because the folder is in the repo (not in
+ * This file is where the project ID lives. Because the folder is in the repo (not in
  * `~/.agent-os`), `agent-os projects forget` and then `agent-os init` keep the same ID.
  */
 export const ProjectRecord = Schema.Struct({

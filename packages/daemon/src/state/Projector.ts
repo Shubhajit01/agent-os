@@ -1,4 +1,4 @@
-import type { InvalidEvent, ProjectId, SignedEvent, TaskFrozen } from "@agent-os/domain"
+import type { InvalidEvent, LedgerEvent, ProjectId, TaskFrozen } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { EventStoreError } from "../ledger/index.ts"
 import type { ProjectionError, ReplayMismatch } from "./Errors.ts"
@@ -11,7 +11,7 @@ export class Projector extends Context.Service<
   Projector,
   {
     readonly apply: (
-      event: SignedEvent,
+      event: LedgerEvent,
     ) => Effect.Effect<void, ProjectionError | InvalidEvent | TaskFrozen>
     /** Drops the cache and replays every event from the EventStore. */
     readonly rebuild: (project: ProjectId) => Effect.Effect<void, ProjectionError | EventStoreError>

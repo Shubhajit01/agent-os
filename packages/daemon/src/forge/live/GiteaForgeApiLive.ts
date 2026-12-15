@@ -76,11 +76,6 @@ export const toForgeRepo = (
   })
 }
 
-const later = (operation: string) =>
-  Effect.fail(
-    new ForgeApiError({ operation, reason: "not available before slice 6", retryable: false }),
-  )
-
 /**
  * `ForgeApi` for Gitea, on the generated client (`@agent-os/gitea-client`) over Effect's
  * `HttpClient`. Each call reads the saved connection (`ForgeConnectionStore.get`): the URL, and
@@ -89,7 +84,6 @@ const later = (operation: string) =>
  *
  * Slice 3: `getRepo` (`repoGet`; 404 is `None`), `createRepo` (`createCurrentUserRepo`, no
  * auto-init, so the first push sets the content), `gitAuth` (token user and token).
- * Issues and PRs come in slice 6; until then they fail with `ForgeApiError`.
  */
 export const GiteaForgeApiLive = Layer.effect(
   ForgeApi,
@@ -172,12 +166,6 @@ export const GiteaForgeApiLive = Layer.effect(
         }),
 
       gitAuth: Effect.map(saved, (s) => ({ username: s.connection.user, password: s.token })),
-
-      createIssue: () => later("createIssue"),
-      openPullRequest: () => later("openPullRequest"),
-      comment: () => later("comment"),
-      findPullRequestByBranch: () => later("findPullRequestByBranch"),
-      getPullRequest: () => later("getPullRequest"),
     })
   }),
 )
