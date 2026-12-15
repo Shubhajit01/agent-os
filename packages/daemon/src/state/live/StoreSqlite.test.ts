@@ -146,6 +146,14 @@ describe("StoreSqlite: file and migrations", () => {
     await expect(stat(join(home, `${STATE_FILE}.before-1`))).rejects.toThrow()
   })
 
+  test("the file is in WAL mode", async () => {
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE), { readonly: true })
+    const mode = db.query("PRAGMA journal_mode").get()
+    db.close()
+    expect(mode).toEqual({ journal_mode: "wal" })
+  })
+
   test("before a migration, a copy of the file with its data is kept", async () => {
     await run((s) =>
       apply(s, {
@@ -267,7 +275,8 @@ describe("StoreSqlite: plan, claim, run, review, done", () => {
         const expired = yield* s.expireStale(P)
         const task = yield* s.task(P, T(1))
         const ready = (yield* s.readyTasks(P)).map((t) => t.id)
-        return { early, expired, task, ready }
+        const lost = yield* failure(s.heartbeat(P, T(1), "1 minute"))
+        return { early, expired, task, ready, lost }
       }),
     )
     expect(result.early).toEqual([])
@@ -275,6 +284,7 @@ describe("StoreSqlite: plan, claim, run, review, done", () => {
     expect(result.task).toMatchObject({ status: "planned", note: "lease expired", attempts: 1 })
     expect(result.task.claimedBy).toBeUndefined()
     expect(result.ready).toEqual([T(1)])
+    expect(result.lost).toMatchObject({ _tag: "ClaimLost", task: T(1) })
   })
 })
 
@@ -395,6 +405,31 @@ describe("StoreSqlite: discussions and history", () => {
       "discussion.opened",
       "discussion.resolved",
     ])
+  })
+
+  test("a revised requirement stays blocked while a discussion is open", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* apply(s, {
+          type: "discussion.opened",
+          payload: { discussion: D, requirement: R, question: "Which login?", blocks: [T(1)] },
+        })
+        yield* apply(s, {
+          type: "requirement.revised",
+          payload: { requirement: R, version: v(2), text: "Email login" as RequirementText },
+        })
+        const blocked = yield* s.requirement(P, R)
+        yield* apply(s, {
+          type: "discussion.resolved",
+          payload: { discussion: D, answer: "Email" },
+        })
+        return { blocked, freed: yield* s.requirement(P, R) }
+      }),
+    )
+    expect(result.blocked).toMatchObject({ version: 2, status: "blocked" })
+    expect(result.blocked.compiled).toBeUndefined()
+    expect(result.freed.status).toBe("draft")
   })
 
   test("history: one row per change, by subject, oldest first; it cannot be changed", async () => {

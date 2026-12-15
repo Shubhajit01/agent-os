@@ -28,6 +28,11 @@ export class TaskAlreadyClaimed extends Schema.TaggedError<TaskAlreadyClaimed>()
   { task: TaskId, holder: DeviceId },
 ) {}
 
+/** The claim on a task ended (released, expired or ended task): the runner must stop. */
+export class ClaimLost extends Schema.TaggedError<ClaimLost>()("ClaimLost", {
+  task: TaskId,
+}) {}
+
 export class TaskNotClaimable extends Schema.TaggedError<TaskNotClaimable>()("TaskNotClaimable", {
   task: TaskId,
   status: TaskStatus,

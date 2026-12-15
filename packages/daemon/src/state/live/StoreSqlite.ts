@@ -2,6 +2,7 @@ import {
   type Actor,
   type Change,
   ClaimedTaskStatus,
+  ClaimLost,
   CycleDetected,
   type DiscussionId,
   FinalTaskStatus,
@@ -106,6 +107,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
 
       // Open: foreign keys, then the migrations (one transaction), after a copy of a used file.
       yield* run(sql`PRAGMA foreign_keys = ON`)
+      yield* run(sql`PRAGMA journal_mode = WAL`)
       const latest = Math.max(0, ...Object.keys(migrations).map((k) => Number.parseInt(k, 10)))
       const done = yield* sql<{ n: number | null }>`
         SELECT max(migration_id) AS n FROM effect_sql_migrations`.pipe(
@@ -320,8 +322,9 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
                 return yield* invalid(`version ${version} does not follow ${req.version}`)
               }
               yield* run(sql`UPDATE requirements SET version = ${version}, text = ${text},
-                compiled = NULL, status = 'draft'
+                compiled = NULL
               WHERE project_id = ${project} AND id = ${requirement}`)
+              yield* refreshRequirement(project, requirement)
               return
             }
             case "requirement.compiled": {
@@ -538,9 +541,11 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
         heartbeat: (project, task, ttl) =>
           Effect.gen(function* () {
             const until = yield* millis(yield* leaseEnd(ttl))
-            yield* run(sql`UPDATE tasks SET lease_until = ${until}
+            const moved = yield* run(sql`UPDATE tasks SET lease_until = ${until}
             WHERE project_id = ${project} AND id = ${task}
-              AND claimed_by = ${device.deviceId} AND ${sql.in("status", CLAIMED)}`)
+              AND claimed_by = ${device.deviceId} AND ${sql.in("status", CLAIMED)}
+            RETURNING id`)
+            if (moved.length === 0) return yield* new ClaimLost({ task })
           }),
 
         expireStale: (project) =>
