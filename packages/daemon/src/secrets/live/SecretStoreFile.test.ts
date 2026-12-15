@@ -21,8 +21,6 @@ const homeLayer = () =>
     socketPath: join(root, "daemon.sock"),
     pidPath: join(root, "daemon.pid"),
     logPath: join(root, "daemon.log"),
-    projectsDir: join(root, "projects"),
-    projectFile: (p) => join(root, "projects", `${p}.json`),
   })
 
 /** A guard that allows the home folder only, and records each checked path. */

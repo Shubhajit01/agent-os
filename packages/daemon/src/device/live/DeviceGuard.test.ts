@@ -37,8 +37,6 @@ const homeLayer = (dir: string) =>
     socketPath: join(dir, "daemon.sock"),
     pidPath: join(dir, "daemon.pid"),
     logPath: join(dir, "daemon.log"),
-    projectsDir: join(dir, "projects"),
-    projectFile: (p) => join(dir, "projects", `${p}.json`),
   })
 
 const consent = (adoptExisting = false) =>

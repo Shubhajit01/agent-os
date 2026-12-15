@@ -1,26 +1,24 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ProjectId } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { ConfigProvider, DateTime, Effect, Layer, Schema } from "effect"
-import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
+import { DateTime, Effect, Layer } from "effect"
+import { SqlClient } from "effect/sql"
+import { makeStateDatabaseForTests } from "../../state/index.ts"
 import { type ProjectRecord, ProjectStore } from "../ProjectStore.ts"
-import { ProjectStoreLive } from "./ProjectStoreLive.ts"
+import { ProjectStoreSqlite } from "./ProjectStoreSqlite.ts"
 
 let base: string
-let home: string
 beforeEach(async () => {
   base = await realpath(await mkdtemp(join(tmpdir(), "agent-os-project-store-")))
-  home = join(base, "home")
 })
 afterEach(() => rm(base, { recursive: true, force: true }))
 
 const id = (n: number) => `prj_01JF${"0".repeat(21)}${n}` as ProjectId
 
 const record = (n: number, pushed = false): ProjectRecord => ({
-  v: 1,
   id: id(n),
   repo: join(base, `app${n}`),
   name: `app${n}`,
@@ -40,30 +38,20 @@ const record = (n: number, pushed = false): ProjectRecord => ({
   },
 })
 
-const guardLayer = DeviceGuardLive.pipe(
-  Layer.provide(
-    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NODE_ENV: "test", HOME: "/nowhere" } })),
-  ),
-)
-
-/** Real DeviceGuard and Home in a temp folder, set up with consent. */
-const run = <A, E>(f: (store: ProjectStore["Service"]) => Effect.Effect<A, E>) =>
+/** The store on an in-memory state database. */
+const run = <A, E>(
+  f: (store: ProjectStore["Service"], sql: SqlClient.SqlClient) => Effect.Effect<A, E>,
+) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const guard = yield* DeviceGuard
-      yield* guard.setup(
-        Schema.decodeUnknownSync(Consent)({
-          via: "flag",
-          at: new Date().toISOString(),
-          adoptExisting: false,
-        }),
-      )
-      return yield* f(yield* ProjectStore)
+      return yield* f(yield* ProjectStore, yield* SqlClient.SqlClient)
     }).pipe(
       Effect.provide(
-        ProjectStoreLive.pipe(Layer.provideMerge(guardLayer), Layer.provideMerge(HomeAt(home))),
+        ProjectStoreSqlite.pipe(
+          Layer.provideMerge(makeStateDatabaseForTests()),
+          Layer.provide(BunServices.layer),
+        ),
       ),
-      Effect.provide(BunServices.layer),
     ),
   )
 
@@ -73,47 +61,56 @@ const newRepo = async (name: string) => {
   return repo
 }
 
-describe("ProjectStoreLive", () => {
-  test("save writes ~/.agent-os/projects/<id>.json, mode 0600, no temp file, nothing in the repo", async () => {
+describe("ProjectStoreSqlite", () => {
+  test("save inserts the row, a second save replaces it, nothing in the repo", async () => {
     const repo = await newRepo("app1")
-    const listed = await run((store) =>
+    const result = await run((store, sql) =>
       Effect.gen(function* () {
         yield* store.save(record(1))
         yield* store.save(record(1, true))
-        return yield* store.list
+        const rows = yield* sql`SELECT id, repo, forge FROM projects`
+        return { listed: yield* store.list, rows }
       }),
     )
-    expect(listed).toEqual([{ _tag: "Ok", record: record(1, true) }])
-    const file = join(home, "projects", `${id(1)}.json`)
-    expect((await stat(file)).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(await readFile(file, "utf8")).repo).toBe(repo)
-    expect(await readdir(join(home, "projects"))).toEqual([`${id(1)}.json`])
+    expect(result.listed).toEqual([{ _tag: "Ok", record: record(1, true) }])
+    expect(result.rows).toHaveLength(1)
+    expect(result.rows[0]).toMatchObject({ id: id(1), repo })
+    expect(JSON.parse(String(result.rows[0]?.forge))).toMatchObject({ branch: "main" })
     expect(await readdir(repo)).toEqual([".git"])
   })
 
-  test("list: a broken record file is ProjectStoreError", async () => {
+  test("save: a second project on the same repo is refused", async () => {
+    await newRepo("app1")
     const result = await run((store) =>
       Effect.gen(function* () {
         yield* store.save(record(1))
-        yield* Effect.promise(() =>
-          writeFile(join(home, "projects", `${id(1)}.json`), "{ not json"),
-        )
+        const error = yield* Effect.flip(store.save({ ...record(2), repo: record(1).repo }))
+        return { error, listed: yield* store.list }
+      }),
+    )
+    expect(result.error._tag).toBe("ProjectStoreError")
+    expect(result.listed).toEqual([{ _tag: "Ok", record: record(1) }])
+  })
+
+  test("list: a broken row is ProjectStoreError", async () => {
+    const result = await run((store, sql) =>
+      Effect.gen(function* () {
+        yield* store.save(record(1))
+        yield* sql`UPDATE projects SET forge = '{ not json'`
         return yield* Effect.flip(store.list)
       }),
     )
     expect(result._tag).toBe("ProjectStoreError")
   })
 
-  test("list: ok projects, a moved repo is Missing, other entries skipped", async () => {
+  test("list: oldest ID first; a moved repo is Missing", async () => {
     await newRepo("app1")
     const b = await newRepo("app2")
     const listed = await run((store) =>
       Effect.gen(function* () {
-        yield* store.save(record(1))
         yield* store.save(record(2))
+        yield* store.save(record(1))
         yield* Effect.promise(() => rm(b, { recursive: true }))
-        yield* Effect.promise(() => writeFile(join(home, "projects", "notes.txt"), "x"))
-        yield* Effect.promise(() => mkdir(join(home, "projects", id(3))))
         return yield* store.list
       }),
     )
@@ -123,7 +120,7 @@ describe("ProjectStoreLive", () => {
     ])
   })
 
-  test("delete removes the record file; a second delete is fine", async () => {
+  test("delete removes the row; a second delete is fine", async () => {
     await newRepo("app1")
     const listed = await run((store) =>
       Effect.gen(function* () {
@@ -136,7 +133,7 @@ describe("ProjectStoreLive", () => {
     expect(listed).toEqual([])
   })
 
-  test("list: empty when there is no projects folder", async () => {
+  test("list: empty when there is no project", async () => {
     expect(await run((store) => store.list)).toEqual([])
   })
 })

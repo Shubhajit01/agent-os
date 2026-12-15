@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, realpath, rm, stat } from "node:fs/promises"
+import { chmod, mkdtemp, realpath, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
@@ -23,12 +23,17 @@ import {
   DeviceGuard,
   DeviceGuardLive,
   DeviceIdentity,
+  DeviceRow,
   HomeAt,
 } from "../../device/index.ts"
+import { ForgeRow } from "../../forge/index.ts"
+import { ProjectRow } from "../../project/index.ts"
+import { FileSecretsConsentRow } from "../../secrets/index.ts"
 import { Store } from "../Store.ts"
 import { MIGRATIONS } from "./migrations.ts"
 import { TABLES } from "./rows.ts"
-import { makeStoreSqlite, STATE_FILE } from "./StoreSqlite.ts"
+import { makeStateDatabaseSqlite, STATE_FILE } from "./StateDatabaseSqlite.ts"
+import { StoreSqlite } from "./StoreSqlite.ts"
 
 let base: string
 let home: string
@@ -90,8 +95,10 @@ const run = <A, E>(
           return yield* f(yield* Store)
         }).pipe(
           Effect.provide(
-            makeStoreSqlite(migrations).pipe(
-              Layer.provide([guardLayer, identity]),
+            StoreSqlite.pipe(
+              Layer.provide(identity),
+              Layer.provide(makeStateDatabaseSqlite(migrations)),
+              Layer.provide(guardLayer),
               Layer.provideMerge(HomeAt(home)),
               Layer.provide(BunServices.layer),
             ),
@@ -131,6 +138,15 @@ const failure = <A, E>(effect: Effect.Effect<A, E, TestClock.TestClock>) =>
     Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined,
   )
 
+/** Every table of the state database, with the row schema of the Layer that uses it. */
+const ALL_TABLES = {
+  ...TABLES,
+  device: { row: DeviceRow, generated: [] },
+  projects: { row: ProjectRow, generated: [] },
+  forge: { row: ForgeRow, generated: [] },
+  file_secrets_consent: { row: FileSecretsConsentRow, generated: [] },
+}
+
 const migrationIds = () => {
   const db = new Database(join(home, STATE_FILE), { readonly: true })
   const ids = db.query("SELECT migration_id AS id FROM effect_sql_migrations ORDER BY 1").all()
@@ -142,8 +158,53 @@ describe("StoreSqlite: file and migrations", () => {
   test("makes ~/.agent-os/agent-os.sqlite with every migration; a second open changes nothing", async () => {
     await run((s) => s.requirements(P))
     await run((s) => s.requirements(P))
-    expect(migrationIds()).toEqual([{ id: 1 }])
-    await expect(stat(join(home, `${STATE_FILE}.before-1`))).rejects.toThrow()
+    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }])
+    await expect(stat(join(home, `${STATE_FILE}.before-2`))).rejects.toThrow()
+  })
+
+  test("only this user can read the file and its WAL files (0600), also a file made before", async () => {
+    await run((s) => s.requirements(P))
+    await chmod(join(home, STATE_FILE), 0o644)
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE))
+    db.run("CREATE TABLE t (x TEXT) STRICT")
+    for (const name of [STATE_FILE, `${STATE_FILE}-wal`, `${STATE_FILE}-shm`]) {
+      expect({ name, mode: (await stat(join(home, name))).mode & 0o777 }).toEqual({
+        name,
+        mode: 0o600,
+      })
+    }
+    db.close()
+  })
+
+  test("a write waits for another process's write lock (busy timeout)", async () => {
+    await run((s) => s.requirements(P))
+    // Another process (bun:sqlite blocks this thread while it waits) holds the lock for 500 ms.
+    const holder = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `const { Database } = require("bun:sqlite")
+         const db = new Database(process.argv[1])
+         db.run("BEGIN IMMEDIATE")
+         console.log("locked")
+         setTimeout(() => { db.run("COMMIT"); db.close() }, 500)`,
+        join(home, STATE_FILE),
+      ],
+      { stdout: "pipe" },
+    )
+    const reader = holder.stdout.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain("locked")
+    const started = Date.now()
+    await run((s) =>
+      apply(s, {
+        type: "requirement.created",
+        payload: { requirement: R, text: "Login" as RequirementText },
+      }),
+    )
+    expect(Date.now() - started).toBeGreaterThanOrEqual(200)
+    expect(await holder.exited).toBe(0)
+    expect((await run((s) => s.requirements(P))).map((r) => r.id)).toEqual([R])
   })
 
   test("the file is in WAL mode", async () => {
@@ -163,25 +224,25 @@ describe("StoreSqlite: file and migrations", () => {
     )
     const next = {
       ...MIGRATIONS,
-      "2_extra": Effect.gen(function* () {
+      "3_extra": Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         yield* sql`CREATE TABLE extra (id TEXT PRIMARY KEY) STRICT`
       }),
     }
     expect((await run((s) => s.requirements(P), next)).map((r) => r.id)).toEqual([R])
-    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }])
-    const copy = new Database(join(home, `${STATE_FILE}.before-2`), { readonly: true })
+    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
+    const copy = new Database(join(home, `${STATE_FILE}.before-3`), { readonly: true })
     expect(copy.query("SELECT id FROM requirements").all()).toEqual([{ id: R }])
     expect(copy.query("SELECT max(migration_id) AS n FROM effect_sql_migrations").get()).toEqual({
-      n: 1,
+      n: 2,
     })
     copy.close()
   })
 
-  test("each table has exactly the columns of its row schema (rows.ts)", async () => {
+  test("each table has exactly the columns of its row schema", async () => {
     await run((s) => s.requirements(P))
     const db = new Database(join(home, STATE_FILE), { readonly: true })
-    for (const [table, { row, generated }] of Object.entries(TABLES)) {
+    for (const [table, { row, generated }] of Object.entries(ALL_TABLES)) {
       const columns = db
         .query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${table}')`)
         .all()
@@ -198,7 +259,7 @@ describe("StoreSqlite: file and migrations", () => {
       )
       .all()
       .map((t) => t.name)
-    expect(tables.sort()).toEqual(Object.keys(TABLES).sort())
+    expect(tables.sort()).toEqual(Object.keys(ALL_TABLES).sort())
     db.close()
   })
 })

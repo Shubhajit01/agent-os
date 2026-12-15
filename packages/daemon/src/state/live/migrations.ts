@@ -10,9 +10,9 @@ const statements = (list: ReadonlyArray<string>) =>
 
 /**
  * The schema of `~/.agent-os/agent-os.sqlite` for `SqliteMigrator` (`fromRecord`): keys are
- * `<id>_<name>`. Never edit a shipped entry: add a new one. Every row has a `project_id`.
- * Plain DDL, so the triggers sit next to the tables. `rows.ts` holds the row schemas;
- * `StoreSqlite.test.ts` checks that they match.
+ * `<id>_<name>`. Never edit a shipped entry: add a new one. Plain DDL, so the triggers sit
+ * next to the tables. Each table's row schema sits with the Layer that uses it (`rows.ts` for
+ * the Core state); `StoreSqlite.test.ts` checks that they match.
  */
 export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   // The Core state tables (docs/core-state.md, "Tables").
@@ -80,5 +80,36 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     `CREATE TRIGGER history_no_delete BEFORE DELETE ON history
       WHEN NOT EXISTS (SELECT 1 FROM forgetting WHERE project_id = OLD.project_id)
       BEGIN SELECT RAISE(ABORT, 'history is append-only'); END`,
+  ]),
+  // This device's own records, once JSON files in ~/.agent-os (docs/core-state.md, "Local records").
+  "2_local_records": statements([
+    `CREATE TABLE device (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      device_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    ) STRICT`,
+    `CREATE TABLE projects (
+      id TEXT PRIMARY KEY,
+      repo TEXT NOT NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      forge TEXT NOT NULL
+    ) STRICT`,
+    // A repo is one project: commands find their project by repo path.
+    `CREATE UNIQUE INDEX projects_repo ON projects (repo)`,
+    `CREATE TABLE forge (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      provider TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      url TEXT NOT NULL,
+      user TEXT NOT NULL,
+      connected_at TEXT NOT NULL
+    ) STRICT`,
+    `CREATE TABLE file_secrets_consent (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      via TEXT NOT NULL,
+      at TEXT NOT NULL
+    ) STRICT`,
   ]),
 }

@@ -5,7 +5,7 @@ import { Schema } from "effect"
  * the RPC edge maps them to `ApiError` with `code` = the tag, and the CLI explains the code.
  */
 
-/** `forge.json` or the token cannot be read or written. */
+/** The `forge` row or the token cannot be read or written. */
 export class ForgeConnectionStoreError extends Schema.TaggedError<ForgeConnectionStoreError>()(
   "ForgeConnectionStoreError",
   {

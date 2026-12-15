@@ -208,14 +208,12 @@ describe("lint rules", () => {
 const APPROVED: Record<string, ReadonlyArray<string>> = {
   "lint/plugin/fs-write-via-guard": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",
-    "packages/daemon/src/device/live/DeviceIdentityLive.ts",
-    "packages/daemon/src/forge/live/ForgeConnectionStoreLive.ts",
+    "packages/daemon/src/forge/live/ForgeConnectionStoreSqlite.ts",
     "packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts",
     "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
     "packages/daemon/src/lifecycle/live/LifecycleLive.ts",
-    "packages/daemon/src/project/live/ProjectStoreLive.ts",
     "packages/daemon/src/secrets/live/SecretStoreFile.ts",
-    "packages/daemon/src/secrets/live/SecretStoreLive.ts",
+    "packages/daemon/src/state/live/StateDatabaseSqlite.ts",
   ],
   "lint/plugin/no-real-home": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",

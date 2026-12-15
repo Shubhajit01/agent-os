@@ -40,7 +40,7 @@ export class SecretStoreUnavailable extends Schema.TaggedError<SecretStoreUnavai
  *
  * Rules for every secret and credential:
  * - The value is `Redacted` in every type, so a log or an error that prints it shows `<redacted>`.
- * - It never goes into the Core state, logs, config files (`forge.json`), the forge, or a plain CLI flag.
+ * - It never goes into the Core state, logs, the `forge` row, the forge, or a plain CLI flag.
  * - It is read only when a call needs it, and is not kept in other services.
  *
  * Layers (after approval):
@@ -49,7 +49,7 @@ export class SecretStoreUnavailable extends Schema.TaggedError<SecretStoreUnavai
  * - `SecretStoreFile`: the fallback above (folder 0700, file 0600, atomic write by rename,
  *   writes checked by DeviceGuard).
  * The daemon picks the backend at start: `keychain` when it answers; else `file` only if the
- * user agreed at setup (recorded in `~/.agent-os/secret-backend.json`); else
+ * user agreed at setup (recorded in the `file_secrets_consent` table); else
  * `SecretStoreUnavailable`. It never falls back on its own.
  */
 export class SecretStore extends Context.Service<

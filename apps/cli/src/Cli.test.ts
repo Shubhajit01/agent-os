@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -42,6 +43,14 @@ const cliAt = async (
     child.exited,
   ])
   return { code, text: out + err }
+}
+
+/** The rows of one table of the state database in the test home. */
+const rowsOf = (table: string) => {
+  const db = new Database(join(home, "agent-os.sqlite"), { readonly: true })
+  const rows = db.query(`SELECT * FROM ${table}`).all()
+  db.close()
+  return rows
 }
 
 describe("agent-os CLI", () => {
@@ -91,10 +100,8 @@ describe("agent-os CLI", () => {
     expect(setup.code).toBe(0)
     expect(setup.text).toContain("Secrets: in ")
     if (setup.text.includes("files only you can read")) {
-      // No OS secret manager here: the consent file is written, only the user can read it.
-      const consent = join(home, "secret-backend.json")
-      expect((await stat(consent)).mode & 0o777).toBe(0o600)
-      expect(JSON.parse(await readFile(consent, "utf8")).consent.via).toBe("flag")
+      // No OS secret manager here: the consent is a row of the state database.
+      expect(rowsOf("file_secrets_consent")).toMatchObject([{ via: "flag" }])
     }
 
     expect((await cli("daemon", "start")).text).toContain("The daemon started")
@@ -128,7 +135,7 @@ describe("agent-os CLI", () => {
     expect(nobody.text).toContain("No forge answered")
     expect(nobody.text).not.toContain(TOKEN)
     expect(await readFile(join(home, "daemon.log"), "utf8")).not.toContain(TOKEN)
-    await expect(stat(join(home, "forge.json"))).rejects.toThrow()
+    expect(rowsOf("forge")).toEqual([])
   }, 30_000)
 
   test("init and projects without a forge: each stop says what to do, nothing is written", async () => {

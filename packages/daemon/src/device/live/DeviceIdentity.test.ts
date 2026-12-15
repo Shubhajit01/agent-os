@@ -1,13 +1,14 @@
+import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { IdGenerator } from "../../ids/index.ts"
+import { makeStateDatabaseForTests } from "../../state/index.ts"
 import { DeviceIdentity } from "../DeviceIdentity.ts"
-import { Home } from "../Home.ts"
-import { makeDeviceIdentityLive } from "./DeviceIdentityLive.ts"
+import { makeDeviceIdentitySqlite } from "./DeviceIdentitySqlite.ts"
 import {
   type DeviceNameSources,
   nameFromHostname,
@@ -19,22 +20,20 @@ const ID_A = "dmn_01JDQ8X7K3M9ABCDEFGHJKMNPQ"
 const ID_B = "dmn_01JDQ8X7K3M9ABCDEFGHJKMNPR"
 
 let base: string
-let root: string
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), "agent-os-device-"))
-  root = join(base, "home")
 })
 afterEach(() => rm(base, { recursive: true, force: true }))
 
-const homeLayer = (dir: string) =>
-  Layer.succeed(Home, {
-    root: dir,
-    socketPath: join(dir, "daemon.sock"),
-    pidPath: join(dir, "daemon.pid"),
-    logPath: join(dir, "daemon.log"),
-    projectsDir: join(dir, "projects"),
-    projectFile: (p) => join(dir, "projects", `${p}.json`),
-  })
+/** The state database file of the test. */
+const db = () => join(base, "agent-os.sqlite")
+
+const rowsOf = (file: string) => {
+  const raw = new Database(file, { readonly: true })
+  const rows = raw.query("SELECT * FROM device").all()
+  raw.close()
+  return rows
+}
 
 const idsLayer = (id: string) =>
   Layer.succeed(IdGenerator, {
@@ -42,23 +41,23 @@ const idsLayer = (id: string) =>
     make: () => Effect.succeed(id as any),
   })
 
-const load = (dir: string, id = ID_A, name = "laptop") =>
+const load = (file: string, id = ID_A, name = "laptop") =>
   Effect.runPromise(
     Effect.exit(
       Effect.gen(function* () {
         return yield* DeviceIdentity
       }).pipe(
         Effect.provide(
-          makeDeviceIdentityLive(Effect.succeed(name)).pipe(
-            Layer.provide([homeLayer(dir), idsLayer(id), BunServices.layer]),
+          makeDeviceIdentitySqlite(Effect.succeed(name)).pipe(
+            Layer.provide([makeStateDatabaseForTests(file), idsLayer(id)]),
           ),
         ),
       ),
     ),
   )
 
-const loadOk = async (dir: string, id = ID_A, name = "laptop") => {
-  const exit = await load(dir, id, name)
+const loadOk = async (file: string, id = ID_A, name = "laptop") => {
+  const exit = await load(file, id, name)
   if (exit._tag !== "Success") throw new Error(String(exit.cause))
   return exit.value
 }
@@ -133,91 +132,51 @@ describe("nameFromHostname", () => {
   })
 })
 
-describe("DeviceIdentityLive", () => {
-  test("first start makes device.json with mode 0600 and a dmn_ ID", async () => {
+describe("DeviceIdentitySqlite", () => {
+  test("first start makes the device row with a dmn_ ID", async () => {
     const before = Date.now()
-    const device = await loadOk(root)
+    const device = await loadOk(db())
     expect<string>(device.deviceId).toBe(ID_A)
+    expect(device.name).toBe("laptop")
     expect(device.createdAt.getTime()).toBeGreaterThanOrEqual(before)
     expect(device.createdAt.getTime()).toBeLessThanOrEqual(Date.now())
-
-    const path = join(root, "device.json")
-    expect((await stat(path)).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
-      v: 1,
-      deviceId: ID_A,
-      name: "laptop",
-      createdAt: device.createdAt.toISOString(),
-    })
+    const rows = rowsOf(db())
+    expect(rows).toEqual([
+      {
+        singleton: 1,
+        device_id: ID_A,
+        name: "laptop",
+        created_at: device.createdAt.toISOString(),
+      },
+    ])
   })
 
   test("the name is read on first start and kept, even if the device is renamed later", async () => {
-    expect((await loadOk(root, ID_A, "laptop")).name).toBe("laptop")
-    expect((await loadOk(root, ID_B, "renamed")).name).toBe("laptop")
-  })
-
-  test("a file made before names existed gets the default name in memory", async () => {
-    await loadOk(root)
-    const path = join(root, "device.json")
-    const { name: _, ...old } = JSON.parse(await readFile(path, "utf8"))
-    await writeFile(path, JSON.stringify(old))
-    const device = await loadOk(root, ID_B, "desk")
-    expect<string>(device.deviceId).toBe(ID_A)
-    expect(device.name).toBe("desk")
-  })
-
-  test("an empty name in device.json is refused", async () => {
-    await loadOk(root)
-    const path = join(root, "device.json")
-    const file = JSON.parse(await readFile(path, "utf8"))
-    await writeFile(path, JSON.stringify({ ...file, name: "" }))
-    expect((await load(root))._tag).toBe("Failure")
+    expect((await loadOk(db(), ID_A, "laptop")).name).toBe("laptop")
+    expect((await loadOk(db(), ID_B, "renamed")).name).toBe("laptop")
   })
 
   test("a second start reuses the same identity", async () => {
-    const first = await loadOk(root, ID_A)
-    const second = await loadOk(root, ID_B)
+    const first = await loadOk(db(), ID_A)
+    const second = await loadOk(db(), ID_B)
     expect(second.deviceId).toBe(first.deviceId)
     expect(second.createdAt.getTime()).toBe(first.createdAt.getTime())
   })
 
-  test("two starts at the same time agree on one identity", async () => {
-    const [a, b] = await Promise.all([loadOk(root, ID_A), loadOk(root, ID_B)])
-    expect(a.deviceId).toBe(b.deviceId)
+  test("many starts at the same time agree on one identity", async () => {
+    const ids = [ID_A, ID_B, ID_A, ID_B, ID_A, ID_B]
+    const all = await Promise.all(ids.map((id) => loadOk(db(), id)))
+    expect(new Set(all.map((d) => d.deviceId)).size).toBe(1)
+    expect(rowsOf(db())).toHaveLength(1)
   })
 
-  test("many starts at the same time never read a half-written file, and leave no temp file", async () => {
-    // Before the fix, a start could read device.json while another start was writing it.
-    for (let round = 0; round < 25; round++) {
-      const dir = join(base, `race-${round}`)
-      const ids = [ID_A, ID_B, ID_A, ID_B, ID_A, ID_B, ID_A, ID_B]
-      const all = await Promise.all(ids.map((id) => loadOk(dir, id)))
-      expect(new Set(all.map((d) => d.deviceId)).size).toBe(1)
-      expect(await readdir(dir)).toEqual(["device.json"])
-    }
-  })
-
-  test("a corrupt device.json fails with DeviceIdentityError and is not replaced", async () => {
-    await loadOk(root)
-    const path = join(root, "device.json")
-    await writeFile(path, "{ not json")
-    const exit = await load(root, ID_B)
+  test("a bad row is refused with DeviceIdentityError", async () => {
+    await loadOk(db())
+    const raw = new Database(db())
+    raw.run("UPDATE device SET device_id = 'dmn_bad', name = ''")
+    raw.close()
+    const exit = await load(db(), ID_B)
     expect(exit._tag).toBe("Failure")
     expect(String(exit._tag === "Failure" && exit.cause)).toContain("DeviceIdentityError")
-    expect(await readFile(path, "utf8")).toBe("{ not json")
-  })
-
-  test("a bad device ID in device.json is refused", async () => {
-    await loadOk(root)
-    const path = join(root, "device.json")
-    await writeFile(path, JSON.stringify({ v: 1, deviceId: "dmn_bad", createdAt: "x" }))
-    expect((await load(root))._tag).toBe("Failure")
-  })
-
-  test("an unreadable home fails with DeviceIdentityError", async () => {
-    if (process.getuid?.() === 0) return // root reads any file
-    await loadOk(root)
-    await chmod(join(root, "device.json"), 0o000)
-    expect((await load(root))._tag).toBe("Failure")
   })
 })

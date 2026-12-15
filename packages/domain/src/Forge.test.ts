@@ -29,7 +29,7 @@ describe("ForgeUrl", () => {
 })
 
 describe("ForgeConnection", () => {
-  test("has no token field, so forge.json can never hold one", () => {
+  test("has no token field, so the forge row can never hold one", () => {
     expect(Object.keys(ForgeConnection.fields)).not.toContain("token")
   })
 })

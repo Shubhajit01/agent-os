@@ -22,8 +22,6 @@ export const makeHome = (root: string) =>
       socketPath: path.join(root, "daemon.sock"),
       pidPath: path.join(root, "daemon.pid"),
       logPath: path.join(root, "daemon.log"),
-      projectsDir: path.join(root, "projects"),
-      projectFile: (project) => path.join(root, "projects", `${project}.json`),
     })
   })
 

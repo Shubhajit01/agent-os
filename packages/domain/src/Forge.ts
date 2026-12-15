@@ -24,7 +24,7 @@ export const ForgeUrl = Schema.String.check(
 )
 export type ForgeUrl = typeof ForgeUrl.Type
 
-/** What the device config stores about its forge (`~/.agent-os/forge.json`). No secret. */
+/** What the device config stores about its forge (the `forge` table). No secret. */
 export const ForgeConnection = Schema.Struct({
   provider: ForgeProvider,
   mode: ForgeMode,
