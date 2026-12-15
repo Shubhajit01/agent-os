@@ -90,8 +90,6 @@ const run = <A, E>(
               socketPath: join(root, "daemon.sock"),
               pidPath: join(root, "daemon.pid"),
               logPath: join(root, "daemon.log"),
-              projectsDir: join(root, "projects"),
-              projectFile: (p) => join(root, "projects", `${p}.json`),
             }),
             Layer.succeed(DeviceGuard, {
               state: Effect.succeed("ready" as const),
@@ -182,8 +180,6 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
                 socketPath: "",
                 pidPath: "",
                 logPath: "",
-                projectsDir: "",
-                projectFile: () => "",
               }),
               Layer.succeed(DeviceGuard, {
                 state: Effect.succeed("ready" as const),
@@ -295,8 +291,6 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
                     socketPath: "",
                     pidPath: "",
                     logPath: "",
-                    projectsDir: "",
-                    projectFile: () => "",
                   }),
                   Layer.succeed(DeviceGuard, {
                     state: Effect.succeed("ready" as const),

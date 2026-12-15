@@ -53,7 +53,7 @@ const toProject = (repo: string, record: ProjectRecord): Project => ({
 /**
  * `Projects`: `agent-os init`, the list, forget. Flows 3a to 3c in docs/daemon-plan.md.
  *
- * `init` saves its progress in `~/.agent-os/projects/<id>.json` after each step that changes
+ * `init` saves its progress in the `projects` table after each step that changes
  * something (record, forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,
  * stops init in a state that `init` again finishes. Nothing is written before the name is free.
  * It never force-pushes, never changes an existing remote, and never deletes anything.
@@ -208,7 +208,6 @@ export const ProjectsLive = Layer.effect(
 
           const id = yield* decodeProjectId(yield* ids.make("project")).pipe(Effect.orDie)
           const record: ProjectRecord = {
-            v: 1,
             id,
             repo,
             name: name === undefined ? repoName : forgeRepoName(name),

@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Layer, Option, Redacted } from "effect"
+import { SqlClient } from "effect/sql"
 import { DeviceGuard, Home, WriteOutsideAllowed } from "../../device/index.ts"
+import { makeStateDatabaseForTests } from "../../state/index.ts"
 import { SecretKey, SecretStore } from "../SecretStore.ts"
 import type { KeychainApi } from "./SecretStoreKeychain.ts"
-import { makeSecretBackendChoice, SECRET_BACKEND_FILE } from "./SecretStoreLive.ts"
+import { makeSecretBackendChoice } from "./SecretStoreLive.ts"
 
 let root: string
 beforeEach(async () => {
@@ -15,16 +17,18 @@ beforeEach(async () => {
 })
 afterEach(() => rm(root, { recursive: true, force: true }))
 
+/** The state database of the test: one file, so the consent outlives each run. */
+const db = () => join(root, "agent-os.sqlite")
+
 const env = () =>
   Layer.mergeAll(
     BunServices.layer,
+    makeStateDatabaseForTests(db()),
     Layer.succeed(Home, {
       root,
       socketPath: join(root, "daemon.sock"),
       pidPath: join(root, "daemon.pid"),
       logPath: join(root, "daemon.log"),
-      projectsDir: join(root, "projects"),
-      projectFile: (p) => join(root, "projects", `${p}.json`),
     }),
     Layer.succeed(DeviceGuard, {
       state: Effect.succeed("ready" as const),
@@ -74,7 +78,7 @@ describe("SecretStoreLive (backend choice)", () => {
     )
     expect(error._tag).toBe("SecretStoreUnavailable")
     expect(error.reason).toContain("agent-os setup --file-secrets")
-    expect(await readdir(root)).toEqual([])
+    expect((await readdir(root)).filter((n) => !n.startsWith("agent-os.sqlite"))).toEqual([])
   })
 
   test("no OS secret manager, user agreed: the file store, and it works", async () => {
@@ -106,28 +110,36 @@ describe("SecretStoreLive (backend choice)", () => {
     expect(backend).toBe("keychain")
   })
 
-  test("allowFiles writes a 0600 file with the consent, and state reads it back", async () => {
+  test("allowFiles writes the consent row, and state reads it back", async () => {
     const choice = makeSecretBackendChoice(noKeychain)
     const state = await run(
       Effect.gen(function* () {
         const before = yield* choice.state
-        yield* choice.allowFiles(yield* consent)
-        return { before, after: yield* choice.state }
+        const given = yield* consent
+        yield* choice.allowFiles(given)
+        const rows = yield* Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql`SELECT * FROM file_secrets_consent`,
+        )
+        return { before, after: yield* choice.state, given, rows }
       }).pipe(Effect.provide(env())),
     )
     expect(state.before).toEqual({ keychain: false, fileConsent: Option.none() })
-    expect(state.after.keychain).toBe(false)
-    expect(Option.isSome(state.after.fileConsent)).toBe(true)
-    const file = join(root, SECRET_BACKEND_FILE)
-    expect((await stat(file)).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(await readFile(file, "utf8"))).toMatchObject({ v: 1, backend: "file" })
-    expect(await readdir(root)).toEqual([SECRET_BACKEND_FILE])
+    expect(state.after).toEqual({ keychain: false, fileConsent: Option.some(state.given) })
+    expect(state.rows).toEqual([
+      { singleton: 1, via: "flag", at: DateTime.formatIso(state.given.at) },
+    ])
   })
 
-  test("a broken consent file counts as no consent", async () => {
-    await writeFile(join(root, SECRET_BACKEND_FILE), "{ broken")
+  test("a broken consent row counts as no consent", async () => {
     const choice = makeSecretBackendChoice(noKeychain)
-    const state = await run(choice.state.pipe(Effect.provide(env())))
+    const state = await run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`INSERT INTO file_secrets_consent VALUES (1, 'carrier pigeon', 'x')`
+        return yield* choice.state
+      }).pipe(Effect.provide(env())),
+    )
     expect(Option.isNone(state.fileConsent)).toBe(true)
   })
 })

@@ -51,6 +51,33 @@ Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not
 
 Nothing is in the clone. Each row has a `project_id`. One file gives one migration path.
 
+## Local records (owner, 2026-12-15: everything goes in the SQLite file)
+
+The device's own records are tables of the same file (migration `2_local_records`), not JSON
+files. `StateDatabaseSqlite` opens and migrates the file once; each Layer that keeps state uses
+that `SqlClient` and defines its row schema from its domain model (`sql/` helpers).
+
+| Table                  | Was                   | Layer                                    |
+| ---------------------- | --------------------- | ---------------------------------------- |
+| `device` (one row)     | `device.json`         | `DeviceIdentitySqlite`                   |
+| `projects`             | `projects/<id>.json`  | `ProjectStoreSqlite`                     |
+| `forge` (one row)      | `forge.json`          | `ForgeConnectionStoreSqlite` (no token)  |
+| `file_secrets_consent` | `secret-backend.json` | `SecretBackendChoice` (consent to files) |
+
+These stay files, on purpose:
+
+| File                         | Why                                                                         |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `.agent-os-home`             | The consent marker; checked before the database may be opened.              |
+| `secrets/<key>`              | Token fallback (Linux without libsecret). Secrets never go in the database. |
+| `daemon.pid`, `daemon.sock`  | Process lock and socket; they must work when the database is locked or bad. |
+| `daemon.log`                 | The CLI shows it when the daemon does not start; the database can be why.   |
+| `forge/gitea/`               | Gitea's own data (repos, its own database), mounted into the container.     |
+| `agent-os.sqlite.before-<n>` | The copy made before a migration.                                           |
+
+Files from before this change are not imported: run `agent-os setup`, `agent-os forge setup`
+and `agent-os init` again (pre-release, no users yet).
+
 ## Tables
 
 `@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode. Each table has
@@ -211,7 +238,7 @@ sequenceDiagram
 ## Init: nothing in the clone (done after PR 41)
 
 `agent-os init` writes no folder and no git exclude entry in the repo. The project record (id,
-repo path, forge repo, clone URL) is `~/.agent-os/projects/<id>.json`. A command run in a repo
+repo path, forge repo, clone URL) is a row of the `projects` table. A command run in a repo
 finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
 DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
 `agent-os projects forget` deletes the record and, through `Store.forgetProject`, all the

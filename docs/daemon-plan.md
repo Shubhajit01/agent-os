@@ -342,7 +342,7 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 
 | Data              | Place                                                        | Mode       | Written by                     |
 | ----------------- | ------------------------------------------------------------ | ---------- | ------------------------------ |
-| `ForgeConnection` | `~/.agent-os/forge.json`                                     | 0600       | `ForgeConnectionStore`         |
+| `ForgeConnection` | `forge` table of `~/.agent-os/agent-os.sqlite`               | home 0700  | `ForgeConnectionStore`         |
 | Token             | OS secret manager: service `agent-os`, account `forge/gitea` | OS         | `SecretStore`                  |
 | Token (fallback)  | `~/.agent-os/secrets/forge/gitea`, only if the user agreed   | 0600, 0700 | `SecretStore`                  |
 | Local Gitea data  | `~/.agent-os/forge/gitea/` (bind mount)                      | 0700       | Docker; folder via DeviceGuard |
@@ -353,10 +353,10 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
   Linux, Windows Credential Manager). Layer `SecretStoreKeychain`.
 - Fallback: a 0600 file per key (`SecretStoreFile`), only on a device with no OS secret
   manager, and only when the user agrees at `agent-os setup` (prompt, or `--file-secrets`).
-  The choice is saved in `~/.agent-os/secret-backend.json`. The daemon never falls back on its
+  The choice is saved in the `file_secrets_consent` table. The daemon never falls back on its
   own: without consent it fails with `SecretStoreUnavailable` and the CLI says what to do.
 - Every secret is `Redacted` in every type, so logs and errors print `<redacted>`.
-- A secret never goes into the Core state, logs, `forge.json`, the forge, a plain CLI flag, or a
+- A secret never goes into the Core state, logs, the `forge` row, the forge, a plain CLI flag, or a
   command argument (the local token is read from `docker exec` stdout).
 - Least privilege: tokens get only `write:repository`, `read:user`.
 - HTTP calls keep `Authorization` in Effect's redacted header names.
@@ -367,7 +367,7 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 | Service                | Interface                                          | Live Layer (after approval)                                          |
 | ---------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
 | `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`   | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile`    |
-| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)       | `ForgeConnectionStoreLive`: `forge.json` + `SecretStore`             |
+| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)       | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`          |
 | `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails     | `ForgeHealthCheckLive`: Effect `HttpClient`                          |
 | `LocalForgeContainer`  | `state`, `start`, `issueToken`, `stop`             | `GiteaLocalForgeContainerLive`: `docker` CLI via ChildProcessSpawner |
 | `ForgeConnector`       | `connect`, `status`, `ensureOnStart`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`              |
@@ -414,7 +414,7 @@ sequenceDiagram
     FS->>S: ForgeHealthCheck.check url, new token: GET /api/v1/user
   end
   FS->>S: ForgeConnectionStore.save connection, token
-  S->>S: SecretStore.set forge/gitea in the OS secret manager, then write forge.json
+  S->>S: SecretStore.set forge/gitea in the OS secret manager, then write the forge row
   FS-->>D: ForgeStatus
   D-->>CLI: ForgeStatus
   CLI-->>U: Connected to Gitea 1.x at http://127.0.0.1:3330 as agent-os
@@ -491,7 +491,7 @@ sequenceDiagram
   CLI->>D: forge.disconnect
   D->>FS: ForgeConnector.disconnect
   FS->>S: ForgeConnectionStore.get, else ForgeNotConnected
-  FS->>S: ForgeConnectionStore.remove: delete forge.json, then SecretStore.remove forge/gitea from the OS secret manager
+  FS->>S: ForgeConnectionStore.remove: delete the forge row, then SecretStore.remove forge/gitea from the OS secret manager
   opt mode managed
     FS->>S: LocalForgeContainer.stop: docker stop agent-os-gitea
   end
@@ -513,7 +513,7 @@ sequenceDiagram
   else no OS secret manager, such as Linux without libsecret
     CLI-->>U: No OS secret manager. Keep tokens in 0600 files in ~/.agent-os/secrets? y/N
     U->>CLI: y, or --file-secrets in scripts
-    CLI->>S: DeviceGuard.allowWrite, write secret-backend.json with the consent
+    CLI->>S: write the file_secrets_consent row
     Note over S: backend file
   end
   Note over S: daemon start reads the choice. No consent and no keychain: SecretStoreUnavailable
@@ -651,7 +651,7 @@ Phase 2 server.
 | Service        | Interface (this PR)                                                     | Live Layer (after approval)                      |
 | -------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
 | `Projects`     | `init`, `get`, `list`, `forget`                                         | `ProjectsLive`: use case over the services below |
-| `ProjectStore` | `save`, `delete`, `list`                                                | `ProjectStoreLive`: Effect `FileSystem`, atomic  |
+| `ProjectStore` | `save`, `delete`, `list`                                                | `ProjectStoreSqlite`: `projects` table           |
 | `Git`          | new: `repoRoot`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
 | `ForgeApi`     | new: `getRepo`, `createRepo`, `gitAuth` (was `ensureRepo`)              | `GiteaForgeApi`: `@agent-os/gitea-client`        |
 | `DeviceGuard`  | unchanged: `allowWrite`                                                 | done (slice 1)                                   |
@@ -800,16 +800,16 @@ sequenceDiagram
 
 ### Decisions (recommended; the owner confirms)
 
-| #   | Question                       | Recommended                                                                           | Other choice                                      |
-| --- | ------------------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| 1   | Git remote name                | `agent-os`: the user's `origin` (for example GitHub) is not touched                   | Use `origin` when it is absent                    |
-| 2   | Forge repo name is taken       | DECIDED (owner): ask for a name, suggest a free one; `--yes` and `--name` for scripts | `--forge-repo <name>` uses the existing repo      |
-| 3   | What init pushes               | The current branch only, never forced; it becomes the forge default branch            | All branches and tags                             |
-| 4   | Forge repo visibility          | Private                                                                               | Public, or a flag                                 |
-| 5   | Repo with no commit            | Refuse with `NoCommits`                                                               | Make the forge repo, push later                   |
-| 6   | No forge connected             | Refuse with `ForgeNotConnected` before any write                                      | Local-only project, connect later                 |
-| 7   | Where the project ID lives now | DECIDED (owner, 2026-12-15): `~/.agent-os/projects/<id>.json`; nothing in the clone   | `<repo>/.agent-os/project.json` (the first build) |
-| 8   | Forge repo owner               | The token user (`agent-os` in managed mode)                                           | An organization, with a flag (later)              |
+| #   | Question                       | Recommended                                                                             | Other choice                                      |
+| --- | ------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 1   | Git remote name                | `agent-os`: the user's `origin` (for example GitHub) is not touched                     | Use `origin` when it is absent                    |
+| 2   | Forge repo name is taken       | DECIDED (owner): ask for a name, suggest a free one; `--yes` and `--name` for scripts   | `--forge-repo <name>` uses the existing repo      |
+| 3   | What init pushes               | The current branch only, never forced; it becomes the forge default branch              | All branches and tags                             |
+| 4   | Forge repo visibility          | Private                                                                                 | Public, or a flag                                 |
+| 5   | Repo with no commit            | Refuse with `NoCommits`                                                                 | Make the forge repo, push later                   |
+| 6   | No forge connected             | Refuse with `ForgeNotConnected` before any write                                        | Local-only project, connect later                 |
+| 7   | Where the project ID lives now | DECIDED (owner, 2026-12-15): `projects` table (was `projects/<id>.json`); none in clone | `<repo>/.agent-os/project.json` (the first build) |
+| 8   | Forge repo owner               | The token user (`agent-os` in managed mode)                                             | An organization, with a flag (later)              |
 
 ### Known gap
 
@@ -848,14 +848,14 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 | rpc         | `DaemonClient` (+ transports)             | port (Unix socket, later WS) | all      | 1     |
 | secrets     | `SecretStore`                             | infra (device-only secrets)  | 3        | 2     |
 | forge       | `ForgeConnector`                          | use case                     | 3        | 2     |
-| forge       | `ForgeConnectionStore`                    | infra (`forge.json` + token) | 3        | 2     |
+| forge       | `ForgeConnectionStore`                    | infra (`forge` row + token)  | 3        | 2     |
 | forge       | `ForgeHealthCheck`                        | port (Gitea HTTP API)        | 3        | 2     |
 | forge       | `LocalForgeContainer`                     | port (docker CLI)            | 3        | 2     |
 | forge       | `ForgeApi`                                | port (fake, Gitea, GitHub)   | 3, 8, 9  | 2     |
 | git         | `Git`                                     | port (git CLI)               | 4, 8     | 3, 6  |
 | state       | `Store`                                   | infra (one SQLite file)      | all      | 3     |
 | project     | `Projects`                                | use case                     | 4        | 3     |
-| project     | `ProjectStore`                            | infra (`projects/<id>.json`) | 4        | 3     |
+| project     | `ProjectStore`                            | infra (`projects` table)     | 4        | 3     |
 | agent       | `Agents`                                  | use case                     | 5        | 4     |
 | agent       | `AgentRuntime`                            | port (fake, ACP)             | 5, 6, 8  | 4     |
 | agent       | `RunLog`                                  | infra (local only)           | 8        | 6     |

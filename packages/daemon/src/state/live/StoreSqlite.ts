@@ -20,15 +20,12 @@ import {
   TaskNotFound,
   type TaskStatus,
 } from "@agent-os/domain"
-import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
-import { DateTime, Duration, Effect, Layer, Option, Path, Schema } from "effect"
-import { Reactivity } from "effect/reactivity"
+import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
-import { DeviceGuard, DeviceIdentity, Home } from "../../device/index.ts"
+import { DeviceIdentity } from "../../device/index.ts"
 import type { ChangeError } from "../ChangeError.ts"
-import { StateError } from "../Errors.ts"
+import type { StateError } from "../Errors.ts"
 import { Store } from "../Store.ts"
-import { MIGRATIONS } from "./migrations.ts"
 import {
   CompiledColumn,
   DiscussionFromRow,
@@ -43,22 +40,10 @@ import {
   TaskFromRow,
   TaskRow,
 } from "./rows.ts"
-
-/** The Core state file, for all projects. */
-export const STATE_FILE = "agent-os.sqlite"
+import { stateError } from "./StateDatabaseSqlite.ts"
 
 const FINAL: ReadonlyArray<TaskStatus> = FinalTaskStatus.literals
 const CLAIMED: ReadonlyArray<TaskStatus> = ClaimedTaskStatus.literals
-
-const stateError = (e: unknown) =>
-  e instanceof StateError
-    ? e
-    : new StateError({
-        reason:
-          typeof e === "object" && e !== null && "message" in e && typeof e.message === "string"
-            ? e.message
-            : String(e),
-      })
 
 const ProjectAndId = Schema.Struct({ project: Schema.String, id: Schema.String })
 
@@ -81,155 +66,123 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
 }
 
 /**
- * `Store` on one SQLite file, `~/.agent-os/agent-os.sqlite` (docs/core-state.md), through
- * `@effect/sql-sqlite-bun`. The schemas of `rows.ts` map rows to domain models both ways:
- * `SqlSchema` decodes every query result and encodes every insert with them. On start `SqliteMigrator` runs the migrations of `migrations.ts`;
- * before it migrates a file that has data, the Layer copies it with
- * `VACUUM INTO agent-os.sqlite.before-<version>`. Each write is one transaction.
- * `migrations` is for tests. Needs `Home`, `DeviceGuard` (the file must be in the home folder), `DeviceIdentity` (the
- * holder of claims) and `Path`.
+ * `Store` on the state database (`StateDatabaseSqlite`, docs/core-state.md). The schemas of
+ * `rows.ts` map rows to domain models both ways: `SqlSchema` decodes every query result and
+ * encodes every insert with them. Each write is one transaction. Needs `SqlClient` and
+ * `DeviceIdentity` (the holder of claims).
  */
-export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
-  Layer.effect(
-    Store,
-    Effect.gen(function* () {
-      const home = yield* Home
-      const guard = yield* DeviceGuard
-      const device = yield* DeviceIdentity
-      const path = yield* Path.Path
-      const file = path.join(home.root, STATE_FILE)
-      yield* guard.allowWrite(file)
-      const sql = yield* SqliteClient.make({ filename: file }).pipe(
-        Effect.provide(Reactivity.layer),
-        Effect.mapError(stateError),
-      )
-      const run = <A>(effect: Effect.Effect<A, unknown>) => Effect.mapError(effect, stateError)
+export const StoreSqlite = Layer.effect(
+  Store,
+  Effect.gen(function* () {
+    const device = yield* DeviceIdentity
+    const sql = yield* SqlClient.SqlClient
+    const run = <A>(effect: Effect.Effect<A, unknown>) => Effect.mapError(effect, stateError)
 
-      // Open: foreign keys, then the migrations (one transaction), after a copy of a used file.
-      yield* run(sql`PRAGMA foreign_keys = ON`)
-      yield* run(sql`PRAGMA journal_mode = WAL`)
-      const latest = Math.max(0, ...Object.keys(migrations).map((k) => Number.parseInt(k, 10)))
-      const done = yield* sql<{ n: number | null }>`
-        SELECT max(migration_id) AS n FROM effect_sql_migrations`.pipe(
-        Effect.map((rows) => rows[0]?.n ?? 0),
-        Effect.orElseSucceed(() => 0),
-      )
-      if (done > 0 && done < latest) {
-        const copy = `${file}.before-${latest}`
-        yield* guard.allowWrite(copy)
-        yield* run(sql`VACUUM INTO ${copy}`)
-      }
-      yield* run(
-        SqliteMigrator.run({ loader: SqliteMigrator.fromRecord(migrations) }).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-        ),
-      )
+    /** A time in the `lease_until` encoding. */
+    const millis = (time: DateTime.Utc) => run(Schema.encodeEffect(LeaseColumn)(time))
+    /** Now plus `ttl`: the end of a lease. */
+    const leaseEnd = (ttl: Duration.Input) =>
+      Effect.map(DateTime.now, DateTime.addDuration(Duration.fromInputUnsafe(ttl)))
 
-      /** A time in the `lease_until` encoding. */
-      const millis = (time: DateTime.Utc) => run(Schema.encodeEffect(LeaseColumn)(time))
-      /** Now plus `ttl`: the end of a lease. */
-      const leaseEnd = (ttl: Duration.Input) =>
-        Effect.map(DateTime.now, DateTime.addDuration(Duration.fromInputUnsafe(ttl)))
+    /** One transaction; nested calls join it (as savepoints). SQL failures become `StateError`. */
+    const inTransaction = <A, E, R>(
+      body: Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StateError, R> =>
+      sql
+        .withTransaction(body)
+        .pipe(Effect.mapError((e) => (SqlError.isSqlError(e) ? stateError(e) : (e as E))))
 
-      /** One transaction; nested calls join it (as savepoints). SQL failures become `StateError`. */
-      const inTransaction = <A, E, R>(
-        body: Effect.Effect<A, E, R>,
-      ): Effect.Effect<A, E | StateError, R> =>
-        sql
-          .withTransaction(body)
-          .pipe(Effect.mapError((e) => (SqlError.isSqlError(e) ? stateError(e) : (e as E))))
+    // Reads
 
-      // Reads
-
-      /** Tasks of the project, filtered by `where` (SQL on `t`), oldest ID first. */
-      const taskRows = (project: ProjectId, where: string, params: ReadonlyArray<unknown>) =>
-        SqlSchema.findAll({
-          Request: Schema.String,
-          Result: TaskFromRow,
-          execute: (p) =>
-            sql.unsafe(
-              `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.project_id = ? ${where} ORDER BY t.id`,
-              [p, ...params],
-            ),
-        })(project).pipe(run)
-
-      const findTask = (project: ProjectId, id: string) =>
-        Effect.map(taskRows(project, "AND t.id = ?", [id]), (rows) => rows[0])
-
-      const findRequirement = SqlSchema.findOneOption({
-        Request: ProjectAndId,
-        Result: RequirementFromRow,
-        execute: (r) =>
-          sql`SELECT * FROM requirements WHERE project_id = ${r.project} AND id = ${r.id}`,
-      })
-      const requirementRow = (project: ProjectId, id: string) =>
-        findRequirement({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
-
-      const findDiscussion = SqlSchema.findOneOption({
-        Request: ProjectAndId,
-        Result: DiscussionFromRow,
-        execute: (r) =>
-          sql`SELECT * FROM discussions WHERE project_id = ${r.project} AND id = ${r.id}`,
-      })
-      const discussionRow = (project: ProjectId, id: string) =>
-        findDiscussion({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
-
-      const insertRequirement = SqlSchema.void({
-        Request: RequirementRow,
-        execute: (row) => sql`INSERT INTO requirements ${sql.insert(row)}`,
-      })
-      const insertTask = SqlSchema.void({
-        Request: TaskRow,
-        execute: (row) => sql`INSERT INTO tasks ${sql.insert(row)}`,
-      })
-      const insertDiscussion = SqlSchema.void({
-        Request: DiscussionRow,
-        execute: (row) => sql`INSERT INTO discussions ${sql.insert(row)}`,
-      })
-      const insertEdge = SqlSchema.void({
-        Request: EdgeRow,
-        execute: (row) => sql`INSERT OR IGNORE INTO edges ${sql.insert(row)}`,
-      })
-      const insertHistory = SqlSchema.void({
-        Request: HistoryRow,
-        execute: (row) => sql`INSERT INTO history ${sql.insert(row)}`,
-      })
-      const listRequirements = SqlSchema.findAll({
+    /** Tasks of the project, filtered by `where` (SQL on `t`), oldest ID first. */
+    const taskRows = (project: ProjectId, where: string, params: ReadonlyArray<unknown>) =>
+      SqlSchema.findAll({
         Request: Schema.String,
-        Result: RequirementFromRow,
-        execute: (project) =>
-          sql`SELECT * FROM requirements WHERE project_id = ${project} ORDER BY id`,
-      })
-      const listOpenDiscussions = SqlSchema.findAll({
-        Request: Schema.String,
-        Result: DiscussionFromRow,
-        execute: (project) => sql`SELECT * FROM discussions
+        Result: TaskFromRow,
+        execute: (p) =>
+          sql.unsafe(
+            `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.project_id = ? ${where} ORDER BY t.id`,
+            [p, ...params],
+          ),
+      })(project).pipe(run)
+
+    const findTask = (project: ProjectId, id: string) =>
+      Effect.map(taskRows(project, "AND t.id = ?", [id]), (rows) => rows[0])
+
+    const findRequirement = SqlSchema.findOneOption({
+      Request: ProjectAndId,
+      Result: RequirementFromRow,
+      execute: (r) =>
+        sql`SELECT * FROM requirements WHERE project_id = ${r.project} AND id = ${r.id}`,
+    })
+    const requirementRow = (project: ProjectId, id: string) =>
+      findRequirement({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
+
+    const findDiscussion = SqlSchema.findOneOption({
+      Request: ProjectAndId,
+      Result: DiscussionFromRow,
+      execute: (r) =>
+        sql`SELECT * FROM discussions WHERE project_id = ${r.project} AND id = ${r.id}`,
+    })
+    const discussionRow = (project: ProjectId, id: string) =>
+      findDiscussion({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
+
+    const insertRequirement = SqlSchema.void({
+      Request: RequirementRow,
+      execute: (row) => sql`INSERT INTO requirements ${sql.insert(row)}`,
+    })
+    const insertTask = SqlSchema.void({
+      Request: TaskRow,
+      execute: (row) => sql`INSERT INTO tasks ${sql.insert(row)}`,
+    })
+    const insertDiscussion = SqlSchema.void({
+      Request: DiscussionRow,
+      execute: (row) => sql`INSERT INTO discussions ${sql.insert(row)}`,
+    })
+    const insertEdge = SqlSchema.void({
+      Request: EdgeRow,
+      execute: (row) => sql`INSERT OR IGNORE INTO edges ${sql.insert(row)}`,
+    })
+    const insertHistory = SqlSchema.void({
+      Request: HistoryRow,
+      execute: (row) => sql`INSERT INTO history ${sql.insert(row)}`,
+    })
+    const listRequirements = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: RequirementFromRow,
+      execute: (project) =>
+        sql`SELECT * FROM requirements WHERE project_id = ${project} ORDER BY id`,
+    })
+    const listOpenDiscussions = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: DiscussionFromRow,
+      execute: (project) => sql`SELECT * FROM discussions
           WHERE project_id = ${project} AND status = 'open' ORDER BY id`,
-      })
-      const listHistory = SqlSchema.findAll({
-        Request: ProjectAndId,
-        Result: HistoryFromRow,
-        execute: (r) => sql`SELECT * FROM history
+    })
+    const listHistory = SqlSchema.findAll({
+      Request: ProjectAndId,
+      Result: HistoryFromRow,
+      execute: (r) => sql`SELECT * FROM history
           WHERE project_id = ${r.project} AND subject = ${r.id} ORDER BY seq`,
-      })
+    })
 
-      /** Planned, unclaimed, every dependency done, and no open discussion names it (invariant 8). */
-      const READY = `AND t.status = 'planned' AND t.claimed_by IS NULL
+    /** Planned, unclaimed, every dependency done, and no open discussion names it (invariant 8). */
+    const READY = `AND t.status = 'planned' AND t.claimed_by IS NULL
       AND NOT EXISTS (SELECT 1 FROM edges e JOIN tasks d
         ON d.project_id = e.project_id AND d.id = e.to_task
         WHERE e.project_id = t.project_id AND e.from_task = t.id AND d.status <> 'done')
       AND NOT EXISTS (SELECT 1 FROM discussions q, json_each(q.blocks) b
         WHERE q.project_id = t.project_id AND q.status = 'open' AND b.value = t.id)`
 
-      const readyTasks = (project: ProjectId) => taskRows(project, READY, [])
+    const readyTasks = (project: ProjectId) => taskRows(project, READY, [])
 
-      // Writes
+    // Writes
 
-      /** `to` already waits for `from` (through edges): the path, else undefined. */
-      const pathBetween = (project: ProjectId, start: string, goal: string) =>
-        Effect.map(
-          run(
-            sql<{ path: string }>`
+    /** `to` already waits for `from` (through edges): the path, else undefined. */
+    const pathBetween = (project: ProjectId, start: string, goal: string) =>
+      Effect.map(
+        run(
+          sql<{ path: string }>`
             WITH RECURSIVE walk(node, path) AS (
               SELECT ${start}, ${start}
               UNION
@@ -238,375 +191,370 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               WHERE e.project_id = ${project} AND length(walk.path) < 100000
             )
             SELECT path FROM walk WHERE node = ${goal} LIMIT 1`,
-          ),
-          (rows) => rows[0]?.path.split(","),
-        )
+        ),
+        (rows) => rows[0]?.path.split(","),
+      )
 
-      /** After a requirement's state changes: `blocked` while a discussion is open, else derived. */
-      const refreshRequirement = (project: ProjectId, id: string) =>
-        Effect.gen(function* () {
-          const req = yield* requirementRow(project, id)
-          if (req === undefined) return
-          const [open] = yield* run(
-            sql<{ n: number }>`SELECT count(*) AS n FROM discussions
+    /** After a requirement's state changes: `blocked` while a discussion is open, else derived. */
+    const refreshRequirement = (project: ProjectId, id: string) =>
+      Effect.gen(function* () {
+        const req = yield* requirementRow(project, id)
+        if (req === undefined) return
+        const [open] = yield* run(
+          sql<{ n: number }>`SELECT count(*) AS n FROM discussions
             WHERE project_id = ${project} AND requirement_id = ${id} AND status = 'open'`,
-          )
-          const [tasks] = yield* run(
-            sql<{ n: number; done: number }>`SELECT count(*) AS n,
+        )
+        const [tasks] = yield* run(
+          sql<{ n: number; done: number }>`SELECT count(*) AS n,
               coalesce(sum(status = 'done'), 0) AS done
             FROM tasks WHERE project_id = ${project} AND requirement_id = ${id}
               AND requirement_version = ${req.version} AND status <> 'discarded'`,
-          )
-          const status: RequirementStatus =
-            (open?.n ?? 0) > 0
-              ? "blocked"
-              : (tasks?.n ?? 0) > 0
-                ? tasks?.n === tasks?.done
-                  ? "done"
-                  : "planned"
-                : req.compiled !== undefined
-                  ? "compiled"
-                  : "draft"
-          yield* run(
-            sql`UPDATE requirements SET status = ${status} WHERE project_id = ${project} AND id = ${id}`,
-          )
-        })
+        )
+        const status: RequirementStatus =
+          (open?.n ?? 0) > 0
+            ? "blocked"
+            : (tasks?.n ?? 0) > 0
+              ? tasks?.n === tasks?.done
+                ? "done"
+                : "planned"
+              : req.compiled !== undefined
+                ? "compiled"
+                : "draft"
+        yield* run(
+          sql`UPDATE requirements SET status = ${status} WHERE project_id = ${project} AND id = ${id}`,
+        )
+      })
 
-      const write = (
-        project: ProjectId,
-        change: Change,
-      ): Effect.Effect<void, InvalidChange | CycleDetected | StateError> => {
-        const invalid = (reason: string) =>
-          Effect.fail(new InvalidChange({ change: change.type, reason }))
-        const openTask = (id: string, allowed?: ReadonlyArray<TaskStatus>) =>
-          Effect.gen(function* () {
-            const task = yield* findTask(project, id)
-            if (task === undefined) return yield* invalid(`task ${id} does not exist`)
-            if (FINAL.includes(task.status)) {
-              return yield* invalid(`task ${id} is ${task.status}: it never changes again`)
-            }
-            if (allowed !== undefined && !allowed.includes(task.status)) {
-              return yield* invalid(`task ${id} is ${task.status}`)
-            }
-            return task
-          })
-        const endTask = (id: string, status: TaskStatus, note: string | null) =>
-          run(sql`UPDATE tasks SET status = ${status}, note = ${note},
+    const write = (
+      project: ProjectId,
+      change: Change,
+    ): Effect.Effect<void, InvalidChange | CycleDetected | StateError> => {
+      const invalid = (reason: string) =>
+        Effect.fail(new InvalidChange({ change: change.type, reason }))
+      const openTask = (id: string, allowed?: ReadonlyArray<TaskStatus>) =>
+        Effect.gen(function* () {
+          const task = yield* findTask(project, id)
+          if (task === undefined) return yield* invalid(`task ${id} does not exist`)
+          if (FINAL.includes(task.status)) {
+            return yield* invalid(`task ${id} is ${task.status}: it never changes again`)
+          }
+          if (allowed !== undefined && !allowed.includes(task.status)) {
+            return yield* invalid(`task ${id} is ${task.status}`)
+          }
+          return task
+        })
+      const endTask = (id: string, status: TaskStatus, note: string | null) =>
+        run(sql`UPDATE tasks SET status = ${status}, note = ${note},
               claimed_by = NULL, lease_until = NULL
             WHERE project_id = ${project} AND id = ${id}`)
 
-        return Effect.gen(function* () {
-          switch (change.type) {
-            case "requirement.created": {
-              const { requirement, text } = change.payload
-              if ((yield* requirementRow(project, requirement)) !== undefined) {
-                return yield* invalid(`requirement ${requirement} exists`)
-              }
-              yield* run(
-                insertRequirement({
-                  projectId: project,
-                  id: requirement,
-                  version: 1 as RequirementVersion,
-                  text,
-                  status: "draft",
-                }),
-              )
-              return
+      return Effect.gen(function* () {
+        switch (change.type) {
+          case "requirement.created": {
+            const { requirement, text } = change.payload
+            if ((yield* requirementRow(project, requirement)) !== undefined) {
+              return yield* invalid(`requirement ${requirement} exists`)
             }
-            case "requirement.revised": {
-              const { requirement, version, text } = change.payload
-              const req = yield* requirementRow(project, requirement)
-              if (req === undefined)
-                return yield* invalid(`requirement ${requirement} does not exist`)
-              if (version !== req.version + 1) {
-                return yield* invalid(`version ${version} does not follow ${req.version}`)
-              }
-              yield* run(sql`UPDATE requirements SET version = ${version}, text = ${text},
+            yield* run(
+              insertRequirement({
+                projectId: project,
+                id: requirement,
+                version: 1 as RequirementVersion,
+                text,
+                status: "draft",
+              }),
+            )
+            return
+          }
+          case "requirement.revised": {
+            const { requirement, version, text } = change.payload
+            const req = yield* requirementRow(project, requirement)
+            if (req === undefined)
+              return yield* invalid(`requirement ${requirement} does not exist`)
+            if (version !== req.version + 1) {
+              return yield* invalid(`version ${version} does not follow ${req.version}`)
+            }
+            yield* run(sql`UPDATE requirements SET version = ${version}, text = ${text},
                 compiled = NULL
               WHERE project_id = ${project} AND id = ${requirement}`)
-              yield* refreshRequirement(project, requirement)
-              return
+            yield* refreshRequirement(project, requirement)
+            return
+          }
+          case "requirement.compiled": {
+            const { compiled } = change.payload
+            const req = yield* requirementRow(project, compiled.requirementId)
+            if (req === undefined) {
+              return yield* invalid(`requirement ${compiled.requirementId} does not exist`)
             }
-            case "requirement.compiled": {
-              const { compiled } = change.payload
-              const req = yield* requirementRow(project, compiled.requirementId)
-              if (req === undefined) {
-                return yield* invalid(`requirement ${compiled.requirementId} does not exist`)
-              }
-              if (compiled.version !== req.version) {
-                return yield* invalid(`version ${compiled.version} is not current (${req.version})`)
-              }
-              const json = yield* run(Schema.encodeEffect(CompiledColumn)(compiled))
-              yield* run(sql`UPDATE requirements SET compiled = ${json}
+            if (compiled.version !== req.version) {
+              return yield* invalid(`version ${compiled.version} is not current (${req.version})`)
+            }
+            const json = yield* run(Schema.encodeEffect(CompiledColumn)(compiled))
+            yield* run(sql`UPDATE requirements SET compiled = ${json}
               WHERE project_id = ${project} AND id = ${compiled.requirementId}`)
-              yield* refreshRequirement(project, compiled.requirementId)
-              return
+            yield* refreshRequirement(project, compiled.requirementId)
+            return
+          }
+          case "discussion.opened": {
+            const { discussion, requirement, question, blocks } = change.payload
+            if ((yield* requirementRow(project, requirement)) === undefined) {
+              return yield* invalid(`requirement ${requirement} does not exist`)
             }
-            case "discussion.opened": {
-              const { discussion, requirement, question, blocks } = change.payload
-              if ((yield* requirementRow(project, requirement)) === undefined) {
-                return yield* invalid(`requirement ${requirement} does not exist`)
-              }
-              if ((yield* discussionRow(project, discussion)) !== undefined) {
-                return yield* invalid(`discussion ${discussion} exists`)
-              }
-              for (const task of blocks) yield* openTask(task)
-              yield* run(
-                insertDiscussion({
-                  projectId: project,
-                  id: discussion,
-                  requirementId: requirement,
-                  question,
-                  blocks,
-                  status: "open",
-                }),
-              )
-              yield* refreshRequirement(project, requirement)
-              return
+            if ((yield* discussionRow(project, discussion)) !== undefined) {
+              return yield* invalid(`discussion ${discussion} exists`)
             }
-            case "discussion.resolved": {
-              const { discussion, answer } = change.payload
-              const row = yield* discussionRow(project, discussion)
-              if (row === undefined)
-                return yield* invalid(`discussion ${discussion} does not exist`)
-              if (row.status !== "open")
-                return yield* invalid(`discussion ${discussion} is resolved`)
-              yield* run(sql`UPDATE discussions SET status = 'resolved', answer = ${answer}
+            for (const task of blocks) yield* openTask(task)
+            yield* run(
+              insertDiscussion({
+                projectId: project,
+                id: discussion,
+                requirementId: requirement,
+                question,
+                blocks,
+                status: "open",
+              }),
+            )
+            yield* refreshRequirement(project, requirement)
+            return
+          }
+          case "discussion.resolved": {
+            const { discussion, answer } = change.payload
+            const row = yield* discussionRow(project, discussion)
+            if (row === undefined) return yield* invalid(`discussion ${discussion} does not exist`)
+            if (row.status !== "open") return yield* invalid(`discussion ${discussion} is resolved`)
+            yield* run(sql`UPDATE discussions SET status = 'resolved', answer = ${answer}
               WHERE project_id = ${project} AND id = ${discussion}`)
-              yield* refreshRequirement(project, row.requirementId)
-              return
+            yield* refreshRequirement(project, row.requirementId)
+            return
+          }
+          case "task.planned": {
+            const { task, requirement, version, parent, spec } = change.payload
+            const req = yield* requirementRow(project, requirement)
+            if (req === undefined)
+              return yield* invalid(`requirement ${requirement} does not exist`)
+            if (version !== req.version) {
+              return yield* invalid(`version ${version} is not current (${req.version})`)
             }
-            case "task.planned": {
-              const { task, requirement, version, parent, spec } = change.payload
-              const req = yield* requirementRow(project, requirement)
-              if (req === undefined)
-                return yield* invalid(`requirement ${requirement} does not exist`)
-              if (version !== req.version) {
-                return yield* invalid(`version ${version} is not current (${req.version})`)
-              }
-              if ((yield* findTask(project, task)) !== undefined) {
-                return yield* invalid(`task ${task} exists`)
-              }
-              if (parent !== undefined && (yield* findTask(project, parent)) === undefined) {
-                return yield* invalid(`parent ${parent} does not exist`)
-              }
-              yield* run(
-                insertTask({
-                  projectId: project,
-                  id: task,
-                  requirementId: requirement,
-                  requirementVersion: version,
-                  ...(parent === undefined ? {} : { parent }),
-                  spec,
-                  status: "planned",
-                  attempts: 0,
-                  prNumber: null,
-                  prUrl: null,
-                }),
-              )
-              yield* refreshRequirement(project, requirement)
-              return
+            if ((yield* findTask(project, task)) !== undefined) {
+              return yield* invalid(`task ${task} exists`)
             }
-            case "task.edge.added": {
-              const { from, to } = change.payload
-              if (from === to) return yield* new CycleDetected({ path: [from, to] })
-              yield* openTask(from)
-              if ((yield* findTask(project, to)) === undefined) {
-                return yield* invalid(`task ${to} does not exist`)
-              }
-              const back = yield* pathBetween(project, to, from)
-              if (back !== undefined) {
-                return yield* new CycleDetected({ path: [from, ...back] as Array<TaskId> })
-              }
-              yield* run(insertEdge({ projectId: project, fromTask: from, toTask: to }))
-              return
+            if (parent !== undefined && (yield* findTask(project, parent)) === undefined) {
+              return yield* invalid(`parent ${parent} does not exist`)
             }
-            case "task.claimed": {
-              const { task, holder, leaseUntil } = change.payload
-              yield* openTask(task, ["planned"])
-              const ready = yield* taskRows(project, `AND t.id = ? ${READY}`, [task])
-              if (ready.length === 0) return yield* invalid(`task ${task} is not ready`)
-              yield* run(sql`UPDATE tasks SET status = 'claimed', claimed_by = ${holder},
+            yield* run(
+              insertTask({
+                projectId: project,
+                id: task,
+                requirementId: requirement,
+                requirementVersion: version,
+                ...(parent === undefined ? {} : { parent }),
+                spec,
+                status: "planned",
+                attempts: 0,
+                prNumber: null,
+                prUrl: null,
+              }),
+            )
+            yield* refreshRequirement(project, requirement)
+            return
+          }
+          case "task.edge.added": {
+            const { from, to } = change.payload
+            if (from === to) return yield* new CycleDetected({ path: [from, to] })
+            yield* openTask(from)
+            if ((yield* findTask(project, to)) === undefined) {
+              return yield* invalid(`task ${to} does not exist`)
+            }
+            const back = yield* pathBetween(project, to, from)
+            if (back !== undefined) {
+              return yield* new CycleDetected({ path: [from, ...back] as Array<TaskId> })
+            }
+            yield* run(insertEdge({ projectId: project, fromTask: from, toTask: to }))
+            return
+          }
+          case "task.claimed": {
+            const { task, holder, leaseUntil } = change.payload
+            yield* openTask(task, ["planned"])
+            const ready = yield* taskRows(project, `AND t.id = ? ${READY}`, [task])
+            if (ready.length === 0) return yield* invalid(`task ${task} is not ready`)
+            yield* run(sql`UPDATE tasks SET status = 'claimed', claimed_by = ${holder},
                 lease_until = ${yield* millis(leaseUntil)}, attempts = attempts + 1
               WHERE project_id = ${project} AND id = ${task}`)
-              return
-            }
-            case "task.released": {
-              const { task, note } = change.payload
-              yield* openTask(task, CLAIMED)
-              yield* run(sql`UPDATE tasks SET status = 'planned', claimed_by = NULL,
+            return
+          }
+          case "task.released": {
+            const { task, note } = change.payload
+            yield* openTask(task, CLAIMED)
+            yield* run(sql`UPDATE tasks SET status = 'planned', claimed_by = NULL,
                 lease_until = NULL, note = ${note ?? null}
               WHERE project_id = ${project} AND id = ${task}`)
-              return
-            }
-            case "task.verified": {
-              const { task } = change.payload
-              yield* openTask(task, CLAIMED)
-              yield* endTask(task, "verified", null)
-              return
-            }
-            case "pr.linked": {
-              const { task, pr, url } = change.payload
-              yield* openTask(task, ["verified"])
-              yield* run(sql`UPDATE tasks SET status = 'in_review', pr_number = ${pr},
+            return
+          }
+          case "task.verified": {
+            const { task } = change.payload
+            yield* openTask(task, CLAIMED)
+            yield* endTask(task, "verified", null)
+            return
+          }
+          case "pr.linked": {
+            const { task, pr, url } = change.payload
+            yield* openTask(task, ["verified"])
+            yield* run(sql`UPDATE tasks SET status = 'in_review', pr_number = ${pr},
                 pr_url = ${url}
               WHERE project_id = ${project} AND id = ${task}`)
-              return
-            }
-            case "task.done": {
-              const { task, result } = change.payload
-              const t = yield* openTask(task, result.kind === "merged" ? ["in_review"] : CLAIMED)
-              yield* endTask(task, "done", result.kind === "merged" ? null : result.note)
-              yield* refreshRequirement(project, t.requirementId)
-              return
-            }
-            case "task.failed": {
-              const { task, note } = change.payload
-              yield* openTask(task)
-              yield* endTask(task, "failed", note)
-              return
-            }
-            case "task.discarded": {
-              const { task, version } = change.payload
-              const t = yield* openTask(task)
-              if (version <= t.requirementVersion) {
-                return yield* invalid(
-                  `version ${version} is not newer than the task's (${t.requirementVersion})`,
-                )
-              }
-              yield* endTask(task, "discarded", null)
-              yield* refreshRequirement(project, t.requirementId)
-              return
-            }
+            return
           }
-        })
-      }
+          case "task.done": {
+            const { task, result } = change.payload
+            const t = yield* openTask(task, result.kind === "merged" ? ["in_review"] : CLAIMED)
+            yield* endTask(task, "done", result.kind === "merged" ? null : result.note)
+            yield* refreshRequirement(project, t.requirementId)
+            return
+          }
+          case "task.failed": {
+            const { task, note } = change.payload
+            yield* openTask(task)
+            yield* endTask(task, "failed", note)
+            return
+          }
+          case "task.discarded": {
+            const { task, version } = change.payload
+            const t = yield* openTask(task)
+            if (version <= t.requirementVersion) {
+              return yield* invalid(
+                `version ${version} is not newer than the task's (${t.requirementVersion})`,
+              )
+            }
+            yield* endTask(task, "discarded", null)
+            yield* refreshRequirement(project, t.requirementId)
+            return
+          }
+        }
+      })
+    }
 
-      const apply = (
-        project: ProjectId,
-        change: Change,
-        actor: Actor,
-      ): Effect.Effect<void, ChangeError> =>
+    const apply = (
+      project: ProjectId,
+      change: Change,
+      actor: Actor,
+    ): Effect.Effect<void, ChangeError> =>
+      Effect.gen(function* () {
+        yield* write(project, change)
+        yield* run(
+          insertHistory({
+            projectId: project,
+            subject: subjectOf(change),
+            at: yield* DateTime.now,
+            actor,
+            change,
+          }),
+        )
+      }).pipe(inTransaction)
+
+    const daemon: Actor = { kind: "daemon", id: device.deviceId }
+
+    return Store.of({
+      apply,
+
+      transaction: (_project, body) => inTransaction(body),
+
+      claim: (project, task, ttl) =>
         Effect.gen(function* () {
-          yield* write(project, change)
-          yield* run(
-            insertHistory({
-              projectId: project,
-              subject: subjectOf(change),
-              at: yield* DateTime.now,
-              actor,
-              change,
-            }),
+          const t = yield* findTask(project, task)
+          if (t === undefined) return yield* new TaskNotFound({ task })
+          const now = yield* DateTime.now
+          if (
+            CLAIMED.includes(t.status) &&
+            t.claimedBy !== undefined &&
+            t.leaseUntil !== undefined &&
+            DateTime.isGreaterThan(t.leaseUntil, now)
+          ) {
+            return yield* new TaskAlreadyClaimed({ task, holder: t.claimedBy })
+          }
+          if (t.status !== "planned") {
+            return yield* new TaskNotClaimable({ task, status: t.status })
+          }
+          const leaseUntil = yield* leaseEnd(ttl)
+          yield* apply(
+            project,
+            { type: "task.claimed", payload: { task, holder: device.deviceId, leaseUntil } },
+            daemon,
+          ).pipe(
+            Effect.catchTag("InvalidChange", () =>
+              Effect.fail(new TaskNotClaimable({ task, status: t.status })),
+            ),
           )
-        }).pipe(inTransaction)
+          const claimed = yield* findTask(project, task)
+          if (claimed === undefined) return yield* new TaskNotFound({ task })
+          return claimed
+        }).pipe(inTransaction),
 
-      const daemon: Actor = { kind: "daemon", id: device.deviceId }
-
-      return Store.of({
-        apply,
-
-        transaction: (_project, body) => inTransaction(body),
-
-        claim: (project, task, ttl) =>
-          Effect.gen(function* () {
-            const t = yield* findTask(project, task)
-            if (t === undefined) return yield* new TaskNotFound({ task })
-            const now = yield* DateTime.now
-            if (
-              CLAIMED.includes(t.status) &&
-              t.claimedBy !== undefined &&
-              t.leaseUntil !== undefined &&
-              DateTime.isGreaterThan(t.leaseUntil, now)
-            ) {
-              return yield* new TaskAlreadyClaimed({ task, holder: t.claimedBy })
-            }
-            if (t.status !== "planned") {
-              return yield* new TaskNotClaimable({ task, status: t.status })
-            }
-            const leaseUntil = yield* leaseEnd(ttl)
-            yield* apply(
-              project,
-              { type: "task.claimed", payload: { task, holder: device.deviceId, leaseUntil } },
-              daemon,
-            ).pipe(
-              Effect.catchTag("InvalidChange", () =>
-                Effect.fail(new TaskNotClaimable({ task, status: t.status })),
-              ),
-            )
-            const claimed = yield* findTask(project, task)
-            if (claimed === undefined) return yield* new TaskNotFound({ task })
-            return claimed
-          }).pipe(inTransaction),
-
-        heartbeat: (project, task, ttl) =>
-          Effect.gen(function* () {
-            const until = yield* millis(yield* leaseEnd(ttl))
-            const moved = yield* run(sql`UPDATE tasks SET lease_until = ${until}
+      heartbeat: (project, task, ttl) =>
+        Effect.gen(function* () {
+          const until = yield* millis(yield* leaseEnd(ttl))
+          const moved = yield* run(sql`UPDATE tasks SET lease_until = ${until}
             WHERE project_id = ${project} AND id = ${task}
               AND claimed_by = ${device.deviceId} AND ${sql.in("status", CLAIMED)}
             RETURNING id`)
-            if (moved.length === 0) return yield* new ClaimLost({ task })
-          }),
+          if (moved.length === 0) return yield* new ClaimLost({ task })
+        }),
 
-        expireStale: (project) =>
-          Effect.gen(function* () {
-            const now = yield* millis(yield* DateTime.now)
-            const stale = yield* run(
-              sql<{ id: TaskId }>`SELECT id FROM tasks WHERE project_id = ${project}
+      expireStale: (project) =>
+        Effect.gen(function* () {
+          const now = yield* millis(yield* DateTime.now)
+          const stale = yield* run(
+            sql<{ id: TaskId }>`SELECT id FROM tasks WHERE project_id = ${project}
               AND ${sql.in("status", CLAIMED)} AND lease_until < ${now} ORDER BY id`,
+          )
+          for (const { id } of stale) {
+            yield* apply(
+              project,
+              { type: "task.released", payload: { task: id, note: "lease expired" } },
+              daemon,
             )
-            for (const { id } of stale) {
-              yield* apply(
-                project,
-                { type: "task.released", payload: { task: id, note: "lease expired" } },
-                daemon,
-              )
-            }
-            return stale.map((r) => r.id)
+          }
+          return stale.map((r) => r.id)
+        }),
+
+      forgetProject: (project) =>
+        inTransaction(
+          Effect.gen(function* () {
+            yield* run(sql`INSERT INTO forgetting (project_id) VALUES (${project})`)
+            yield* run(sql`DELETE FROM history WHERE project_id = ${project}`)
+            yield* run(sql`DELETE FROM edges WHERE project_id = ${project}`)
+            yield* run(sql`DELETE FROM discussions WHERE project_id = ${project}`)
+            yield* run(sql`UPDATE tasks SET parent = NULL WHERE project_id = ${project}`)
+            yield* run(sql`DELETE FROM tasks WHERE project_id = ${project}`)
+            yield* run(sql`DELETE FROM requirements WHERE project_id = ${project}`)
+            yield* run(sql`DELETE FROM forgetting WHERE project_id = ${project}`)
           }),
+        ),
 
-        forgetProject: (project) =>
-          inTransaction(
-            Effect.gen(function* () {
-              yield* run(sql`INSERT INTO forgetting (project_id) VALUES (${project})`)
-              yield* run(sql`DELETE FROM history WHERE project_id = ${project}`)
-              yield* run(sql`DELETE FROM edges WHERE project_id = ${project}`)
-              yield* run(sql`DELETE FROM discussions WHERE project_id = ${project}`)
-              yield* run(sql`UPDATE tasks SET parent = NULL WHERE project_id = ${project}`)
-              yield* run(sql`DELETE FROM tasks WHERE project_id = ${project}`)
-              yield* run(sql`DELETE FROM requirements WHERE project_id = ${project}`)
-              yield* run(sql`DELETE FROM forgetting WHERE project_id = ${project}`)
-            }),
-          ),
+      requirement: (project, id) =>
+        Effect.flatMap(
+          requirementRow(project, id),
+          (row): Effect.Effect<Requirement, RequirementNotFound> =>
+            row === undefined
+              ? Effect.fail(new RequirementNotFound({ requirement: id }))
+              : Effect.succeed(row),
+        ),
 
-        requirement: (project, id) =>
-          Effect.flatMap(
-            requirementRow(project, id),
-            (row): Effect.Effect<Requirement, RequirementNotFound> =>
-              row === undefined
-                ? Effect.fail(new RequirementNotFound({ requirement: id }))
-                : Effect.succeed(row),
-          ),
+      requirements: (project) => run(listRequirements(project)),
 
-        requirements: (project) => run(listRequirements(project)),
+      task: (project, id) =>
+        Effect.flatMap(
+          findTask(project, id),
+          (t): Effect.Effect<Task, TaskNotFound> =>
+            t === undefined ? Effect.fail(new TaskNotFound({ task: id })) : Effect.succeed(t),
+        ),
 
-        task: (project, id) =>
-          Effect.flatMap(
-            findTask(project, id),
-            (t): Effect.Effect<Task, TaskNotFound> =>
-              t === undefined ? Effect.fail(new TaskNotFound({ task: id })) : Effect.succeed(t),
-          ),
+      tasks: (project) => taskRows(project, "", []),
 
-        tasks: (project) => taskRows(project, "", []),
+      readyTasks,
 
-        readyTasks,
+      openDiscussions: (project) => run(listOpenDiscussions(project)),
 
-        openDiscussions: (project) => run(listOpenDiscussions(project)),
-
-        history: (project, subject) => run(listHistory({ project, id: subject })),
-      })
-    }),
-  )
-
-/** `Store` on `~/.agent-os/agent-os.sqlite` with the shipped migrations. */
-export const StoreSqlite = makeStoreSqlite()
+      history: (project, subject) => run(listHistory({ project, id: subject })),
+    })
+  }),
+)

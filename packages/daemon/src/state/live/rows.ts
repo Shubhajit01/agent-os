@@ -10,7 +10,8 @@ import {
   TaskPr,
   TaskSpec,
 } from "@agent-os/domain"
-import { Option, Predicate, Schema, SchemaGetter } from "effect"
+import { Schema } from "effect"
+import { json, nullable, row } from "../../sql/index.ts"
 
 /**
  * The tables as Effect Schemas: the only mapping between rows and domain models. Each decoded
@@ -20,35 +21,10 @@ import { Option, Predicate, Schema, SchemaGetter } from "effect"
  * each `*Row` schema has exactly the columns of its table in `migrations.ts`.
  */
 
-/** An optional domain field stored in a nullable column: absent <-> `NULL`. */
-const nullable = <S extends Schema.Top>(schema: S) =>
-  Schema.NullOr(Schema.toEncoded(schema)).pipe(
-    Schema.decodeTo(Schema.optionalKey(schema), {
-      decode: SchemaGetter.transformOptional((o) => Option.filter(o, Predicate.isNotNull)),
-      encode: SchemaGetter.transformOptional((o) => Option.orElseSome(o, () => null)),
-    }),
-  )
-
-/** A field stored as JSON text. */
-const json = Schema.fromJsonString
-
-/** The SQL column of a domain field: `requirementId` -> `requirement_id`. */
-const column = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
-
-/** A struct whose encoded keys are the SQL columns of its fields. */
-const row = <const F extends Schema.Struct.Fields>(fields: F) =>
-  Schema.Struct(fields).pipe(
-    Schema.encodeKeys(
-      Object.fromEntries(Object.keys(fields).map((k) => [k, column(k)])) as {
-        readonly [K in keyof F]?: string
-      },
-    ),
-  )
-
 /** The project of a row. Domain models have no project: it is only a column. */
 const projectId = { projectId: Schema.String }
 
-/** A task's `compiled` column. */
+/** A requirement's `compiled` column. */
 export const CompiledColumn = json(CompiledRequirement)
 
 /** A task's `lease_until` column: epoch milliseconds. */

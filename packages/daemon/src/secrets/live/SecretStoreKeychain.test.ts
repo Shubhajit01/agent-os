@@ -15,8 +15,6 @@ const TestHome = Layer.succeed(Home, {
   socketPath: `${root}/daemon.sock`,
   pidPath: `${root}/daemon.pid`,
   logPath: `${root}/daemon.log`,
-  projectsDir: `${root}/projects`,
-  projectFile: (p) => `${root}/projects/${p}.json`,
 })
 
 /** An OS secret manager in memory. Same rules as Bun.secrets: an empty value deletes. */

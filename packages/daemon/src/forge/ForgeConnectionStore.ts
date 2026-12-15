@@ -11,16 +11,16 @@ export interface SavedConnection {
 /**
  * The device's forge connection. Phase 1 has one forge per device.
  *
- * Storage (Layer after approval: `ForgeConnectionStoreLive`):
- * - `~/.agent-os/forge.json` (mode 0600): the `ForgeConnection`, no secret.
+ * Storage (Layer: `ForgeConnectionStoreSqlite`):
+ * - the `forge` table of `~/.agent-os/agent-os.sqlite`: the `ForgeConnection`, no secret.
  * - the token: `SecretStore` key `forge/<provider>`.
- * `save` writes the token first and `forge.json` last, so `forge.json` never names a token
- * that is not there. `remove` does the reverse.
+ * `save` writes the token first and the row last, so the row never names a token that is
+ * not there. `remove` does the reverse.
  */
 export class ForgeConnectionStore extends Context.Service<
   ForgeConnectionStore,
   {
-    /** `None` when no forge is connected. Fails when `forge.json` names a missing token. */
+    /** `None` when no forge is connected. Fails when the saved forge has no token. */
     readonly get: Effect.Effect<Option.Option<SavedConnection>, ForgeConnectionStoreError>
     readonly save: (forge: SavedConnection) => Effect.Effect<void, ForgeConnectionStoreError>
     /** No-op when nothing is saved. */

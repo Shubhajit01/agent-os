@@ -1,4 +1,10 @@
-import { DaemonClient, Home, SECRETS_DIR, SecretBackendChoice } from "@agent-os/daemon"
+import {
+  DaemonClient,
+  Home,
+  SECRETS_DIR,
+  SecretBackendChoice,
+  StateDatabaseSqlite,
+} from "@agent-os/daemon"
 import { Console, DateTime, Effect, Option, Stdio } from "effect"
 import { Prompt } from "effect/cli"
 
@@ -6,6 +12,7 @@ import { Prompt } from "effect/cli"
  * The secret step of `agent-os setup`. Secrets (the forge token) go to the OS secret manager.
  * Only when it does not answer (Linux without libsecret), files are an option, and only when
  * the user agrees: `--file-secrets`, or yes at the prompt. Agent OS never picks files alone.
+ * The consent is a row of the state database; it runs after the home folder is set up.
  */
 export const secretsStep = (options: { readonly fileSecrets: boolean; readonly yes: boolean }) =>
   Effect.gen(function* () {
@@ -42,4 +49,4 @@ export const secretsStep = (options: { readonly fileSecrets: boolean; readonly y
         "Restart the daemon to use it: agent-os daemon stop, then agent-os daemon start",
       )
     }
-  })
+  }).pipe(Effect.provide(StateDatabaseSqlite))

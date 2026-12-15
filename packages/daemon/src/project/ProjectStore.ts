@@ -28,12 +28,11 @@ export const ProjectForgeLink = Schema.Struct({
 export type ProjectForgeLink = typeof ProjectForgeLink.Type
 
 /**
- * `~/.agent-os/projects/<id>.json`: the local record of a project on this device. Agent OS
+ * A row of the `projects` table: the local record of a project on this device. Agent OS
  * writes nothing in the repo clone. A repo finds its record by `repo`, or by the URL of its
  * `agent-os` remote after the clone moved.
  */
 export const ProjectRecord = Schema.Struct({
-  v: Schema.Literal(1),
   id: ProjectId,
   /** The absolute path of the repo root (the work tree). */
   repo: Schema.String,
@@ -51,18 +50,17 @@ export interface ListedProject {
 }
 
 /**
- * Reads and writes project records in `~/.agent-os/projects/<id>.json`. Infra. Live Layer:
- * `ProjectStoreLive`, Effect `FileSystem`. Each write calls `DeviceGuard.allowWrite` and is
- * atomic (temp file, then rename), so a crash never leaves half a file.
+ * Reads and writes project records in the `projects` table of `~/.agent-os/agent-os.sqlite`.
+ * Infra. Live Layer: `ProjectStoreSqlite`. Each write is one SQLite statement.
  */
 export class ProjectStore extends Context.Service<
   ProjectStore,
   {
-    /** Writes `~/.agent-os/projects/<id>.json`. */
+    /** Inserts the record, or replaces the one with the same ID. */
     readonly save: (record: ProjectRecord) => Effect.Effect<void, ProjectStoreError>
-    /** Deletes the record file. Nothing in the repo or on the forge. No file: no error. */
+    /** Deletes the record. Nothing in the repo or on the forge. No record: no error. */
     readonly delete: (id: ProjectId) => Effect.Effect<void, ProjectStoreError>
-    /** One readdir of `~/.agent-os/projects/`, then one read per record. Never scans for repos. */
+    /** Every record, oldest ID first. Never scans for repos. */
     readonly list: Effect.Effect<ReadonlyArray<ListedProject>, ProjectStoreError>
   }
 >()("@agent-os/daemon/project/ProjectStore") {}

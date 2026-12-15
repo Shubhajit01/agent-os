@@ -4,7 +4,7 @@ import {
   DeviceGuard,
   DeviceGuardLive,
   DeviceIdentity,
-  DeviceIdentityLive,
+  DeviceIdentitySqlite,
   Home,
   HomeLive,
 } from "../device/index.ts"
@@ -13,20 +13,23 @@ import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
 import { ProjectLive } from "../project/index.ts"
 import { DaemonServerUnixSocket } from "../rpc/index.ts"
+import { StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
 /**
  * The platform services of slice 1, the forge services of slice 2 and the project services of
  * slice 3, for a given Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
- * until `ensureReady` passes.
+ * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
+ * that keeps state on the device uses it.
  */
 export const PlatformLive = Layer.unwrap(
   Effect.gen(function* () {
     const guard = yield* DeviceGuard
     yield* guard.ensureReady
-    const base = Layer.mergeAll(DeviceIdentityLive, LifecycleLive, ToolProbeLive).pipe(
+    const base = Layer.mergeAll(DeviceIdentitySqlite, LifecycleLive, ToolProbeLive).pipe(
       Layer.provideMerge(IdGeneratorLive),
+      Layer.provideMerge(StateDatabaseSqlite),
     )
     return ProjectLive.pipe(Layer.provideMerge(ForgeLive), Layer.provideMerge(base))
   }),

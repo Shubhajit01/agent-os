@@ -1,7 +1,7 @@
 import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { SecretStore, SecretStoreError, SecretStoreLive } from "../../secrets/index.ts"
-import { ForgeConnectionStoreLive } from "./ForgeConnectionStoreLive.ts"
+import { ForgeConnectionStoreSqlite } from "./ForgeConnectionStoreSqlite.ts"
 import { ForgeConnectorLive } from "./ForgeConnectorLive.ts"
 import { ForgeHealthCheckLive } from "./ForgeHealthCheckLive.ts"
 import { GiteaForgeApiLive } from "./GiteaForgeApiLive.ts"
@@ -29,10 +29,10 @@ const HealthLive = ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer
 /**
  * The forge services, wired: `ForgeConnector` (slice 2), `ForgeApi` for Gitea (slice 3) and the
  * `ForgeConnectionStore` they share (secrets in the OS secret manager, or files with consent).
- * HTTP goes over `fetch`. Needs the platform: Home, DeviceGuard, ToolProbe, FileSystem, Path,
- * ChildProcessSpawner.
+ * HTTP goes over `fetch`. Needs `SqlClient` (`StateDatabaseSqlite`) and the platform: Home,
+ * DeviceGuard, ToolProbe, FileSystem, Path, ChildProcessSpawner.
  */
 export const ForgeLive = Layer.mergeAll(
   ForgeConnectorLive.pipe(Layer.provide(GiteaLocalForgeContainerLive), Layer.provide(HealthLive)),
   GiteaForgeApiLive.pipe(Layer.provide(FetchHttpClient.layer)),
-).pipe(Layer.provideMerge(ForgeConnectionStoreLive.pipe(Layer.provide(SecretStoreForDaemon))))
+).pipe(Layer.provideMerge(ForgeConnectionStoreSqlite.pipe(Layer.provide(SecretStoreForDaemon))))

@@ -1,4 +1,4 @@
-import { DaemonClient, FORGE_FILE, Home, TOKEN_SCOPES } from "@agent-os/daemon"
+import { DaemonClient, Home, STATE_FILE, TOKEN_SCOPES } from "@agent-os/daemon"
 import { type ForgeStatus, ForgeUrl } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import { Console, DateTime, Effect, Option, Redacted, Schema, Stdio, Stream } from "effect"
@@ -84,7 +84,7 @@ const setup = Command.make("setup", { url, tokenStdin }, ({ url, tokenStdin }) =
       yield* Console.log(
         [
           ...forgeLines(status),
-          `Connected. The connection is in ${home.root}/${FORGE_FILE}; the token is in the secret store, not in that file.`,
+          `Connected. The connection is in ${home.root}/${STATE_FILE}; the token is in the secret store, not in that file.`,
         ].join("\n"),
       )
     }),
