@@ -97,7 +97,7 @@ describe("IdGeneratorLive", () => {
 })
 
 describe("IdGeneratorSeeded", () => {
-  test("the same seed and clock give the same IDs (deterministic replay)", async () => {
+  test("the same seed and clock give the same IDs (deterministic runs)", async () => {
     await fc.assert(
       fc.asyncProperty(
         fc.string(),

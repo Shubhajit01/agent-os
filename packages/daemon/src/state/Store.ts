@@ -2,6 +2,7 @@ import type {
   Actor,
   Change,
   Discussion,
+  DiscussionId,
   HistoryEntry,
   ProjectId,
   Requirement,
@@ -21,7 +22,7 @@ import type { StateError } from "./Errors.ts"
  * The Core state: plain tables in one SQLite file for all projects, `~/.agent-os/agent-os.sqlite`
  * (docs/core-state.md). Each row has a `project_id`. Tables: `requirements`, `tasks` (status,
  * claim, attempts, PR and note are columns), `edges`, `discussions`, and the append-only
- * `task_history`. One service with plain functions, not one service per table.
+ * `history`. One service with plain functions, not one service per table.
  * The live Layer opens the file and runs the migrations when the daemon starts; before a
  * migration it copies the file to `agent-os.sqlite.before-<version>`. That copy is the only
  * backup: there is no backup service (Phase 2 moves the state off this device).
@@ -33,7 +34,7 @@ export class Store extends Context.Service<
 
     /**
      * The one write path: checks the change against the current rows (invariants 1, 2, 3, 7),
-     * updates the tables, and appends one `task_history` row.
+     * updates the tables, and appends one `history` row.
      */
     readonly apply: (
       project: ProjectId,
@@ -55,7 +56,7 @@ export class Store extends Context.Service<
       task: TaskId,
       ttl: Duration.Input,
     ) => Effect.Effect<Task, TaskAlreadyClaimed | TaskNotClaimable | TaskNotFound | ChangeError>
-    /** Moves `lease_until` on. Not a change: no `task_history` row. */
+    /** Moves `lease_until` on. Not a change: no `history` row. */
     readonly heartbeat: (
       project: ProjectId,
       task: TaskId,
@@ -86,10 +87,10 @@ export class Store extends Context.Service<
     readonly openDiscussions: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Discussion>, StateError>
-    /** The `task_history` rows about one task, oldest first. */
+    /** The `history` rows about one task, requirement or discussion, oldest first. */
     readonly history: (
       project: ProjectId,
-      task: TaskId,
+      subject: TaskId | RequirementId | DiscussionId,
     ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
   }
 >()("@agent-os/daemon/state/Store") {}

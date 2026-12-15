@@ -5,9 +5,9 @@ import { CompiledRequirement, RequirementText, RequirementVersion } from "./Requ
 import { TaskSpec } from "./Task.ts"
 
 /**
- * The Core state is plain tables in the project's SQLite file (docs/core-state.md). Every
+ * The Core state is plain tables in `~/.agent-os/agent-os.sqlite` (docs/core-state.md). Every
  * change to them is one `Change`: the closed set of things the Core can do. `Store.apply`
- * writes it to the tables and to `task_history` in one transaction.
+ * writes it to the tables and to `history` in one transaction.
  * Each change type has one schema: it gives the runtime check, the TS type and the JSON Schema.
  * Payloads are a first cut; they change with the ACP traces and the evals.
  */
@@ -73,10 +73,12 @@ export const Change = Schema.Union([
 export type Change = typeof Change.Type
 
 /**
- * One row of the append-only `task_history` table: who changed what, and when. It is a record
+ * One row of the append-only `history` table: who changed what, and when. `subject` is the
+ * task, requirement or discussion the change is about. It is a record
  * for people, not a source of state: the tables are.
  */
 export const HistoryEntry = Schema.Struct({
+  subject: Schema.Union([TaskId, RequirementId, DiscussionId]),
   at: Schema.DateTimeUtcFromString,
   actor: Actor,
   change: Change,

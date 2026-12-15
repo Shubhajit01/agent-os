@@ -46,7 +46,7 @@ Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not
 | Claims, leases                          | None                                         | `tasks.claimed_by`, `tasks.lease_until`                |
 | Questions (discussions) and answers     | None                                         | `discussions`; shown in the CLI and GUI                |
 | Why a task ended                        | None                                         | `tasks.status` (done, failed, discarded), `tasks.note` |
-| Who changed what, and when              | None                                         | `task_history` (append-only)                           |
+| Who changed what, and when              | None                                         | `history` (append-only)                                |
 | Live agent output, ACP traces           | None                                         | Files in `~/.agent-os/runs/<project>/`                 |
 
 Nothing is in the clone. Each row has a `project_id`. One file gives one migration path.
@@ -61,11 +61,11 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`).
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`,
   `answer`.
-- `task_history`: `project_id`, `task`, `at`, `actor`, `change` (JSON). Append-only: a trigger
+- `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: a trigger
   refuses UPDATE and DELETE. A record for people, not a source of state.
 
 One write path: `Store.apply(project, change, actor)` runs one transaction. It checks the change
-against the current rows, updates the tables, and appends one `task_history` row. A crash leaves
+against the current rows, updates the tables, and appends one `history` row. A crash leaves
 all or nothing. `Store.transaction` groups several changes (a plan, a discarded subtree).
 
 Migrations run when the daemon starts. Before a migration, the Store copies the file to
@@ -100,7 +100,7 @@ why a task ended; there is no reason enum.
 | 2   | Acyclic graph             | `Planner` and `Store.apply` (`task.edge.added`) refuse a cycle (`CycleDetected`).              |
 | 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                |
 | 4   | One task, one result      | One branch per task; one PR per task (`pr_number`); `task.done` names the merge commit.        |
-| 5   | History kept              | `task_history` is append-only (trigger).                                                       |
+| 5   | History kept              | `history` is append-only (trigger).                                                            |
 | 6   | Deterministic             | The tables are the state; no replay. Tests use a seeded `IdGenerator` and `TestClock`.         |
 | 7   | Discarded means frozen    | `task.discarded` is applied before the new plan; final statuses refuse all changes.            |
 | 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion.                                     |
@@ -132,7 +132,7 @@ sequenceDiagram
   S->>S: BEGIN
   S->>S: check rows (claim, cycle, final status)
   S->>S: update tables
-  S->>S: insert task_history row
+  S->>S: insert history row
   S->>S: COMMIT
 ```
 

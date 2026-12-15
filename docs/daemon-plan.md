@@ -51,7 +51,7 @@ Each flow is one thing a user does. It shows the CLI command, the RPC it calls o
 | 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
 
 In every flow, a write goes through `Store.apply`: one SQLite transaction that checks the
-change against the current rows, updates the tables and appends one `task_history` row
+change against the current rows, updates the tables and appends one `history` row
 ([core-state.md](core-state.md)). The flows show it as one step.
 
 ### 1. First-time setup
@@ -870,7 +870,7 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 
 Rules:
 
-- Every state change goes through `Store.apply` (tables and `task_history`: one transaction).
+- Every state change goes through `Store.apply` (tables and `history`: one transaction).
 - A live Layer holds only what a current use case calls: no stubs for later slices, nothing for
   Phase 2 ([core-state.md](core-state.md), "Cleanup").
 - `Planner` and `RequirementCompiler` write nothing; the use cases apply their output.
@@ -885,7 +885,7 @@ Rules:
 | 2 Acyclic graph             | `Planner`, `Store.apply`                                         |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
-| 5 History kept              | `task_history` (append-only trigger)                             |
+| 5 History kept              | `history` (append-only trigger)                                  |
 | 6 Deterministic             | `IdGenerator` and `Clock` as services; no replay                 |
 | 7 Discarded means frozen    | `ChangeManager`, `Store.apply` (final statuses)                  |
 | 8 Open questions block      | `Store.readyTasks`                                               |

@@ -37,6 +37,7 @@ describe("changes", () => {
 
   test("a history entry decodes and encodes back to the same JSON", () => {
     const entry = {
+      subject: "tsk_01JDQ8X7K3M9ABCDEFGHJKMNPQ",
       at: "2026-11-30T12:40:05.000Z",
       actor: { kind: "daemon", id: "dmn_01JDQ8X7K3M9ABCDEFGHJKMNPQ" },
       change: sample,
