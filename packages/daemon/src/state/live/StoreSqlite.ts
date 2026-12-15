@@ -1,13 +1,16 @@
 import {
   type Actor,
   type Change,
+  ClaimedTaskStatus,
   CycleDetected,
   type DiscussionId,
+  FinalTaskStatus,
   InvalidChange,
   type ProjectId,
   type Requirement,
   type RequirementId,
   RequirementNotFound,
+  type RequirementStatus,
   type RequirementVersion,
   type Task,
   TaskAlreadyClaimed,
@@ -19,17 +22,20 @@ import {
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
 import { DateTime, Duration, Effect, Layer, Option, Path, Schema } from "effect"
 import { Reactivity } from "effect/reactivity"
-import { SqlClient, SqlSchema } from "effect/sql"
+import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { DeviceGuard, DeviceIdentity, Home } from "../../device/index.ts"
 import type { ChangeError } from "../ChangeError.ts"
 import { StateError } from "../Errors.ts"
 import { Store } from "../Store.ts"
 import { MIGRATIONS } from "./migrations.ts"
 import {
+  CompiledColumn,
   DiscussionFromRow,
   DiscussionRow,
+  EdgeRow,
   HistoryFromRow,
   HistoryRow,
+  LeaseColumn,
   RequirementFromRow,
   RequirementRow,
   TASK_COLUMNS,
@@ -40,8 +46,8 @@ import {
 /** The Core state file, for all projects. */
 export const STATE_FILE = "agent-os.sqlite"
 
-const FINAL: ReadonlyArray<TaskStatus> = ["done", "failed", "discarded"]
-const ACTIVE: ReadonlyArray<TaskStatus> = ["claimed", "running"]
+const FINAL: ReadonlyArray<TaskStatus> = FinalTaskStatus.literals
+const CLAIMED: ReadonlyArray<TaskStatus> = ClaimedTaskStatus.literals
 
 const stateError = (e: unknown) =>
   e instanceof StateError
@@ -91,7 +97,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
       const device = yield* DeviceIdentity
       const path = yield* Path.Path
       const file = path.join(home.root, STATE_FILE)
-      yield* guard.allowWrite(file).pipe(Effect.mapError(stateError))
+      yield* guard.allowWrite(file)
       const sql = yield* SqliteClient.make({ filename: file }).pipe(
         Effect.provide(Reactivity.layer),
         Effect.mapError(stateError),
@@ -108,7 +114,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
       )
       if (done > 0 && done < latest) {
         const copy = `${file}.before-${latest}`
-        yield* guard.allowWrite(copy).pipe(Effect.mapError(stateError))
+        yield* guard.allowWrite(copy)
         yield* run(sql`VACUUM INTO ${copy}`)
       }
       yield* run(
@@ -117,7 +123,11 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
         ),
       )
 
-      const nowMs = Effect.map(DateTime.now, DateTime.toEpochMillis)
+      /** A time in the `lease_until` encoding. */
+      const millis = (time: DateTime.Utc) => run(Schema.encodeEffect(LeaseColumn)(time))
+      /** Now plus `ttl`: the end of a lease. */
+      const leaseEnd = (ttl: Duration.Input) =>
+        Effect.map(DateTime.now, DateTime.addDuration(Duration.fromInputUnsafe(ttl)))
 
       /** One transaction; nested calls join it (as savepoints). SQL failures become `StateError`. */
       const inTransaction = <A, E, R>(
@@ -125,7 +135,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
       ): Effect.Effect<A, E | StateError, R> =>
         sql
           .withTransaction(body)
-          .pipe(Effect.mapError((e) => (isSqlError(e) ? stateError(e) : (e as E))))
+          .pipe(Effect.mapError((e) => (SqlError.isSqlError(e) ? stateError(e) : (e as E))))
 
       // Reads
 
@@ -139,7 +149,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.project_id = ? ${where} ORDER BY t.id`,
               [p, ...params],
             ),
-        })(project).pipe(Effect.mapError(stateError))
+        })(project).pipe(run)
 
       const findTask = (project: ProjectId, id: string) =>
         Effect.map(taskRows(project, "AND t.id = ?", [id]), (rows) => rows[0])
@@ -151,10 +161,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
           sql`SELECT * FROM requirements WHERE project_id = ${r.project} AND id = ${r.id}`,
       })
       const requirementRow = (project: ProjectId, id: string) =>
-        findRequirement({ project, id }).pipe(
-          Effect.map(Option.getOrUndefined),
-          Effect.mapError(stateError),
-        )
+        findRequirement({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
 
       const findDiscussion = SqlSchema.findOneOption({
         Request: ProjectAndId,
@@ -163,10 +170,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
           sql`SELECT * FROM discussions WHERE project_id = ${r.project} AND id = ${r.id}`,
       })
       const discussionRow = (project: ProjectId, id: string) =>
-        findDiscussion({ project, id }).pipe(
-          Effect.map(Option.getOrUndefined),
-          Effect.mapError(stateError),
-        )
+        findDiscussion({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
 
       const insertRequirement = SqlSchema.void({
         Request: RequirementRow,
@@ -179,6 +183,10 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
       const insertDiscussion = SqlSchema.void({
         Request: DiscussionRow,
         execute: (row) => sql`INSERT INTO discussions ${sql.insert(row)}`,
+      })
+      const insertEdge = SqlSchema.void({
+        Request: EdgeRow,
+        execute: (row) => sql`INSERT OR IGNORE INTO edges ${sql.insert(row)}`,
       })
       const insertHistory = SqlSchema.void({
         Request: HistoryRow,
@@ -247,7 +255,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
             FROM tasks WHERE project_id = ${project} AND requirement_id = ${id}
               AND requirement_version = ${req.version} AND status <> 'discarded'`,
           )
-          const status =
+          const status: RequirementStatus =
             (open?.n ?? 0) > 0
               ? "blocked"
               : (tasks?.n ?? 0) > 0
@@ -325,7 +333,8 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               if (compiled.version !== req.version) {
                 return yield* invalid(`version ${compiled.version} is not current (${req.version})`)
               }
-              yield* run(sql`UPDATE requirements SET compiled = ${JSON.stringify(compiled)}
+              const json = yield* run(Schema.encodeEffect(CompiledColumn)(compiled))
+              yield* run(sql`UPDATE requirements SET compiled = ${json}
               WHERE project_id = ${project} AND id = ${compiled.requirementId}`)
               yield* refreshRequirement(project, compiled.requirementId)
               return
@@ -406,8 +415,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               if (back !== undefined) {
                 return yield* new CycleDetected({ path: [from, ...back] as Array<TaskId> })
               }
-              yield* run(sql`INSERT OR IGNORE INTO edges (project_id, from_task, to_task)
-              VALUES (${project}, ${from}, ${to})`)
+              yield* run(insertEdge({ projectId: project, fromTask: from, toTask: to }))
               return
             }
             case "task.claimed": {
@@ -416,13 +424,13 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
               const ready = yield* taskRows(project, `AND t.id = ? ${READY}`, [task])
               if (ready.length === 0) return yield* invalid(`task ${task} is not ready`)
               yield* run(sql`UPDATE tasks SET status = 'claimed', claimed_by = ${holder},
-                lease_until = ${DateTime.toEpochMillis(leaseUntil)}, attempts = attempts + 1
+                lease_until = ${yield* millis(leaseUntil)}, attempts = attempts + 1
               WHERE project_id = ${project} AND id = ${task}`)
               return
             }
             case "task.released": {
               const { task, note } = change.payload
-              yield* openTask(task, ACTIVE)
+              yield* openTask(task, CLAIMED)
               yield* run(sql`UPDATE tasks SET status = 'planned', claimed_by = NULL,
                 lease_until = NULL, note = ${note ?? null}
               WHERE project_id = ${project} AND id = ${task}`)
@@ -430,7 +438,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
             }
             case "task.verified": {
               const { task } = change.payload
-              yield* openTask(task, ACTIVE)
+              yield* openTask(task, CLAIMED)
               yield* endTask(task, "verified", null)
               return
             }
@@ -444,10 +452,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
             }
             case "task.done": {
               const { task, result } = change.payload
-              const t = yield* openTask(
-                task,
-                result.kind === "merged" ? ["in_review"] : ["claimed", "running"],
-              )
+              const t = yield* openTask(task, result.kind === "merged" ? ["in_review"] : CLAIMED)
               yield* endTask(task, "done", result.kind === "merged" ? null : result.note)
               yield* refreshRequirement(project, t.requirementId)
               return
@@ -503,21 +508,19 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
           Effect.gen(function* () {
             const t = yield* findTask(project, task)
             if (t === undefined) return yield* new TaskNotFound({ task })
-            const now = yield* nowMs
+            const now = yield* DateTime.now
             if (
-              ACTIVE.includes(t.status) &&
+              CLAIMED.includes(t.status) &&
               t.claimedBy !== undefined &&
               t.leaseUntil !== undefined &&
-              DateTime.toEpochMillis(t.leaseUntil) > now
+              DateTime.isGreaterThan(t.leaseUntil, now)
             ) {
               return yield* new TaskAlreadyClaimed({ task, holder: t.claimedBy })
             }
             if (t.status !== "planned") {
               return yield* new TaskNotClaimable({ task, status: t.status })
             }
-            const leaseUntil = DateTime.makeUnsafe(
-              now + Duration.toMillis(Duration.fromInputUnsafe(ttl)),
-            )
+            const leaseUntil = yield* leaseEnd(ttl)
             yield* apply(
               project,
               { type: "task.claimed", payload: { task, holder: device.deviceId, leaseUntil } },
@@ -534,18 +537,18 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
 
         heartbeat: (project, task, ttl) =>
           Effect.gen(function* () {
-            const until = (yield* nowMs) + Duration.toMillis(Duration.fromInputUnsafe(ttl))
+            const until = yield* millis(yield* leaseEnd(ttl))
             yield* run(sql`UPDATE tasks SET lease_until = ${until}
             WHERE project_id = ${project} AND id = ${task}
-              AND claimed_by = ${device.deviceId} AND status IN ('claimed', 'running')`)
+              AND claimed_by = ${device.deviceId} AND ${sql.in("status", CLAIMED)}`)
           }),
 
         expireStale: (project) =>
           Effect.gen(function* () {
-            const now = yield* nowMs
+            const now = yield* millis(yield* DateTime.now)
             const stale = yield* run(
               sql<{ id: TaskId }>`SELECT id FROM tasks WHERE project_id = ${project}
-              AND status IN ('claimed', 'running') AND lease_until < ${now} ORDER BY id`,
+              AND ${sql.in("status", CLAIMED)} AND lease_until < ${now} ORDER BY id`,
             )
             for (const { id } of stale) {
               yield* apply(
@@ -580,7 +583,7 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
                 : Effect.succeed(row),
           ),
 
-        requirements: (project) => listRequirements(project).pipe(Effect.mapError(stateError)),
+        requirements: (project) => run(listRequirements(project)),
 
         task: (project, id) =>
           Effect.flatMap(
@@ -593,17 +596,12 @@ export const makeStoreSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
 
         readyTasks,
 
-        openDiscussions: (project) =>
-          listOpenDiscussions(project).pipe(Effect.mapError(stateError)),
+        openDiscussions: (project) => run(listOpenDiscussions(project)),
 
-        history: (project, subject) =>
-          listHistory({ project, id: subject }).pipe(Effect.mapError(stateError)),
+        history: (project, subject) => run(listHistory({ project, id: subject })),
       })
     }),
   )
 
 /** `Store` on `~/.agent-os/agent-os.sqlite` with the shipped migrations. */
 export const StoreSqlite = makeStoreSqlite()
-
-const isSqlError = (e: unknown): boolean =>
-  typeof e === "object" && e !== null && "_tag" in e && e._tag === "SqlError"

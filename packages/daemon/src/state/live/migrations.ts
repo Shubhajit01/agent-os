@@ -12,7 +12,7 @@ const statements = (list: ReadonlyArray<string>) =>
  * The schema of `~/.agent-os/agent-os.sqlite` for `SqliteMigrator` (`fromRecord`): keys are
  * `<id>_<name>`. Never edit a shipped entry: add a new one. Every row has a `project_id`.
  * Plain DDL, so the triggers sit next to the tables. `rows.ts` holds the row schemas;
- * `rows.test.ts` checks that they match.
+ * `StoreSqlite.test.ts` checks that they match.
  */
 export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
   // The Core state tables (docs/core-state.md, "Tables").

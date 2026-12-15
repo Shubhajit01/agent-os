@@ -32,68 +32,68 @@ const nullable = <S extends Schema.Top>(schema: S) =>
 /** A field stored as JSON text. */
 const json = Schema.fromJsonString
 
+/** The SQL column of a domain field: `requirementId` -> `requirement_id`. */
+const column = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+
+/** A struct whose encoded keys are the SQL columns of its fields. */
+const row = <const F extends Schema.Struct.Fields>(fields: F) =>
+  Schema.Struct(fields).pipe(
+    Schema.encodeKeys(
+      Object.fromEntries(Object.keys(fields).map((k) => [k, column(k)])) as {
+        readonly [K in keyof F]?: string
+      },
+    ),
+  )
+
+/** The project of a row. Domain models have no project: it is only a column. */
 const projectId = { projectId: Schema.String }
+
+/** A task's `compiled` column. */
+export const CompiledColumn = json(CompiledRequirement)
+
+/** A task's `lease_until` column: epoch milliseconds. */
+export const LeaseColumn = Schema.DateTimeUtcFromMillis
 
 // requirements
 
-const requirementColumns = {
-  ...Requirement.fields,
-  compiled: nullable(json(CompiledRequirement)),
-}
+const requirementColumns = { ...Requirement.fields, compiled: nullable(CompiledColumn) }
 
 /** A `requirements` row, decoded to a `Requirement`. */
-export const RequirementFromRow = Schema.Struct(requirementColumns)
+export const RequirementFromRow = row(requirementColumns)
 
 /** A whole `requirements` row, for inserts. */
-export const RequirementRow = Schema.Struct({ ...projectId, ...requirementColumns }).pipe(
-  Schema.encodeKeys({ projectId: "project_id" }),
-)
+export const RequirementRow = row({ ...projectId, ...requirementColumns })
 
 // tasks
 
+/** `dependsOn` and `pr` are not columns of `tasks`: see `TaskFromRow`. */
+const { dependsOn, pr, ...taskFields } = Task.fields
 const taskColumns = {
-  id: Task.fields.id,
-  requirementId: Task.fields.requirementId,
-  requirementVersion: Task.fields.requirementVersion,
+  ...taskFields,
   parent: nullable(TaskId),
   spec: json(TaskSpec),
-  status: Task.fields.status,
-  claimedBy: nullable(Task.fields.claimedBy.schema),
-  leaseUntil: nullable(Schema.DateTimeUtcFromMillis),
-  attempts: Task.fields.attempts,
-  note: nullable(Schema.String),
+  claimedBy: nullable(taskFields.claimedBy.schema),
+  leaseUntil: nullable(LeaseColumn),
+  note: nullable(taskFields.note.schema),
 }
-const taskKeys = {
-  requirementId: "requirement_id",
-  requirementVersion: "requirement_version",
-  claimedBy: "claimed_by",
-  leaseUntil: "lease_until",
-} as const
 
 /**
- * A `tasks` row with two computed columns, decoded to a `Task`: `depends_on` (a JSON array
- * from `edges`) and `pr` (a JSON object from `pr_number` and `pr_url`, or `NULL`).
+ * A `tasks` row with two computed columns (`TASK_COLUMNS`), decoded to a `Task`: `depends_on`
+ * (a JSON array from `edges`) and `pr` (a JSON object from `pr_number` and `pr_url`, or `NULL`).
  */
-export const TaskFromRow = Schema.Struct({
+export const TaskFromRow = row({
   ...taskColumns,
-  dependsOn: json(Schema.Array(TaskId)),
-  pr: nullable(json(TaskPr)),
-}).pipe(Schema.encodeKeys({ ...taskKeys, dependsOn: "depends_on" }))
+  dependsOn: json(dependsOn),
+  pr: nullable(json(pr.schema)),
+})
 
 /** A whole `tasks` row, for inserts. The PR columns are set later, by `pr.linked`. */
-export const TaskRow = Schema.Struct({
+export const TaskRow = row({
   ...projectId,
   ...taskColumns,
-  prNumber: Schema.NullOr(Schema.Int),
-  prUrl: Schema.NullOr(Schema.String),
-}).pipe(
-  Schema.encodeKeys({
-    ...taskKeys,
-    projectId: "project_id",
-    prNumber: "pr_number",
-    prUrl: "pr_url",
-  }),
-)
+  prNumber: Schema.NullOr(TaskPr.fields.number),
+  prUrl: Schema.NullOr(TaskPr.fields.url),
+})
 
 /** The SQL that gives the computed columns of `TaskFromRow`, for a `tasks` table named `t`. */
 export const TASK_COLUMNS = `t.*,
@@ -104,29 +104,22 @@ export const TASK_COLUMNS = `t.*,
 
 // edges
 
-export const EdgeRow = Schema.Struct({
-  ...projectId,
-  fromTask: TaskId,
-  toTask: TaskId,
-}).pipe(Schema.encodeKeys({ projectId: "project_id", fromTask: "from_task", toTask: "to_task" }))
+/** An `edges` row: `fromTask` waits for `toTask`. */
+export const EdgeRow = row({ ...projectId, fromTask: TaskId, toTask: TaskId })
 
 // discussions
 
 const discussionColumns = {
   ...Discussion.fields,
   blocks: json(Discussion.fields.blocks),
-  answer: nullable(Schema.String),
+  answer: nullable(Discussion.fields.answer.schema),
 }
 
 /** A `discussions` row, decoded to a `Discussion`. */
-export const DiscussionFromRow = Schema.Struct(discussionColumns).pipe(
-  Schema.encodeKeys({ requirementId: "requirement_id" }),
-)
+export const DiscussionFromRow = row(discussionColumns)
 
 /** A whole `discussions` row, for inserts. */
-export const DiscussionRow = Schema.Struct({ ...projectId, ...discussionColumns }).pipe(
-  Schema.encodeKeys({ projectId: "project_id", requirementId: "requirement_id" }),
-)
+export const DiscussionRow = row({ ...projectId, ...discussionColumns })
 
 // history
 
@@ -137,19 +130,15 @@ const historyColumns = {
 }
 
 /** A `history` row, decoded to a `HistoryEntry`. */
-export const HistoryFromRow = Schema.Struct(historyColumns)
+export const HistoryFromRow = row(historyColumns)
 
 /** A `history` row, for inserts. `seq` is made by SQLite. */
-export const HistoryRow = Schema.Struct({ ...projectId, ...historyColumns }).pipe(
-  Schema.encodeKeys({ projectId: "project_id" }),
-)
+export const HistoryRow = row({ ...projectId, ...historyColumns })
 
 // forgetting
 
 /** Set only inside `Store.forgetProject`: the one path that may delete history rows. */
-export const ForgettingRow = Schema.Struct(projectId).pipe(
-  Schema.encodeKeys({ projectId: "project_id" }),
-)
+export const ForgettingRow = row(projectId)
 
 /** Each table, its row schema, and the columns SQLite makes itself. */
 export const TABLES = {
