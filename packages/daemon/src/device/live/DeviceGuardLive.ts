@@ -1,6 +1,5 @@
-// biome-ignore-all lint/plugin/fs-write-via-guard: this module is the DeviceGuard; it makes home and project links
+// biome-ignore-all lint/plugin/fs-write-via-guard: this module is the DeviceGuard; it makes the home folder
 import { Clock, Config, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
-import { Git, GitCli } from "../../git/index.ts"
 import {
   Consent,
   DeviceGuard,
@@ -8,14 +7,12 @@ import {
   type GuardState,
   HomeNotOurs,
   HomeNotSetUp,
-  ProjectLinkTaken,
   RealHomeInTests,
   WriteOutsideAllowed,
 } from "../DeviceGuard.ts"
 import { Home } from "../Home.ts"
 
 export const MARKER_FILE = ".agent-os-home"
-export const PROJECT_DIR = ".agent-os"
 
 /** `<home>/.agent-os-home`: proves that Agent OS made this folder, and records the consent. */
 export const Marker = Schema.Struct({
@@ -35,12 +32,11 @@ const TestContext = Config.all({
   userHome: Config.String("HOME").pipe(Config.option),
 })
 
-/** Needs `Git` (to find the git dir). `DeviceGuardLive` below adds the git CLI Layer. */
-export const DeviceGuardWithGit = Layer.effect(
+/** The device guard. Needs `Home` and the Effect platform services. */
+export const DeviceGuardLive = Layer.effect(
   DeviceGuard,
   Effect.gen(function* () {
     const home = yield* Home
-    const git = yield* Git
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const ctx = yield* TestContext.pipe(
@@ -49,7 +45,6 @@ export const DeviceGuardWithGit = Layer.effect(
 
     const root = path.resolve(home.root)
     const markerPath = path.join(root, MARKER_FILE)
-    const projectsDir = path.resolve(home.projectsDir)
     const guardError = (e: unknown) => new GuardError({ reason: String(e) })
 
     const readMarker = fs
@@ -62,20 +57,6 @@ export const DeviceGuardWithGit = Layer.effect(
       const entries = yield* fs.readDirectory(root)
       return entries.length === 0 ? ("missing" as const) : ("foreign" as const)
     }).pipe(Effect.mapError(guardError))
-
-    /** Targets of the links in `projects/`, i.e. each project's `<repo>/.agent-os`. */
-    const linkTargets = fs.readDirectory(projectsDir).pipe(
-      Effect.flatMap((names) =>
-        Effect.forEach(names, (n) =>
-          fs.readLink(path.join(projectsDir, n)).pipe(
-            Effect.map((t) => path.resolve(projectsDir, t)),
-            Effect.option,
-          ),
-        ),
-      ),
-      Effect.map((ts) => ts.flatMap((t) => (Option.isSome(t) ? [t.value] : []))),
-      Effect.orElseSucceed((): ReadonlyArray<string> => []),
-    )
 
     /** The real path of `p`, or of its nearest existing parent plus the rest (no symlink escape). */
     const realish = (p: string): Effect.Effect<string> =>
@@ -138,56 +119,9 @@ export const DeviceGuardWithGit = Layer.effect(
       allowWrite: (target) =>
         Effect.gen(function* () {
           const real = yield* realish(path.resolve(target))
-          const bases = [root, ...(yield* linkTargets)]
-          for (const base of bases) {
-            if (inside(real, yield* realish(base))) return
-          }
+          if (inside(real, yield* realish(root))) return
           return yield* new WriteOutsideAllowed({ path: target })
         }),
-
-      linkProject: ({ project, repo }) =>
-        Effect.gen(function* () {
-          const repoRoot = path.resolve(repo)
-          const dir = path.join(repoRoot, PROJECT_DIR)
-          const link = path.join(projectsDir, path.basename(home.projectDir(project)))
-          const existing = yield* fs.readLink(link).pipe(Effect.option)
-          if (Option.isSome(existing) && path.resolve(projectsDir, existing.value) !== dir) {
-            return yield* new ProjectLinkTaken({ project, target: existing.value })
-          }
-          yield* Effect.gen(function* () {
-            yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 })
-            yield* fs.chmod(dir, 0o700)
-            // Keep .agent-os/ out of git without touching the user's .gitignore.
-            // `git rev-parse --git-path` also works when `.git` is a file (worktree, submodule).
-            const excludePath = yield* git.gitPath(repoRoot, "info/exclude")
-            if (Option.isSome(excludePath)) {
-              const exclude = excludePath.value
-              yield* fs.makeDirectory(path.dirname(exclude), { recursive: true })
-              const current = yield* fs.readFileString(exclude).pipe(Effect.orElseSucceed(() => ""))
-              if (!current.split("\n").some((l) => l.trim() === `/${PROJECT_DIR}/`)) {
-                const sep = current === "" || current.endsWith("\n") ? "" : "\n"
-                yield* fs.writeFileString(exclude, `${current}${sep}/${PROJECT_DIR}/\n`)
-              }
-            }
-            if (Option.isNone(existing)) {
-              yield* fs.makeDirectory(projectsDir, { recursive: true, mode: 0o700 })
-              yield* fs.symlink(dir, link)
-            }
-          }).pipe(Effect.mapError(guardError))
-          return dir
-        }),
-
-      unlinkProject: (project) =>
-        Effect.gen(function* () {
-          const link = path.join(projectsDir, path.basename(home.projectDir(project)))
-          // Only a symlink is removed; a real folder there is left alone.
-          if (Option.isSome(yield* fs.readLink(link).pipe(Effect.option))) {
-            yield* fs.remove(link)
-          }
-        }).pipe(Effect.mapError(guardError)),
     })
   }),
 )
-
-/** The device guard with the git CLI for the git dir. Needs the Effect platform services. */
-export const DeviceGuardLive = DeviceGuardWithGit.pipe(Layer.provide(GitCli))

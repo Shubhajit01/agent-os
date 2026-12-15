@@ -23,7 +23,7 @@ export const makeHome = (root: string) =>
       pidPath: path.join(root, "daemon.pid"),
       logPath: path.join(root, "daemon.log"),
       projectsDir: path.join(root, "projects"),
-      projectDir: (project) => path.join(root, "projects", project),
+      projectFile: (project) => path.join(root, "projects", `${project}.json`),
     })
   })
 

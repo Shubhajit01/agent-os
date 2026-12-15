@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ProjectId } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { ConfigProvider, DateTime, Effect, Layer, Option, Schema } from "effect"
+import { ConfigProvider, DateTime, Effect, Layer, Schema } from "effect"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
 import { type ProjectRecord, ProjectStore } from "../ProjectStore.ts"
 import { ProjectStoreLive } from "./ProjectStoreLive.ts"
@@ -22,6 +22,7 @@ const id = (n: number) => `prj_01JF${"0".repeat(21)}${n}` as ProjectId
 const record = (n: number, pushed = false): ProjectRecord => ({
   v: 1,
   id: id(n),
+  repo: join(base, `app${n}`),
   name: `app${n}`,
   createdAt: DateTime.makeUnsafe("2026-12-14T00:00:00Z"),
   forge: {
@@ -46,9 +47,7 @@ const guardLayer = DeviceGuardLive.pipe(
 )
 
 /** Real DeviceGuard and Home in a temp folder, set up with consent. */
-const run = <A, E>(
-  f: (store: ProjectStore["Service"], guard: DeviceGuard["Service"]) => Effect.Effect<A, E>,
-) =>
+const run = <A, E>(f: (store: ProjectStore["Service"]) => Effect.Effect<A, E>) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const guard = yield* DeviceGuard
@@ -59,7 +58,7 @@ const run = <A, E>(
           adoptExisting: false,
         }),
       )
-      return yield* f(yield* ProjectStore, guard)
+      return yield* f(yield* ProjectStore)
     }).pipe(
       Effect.provide(
         ProjectStoreLive.pipe(Layer.provideMerge(guardLayer), Layer.provideMerge(HomeAt(home))),
@@ -75,59 +74,66 @@ const newRepo = async (name: string) => {
 }
 
 describe("ProjectStoreLive", () => {
-  test("save through the link, read from the repo, mode 0600, no temp file left", async () => {
-    const repo = await newRepo("repo1")
-    const read = await run((store, guard) =>
+  test("save writes ~/.agent-os/projects/<id>.json, mode 0600, no temp file, nothing in the repo", async () => {
+    const repo = await newRepo("app1")
+    const listed = await run((store) =>
       Effect.gen(function* () {
-        yield* guard.linkProject({ project: id(1), repo })
         yield* store.save(record(1))
         yield* store.save(record(1, true))
-        return yield* store.readFromRepo(repo)
+        return yield* store.list
       }),
     )
-    expect(read).toEqual(Option.some(record(1, true)))
-    const file = join(repo, ".agent-os", "project.json")
+    expect(listed).toEqual([{ _tag: "Ok", record: record(1, true) }])
+    const file = join(home, "projects", `${id(1)}.json`)
     expect((await stat(file)).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(await readFile(file, "utf8")).id).toBe(id(1))
-    expect(await readdir(join(repo, ".agent-os"))).toEqual(["project.json"])
+    expect(JSON.parse(await readFile(file, "utf8")).repo).toBe(repo)
+    expect(await readdir(join(home, "projects"))).toEqual([`${id(1)}.json`])
+    expect(await readdir(repo)).toEqual([".git"])
   })
 
-  test("readFromRepo: None for a repo that was never initialized", async () => {
-    const repo = await newRepo("fresh")
-    expect(await run((store) => store.readFromRepo(repo))).toEqual(Option.none())
-  })
-
-  test("readFromRepo: a broken file is ProjectStoreError", async () => {
-    const repo = await newRepo("broken")
-    await mkdir(join(repo, ".agent-os"))
-    await writeFile(join(repo, ".agent-os", "project.json"), "{ not json")
-    const result = await run((store) => Effect.flip(store.readFromRepo(repo)))
-    expect(result._tag).toBe("ProjectStoreError")
-  })
-
-  test("save: refused when the project is not linked (the guard says no)", async () => {
-    const result = await run((store) => Effect.flip(store.save(record(2))))
+  test("list: a broken record file is ProjectStoreError", async () => {
+    const result = await run((store) =>
+      Effect.gen(function* () {
+        yield* store.save(record(1))
+        yield* Effect.promise(() =>
+          writeFile(join(home, "projects", `${id(1)}.json`), "{ not json"),
+        )
+        return yield* Effect.flip(store.list)
+      }),
+    )
     expect(result._tag).toBe("ProjectStoreError")
   })
 
   test("list: ok projects, a moved repo is Missing, other entries skipped", async () => {
-    const a = await newRepo("a")
-    const b = await newRepo("b")
-    const listed = await run((store, guard) =>
+    await newRepo("app1")
+    const b = await newRepo("app2")
+    const listed = await run((store) =>
       Effect.gen(function* () {
-        yield* guard.linkProject({ project: id(1), repo: a })
         yield* store.save(record(1))
-        yield* guard.linkProject({ project: id(2), repo: b })
         yield* store.save(record(2))
         yield* Effect.promise(() => rm(b, { recursive: true }))
         yield* Effect.promise(() => writeFile(join(home, "projects", "notes.txt"), "x"))
+        yield* Effect.promise(() => mkdir(join(home, "projects", id(3))))
         return yield* store.list
       }),
     )
     expect(listed).toEqual([
-      { _tag: "Ok", repo: a, record: record(1) },
-      { _tag: "Missing", id: id(2), target: join(b, ".agent-os") },
+      { _tag: "Ok", record: record(1) },
+      { _tag: "Missing", record: record(2) },
     ])
+  })
+
+  test("delete removes the record file; a second delete is fine", async () => {
+    await newRepo("app1")
+    const listed = await run((store) =>
+      Effect.gen(function* () {
+        yield* store.save(record(1))
+        yield* store.delete(id(1))
+        yield* store.delete(id(1))
+        return yield* store.list
+      }),
+    )
+    expect(listed).toEqual([])
   })
 
   test("list: empty when there is no projects folder", async () => {

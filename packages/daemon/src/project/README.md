@@ -5,14 +5,14 @@ Projects on this device: `agent-os init`, the project list, forget.
 - `Projects`: use case. `init` registers a repo and connects it to the forge (makes or picks
   the forge repo, adds the `agent-os` git remote, pushes the current branch). `list`, `get`,
   `forget`.
-- `ProjectStore`: infra. `<repo>/.agent-os/project.json` (the local project record) and the
-  links in `~/.agent-os/projects/`.
+- `ProjectStore`: infra. `~/.agent-os/projects/<id>.json`, the local project record. Nothing in
+  the repo clone.
 - `Errors.ts`: init errors, each with the next step for the user.
 - `ProjectHandlers.ts`: handlers for `project.*` RPCs (transport-free).
 - `live/`: `ProjectsLive`, `ProjectStoreLive`, and `ProjectLive` (wired on `GitCli`).
 
 - Slice: 3 part 1. The Core state adds no step to `init`. Plan:
   [docs/daemon-plan.md](../../../../docs/daemon-plan.md), "Slice 3 part 1: init a project".
-- Writes to disk: Yes: `ProjectStoreLive` writes `project.json`
-  through the project link, after `DeviceGuard.allowWrite`.
+- Writes to disk: Yes: `ProjectStoreLive` writes `~/.agent-os/projects/<id>.json`, after
+  `DeviceGuard.allowWrite`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

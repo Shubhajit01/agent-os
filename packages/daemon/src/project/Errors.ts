@@ -38,7 +38,7 @@ export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRem
   url: Schema.String,
 }) {}
 
-/** `<repo>/.agent-os/project.json` cannot be read or written, or is not valid. */
+/** `~/.agent-os/projects/<id>.json` cannot be read or written, or is not valid. */
 export class ProjectStoreError extends Schema.TaggedError<ProjectStoreError>()(
   "ProjectStoreError",
   { path: Schema.String, reason: Schema.String },

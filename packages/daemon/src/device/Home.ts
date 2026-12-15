@@ -11,13 +11,12 @@ export class Home extends Context.Service<
     readonly socketPath: string
     readonly pidPath: string
     readonly logPath: string
-    /** `~/.agent-os/projects/`: one symlink per project. A readdir lists all projects. */
+    /** `~/.agent-os/projects/`: one record file per project. A readdir lists all projects. */
     readonly projectsDir: string
     /**
-     * `~/.agent-os/projects/<project>`: a symlink to `<repo>/.agent-os/`, which holds the
-     * project's `project.json`. The Core state is in `~/.agent-os/agent-os.sqlite`, not in the
-     * clone (docs/core-state.md); a later init PR moves `project.json` out of the clone too.
+     * `~/.agent-os/projects/<project>.json`: the project record (ID, repo path, forge repo).
+     * Agent OS writes nothing in the repo clone (docs/core-state.md).
      */
-    readonly projectDir: (project: string) => string
+    readonly projectFile: (project: string) => string
   }
 >()("@agent-os/daemon/platform/Home") {}

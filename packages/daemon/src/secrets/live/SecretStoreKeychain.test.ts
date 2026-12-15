@@ -16,7 +16,7 @@ const TestHome = Layer.succeed(Home, {
   pidPath: `${root}/daemon.pid`,
   logPath: `${root}/daemon.log`,
   projectsDir: `${root}/projects`,
-  projectDir: (p) => `${root}/projects/${p}`,
+  projectFile: (p) => `${root}/projects/${p}.json`,
 })
 
 /** An OS secret manager in memory. Same rules as Bun.secrets: an empty value deletes. */

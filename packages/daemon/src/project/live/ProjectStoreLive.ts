@@ -1,8 +1,8 @@
 import { ProjectId } from "@agent-os/domain"
-import { Effect, FileSystem, Layer, Option, Path, Random, Schema } from "effect"
-import { DeviceGuard, Home, PROJECT_DIR } from "../../device/index.ts"
+import { Effect, FileSystem, Layer, Path, Random, Schema } from "effect"
+import { DeviceGuard, Home } from "../../device/index.ts"
 import { ProjectStoreError } from "../Errors.ts"
-import { type ListedProject, PROJECT_FILE, ProjectRecord, ProjectStore } from "../ProjectStore.ts"
+import { type ListedProject, ProjectRecord, ProjectStore } from "../ProjectStore.ts"
 
 const RecordJson = Schema.fromJsonString(ProjectRecord, { space: 2 })
 const decode = Schema.decodeUnknownEffect(RecordJson)
@@ -17,13 +17,12 @@ const reasonOf = (e: unknown): string =>
 const notFound = (e: { readonly reason: { readonly _tag: string } }) => e.reason._tag === "NotFound"
 
 /**
- * `ProjectStore` on `<repo>/.agent-os/project.json` and the links in `~/.agent-os/projects/`.
- * - `readFromRepo`: reads the file in the repo. A missing file is `None`.
- * - `save`: writes through the link `~/.agent-os/projects/<id>/project.json`, after
- *   `DeviceGuard.allowWrite` (the guard follows the link into the repo's `.agent-os/`).
- *   Temp file 0600, then rename: a crash never leaves half a file.
- * - `list`: one readdir of `projects/`; per link, the record through the link. A link whose
- *   target is gone is `Missing`. Entries that are not a project ID are skipped.
+ * `ProjectStore` on `~/.agent-os/projects/<id>.json`. Nothing in the repo clone.
+ * - `save`: `DeviceGuard.allowWrite`, then temp file 0600 and rename: a crash never leaves
+ *   half a file.
+ * - `delete`: deletes the record file; a missing file is fine.
+ * - `list`: one readdir of `projects/`; one read per `<id>.json`. A record whose repo folder is
+ *   gone is `Missing`. Other entries are skipped.
  */
 export const ProjectStoreLive = Layer.effect(
   ProjectStore,
@@ -33,28 +32,20 @@ export const ProjectStoreLive = Layer.effect(
     const guard = yield* DeviceGuard
     const home = yield* Home
 
-    const readRecord = (
-      file: string,
-    ): Effect.Effect<Option.Option<ProjectRecord>, ProjectStoreError> =>
-      Effect.gen(function* () {
-        const text = yield* fs.readFileString(file).pipe(
-          Effect.map(Option.some),
-          Effect.catchTag("PlatformError", (e) =>
-            notFound(e) ? Effect.succeed(Option.none<string>()) : Effect.fail(e),
-          ),
-        )
-        if (Option.isNone(text)) return Option.none()
-        return Option.some(yield* decode(text.value))
-      }).pipe(Effect.mapError((e) => new ProjectStoreError({ path: file, reason: reasonOf(e) })))
+    const storeError = (file: string) => (e: unknown) =>
+      new ProjectStoreError({ path: file, reason: reasonOf(e) })
+
+    const readRecord = (file: string): Effect.Effect<ProjectRecord, ProjectStoreError> =>
+      fs.readFileString(file).pipe(Effect.flatMap(decode), Effect.mapError(storeError(file)))
 
     return ProjectStore.of({
-      readFromRepo: (repo) => readRecord(path.join(repo, PROJECT_DIR, PROJECT_FILE)),
-
       save: (record) => {
-        const file = path.join(home.projectDir(record.id), PROJECT_FILE)
+        const file = home.projectFile(record.id)
         return Effect.gen(function* () {
           const text = yield* encode(record)
           yield* guard.allowWrite(file)
+          // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
+          yield* fs.makeDirectory(path.dirname(file), { recursive: true, mode: 0o700 })
           const temp = `${file}.tmp-${(yield* Random.nextInt).toString(36)}`
           // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
           yield* fs.writeFileString(temp, `${text}\n`, { flag: "wx", mode: 0o600 })
@@ -62,7 +53,19 @@ export const ProjectStoreLive = Layer.effect(
           const renamed = fs.rename(temp, file)
           // biome-ignore lint/plugin/fs-write-via-guard: removes our own temp file after a failed rename
           yield* renamed.pipe(Effect.tapError(() => Effect.ignore(fs.remove(temp))))
-        }).pipe(Effect.mapError((e) => new ProjectStoreError({ path: file, reason: reasonOf(e) })))
+        }).pipe(Effect.mapError(storeError(file)))
+      },
+
+      delete: (id) => {
+        const file = home.projectFile(id)
+        return Effect.gen(function* () {
+          yield* guard.allowWrite(file)
+          // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
+          const removed = fs.remove(file)
+          yield* removed.pipe(
+            Effect.catchTag("PlatformError", (e) => (notFound(e) ? Effect.void : Effect.fail(e))),
+          )
+        }).pipe(Effect.mapError(storeError(file)))
       },
 
       list: Effect.gen(function* () {
@@ -70,24 +73,18 @@ export const ProjectStoreLive = Layer.effect(
           Effect.catchTag("PlatformError", (e) =>
             notFound(e) ? Effect.succeed([] as Array<string>) : Effect.fail(e),
           ),
-          Effect.mapError(
-            (e) => new ProjectStoreError({ path: home.projectsDir, reason: reasonOf(e) }),
-          ),
+          Effect.mapError(storeError(home.projectsDir)),
         )
-        const ids = names.filter(isProjectId).sort()
+        const ids = names
+          .filter((n) => n.endsWith(".json"))
+          .map((n) => n.slice(0, -".json".length))
+          .filter(isProjectId)
+          .sort()
         return yield* Effect.forEach(ids, (id) =>
           Effect.gen(function* () {
-            const link = home.projectDir(id)
-            const target = yield* fs
-              .readLink(link)
-              .pipe(
-                Effect.mapError((e) => new ProjectStoreError({ path: link, reason: reasonOf(e) })),
-              )
-            const dir = path.resolve(home.projectsDir, target)
-            const record = yield* readRecord(path.join(link, PROJECT_FILE))
-            const listed: ListedProject = Option.isSome(record)
-              ? { _tag: "Ok", repo: path.dirname(dir), record: record.value }
-              : { _tag: "Missing", id, target: dir }
+            const record = yield* readRecord(home.projectFile(id))
+            const there = yield* fs.exists(record.repo).pipe(Effect.orElseSucceed(() => false))
+            const listed: ListedProject = { _tag: there ? "Ok" : "Missing", record }
             return listed
           }),
         )

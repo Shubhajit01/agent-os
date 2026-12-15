@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Path, Redacted, Stream } from "effect"
+import { Effect, Layer, Option, Redacted, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Git, GitError, type GitHttpAuth, PushRejected } from "../Git.ts"
@@ -55,7 +55,6 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const git = options.git ?? "git"
-      const { resolve: resolvePath } = yield* Path.Path
 
       const run = (
         dir: string,
@@ -123,18 +122,6 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               : r.code === 0 || NOT_A_REPO.test(r.stderr)
                 ? // exit 0 with no output: inside .git, not a work tree
                   Effect.succeed(Option.none<string>())
-                : Effect.fail(fail(args, r)),
-          )
-        },
-
-        gitPath: (repo, name) => {
-          const args = ["rev-parse", "--git-path", name]
-          return Effect.flatMap(run(repo, args), (r) =>
-            r.code === 0 && r.stdout.trim() !== ""
-              ? // git prints the path relative to `repo` (the -C folder) unless it is absolute
-                Effect.succeed(Option.some(resolvePath(repo, r.stdout.trim())))
-              : NOT_A_REPO.test(r.stderr)
-                ? Effect.succeed(Option.none<string>())
                 : Effect.fail(fail(args, r)),
           )
         },

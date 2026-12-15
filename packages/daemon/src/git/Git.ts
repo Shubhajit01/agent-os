@@ -32,12 +32,6 @@ export class Git extends Context.Service<
      * `None` when `path` is not in a git work tree. `agent-os init` works from any subfolder.
      */
     readonly repoRoot: (path: string) => Effect.Effect<Option.Option<string>, GitError>
-    /**
-     * An absolute path inside the git dir (`git rev-parse --git-path <name>`), for example
-     * `info/exclude`. Works when `.git` is a file (linked worktree, submodule). `None` when
-     * `repo` is not in a git work tree. The path may not exist yet.
-     */
-    readonly gitPath: (repo: string, name: string) => Effect.Effect<Option.Option<string>, GitError>
     /** `None` when the repo has no commit yet. */
     readonly headCommit: (repo: string) => Effect.Effect<Option.Option<string>, GitError>
     /** The branch that HEAD points to. `None` when HEAD is detached. */
