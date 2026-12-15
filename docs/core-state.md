@@ -61,8 +61,9 @@ Nothing is in the clone. Each row has a `project_id`. One file gives one migrati
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`).
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`,
   `answer`.
-- `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: a trigger
-  refuses UPDATE and DELETE. A record for people, not a source of state.
+- `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers
+  refuse UPDATE and DELETE, except `Store.forgetProject`, which deletes all rows of one project
+  (history included) for `agent-os projects forget`. A record for people, not a source of state.
 
 One write path: `Store.apply(project, change, actor)` runs one transaction. It checks the change
 against the current rows, updates the tables, and appends one `history` row. A crash leaves
@@ -100,7 +101,7 @@ why a task ended; there is no reason enum.
 | 2   | Acyclic graph             | `Planner` and `Store.apply` (`task.edge.added`) refuse a cycle (`CycleDetected`).              |
 | 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                |
 | 4   | One task, one result      | One branch per task; one PR per task (`pr_number`); `task.done` names the merge commit.        |
-| 5   | History kept              | `history` is append-only (trigger).                                                            |
+| 5   | History kept              | `history` is append-only (triggers); only forgetting the whole project deletes it.             |
 | 6   | Deterministic             | The tables are the state; no replay. Tests use a seeded `IdGenerator` and `TestClock`.         |
 | 7   | Discarded means frozen    | `task.discarded` is applied before the new plan; final statuses refuse all changes.            |
 | 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion.                                     |
@@ -203,8 +204,9 @@ sequenceDiagram
 repo path, forge repo, clone URL) is `~/.agent-os/projects/<id>.json`. A command run in a repo
 finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
 DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
-`agent-os projects forget` deletes the record (and the project's Store rows, once the Store
-Layer exists); `init --forge-repo <name>` brings the project back with a new ID.
+`agent-os projects forget` deletes the record and, through `Store.forgetProject`, all the
+project's rows, history included (owner, 2026-12-15; called once the Store is wired in).
+`init --forge-repo <name>` brings the project back with a new ID.
 
 ## Product changes
 

@@ -65,6 +65,12 @@ export class Store extends Context.Service<
     /** Applies `task.released` to each task whose lease has expired (crash recovery). */
     readonly expireStale: (project: ProjectId) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
 
+    /**
+     * Deletes every row of the project, history included, in one transaction (for
+     * `agent-os projects forget`). The only way history rows are ever deleted.
+     */
+    readonly forgetProject: (project: ProjectId) => Effect.Effect<void, StateError>
+
     // Reads.
 
     readonly requirement: (

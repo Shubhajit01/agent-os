@@ -61,9 +61,12 @@ export const MIGRATIONS: ReadonlyArray<ReadonlyArray<string>> = [
       change TEXT NOT NULL
     ) STRICT`,
     `CREATE INDEX history_subject ON history (project_id, subject, seq)`,
+    // Set only inside Store.forgetProject: the one path that may delete history rows.
+    `CREATE TABLE forgetting (project_id TEXT PRIMARY KEY) STRICT`,
     `CREATE TRIGGER history_no_update BEFORE UPDATE ON history
       BEGIN SELECT RAISE(ABORT, 'history is append-only'); END`,
     `CREATE TRIGGER history_no_delete BEFORE DELETE ON history
+      WHEN NOT EXISTS (SELECT 1 FROM forgetting WHERE project_id = OLD.project_id)
       BEGIN SELECT RAISE(ABORT, 'history is append-only'); END`,
   ],
 ]

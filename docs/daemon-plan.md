@@ -883,7 +883,7 @@ Rules:
 | 2 Acyclic graph             | `Planner`, `Store.apply`                                         |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
-| 5 History kept              | `history` (append-only trigger)                                  |
+| 5 History kept              | `history` (append-only triggers; `Store.forgetProject` only)     |
 | 6 Deterministic             | `IdGenerator` and `Clock` as services; no replay                 |
 | 7 Discarded means frozen    | `ChangeManager`, `Store.apply` (final statuses)                  |
 | 8 Open questions block      | `Store.readyTasks`                                               |

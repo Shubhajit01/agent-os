@@ -564,6 +564,20 @@ export const makeStoreSqlite = (migrations: ReadonlyArray<ReadonlyArray<string>>
             return stale.map((r) => r.id)
           }),
 
+        forgetProject: (project) =>
+          inTransaction(
+            Effect.gen(function* () {
+              yield* run(sql`INSERT INTO forgetting (project_id) VALUES (${project})`)
+              yield* run(sql`DELETE FROM history WHERE project_id = ${project}`)
+              yield* run(sql`DELETE FROM edges WHERE project_id = ${project}`)
+              yield* run(sql`DELETE FROM discussions WHERE project_id = ${project}`)
+              yield* run(sql`UPDATE tasks SET parent = NULL WHERE project_id = ${project}`)
+              yield* run(sql`DELETE FROM tasks WHERE project_id = ${project}`)
+              yield* run(sql`DELETE FROM requirements WHERE project_id = ${project}`)
+              yield* run(sql`DELETE FROM forgetting WHERE project_id = ${project}`)
+            }),
+          ),
+
         requirement: (project, id) =>
           Effect.flatMap(
             requirementRow(project, id),
