@@ -15,8 +15,8 @@ export class Home extends Context.Service<
     readonly projectsDir: string
     /**
      * `~/.agent-os/projects/<project>`: a symlink to `<repo>/.agent-os/`, which holds the
-     * project's local data (cache.sqlite, outbox.sqlite, runs/). Durable state stays on
-     * `refs/agent-os/state`.
+     * project's local data: `project.json`, the Core state database and `runs/`
+     * (docs/core-state.md).
      */
     readonly projectDir: (project: string) => string
   }

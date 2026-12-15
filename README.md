@@ -74,7 +74,7 @@ holds only the operations we call. To add one: put its `operationId` in `OPERATI
   after you change it.
 - Every secret is `Redacted` in code, so logs and errors show `<redacted>`. It never goes into
   events, logs, config files such as `forge.json`, a plain CLI flag, or a command argument.
-- Forge tokens get only the scopes Agent OS needs: `write:repository`, `write:issue`, `read:user`.
+- Forge tokens get only the scopes Agent OS needs: `write:repository`, `read:user`.
 - The managed Gitea runs rootless as your OS user, on `127.0.0.1` only.
 
 ## Develop

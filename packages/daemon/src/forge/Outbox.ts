@@ -6,21 +6,13 @@ export class OutboxError extends Schema.TaggedError<OutboxError>()("OutboxError"
 }) {}
 
 /** A forge call waiting to be sent. Recorded before the call (invariant 9). */
-export type OutboxCommand =
-  | {
-      readonly _tag: "CreateIssue"
-      readonly task: string
-      readonly title: string
-      readonly body: string
-    }
-  | {
-      readonly _tag: "OpenPullRequest"
-      readonly task: string
-      readonly branch: string
-      readonly title: string
-      readonly body: string
-    }
-  | { readonly _tag: "Comment"; readonly issue: number; readonly body: string }
+export type OutboxCommand = {
+  readonly _tag: "OpenPullRequest"
+  readonly task: string
+  readonly branch: string
+  readonly title: string
+  readonly body: string
+}
 
 export interface OutboxEntry {
   readonly project: ProjectId
@@ -30,7 +22,8 @@ export interface OutboxEntry {
 }
 
 /**
- * Durable queue of forge side effects (`outbox.sqlite`). When the forge is down,
+ * Durable queue of forge side effects (a table in the project's SQLite file). The forge holds
+ * only code and PRs, so the only call is opening a PR (docs/core-state.md). When the forge is down,
  * the Core goes on locally and the outbox sends the calls later.
  */
 export class Outbox extends Context.Service<

@@ -93,7 +93,7 @@ export const ProjectsLive = Layer.effect(
         let record = start
         const ref = { owner: record.forge.owner, name: record.forge.name }
         yield* connection
-        // Ledger seam (part 2): keys, EventStore.init manifest, Projector.rebuild go here.
+        // Core state seam (part 2): EventStore.init goes here.
         const found = yield* forge.getRepo(ref)
         const forgeRepo = Option.isSome(found)
           ? found.value
@@ -116,7 +116,6 @@ export const ProjectsLive = Layer.effect(
         }
 
         const branch = record.forge.branch
-        // Ledger seam (part 2): also push refs/agent-os/state.
         yield* git.push({
           repo,
           remote: FORGE_REMOTE,

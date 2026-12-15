@@ -50,6 +50,3 @@ export const Task = Schema.Struct({
   attempts: Schema.Int,
 })
 export type Task = typeof Task.Type
-
-/** Forge names derived from a task. The branch name lets reconciliation find a PR. */
-export const taskBranch = (task: TaskId, attempt: number) => `agent-os/${task}/${attempt}`

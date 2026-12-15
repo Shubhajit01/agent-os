@@ -29,18 +29,11 @@ export interface ForgeRepo {
 /** The forge is not connected, or its saved connection cannot be read. */
 export type ForgeAccessError = ForgeNotConnected | ForgeConnectionStoreError
 
-export interface PullRequest {
-  readonly number: number
-  readonly branch: string
-  readonly state: "open" | "closed" | "merged"
-  readonly mergeCommit: string | undefined
-}
-
 /**
  * The forge's own API, used after the connection exists (slices 3 and 6). It uses the saved
- * connection (`ForgeConnectionStore`): the URL, and the token for every call. Provider port (ADR-6, ADR-7): issues are tasks, PRs are results,
- * comments carry discussions. Adapters: fake (tests), Gitea (Phase 1), GitHub (later).
- * Every write takes an idempotency key so that a retry never makes a second copy (invariant 9).
+ * connection (`ForgeConnectionStore`): the URL, and the token for every call. Provider port
+ * (ADR-7). The forge holds code and PRs only (docs/core-state.md). Adapters: fake (tests),
+ * Gitea (Phase 1), GitHub (later). PR calls come with slice 6, the first slice that calls them.
  */
 export class ForgeApi extends Context.Service<
   ForgeApi,
@@ -66,34 +59,5 @@ export class ForgeApi extends Context.Service<
      * Only `Git.push` and `Git` fetches use them, for one call.
      */
     readonly gitAuth: Effect.Effect<GitHttpAuth, ForgeAccessError>
-    readonly createIssue: (input: {
-      readonly repo: RepoRef
-      readonly title: string
-      readonly body: string
-      readonly idempotencyKey: string
-    }) => Effect.Effect<{ readonly number: number }, ForgeApiError>
-    readonly openPullRequest: (input: {
-      readonly repo: RepoRef
-      readonly branch: string
-      readonly base: string
-      readonly title: string
-      readonly body: string
-      readonly idempotencyKey: string
-    }) => Effect.Effect<PullRequest, ForgeApiError>
-    readonly comment: (input: {
-      readonly repo: RepoRef
-      readonly issue: number
-      readonly body: string
-      readonly idempotencyKey: string
-    }) => Effect.Effect<void, ForgeApiError>
-    /** Reconciliation finds a PR by the branch name, which holds the task ID and attempt. */
-    readonly findPullRequestByBranch: (
-      repo: RepoRef,
-      branch: string,
-    ) => Effect.Effect<PullRequest | undefined, ForgeApiError>
-    readonly getPullRequest: (
-      repo: RepoRef,
-      number: number,
-    ) => Effect.Effect<PullRequest, ForgeApiError>
   }
 >()("@agent-os/daemon/forge/ForgeApi") {}

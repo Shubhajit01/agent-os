@@ -5,7 +5,6 @@ import {
   DeviceId,
   DiscussionId,
   EventId,
-  KeyId,
   ProjectId,
   RequirementId,
   TaskId,
@@ -14,17 +13,11 @@ import { CompiledRequirement, RequirementText, RequirementVersion } from "./Requ
 import { TaskSpec } from "./Task.ts"
 
 /**
- * The durable state is a set of signed events, one file per event (design doc, ADR-9b).
+ * The durable Core state is an append-only event log in the project's SQLite file
+ * (docs/core-state.md). No signing in Phase 1.
  * Each event type has one schema: it gives the runtime check, the TS type and the JSON Schema.
  * Payloads are a first cut; they change with the ACP traces and the evals.
  */
-
-const Base64 = Schema.String.pipe(Schema.brand("Base64"))
-
-const ForgeRef = Schema.Struct({
-  provider: Schema.Literals(["gitea", "github"]),
-  repo: Schema.String,
-})
 
 /** Finished work kept when a subtree is discarded (invariant 7). */
 export const DiscardedWork = Schema.Struct({
@@ -95,21 +88,10 @@ export const EventBody = Schema.Union([
     tasks: Schema.Array(TaskId),
     work: Schema.Array(DiscardedWork),
   }),
-  // Forge
-  def("forge.linked", {
-    task: TaskId,
-    forge: ForgeRef,
-    issue: Schema.Int,
-    branch: Schema.String,
-  }),
-  // Keys
-  def("key.added", { keyId: KeyId, publicKey: Base64 }),
-  def("key.rotated", { oldKeyId: KeyId, newKeyId: KeyId, publicKey: Base64 }),
 ])
 export type EventBody = typeof EventBody.Type
-export type EventType = EventBody["type"]
 
-/** Envelope fields shared by every event. `sig` is added by the Signer. */
+/** Envelope fields shared by every event. */
 export const EventHeader = Schema.Struct({
   v: Schema.Literal(1),
   id: EventId,
@@ -122,25 +104,6 @@ export const EventHeader = Schema.Struct({
   idempotencyKey: Schema.String,
 })
 
-export const UnsignedEvent = Schema.Struct({ ...EventHeader.fields, body: EventBody })
-export type UnsignedEvent = typeof UnsignedEvent.Type
-
-export const Signature = Schema.Struct({
-  alg: Schema.Literal("ed25519"),
-  keyId: KeyId,
-  value: Base64,
-})
-export type Signature = typeof Signature.Type
-
-/** The signature covers the event without `sig`, as RFC 8785 canonical JSON. */
-export const SignedEvent = Schema.Struct({ ...UnsignedEvent.fields, sig: Signature })
-export type SignedEvent = typeof SignedEvent.Type
-
-/** `refs/agent-os/state:manifest.json`. */
-export const Manifest = Schema.Struct({
-  v: Schema.Literal(1),
-  project: ProjectId,
-  forge: Schema.optionalKey(ForgeRef),
-  trustedKeys: Schema.Array(Schema.Struct({ keyId: KeyId, publicKey: Base64 })),
-})
-export type Manifest = typeof Manifest.Type
+/** One event of the Core state log. */
+export const LedgerEvent = Schema.Struct({ ...EventHeader.fields, body: EventBody })
+export type LedgerEvent = typeof LedgerEvent.Type

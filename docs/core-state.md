@@ -16,7 +16,7 @@ Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not
 | 1   | Who owns Core state                          | The daemon. Gitea for code and PRs only.                     |
 | 2   | Event log or plain tables                    | Event log in SQLite                                          |
 | 3   | Backup                                       | A simple copy outside the clone: `~/.agent-os/backups/<id>/` |
-| 4   | Sign events in Phase 1                       | No. A hash chain only.                                       |
+| 4   | Sign events in Phase 1                       | No. No signature, no hash chain (see "Cleanup" below).       |
 | 5   | Export tasks to forge issues                 | No                                                           |
 | 6   | Phase 2 claims (server order or server lock) | Decide in Phase 2                                            |
 | 7   | Keep PRs for review                          | Yes. A task's result is one PR.                              |
@@ -27,7 +27,7 @@ Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not
 | ---------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | ADR-6      | Forge is the source of truth: issues = tasks, PRs = results, discussions = clarification | The daemon owns Core state. The forge holds code; PRs = results.                         |
 | ADR-8      | Live state local; durable results go to the forge                                        | Durable state is local (Phase 1), with a server copy in Phase 2. Live state stays local. |
-| ADR-9      | State in `.agent-os` as signed JSON                                                      | Append-only event table in SQLite, hash-chained. Signing is decided in Phase 2.          |
+| ADR-9      | State in `.agent-os` as signed JSON                                                      | Append-only event table in SQLite. Signing is decided in Phase 2.                        |
 | ADR-9a, 9b | Own git ref, one file per event                                                          | Dropped                                                                                  |
 | ADR-9c     | Deletes are explicit events                                                              | Kept                                                                                     |
 | Phase 2    | Thin server that stores nothing                                                          | Thin server that stores encrypted, ordered event rows it cannot read (direction only)    |
@@ -58,8 +58,8 @@ and rebuilt from it, except `leases` and run logs, which are disposable.
 Tables (`@effect/sql-sqlite-bun`):
 
 - `events`: `seq` (local order), `id` (ULID), `type`, `v`, `occurred_at`, `actor`, `subject`,
-  `correlation_id`, `causation_id`, `idempotency_key` (unique), `payload` (JSON), `prev_hash`,
-  `hash`. Append-only: SQLite triggers refuse UPDATE and DELETE.
+  `correlation_id`, `causation_id`, `idempotency_key` (unique), `payload` (JSON).
+  Append-only: SQLite triggers refuse UPDATE and DELETE.
 - `outbox`: pending forge calls, keyed by idempotency key.
 - Projections: `requirements`, `tasks`, `edges`, `claims`, `discussions`, `pr_links`.
 - `leases`: heartbeats. Disposable.
@@ -67,13 +67,12 @@ Tables (`@effect/sql-sqlite-bun`):
 One write path: `EventLog.record` runs one SQLite transaction. It inserts the event, applies it
 to the projections, and inserts the outbox rows the use case gives. A crash leaves all or nothing.
 
-Hash chain: `hash = sha256(prev_hash + canonical JSON of the event)`. `Projector.verify` checks
-the chain and compares the projections with a fresh replay. It finds corruption and edits by
-hand. It does not stop a person who rewrites the whole chain; on one device, that is accepted.
-The chain is local to a device and is not synced.
+Corruption: `Projector.verify` runs `PRAGMA integrity_check` and compares the projections with
+a fresh replay. A person who edits the file by hand is not a threat we guard against on one
+device (no hash chain, no signature).
 
-Envelope: as in `Events.ts` today, but `sig` is optional, so Phase 2 can add signatures with no
-format change.
+Envelope: as in `Events.ts` today, with no `sig`. If Phase 2 signs events, it adds an optional
+field then; old events stay valid.
 
 ### Event types
 
@@ -98,7 +97,7 @@ PR and checks with git that the merge commit is in the default branch. So replay
 | 2   | Acyclic graph             | `Planner` and `Projector` refuse a cycle before the event is written.                                 |
 | 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                       |
 | 4   | One task, one result      | One branch per attempt; `pr.linked` per attempt; `task.done` names the merged PR and commit.          |
-| 5   | Append-only, hash-chained | SQLite triggers; hash chain. ("Signed" in the design doc becomes "hash-chained" in Phase 1.)          |
+| 5   | Append-only               | SQLite triggers refuse UPDATE and DELETE. ("Signed" in the design doc is dropped in Phase 1.)         |
 | 6   | Deterministic replay      | Replay reads only `events`.                                                                           |
 | 7   | Discarded means frozen    | `subtree.discarded` is written before the new plan. A late merge is logged; the task stays discarded. |
 | 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion (`discussion.opened`, not resolved).        |
@@ -114,7 +113,7 @@ PR and checks with git that the merge commit is in the default branch. So replay
 | After the push, before the PR                 | Outbox row, no PR       | `Outbox.drain`: `findPullRequestByBranch`, then open           |
 | After the PR, before `pr.linked`              | Outbox row, PR exists   | `findPullRequestByBranch` finds it; record `pr.linked`         |
 | A person merges while the daemon is off       | Merged PR               | `Reconciler` at start-up records `task.done`                   |
-| SQLite file corrupt                           | Chain check fails       | Restore the last backup, then `Reconciler` finds PRs by branch |
+| SQLite file corrupt                           | Integrity check fails   | Restore the last backup, then `Reconciler` finds PRs by branch |
 | Clone deleted or disk lost                    | Nothing                 | Restore from backup (Phase 1), from the server (Phase 2)       |
 | Forge down                                    | Outbox rows wait        | Agents keep running; PRs open later                            |
 
@@ -193,7 +192,7 @@ sequenceDiagram
   participant RC as Reconciler
   participant C as Claims
   participant O as Outbox
-  M->>R: verify(project): chain + replay
+  M->>R: verify(project): integrity_check + replay
   alt corrupt or missing
     M->>B: restore(latest)
   end
@@ -222,18 +221,32 @@ read and gives each one a global sequence number. Devices push new rows, pull ro
 last sequence number, and replay in server order. How claims from two offline devices are
 settled, and whether events are signed, is decided in Phase 2.
 
-Phase 1 keeps the door open: ULID event IDs, a unique idempotency key per event, an optional
-`sig`, and replay rules that do not depend on the local `seq`.
+Phase 1 keeps the door open: ULID event IDs, a unique idempotency key per event, and replay
+rules that do not depend on the local `seq`.
+
+## Cleanup (owner, 2026-12-15): keep only what a current slice uses
+
+Rule: **a live Layer holds only what a current use case calls.** No stubs that fail "until slice
+N", and no fields or methods for Phase 2. Interface-only modules for later slices (agent,
+requirement, planning, execution, state) stay as the design map; each is checked again when its
+slice starts.
+
+Removed as dead design: signing (`Signer`, `KeyStore`, `Signature`, `KeyId`, `key.*` events),
+the `refs/agent-os/state` manifest and `EventStore.sync`, forge issues and comments
+(`createIssue`, `comment`, outbox `CreateIssue`/`Comment`, `forge.linked`, the `write:issue`
+token scope), the hash chain. Removed as dead code: PR calls stubbed until slice 6, the git
+worktree calls with no caller yet, `EventType`, `taskBranch`. They come back with the slice that
+calls them.
 
 ## Interface changes (next PR, after approval)
 
-- `domain/Events.ts`: the event set above; `sig` optional; `Manifest` removed.
-- `ledger/EventStore`: same methods on SQLite; `init` writes the project row; `sync` moves to Phase 2.
-- `ledger/EventLog.record`: takes optional outbox entries for the same transaction.
-- `ledger/Signer`, `ledger/KeyStore`: removed (they come back in Phase 2 if signing is chosen).
-- `state/Projector.verify`: also checks the hash chain.
-- `state/Backup` (new): `backup`, `restore`, `list`.
-- `forge/ForgeApi`: remove `createIssue` and `comment`; add `listPullRequests`.
+- `domain/Events.ts`: the event set above (`pr.linked`; no `attempt.*`, `task.pr.opened`).
+- `ledger/EventStore`: on SQLite; `init(project)`, `append`, `readAll`.
+- `ledger/EventLog`: adds `transaction`; `record` and `Outbox.enqueue` inside it share one SQLite
+  transaction.
+- `state/Projector.verify`: `integrity_check` + replay.
+- `state/Backup` (new): `backup`, `restore` (the newest copy).
 - `forge/Outbox`: `OpenPullRequest` only (later `ClosePullRequest`).
-- `git/Git`: add `isAncestor`.
 - `requirement/Discussions`: no forge comment; `discussion.*` RPCs unchanged.
+- Slice 6 adds the PR calls to `ForgeApi` and the worktree calls to `Git`. Slice 7 adds
+  `listPullRequests`, `Git.fetch` and `Git.isAncestor` for the `Reconciler`.

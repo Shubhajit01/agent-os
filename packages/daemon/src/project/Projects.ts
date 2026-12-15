@@ -60,10 +60,8 @@ export type InitError =
  * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator`, `DeviceGuard` and `ProjectStore`.
  * Flows: docs/daemon-plan.md, "Slice 3 part 1: init a project".
  *
- * Part 2 (signed ledger) adds its steps to `init` where the plan marks the seam: make the
- * keys, write the manifest with `EventStore.init`, `Projector.rebuild`, and push
- * `refs/agent-os/state` with the branch. The interface does not change for that, only the
- * error union grows.
+ * Part 2 (Core state, docs/core-state.md) adds its steps to `init` where the plan marks the
+ * seam: `EventStore.init`. The interface does not change for that, only the error union grows.
  */
 export class Projects extends Context.Service<
   Projects,

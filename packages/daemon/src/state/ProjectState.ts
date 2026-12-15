@@ -11,13 +11,6 @@ import type {
 import { Context, type Effect } from "effect"
 import type { ProjectionError } from "./Errors.ts"
 
-export interface ForgeLink {
-  readonly task: TaskId
-  readonly issue: number
-  readonly branch: string
-  readonly pr: number | undefined
-}
-
 /** Read-only queries on the read model of one project. */
 export class ProjectState extends Context.Service<
   ProjectState,
@@ -42,9 +35,5 @@ export class ProjectState extends Context.Service<
     readonly openDiscussions: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Discussion>, ProjectionError>
-    readonly forgeLink: (
-      project: ProjectId,
-      task: TaskId,
-    ) => Effect.Effect<ForgeLink | undefined, ProjectionError>
   }
 >()("@agent-os/daemon/state/ProjectState") {}

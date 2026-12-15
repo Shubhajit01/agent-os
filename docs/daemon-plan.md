@@ -51,7 +51,7 @@ Each flow is one thing a user does. It shows the CLI command, the RPC it calls o
 | 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
 
 In every flow, a write goes through `EventLog.record`: one SQLite transaction that checks the
-schema, appends the hash-chained event, applies it to the projections and writes any outbox
+schema, appends the event, applies it to the projections and writes any outbox
 rows ([core-state.md](core-state.md)). The flows show it as one step.
 
 ### 1. First-time setup
@@ -247,7 +247,7 @@ sequenceDiagram
   participant D as Daemon RPC
   U->>CLI: agent-os daemon start
   CLI->>S: Lifecycle.acquire, removes stale socket and pid
-  S->>S: Projector.verify (hash chain + replay), Backup.restore if corrupt
+  S->>S: Projector.verify (integrity_check + replay), Backup.restore if corrupt
   S->>S: ForgeConnector.ensureOnStart, starts the managed Gitea if stopped
   S->>S: Claims.expireStale, records task.released expired
   S->>S: Reconciler.reconcile, adopts PRs the log missed
@@ -359,7 +359,7 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 - Every secret is `Redacted` in every type, so logs and errors print `<redacted>`.
 - A secret never goes into events, logs, `forge.json`, the forge, a plain CLI flag, or a
   command argument (the local token is read from `docker exec` stdout).
-- Least privilege: tokens get only `write:repository`, `write:issue`, `read:user`.
+- Least privilege: tokens get only `write:repository`, `read:user`.
 - HTTP calls keep `Authorization` in Effect's redacted header names.
 - `forge disconnect` removes the token from the store.
 
@@ -715,7 +715,7 @@ sequenceDiagram
   P->>S: IdGenerator.make project
   P->>S: DeviceGuard.linkProject: make .agent-os/, git exclude, link in ~/.agent-os/projects
   P->>S: ProjectStore.save: id, name, forge owner/name/branch
-  Note over P,S: ledger seam (part 2): EventStore.open state.sqlite, EventStore.init, Backup.schedule
+  Note over P,S: ledger seam (part 2): EventStore.init (state.sqlite)
   opt repo absent
     P->>F: ForgeApi.createRepo name, private, default branch = current branch
   end
@@ -874,6 +874,8 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 Rules:
 
 - Every state change goes through `EventLog.record` (append, project, outbox: one transaction).
+- A live Layer holds only what a current use case calls: no stubs for later slices, nothing for
+  Phase 2 ([core-state.md](core-state.md), "Cleanup").
 - `Planner` and `RequirementCompiler` record nothing; the use cases record their output.
 - Ports have a fake Layer for tests and the simulation suite before a live Layer.
 - Each guard has its own typed error. There is no global `--force`.
@@ -886,7 +888,7 @@ Rules:
 | 2 Acyclic graph             | `Planner`, `Projector`                                               |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                        |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                           |
-| 5 Append-only, hash-chained | `EventStore` (SQLite triggers), `Projector.verify`                   |
+| 5 Append-only               | `EventStore` (SQLite triggers), `Projector.verify`                   |
 | 6 Deterministic replay      | `Projector.verify`, `IdGenerator` as a service                       |
 | 7 Discarded means frozen    | `ChangeManager`, `Projector`                                         |
 | 8 Open questions block      | `ProjectState.readyTasks`                                            |
@@ -899,7 +901,7 @@ Rules:
    RPC and CLI. See "Slice 2: forge connection". The `ForgeApi` port (fake + Gitea) comes in the
    slice that first calls it (`getRepo`, `createRepo` in slice 3, PRs in slice 6; no issues).
 3. Init. Part 1: `Projects`, `ProjectStore`, `Git` (root, remote, push), `ForgeApi` (repo); see
-   "Slice 3 part 1: init a project". Part 2: SQLite `EventStore` (hash-chained),
+   "Slice 3 part 1: init a project". Part 2: SQLite `EventStore`,
    `EventLog`, `Projector`, `Backup`; see [core-state.md](core-state.md).
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
 5. Requirement and discussion.
@@ -915,4 +917,3 @@ Rules:
 - Phase 2: claim settling between devices, and signing and key model. Decide in Phase 2.
 - `CompiledRequirement` fields are a draft until the decomposition evals.
 - Which agent first: `claude-agent-acp` or `codex-acp`.
-- Drop the `write:issue` token scope, now that the Core opens no issues (code change, later).

@@ -1,6 +1,6 @@
-import type { EventBody, EventId, InvalidEvent, ProjectId, SignedEvent } from "@agent-os/domain"
+import type { EventBody, EventId, LedgerEvent, ProjectId } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { EventConflict, EventStoreError, KeyStoreError } from "./Errors.ts"
+import type { RecordError } from "./RecordError.ts"
 
 export interface RecordOptions {
   readonly project: ProjectId
@@ -12,7 +12,7 @@ export interface RecordOptions {
 
 /**
  * Application entry to the ledger. Every state change in the Core goes through `record`:
- * fill the header, validate, sign, append to the EventStore, then apply to the projections.
+ * fill the header, validate, append to the EventStore, then apply to the projections.
  */
 export class EventLog extends Context.Service<
   EventLog,
@@ -20,6 +20,6 @@ export class EventLog extends Context.Service<
     readonly record: (
       body: EventBody,
       options: RecordOptions,
-    ) => Effect.Effect<SignedEvent, InvalidEvent | KeyStoreError | EventStoreError | EventConflict>
+    ) => Effect.Effect<LedgerEvent, RecordError>
   }
 >()("@agent-os/daemon/ledger/EventLog") {}

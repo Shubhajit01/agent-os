@@ -170,13 +170,6 @@ describe("GiteaForgeApiLive", () => {
       _tag: "ForgeNotConnected",
     })
   })
-
-  test("issue and PR calls fail until slice 6", async () => {
-    const e = failure(
-      await run(saved("good"), (api) => api.getPullRequest({ owner: "a", name: "b" }, 1)),
-    )
-    expect(e).toMatchObject({ _tag: "ForgeApiError", operation: "getPullRequest" })
-  })
 })
 
 describe("toForgeApiError", () => {

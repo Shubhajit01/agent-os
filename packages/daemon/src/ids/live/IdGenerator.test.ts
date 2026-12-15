@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { AgentId, EventId, IdPrefix, KeyId, ProjectId, TaskId } from "@agent-os/domain"
+import { AgentId, EventId, IdPrefix, ProjectId, TaskId } from "@agent-os/domain"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import fc from "fast-check"
@@ -38,14 +38,12 @@ describe("IdGeneratorLive", () => {
       return {
         task: yield* ids.make("task"),
         project: yield* ids.make("project"),
-        key: yield* ids.make("key"),
         agent: yield* ids.make("agent"),
       }
     })
     const out = await Effect.runPromise(program.pipe(Effect.provide(IdGeneratorLive)))
     expect(Schema.is(TaskId)(out.task)).toBe(true)
     expect(Schema.is(ProjectId)(out.project)).toBe(true)
-    expect(Schema.is(KeyId)(out.key)).toBe(true)
     expect(Schema.is(AgentId)(out.agent)).toBe(true)
     expect(out.task.startsWith(`${IdPrefix.task}_`)).toBe(true)
   })

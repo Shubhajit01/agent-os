@@ -12,11 +12,6 @@ export class PushRejected extends Schema.TaggedError<PushRejected>()("PushReject
   ref: Schema.String,
 }) {}
 
-export interface Worktree {
-  readonly path: string
-  readonly branch: string
-}
-
 /**
  * HTTP credentials for one git call to the forge. The live Layer gives them to git through
  * environment variables (`GIT_CONFIG_COUNT`, `http.extraHeader`), never in the remote URL,
@@ -54,22 +49,6 @@ export class Git extends Context.Service<
     ) => Effect.Effect<Option.Option<string>, GitError>
     /** Adds the remote. The caller checks `remoteUrl` first; this never changes a remote. */
     readonly addRemote: (repo: string, name: string, url: string) => Effect.Effect<void, GitError>
-    /** Each attempt runs in its own worktree on branch `agent-os/<task>/<attempt>`. */
-    readonly addWorktree: (input: {
-      readonly repo: string
-      readonly branch: string
-      readonly from: string
-      readonly path: string
-    }) => Effect.Effect<Worktree, GitError>
-    readonly removeWorktree: (repo: string, path: string) => Effect.Effect<void, GitError>
-    readonly commitsSince: (
-      worktree: string,
-      base: string,
-    ) => Effect.Effect<ReadonlyArray<string>, GitError>
-    readonly changedFiles: (
-      worktree: string,
-      base: string,
-    ) => Effect.Effect<ReadonlyArray<string>, GitError>
     /**
      * Pushes refspecs to a remote. Never with `--force`: a refspec with `+` is a defect.
      * A non-fast-forward fails with `PushRejected`, so a push never removes commits on the forge.

@@ -25,8 +25,8 @@ export const GITEA_IMAGE = "docker.gitea.com/gitea:1.26.4-rootless"
 export const CONTAINER_NAME = "agent-os-gitea"
 /** The Gitea admin user that owns Agent OS tokens. */
 export const GITEA_USER = "agent-os"
-/** Least privilege: what Agent OS needs to make repos, issues and PRs, and to read its user. */
-export const TOKEN_SCOPES = ["write:repository", "write:issue", "read:user"] as const
+/** Least privilege: what Agent OS needs to make repos and PRs, and to read its user. */
+export const TOKEN_SCOPES = ["write:repository", "read:user"] as const
 
 export interface GiteaContainerOptions {
   /** Container name. Default `agent-os-gitea`. Tests use another name. */
