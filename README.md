@@ -1,7 +1,9 @@
 # Agent OS
 
 Requirements in, software out. A local daemon compiles requirements into a task graph and
-runs coding agents (over ACP) on it. A forge (Phase 1: a local Gitea) is the source of truth.
+runs coding agents (over ACP) on it. The daemon keeps Core state (tasks, questions, claims) in a
+local SQLite event log; a forge (Phase 1: a local Gitea) keeps the code and the PRs. See
+[docs/core-state.md](docs/core-state.md).
 
 Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md).
 
