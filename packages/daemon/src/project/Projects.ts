@@ -60,8 +60,8 @@ export type InitError =
  * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator`, `DeviceGuard` and `ProjectStore`.
  * Flows: docs/daemon-plan.md, "Slice 3 part 1: init a project".
  *
- * Part 2 (Core state, docs/core-state.md) adds its steps to `init` where the plan marks the
- * seam: `EventStore.init`. The interface does not change for that, only the error union grows.
+ * The Core state (docs/core-state.md) adds no step to `init`: it is one file in `~/.agent-os/`,
+ * made when the daemon starts.
  */
 export class Projects extends Context.Service<
   Projects,

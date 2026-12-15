@@ -6,7 +6,7 @@ import type {
   RequirementText,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { RecordError } from "../ledger/index.ts"
+import type { ChangeError } from "../state/index.ts"
 
 /**
  * Journey steps 6 and 10. `add` records `requirement.created`; `revise` records
@@ -19,12 +19,12 @@ export class Requirements extends Context.Service<
     readonly add: (
       project: ProjectId,
       text: RequirementText,
-    ) => Effect.Effect<Requirement, RecordError>
+    ) => Effect.Effect<Requirement, ChangeError>
     readonly revise: (
       project: ProjectId,
       id: RequirementId,
       text: RequirementText,
-    ) => Effect.Effect<Requirement, RequirementNotFound | RecordError>
+    ) => Effect.Effect<Requirement, RequirementNotFound | ChangeError>
     readonly list: (project: ProjectId) => Effect.Effect<ReadonlyArray<Requirement>>
   }
 >()("@agent-os/daemon/requirement/Requirements") {}

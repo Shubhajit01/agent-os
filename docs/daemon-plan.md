@@ -2,7 +2,7 @@
 
 Status: slices 1, 2 and 3 part 1 are live. Slice 3 part 2 (Core state) is designed in
 [core-state.md](core-state.md) (owner decision, 2026-12-15): the daemon owns Core state in a
-SQLite event log; the forge holds code and PRs only.
+plain SQLite tables in one file, `~/.agent-os/agent-os.sqlite`; the forge holds code and PRs only.
 The owner approves the interfaces before any Layer is written.
 
 ## Workflow (owner's rule)
@@ -50,9 +50,9 @@ Each flow is one thing a user does. It shows the CLI command, the RPC it calls o
 | 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                              |
 | 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
 
-In every flow, a write goes through `EventLog.record`: one SQLite transaction that checks the
-schema, appends the event, applies it to the projections and writes any outbox
-rows ([core-state.md](core-state.md)). The flows show it as one step.
+In every flow, a write goes through `Store.apply`: one SQLite transaction that checks the
+change against the current rows, updates the tables and appends one `history` row
+([core-state.md](core-state.md)). The flows show it as one step.
 
 ### 1. First-time setup
 
@@ -87,7 +87,7 @@ sequenceDiagram
   CLI->>D: project.init path
   D->>S: Projects.init: Git.repoRoot, IdGenerator, DeviceGuard.linkProject, ProjectStore.save
   D->>S: ForgeApi.getRepo, createRepo, Git.addRemote, Git.push
-  Note over D,S: details in "Slice 3 part 1: init a project"; part 2 adds the ledger
+  Note over D,S: details in "Slice 3 part 1: init a project"
   D-->>CLI: ProjectSummary prj_ id
   U->>CLI: agent-os agent add claude
   CLI->>D: agent.add claude-agent-acp
@@ -108,17 +108,17 @@ sequenceDiagram
   U->>CLI: agent-os req add "Add login with email"
   CLI->>D: requirement.add project, text
   D->>S: Requirements.add
-  S->>S: EventLog.record requirement.created
+  S->>S: Store.apply requirement.created
   D-->>CLI: Requirement req_ id, status draft
   CLI-->>U: Added req_..., compiling
   Note over BG: runs after the reply
   BG->>S: RequirementCompiler.compile via AgentRuntime
   alt not clear
-    BG->>S: Discussions.open, EventLog.record discussion.opened
+    BG->>S: Discussions.open, Store.apply discussion.opened
     Note over U: status blocked, see flow 4
   else clear
-    BG->>S: EventLog.record requirement.compiled
-    BG->>S: Planner.plan, EventLog.record task.planned per task
+    BG->>S: Store.apply requirement.compiled
+    BG->>S: Planner.plan, Store.apply task.planned per task
     BG->>S: Scheduler.tick, see flow 5
   end
 ```
@@ -133,15 +133,15 @@ sequenceDiagram
   participant S as Services
   U->>CLI: agent-os req list
   CLI->>D: requirement.list project
-  D->>S: ProjectState.requirements
+  D->>S: Store.requirements
   D-->>CLI: id, text, status, version per requirement
   CLI-->>U: table of requirements
   U->>CLI: agent-os req show req_...
   CLI->>D: requirement.get project, requirement
-  D->>S: ProjectState.requirement
-  D->>S: ProjectState.tasks, filter by requirement
-  D->>S: ProjectState.openDiscussions, filter by requirement
-  D->>S: ProjectState.prLink per task
+  D->>S: Store.requirement
+  D->>S: Store.tasks, filter by requirement
+  D->>S: Store.openDiscussions, filter by requirement
+  D->>S: task rows carry pr_number, pr_url
   D-->>CLI: RequirementDetail
   CLI-->>U: status, progress done of total, open questions, tasks with PR links
 ```
@@ -157,12 +157,12 @@ sequenceDiagram
   participant BG as Background work
   U->>CLI: agent-os discuss
   CLI->>D: discussion.list project
-  D->>S: ProjectState.openDiscussions
+  D->>S: Store.openDiscussions
   D-->>CLI: question, requirement, blocked tasks
   U->>CLI: agent-os discuss answer dsc_... "Use magic links"
   CLI->>D: discussion.answer project, discussion, answer
   D->>S: Discussions.answer
-  S->>S: EventLog.record discussion.resolved
+  S->>S: Store.apply discussion.resolved
   D-->>CLI: Discussion resolved
   BG->>S: RequirementCompiler.compile again, with the answer
   Note over BG: then as flow 2: compile, plan, run
@@ -178,21 +178,21 @@ sequenceDiagram
   participant D as Daemon RPC
   participant S as Services
   participant BG as Scheduler loop
-  BG->>S: ProjectState.readyTasks
-  BG->>S: Claims.claim, EventLog.record task.claimed
-  BG->>S: TaskRunner.run: Git.addWorktree, AgentRuntime.open
+  BG->>S: Store.readyTasks
+  BG->>S: Store.claim (task.claimed, attempts + 1)
+  BG->>S: TaskRunner.run on agent-os/<task>: Git.addWorktree, AgentRuntime.open
   BG->>S: RunLog.write per agent update
   U->>CLI: agent-os tasks
   CLI->>D: task.list project
-  D->>S: ProjectState.tasks
+  D->>S: Store.tasks
   D-->>CLI: id, title, status, attempt
   U->>CLI: agent-os logs tsk_...
   CLI->>D: task.logs project, task
-  D->>S: RunLog.follow attempt
+  D->>S: RunLog.follow task, attempt
   D-->>CLI: stream of RunLogLine
   CLI-->>U: live agent output
-  BG->>S: EventLog.record task.verified with outbox OpenPullRequest
-  BG->>S: Outbox.drain: findPullRequestByBranch, openPullRequest, record pr.linked
+  BG->>S: Store.apply task.verified
+  BG->>S: Reconciler: findPullRequestByBranch, openPullRequest if none, apply pr.linked
   Note over U: task status in_review, see flow 6
 ```
 
@@ -208,9 +208,9 @@ sequenceDiagram
   participant D as Daemon RPC
   U->>F: review the PR, merge it
   BG->>S: Reconciler.reconcile
-  S->>S: ForgeApi.listPullRequests for in_review tasks
+  S->>S: ForgeApi.getPullRequest for in_review tasks
   S->>S: Git.isAncestor merge commit, default branch
-  S->>S: EventLog.record task.done merged
+  S->>S: Store.apply task.done merged
   Note over S: tasks that depend on it become ready
   U->>CLI: agent-os req show req_...
   CLI->>D: requirement.get
@@ -229,11 +229,11 @@ sequenceDiagram
   U->>CLI: agent-os req edit req_... "Login with email and Google"
   CLI->>D: requirement.revise project, requirement, text
   D->>S: Requirements.revise
-  S->>S: EventLog.record requirement.revised, version + 1
+  S->>S: Store.apply requirement.revised, version + 1
   D-->>CLI: Requirement, new version
   BG->>S: ChangeManager.replaceSubtree
-  S->>S: collect finished work, EventLog.record subtree.discarded
-  Note over S: old unfinished tasks are frozen, done work is kept
+  S->>S: Store.transaction: task.discarded per unfinished task
+  Note over S: discarded tasks never change again, done work is kept
   BG->>S: compile and plan again, as flow 2
 ```
 
@@ -247,11 +247,11 @@ sequenceDiagram
   participant D as Daemon RPC
   U->>CLI: agent-os daemon start
   CLI->>S: Lifecycle.acquire, removes stale socket and pid
-  S->>S: Projector.verify (integrity_check + replay), Backup.restore if corrupt
+  S->>S: Store opens ~/.agent-os/agent-os.sqlite, copies it, then migrates if needed
   S->>S: ForgeConnector.ensureOnStart, starts the managed Gitea if stopped
-  S->>S: Claims.expireStale, records task.released expired
-  S->>S: Reconciler.reconcile, adopts PRs the log missed
-  S->>S: Outbox.drain, Scheduler.start
+  S->>S: Store.expireStale, applies task.released
+  S->>S: Reconciler.reconcile: PRs for verified tasks, merges
+  S->>S: Scheduler.start
   U->>CLI: agent-os status
   CLI->>D: daemon.status
   D-->>CLI: running, uptime
@@ -268,7 +268,7 @@ sequenceDiagram
   U->>CLI: agent-os daemon stop
   CLI->>D: daemon.shutdown
   D->>S: Lifecycle.requestShutdown
-  S->>S: Scheduler.stop, Claims.release running attempts
+  S->>S: Scheduler.stop, Store.apply task.released for running tasks
   S->>S: remove pid and socket
   CLI-->>U: Daemon stopped
 ```
@@ -279,19 +279,19 @@ sequenceDiagram
 stateDiagram-v2
   [*] --> planned: task.planned
   planned --> claimed: task.claimed
-  claimed --> planned: task.released or lease expired
-  claimed --> running: agent started (not an event)
-  running --> planned: task.released expired or failed
+  claimed --> planned: task.released (lease expired)
+  claimed --> running: agent started (not a change)
+  running --> planned: task.released (attempt gave up)
   running --> verified: task.verified
   verified --> in_review: pr.linked
   running --> done: task.done no-change
   running --> failed: task.failed
   in_review --> done: task.done merged
-  planned --> discarded: subtree.discarded
-  claimed --> discarded: subtree.discarded
-  running --> discarded: subtree.discarded
-  verified --> discarded: subtree.discarded
-  in_review --> discarded: subtree.discarded
+  planned --> discarded: task.discarded
+  claimed --> discarded: task.discarded
+  running --> discarded: task.discarded
+  verified --> discarded: task.discarded
+  in_review --> discarded: task.discarded
   done --> [*]
   failed --> [*]
   discarded --> [*]
@@ -357,7 +357,7 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
   The choice is saved in `~/.agent-os/secret-backend.json`. The daemon never falls back on its
   own: without consent it fails with `SecretStoreUnavailable` and the CLI says what to do.
 - Every secret is `Redacted` in every type, so logs and errors print `<redacted>`.
-- A secret never goes into events, logs, `forge.json`, the forge, a plain CLI flag, or a
+- A secret never goes into the Core state, logs, `forge.json`, the forge, a plain CLI flag, or a
   command argument (the local token is read from `docker exec` stdout).
 - Least privilege: tokens get only `write:repository`, `read:user`.
 - HTTP calls keep `Authorization` in Effect's redacted header names.
@@ -599,7 +599,9 @@ Goal: in a git repo, `agent-os init` registers the repo as a project on this dev
 connects it to the forge: the forge has a repo with the same commits, and the local repo has a
 git remote to it. Later slices open PRs there (no issues: see core-state.md).
 
-Not in this part: the Core state event log. That is part 2 ([core-state.md](core-state.md)). The flows below mark the place where part 2 adds its steps ("ledger seam").
+Not in this part: the Core state. That is part 2 ([core-state.md](core-state.md)). It adds no
+step to init. A later PR moves the project record out of the clone (core-state.md, "Init
+changes").
 
 ### What the user does
 
@@ -634,8 +636,9 @@ command to run: `agent-os init --name app-2`, or `--yes` to take the suggestion,
 | Token          | unchanged: OS secret manager (slice 2)                          | not written by init          |
 
 The project ID is in the repo folder, not in `~/.agent-os`. So `projects forget`, then `init`,
-gives the same ID. Part 2 adds `state.sqlite` next to `project.json`, with a backup copy in
-`~/.agent-os/backups/<id>/`. A second device gets the project through the Phase 2 server.
+gives the same ID. The Core state is not here: it is in `~/.agent-os/agent-os.sqlite`, and a
+later PR moves `project.json` out of the clone too. A second device gets the project through the
+Phase 2 server.
 
 ### Secrets
 
@@ -715,7 +718,6 @@ sequenceDiagram
   P->>S: IdGenerator.make project
   P->>S: DeviceGuard.linkProject: make .agent-os/, git exclude, link in ~/.agent-os/projects
   P->>S: ProjectStore.save: id, name, forge owner/name/branch
-  Note over P,S: ledger seam (part 2): EventStore.init (state.sqlite)
   opt repo absent
     P->>F: ForgeApi.createRepo name, private, default branch = current branch
   end
@@ -832,67 +834,62 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 
 ## Packages
 
-| Package              | Holds                                                                |
-| -------------------- | -------------------------------------------------------------------- |
-| `@agent-os/domain`   | IDs, models, the event schemas, domain errors. Pure `effect/Schema`. |
-| `@agent-os/protocol` | `DaemonRpcs`: the local API (`effect/rpc`), grouped by journey step. |
-| `@agent-os/daemon`   | One folder per module (below); layout in `folder-layout.md`.         |
+| Package              | Holds                                                                 |
+| -------------------- | --------------------------------------------------------------------- |
+| `@agent-os/domain`   | IDs, models, the change schemas, domain errors. Pure `effect/Schema`. |
+| `@agent-os/protocol` | `DaemonRpcs`: the local API (`effect/rpc`), grouped by journey step.  |
+| `@agent-os/daemon`   | One folder per module (below); layout in `folder-layout.md`.          |
 
 ## Modules and services
 
-| Module      | Service                                   | Kind                           | Journey  | Slice |
-| ----------- | ----------------------------------------- | ------------------------------ | -------- | ----- |
-| device      | `Home`, `DeviceGuard`, `DeviceIdentity`   | infra                          | 1, 2     | 1     |
-| ids         | `IdGenerator`                             | infra                          | all      | 1     |
-| lifecycle   | `Lifecycle`, `DaemonProcess`, `ToolProbe` | infra                          | 1, 2, 11 | 1     |
-| rpc         | `DaemonClient` (+ transports)             | port (Unix socket, later WS)   | all      | 1     |
-| secrets     | `SecretStore`                             | infra (device-only secrets)    | 3        | 2     |
-| forge       | `ForgeConnector`                          | use case                       | 3        | 2     |
-| forge       | `ForgeConnectionStore`                    | infra (`forge.json` + token)   | 3        | 2     |
-| forge       | `ForgeHealthCheck`                        | port (Gitea HTTP API)          | 3        | 2     |
-| forge       | `LocalForgeContainer`                     | port (docker CLI)              | 3        | 2     |
-| forge       | `ForgeApi`                                | port (fake, Gitea, GitHub)     | 3, 8, 9  | 2     |
-| forge       | `Outbox`                                  | infra                          | 8, 9, 11 | 6     |
-| git         | `Git`                                     | port (git CLI)                 | 4, 8     | 3, 6  |
-| ledger      | `EventStore`                              | infra (SQLite `events` table)  | 4, 11    | 3     |
-| ledger      | `EventLog`                                | use case: the only write path  | all      | 3     |
-| state       | `Projector`, `ProjectState`               | read model (SQLite)            | all      | 3     |
-| state       | `Backup`                                  | infra (copy outside the clone) | 4, 11    | 3     |
-| project     | `Projects`                                | use case                       | 4        | 3     |
-| project     | `ProjectStore`                            | infra (`project.json`, links)  | 4        | 3     |
-| agent       | `Agents`                                  | use case                       | 5        | 4     |
-| agent       | `AgentRuntime`                            | port (fake, ACP)               | 5, 6, 8  | 4     |
-| agent       | `RunLog`                                  | infra (local only)             | 8        | 6     |
-| requirement | `Requirements`, `Discussions`             | use case                       | 6, 7, 10 | 5     |
-| requirement | `RequirementCompiler`                     | domain service (via agent)     | 6        | 5     |
-| planning    | `Planner`                                 | domain service (via agent)     | 8        | 6     |
-| planning    | `ChangeManager`                           | use case                       | 10       | 8     |
-| execution   | `Claims`                                  | use case                       | 8, 11    | 6     |
-| execution   | `TaskRunner`, `Scheduler`                 | use case                       | 8        | 6     |
-| execution   | `Reconciler`                              | use case                       | 9, 11    | 7     |
+| Module      | Service                                   | Kind                          | Journey  | Slice |
+| ----------- | ----------------------------------------- | ----------------------------- | -------- | ----- |
+| device      | `Home`, `DeviceGuard`, `DeviceIdentity`   | infra                         | 1, 2     | 1     |
+| ids         | `IdGenerator`                             | infra                         | all      | 1     |
+| lifecycle   | `Lifecycle`, `DaemonProcess`, `ToolProbe` | infra                         | 1, 2, 11 | 1     |
+| rpc         | `DaemonClient` (+ transports)             | port (Unix socket, later WS)  | all      | 1     |
+| secrets     | `SecretStore`                             | infra (device-only secrets)   | 3        | 2     |
+| forge       | `ForgeConnector`                          | use case                      | 3        | 2     |
+| forge       | `ForgeConnectionStore`                    | infra (`forge.json` + token)  | 3        | 2     |
+| forge       | `ForgeHealthCheck`                        | port (Gitea HTTP API)         | 3        | 2     |
+| forge       | `LocalForgeContainer`                     | port (docker CLI)             | 3        | 2     |
+| forge       | `ForgeApi`                                | port (fake, Gitea, GitHub)    | 3, 8, 9  | 2     |
+| git         | `Git`                                     | port (git CLI)                | 4, 8     | 3, 6  |
+| state       | `Store`                                   | infra (one SQLite file)       | all      | 3     |
+| project     | `Projects`                                | use case                      | 4        | 3     |
+| project     | `ProjectStore`                            | infra (`project.json`, links) | 4        | 3     |
+| agent       | `Agents`                                  | use case                      | 5        | 4     |
+| agent       | `AgentRuntime`                            | port (fake, ACP)              | 5, 6, 8  | 4     |
+| agent       | `RunLog`                                  | infra (local only)            | 8        | 6     |
+| requirement | `Requirements`, `Discussions`             | use case                      | 6, 7, 10 | 5     |
+| requirement | `RequirementCompiler`                     | domain service (via agent)    | 6        | 5     |
+| planning    | `Planner`                                 | domain service (via agent)    | 8        | 6     |
+| planning    | `ChangeManager`                           | use case                      | 10       | 8     |
+| execution   | `TaskRunner`, `Scheduler`                 | use case                      | 8        | 6     |
+| execution   | `Reconciler`                              | use case                      | 9, 11    | 7     |
 
 Rules:
 
-- Every state change goes through `EventLog.record` (append, project, outbox: one transaction).
+- Every state change goes through `Store.apply` (tables and `history`: one transaction).
 - A live Layer holds only what a current use case calls: no stubs for later slices, nothing for
   Phase 2 ([core-state.md](core-state.md), "Cleanup").
-- `Planner` and `RequirementCompiler` record nothing; the use cases record their output.
+- `Planner` and `RequirementCompiler` write nothing; the use cases apply their output.
 - Ports have a fake Layer for tests and the simulation suite before a live Layer.
 - Each guard has its own typed error. There is no global `--force`.
 
 ## Invariants and where they are enforced
 
-| Invariant                   | Service                                                              |
-| --------------------------- | -------------------------------------------------------------------- |
-| 1 One live claim            | `Claims`                                                             |
-| 2 Acyclic graph             | `Planner`, `Projector`                                               |
-| 3 Traceable tasks           | `task.planned` schema (requirement + version)                        |
-| 4 One task, one result      | `TaskRunner`, `Reconciler`                                           |
-| 5 Append-only               | `EventStore` (SQLite triggers), `Projector.verify`                   |
-| 6 Deterministic replay      | `Projector.verify`, `IdGenerator` as a service                       |
-| 7 Discarded means frozen    | `ChangeManager`, `Projector`                                         |
-| 8 Open questions block      | `ProjectState.readyTasks`                                            |
-| 9 No duplicate side effects | `Outbox` (same transaction), `findPullRequestByBranch`, `Reconciler` |
+| Invariant                   | Service                                                          |
+| --------------------------- | ---------------------------------------------------------------- |
+| 1 One live claim            | `Store.claim`                                                    |
+| 2 Acyclic graph             | `Planner`, `Store.apply`                                         |
+| 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
+| 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
+| 5 History kept              | `history` (append-only trigger)                                  |
+| 6 Deterministic             | `IdGenerator` and `Clock` as services; no replay                 |
+| 7 Discarded means frozen    | `ChangeManager`, `Store.apply` (final statuses)                  |
+| 8 Open questions block      | `Store.readyTasks`                                               |
+| 9 No duplicate side effects | `Reconciler`: `findPullRequestByBranch` before `openPullRequest` |
 
 ## Slices (implementation order, after approval)
 
@@ -901,11 +898,11 @@ Rules:
    RPC and CLI. See "Slice 2: forge connection". The `ForgeApi` port (fake + Gitea) comes in the
    slice that first calls it (`getRepo`, `createRepo` in slice 3, PRs in slice 6; no issues).
 3. Init. Part 1: `Projects`, `ProjectStore`, `Git` (root, remote, push), `ForgeApi` (repo); see
-   "Slice 3 part 1: init a project". Part 2: SQLite `EventStore`,
-   `EventLog`, `Projector`, `Backup`; see [core-state.md](core-state.md).
+   "Slice 3 part 1: init a project". Part 2: `Store` (plain SQLite tables); see
+   [core-state.md](core-state.md).
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
 5. Requirement and discussion.
-6. Plan and run (walking skeleton on fakes): `Planner`, `Claims`, `Scheduler`, `TaskRunner`, `Outbox`, `RunLog`.
+6. Plan and run (walking skeleton on fakes): `Planner`, `Scheduler`, `TaskRunner`, `RunLog`.
 7. Review and merge: `Reconciler`.
 8. Change: `ChangeManager`.
 9. Crash and upgrade: start-up recovery, seeded simulation of all 9 invariants.

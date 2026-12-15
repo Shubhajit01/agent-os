@@ -1,4 +1,4 @@
-import { type EventId, type IdKind, IdPrefix } from "@agent-os/domain"
+import { type IdKind, IdPrefix } from "@agent-os/domain"
 import { Clock, Effect, Layer, Random } from "effect"
 import { monotonicFactory, type PRNG } from "ulid"
 import { IdGenerator } from "../IdGenerator.ts"
@@ -19,7 +19,6 @@ export const makeIdGenerator = (prng?: PRNG) =>
     const next = Effect.map(Clock.currentTimeMillis, (now) => factory(Math.max(1, Math.floor(now))))
 
     return IdGenerator.of({
-      eventId: next as Effect.Effect<EventId>,
       make: <K extends IdKind>(kind: K) =>
         Effect.map(next, (ulid) => `${IdPrefix[kind]}_${ulid}` as const),
     })
@@ -30,7 +29,7 @@ export const IdGeneratorLive = Layer.effect(IdGenerator, makeIdGenerator())
 
 /**
  * A deterministic IdGenerator for tests and the simulation suite. The same seed and
- * the same clock (use `TestClock`) give the same IDs, so replay is deterministic.
+ * the same clock (use `TestClock`) give the same IDs, so runs are deterministic.
  */
 export const IdGeneratorSeeded = (seed: string | number) =>
   Layer.effect(

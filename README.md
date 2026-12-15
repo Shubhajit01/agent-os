@@ -2,7 +2,7 @@
 
 Requirements in, software out. A local daemon compiles requirements into a task graph and
 runs coding agents (over ACP) on it. The daemon keeps Core state (tasks, questions, claims) in a
-local SQLite event log; a forge (Phase 1: a local Gitea) keeps the code and the PRs. See
+one local SQLite file (`~/.agent-os/agent-os.sqlite`, plain tables); a forge (Phase 1: a local Gitea) keeps the code and the PRs. See
 [docs/core-state.md](docs/core-state.md).
 
 Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md).
@@ -14,7 +14,7 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 | 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                   |
 | 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent |
 | 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                          |
-| 3 (ledger) to 9     | Interfaces only (see the plan)                                                                             |
+| 3 (Core state) to 9 | Interfaces only (see the plan)                                                                             |
 
 ## Use the CLI
 

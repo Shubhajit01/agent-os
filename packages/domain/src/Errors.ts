@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { DeviceId, DiscussionId, EventId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
+import { DeviceId, DiscussionId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
 import { TaskStatus } from "./Task.ts"
 
 /** Domain errors. Each guard has its own error; there is no global bypass. */
@@ -38,13 +38,11 @@ export class CycleDetected extends Schema.TaggedError<CycleDetected>()("CycleDet
   path: Schema.Array(TaskId),
 }) {}
 
-/** Invariant 7: a discarded task never changes again. */
-export class TaskFrozen extends Schema.TaggedError<TaskFrozen>()("TaskFrozen", {
-  task: TaskId,
-}) {}
-
-/** Invariant 5: every event is schema-valid and signed. */
-export class InvalidEvent extends Schema.TaggedError<InvalidEvent>()("InvalidEvent", {
-  event: Schema.optionalKey(EventId),
+/**
+ * A change that does not fit its schema or the current rows: for example a task that does not
+ * exist, or a task in a final status (`done`, `failed`, `discarded`: invariant 7).
+ */
+export class InvalidChange extends Schema.TaggedError<InvalidChange>()("InvalidChange", {
+  change: Schema.String,
   reason: Schema.String,
 }) {}

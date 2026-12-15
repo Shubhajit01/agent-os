@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { DeviceId, UserId } from "./Ids.ts"
 
-/** Who caused an event: a person, or a daemon acting for the Core. */
+/** Who made a change: a person, or a daemon acting for the Core. */
 export const Actor = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("user"), id: UserId }),
   Schema.Struct({ kind: Schema.Literal("daemon"), id: DeviceId }),
