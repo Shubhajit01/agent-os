@@ -39,8 +39,8 @@ export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRem
 }) {}
 
 /** The `projects` table cannot be read or written, or a row is not valid. */
-export class ProjectStoreError extends Schema.TaggedError<ProjectStoreError>()(
-  "ProjectStoreError",
+export class ProjectRegistryError extends Schema.TaggedError<ProjectRegistryError>()(
+  "ProjectRegistryError",
   { reason: Schema.String },
 ) {}
 

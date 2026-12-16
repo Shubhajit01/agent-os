@@ -3,7 +3,7 @@ import { ApiError } from "@agent-os/protocol"
 import { explainApiError } from "./Explain.ts"
 
 describe("explainApiError", () => {
-  test.each(["StateError", "ProjectStoreError"])(
+  test.each(["StateError", "ProjectRegistryError"])(
     "%s: the database, the reason, the next step",
     (code) => {
       const text = explainApiError(

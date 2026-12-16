@@ -54,7 +54,7 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return `This repo is already a project (${error.message}). It cannot get another name or forge repo.`
     case "ProjectNotFound":
       return "No project with this ID on this device. See: agent-os projects"
-    case "ProjectStoreError":
+    case "ProjectRegistryError":
     case "StateError":
       return `Cannot read or write the Agent OS database (${root}/agent-os.sqlite): ${error.message}\n${DATABASE_NEXT_STEP}`
     case "ForgeApiError":

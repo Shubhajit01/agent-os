@@ -25,7 +25,7 @@ import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { DeviceIdentity } from "../../device/index.ts"
 import type { ChangeError } from "../ChangeError.ts"
 import type { StateError } from "../Errors.ts"
-import { Store } from "../Store.ts"
+import { ProjectStateStore } from "../ProjectStateStore.ts"
 import {
   CompiledColumn,
   DiscussionFromRow,
@@ -67,9 +67,9 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
 
 /**
  * Deletes every Core state row of the project, history included: the only path that may delete
- * history rows (the `forgetting` gate). Not a Store call: `ProjectStore.forget` runs it in the
+ * history rows (the `forgetting` gate). Not a ProjectStateStore call: `ProjectRegistry.forget` runs it in the
  * transaction that deletes the project row, so a project and its state go together.
- * Lint (`forget-via-project-store`) allows no other caller.
+ * Lint (`forget-via-project-registry`) allows no other caller.
  */
 export const deleteProjectState = (project: ProjectId) =>
   Effect.gen(function* () {
@@ -85,13 +85,13 @@ export const deleteProjectState = (project: ProjectId) =>
   })
 
 /**
- * `Store` on the state database (`StateDatabaseSqlite`, docs/core-state.md). The schemas of
+ * `ProjectStateStore` on the state database (`StateDatabaseSqlite`, docs/core-state.md). The schemas of
  * `rows.ts` map rows to domain models both ways: `SqlSchema` decodes every query result and
  * encodes every insert with them. Each write is one transaction. Needs `SqlClient` and
  * `DeviceIdentity` (the holder of claims).
  */
-export const StoreSqlite = Layer.effect(
-  Store,
+export const ProjectStateStoreSqlite = Layer.effect(
+  ProjectStateStore,
   Effect.gen(function* () {
     const device = yield* DeviceIdentity
     const sql = yield* SqlClient.SqlClient
@@ -472,7 +472,7 @@ export const StoreSqlite = Layer.effect(
 
     const daemon: Actor = { kind: "daemon", id: device.deviceId }
 
-    return Store.of({
+    return ProjectStateStore.of({
       apply,
 
       transaction: inTransaction,

@@ -1,6 +1,6 @@
 # Core state: where it lives and how it is kept
 
-Status: design decided by the owner (2026-12-15). Live Layer: `StoreSqlite` (`state/live/`). It replaces ADR-9a to 9c
+Status: design decided by the owner (2026-12-15). Live Layer: `ProjectStateStoreSqlite` (`state/live/`). It replaces ADR-9a to 9c
 (signed per-event files on `refs/agent-os/state`).
 
 Design doc with the full comparison of the options:
@@ -60,7 +60,7 @@ that `SqlClient` and defines its row schema from its domain model (`sql/` helper
 | Table                  | Was                   | Layer                                    |
 | ---------------------- | --------------------- | ---------------------------------------- |
 | `device` (one row)     | `device.json`         | `DeviceIdentitySqlite`                   |
-| `projects`             | `projects/<id>.json`  | `ProjectStoreSqlite`                     |
+| `projects`             | `projects/<id>.json`  | `ProjectRegistrySqlite`                  |
 | `forge` (one row)      | `forge.json`          | `ForgeConnectionStoreSqlite` (no token)  |
 | `file_secrets_consent` | `secret-backend.json` | `SecretBackendChoice` (consent to files) |
 
@@ -91,7 +91,7 @@ functions. A task's `dependsOn` and `pr` come from computed columns (`TASK_COLUM
 Decision (owner, 2026-12-15): pure Effect, no Drizzle for now. Only the Drizzle 1.0 release
 candidate supports Effect 4 (`@effect/sql-drizzle` is Effect 3 only), and drizzle-kit would add
 generated SQL and snapshots for six tables. Revisit when Drizzle 1.0 with Effect 4 support is
-stable, or when the queries get more complex; the change then touches only `StoreSqlite`.
+stable, or when the queries get more complex; the change then touches only `ProjectStateStoreSqlite`.
 
 - `requirements`: `project_id`, `id`, `version`, `text`, `compiled` (JSON).
 - `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON),
@@ -100,14 +100,14 @@ stable, or when the queries get more complex; the change then touches only `Stor
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`,
   `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers
-  refuse UPDATE and DELETE, except `ProjectStore.forget`, which deletes the project record and
+  refuse UPDATE and DELETE, except `ProjectRegistry.forget`, which deletes the project record and
   all rows of the project (history included) in one transaction, for `agent-os projects forget`. A record for people, not a source of state.
 
-One write path: `Store.apply(project, change, actor)` runs one transaction. It checks the change
+One write path: `ProjectStateStore.apply(project, change, actor)` runs one transaction. It checks the change
 against the current rows, updates the tables, and appends one `history` row. A crash leaves
-all or nothing. `Store.transaction` groups several changes (a plan, a discarded subtree).
+all or nothing. `ProjectStateStore.transaction` groups several changes (a plan, a discarded subtree).
 
-Migrations run when the daemon starts. Before a migration, the Store copies the file to
+Migrations run when the daemon starts. Before a migration, the ProjectStateStore copies the file to
 `agent-os.sqlite.before-<version>`. That is the only backup. Restore is a manual file copy.
 
 ### Changes (`domain/Changes.ts`)
@@ -133,23 +133,23 @@ why a task ended; there is no reason enum.
 
 ## Invariants
 
-| #   | Invariant                 | How it holds                                                                                   |
-| --- | ------------------------- | ---------------------------------------------------------------------------------------------- |
-| 1   | One live claim            | `Store.claim` checks `claimed_by` and `lease_until` in the same transaction as `task.claimed`. |
-| 2   | Acyclic graph             | `Planner` and `Store.apply` (`task.edge.added`) refuse a cycle (`CycleDetected`).              |
-| 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                |
-| 4   | One task, one result      | One branch per task; one PR per task (`pr_number`); `task.done` names the merge commit.        |
-| 5   | History kept              | `history` is append-only (triggers); only forgetting the whole project deletes it.             |
-| 6   | Deterministic             | The tables are the state; no replay. Tests use a seeded `IdGenerator` and `TestClock`.         |
-| 7   | Discarded means frozen    | `task.discarded` is applied before the new plan; final statuses refuse all changes.            |
-| 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion.                                     |
-| 9   | No duplicate side effects | The Reconciler looks for a PR on the task branch before it opens one.                          |
+| #   | Invariant                 | How it holds                                                                                               |
+| --- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 1   | One live claim            | `ProjectStateStore.claim` checks `claimed_by` and `lease_until` in the same transaction as `task.claimed`. |
+| 2   | Acyclic graph             | `Planner` and `ProjectStateStore.apply` (`task.edge.added`) refuse a cycle (`CycleDetected`).              |
+| 3   | Traceable tasks           | `task.planned` names a requirement and version.                                                            |
+| 4   | One task, one result      | One branch per task; one PR per task (`pr_number`); `task.done` names the merge commit.                    |
+| 5   | History kept              | `history` is append-only (triggers); only forgetting the whole project deletes it.                         |
+| 6   | Deterministic             | The tables are the state; no replay. Tests use a seeded `IdGenerator` and `TestClock`.                     |
+| 7   | Discarded means frozen    | `task.discarded` is applied before the new plan; final statuses refuse all changes.                        |
+| 8   | Open questions block      | `readyTasks` leaves out tasks named by an open discussion.                                                 |
+| 9   | No duplicate side effects | The Reconciler looks for a PR on the task branch before it opens one.                                      |
 
 ## Crash windows
 
 | Crash happens                                 | State left behind       | Recovery                                                       |
 | --------------------------------------------- | ----------------------- | -------------------------------------------------------------- |
-| Inside `Store.apply`                          | Nothing (rolled back)   | None needed                                                    |
+| Inside `ProjectStateStore.apply`              | Nothing (rolled back)   | None needed                                                    |
 | After `task.claimed`, before the agent starts | Claim, no work          | Lease expires: `task.released`                                 |
 | While the agent runs                          | Branch, partial commits | Lease expires; the next attempt continues on the same branch   |
 | After `task.verified`, before the PR          | Verified, no PR         | Reconciler: no PR on the branch, so it opens one               |
@@ -166,7 +166,7 @@ why a task ended; there is no reason enum.
 ```mermaid
 sequenceDiagram
   participant U as Use case
-  participant S as Store
+  participant S as ProjectStateStore
   U->>S: apply(project, change, actor)
   S->>S: BEGIN
   S->>S: check rows (claim, cycle, final status)
@@ -180,7 +180,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant SC as Scheduler
-  participant S as Store
+  participant S as ProjectStateStore
   participant T as TaskRunner
   participant G as Git
   SC->>S: readyTasks(project)
@@ -194,7 +194,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant RC as Reconciler
-  participant S as Store
+  participant S as ProjectStateStore
   participant F as ForgeApi
   RC->>S: tasks with status verified
   RC->>F: findPullRequestByBranch(agent-os/<task>)
@@ -213,7 +213,7 @@ sequenceDiagram
   participant RC as Reconciler
   participant F as ForgeApi
   participant G as Git
-  participant S as Store
+  participant S as ProjectStateStore
   RC->>S: tasks with status in_review
   RC->>F: getPullRequest(pr_number)
   F-->>RC: merged, mergeCommit
@@ -226,7 +226,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant M as DaemonMain
-  participant S as Store
+  participant S as ProjectStateStore
   participant RC as Reconciler
   M->>S: open ~/.agent-os/agent-os.sqlite
   alt migration needed
@@ -242,9 +242,9 @@ sequenceDiagram
 repo path, forge repo, clone URL) is a row of the `projects` table. A command run in a repo
 finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
 DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
-`agent-os projects forget` calls `ProjectStore.forget`: one transaction deletes the record and
+`agent-os projects forget` calls `ProjectRegistry.forget`: one transaction deletes the record and
 all the project's rows, history included (owner, 2026-12-15 and 2026-12-16). The daemon wires
-`StoreSqlite` into `PlatformLive`.
+`ProjectStateStoreSqlite` into `PlatformLive`.
 `init --forge-repo <name>` brings the project back with a new ID.
 
 ## Product changes
@@ -283,7 +283,7 @@ per-attempt branches, `ReleaseReason`, `DiscardedWork`, `TaskFrozen`.
 
 - `domain/Changes.ts`: `Change` (the set above) and `HistoryEntry`. `Task` has the claim, PR and
   note columns; `Lease`, `AttemptId`, `EventId` are gone.
-- `state/Store`: one service: `apply`, `transaction`, `claim`, `heartbeat`, `expireStale`, and
+- `state/ProjectStateStore`: one service: `apply`, `transaction`, `claim`, `heartbeat`, `expireStale`, and
   reads (`requirement(s)`, `task(s)`, `readyTasks`, `openDiscussions`, `history`). Errors:
   `StateError`; `ChangeError` = `InvalidChange | CycleDetected | StateError`.
 - `execution/TaskRunner.run(project, task)`, `execution/Reconciler` (status-driven PRs).

@@ -16,8 +16,8 @@ import { json, nullable, row } from "../../sql/index.ts"
 /**
  * The tables as Effect Schemas: the only mapping between rows and domain models. Each decoded
  * value is a domain model (camelCase keys, absent optional fields); each encoded value is a row
- * (snake_case columns, `NULL`, JSON text). `StoreSqlite` decodes every query result and encodes
- * every insert with these, so it has no hand-written mappers. `StoreSqlite.test.ts` checks that
+ * (snake_case columns, `NULL`, JSON text). `ProjectStateStoreSqlite` decodes every query result and encodes
+ * every insert with these, so it has no hand-written mappers. `ProjectStateStoreSqlite.test.ts` checks that
  * each `*Row` schema has exactly the columns of its table in `migrations.ts`.
  */
 
@@ -113,7 +113,7 @@ export const HistoryRow = row({ ...projectId, ...historyColumns })
 
 // forgetting
 
-/** Set only inside `deleteProjectState` (`ProjectStore.forget`): the one path that may delete history rows. */
+/** Set only inside `deleteProjectState` (`ProjectRegistry.forget`): the one path that may delete history rows. */
 export const ForgettingRow = row(projectId)
 
 /** Each table, its row schema, and the columns SQLite makes itself. */

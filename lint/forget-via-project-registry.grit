@@ -1,0 +1,7 @@
+// Only ProjectRegistry.forget deletes a project's Core state: it deletes the project row in the same
+// transaction. deleteProjectState is defined in ProjectStateStoreSqlite and called only by ProjectRegistrySqlite.
+language js
+
+`deleteProjectState` as $name where {
+  register_diagnostic(span=$name, message="Only ProjectRegistry.forget deletes a project's Core state (with its record, in one transaction). Call ProjectRegistry.forget.")
+}

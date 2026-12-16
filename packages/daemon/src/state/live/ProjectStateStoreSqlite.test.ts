@@ -29,11 +29,11 @@ import {
 import { ForgeRow } from "../../forge/index.ts"
 import { ProjectRow } from "../../project/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
-import { Store } from "../Store.ts"
+import { ProjectStateStore } from "../ProjectStateStore.ts"
 import { MIGRATIONS } from "./migrations.ts"
+import { ProjectStateStoreSqlite } from "./ProjectStateStoreSqlite.ts"
 import { TABLES } from "./rows.ts"
 import { makeStateDatabaseSqlite, STATE_FILE } from "./StateDatabaseSqlite.ts"
-import { StoreSqlite } from "./StoreSqlite.ts"
 
 let base: string
 let home: string
@@ -82,9 +82,9 @@ const setUpHome = () =>
     Effect.provide(BunServices.layer),
   )
 
-/** A fresh Store on the temp home (set up with consent), with a TestClock. */
+/** A fresh ProjectStateStore on the temp home (set up with consent), with a TestClock. */
 const run = <A, E>(
-  f: (s: Store["Service"]) => Effect.Effect<A, E, TestClock.TestClock>,
+  f: (s: ProjectStateStore["Service"]) => Effect.Effect<A, E, TestClock.TestClock>,
   migrations = MIGRATIONS,
 ) =>
   Effect.runPromise(
@@ -92,10 +92,10 @@ const run = <A, E>(
       yield* setUpHome()
       return yield* Effect.scoped(
         Effect.gen(function* () {
-          return yield* f(yield* Store)
+          return yield* f(yield* ProjectStateStore)
         }).pipe(
           Effect.provide(
-            StoreSqlite.pipe(
+            ProjectStateStoreSqlite.pipe(
               Layer.provide(identity),
               Layer.provide(makeStateDatabaseSqlite(migrations)),
               Layer.provide(guardLayer),
@@ -108,10 +108,15 @@ const run = <A, E>(
     }).pipe(Effect.provide(TestClock.layer())),
   )
 
-const apply = (s: Store["Service"], change: Change, project = P) => s.apply(project, change, me)
+const apply = (s: ProjectStateStore["Service"], change: Change, project = P) =>
+  s.apply(project, change, me)
 
 /** A requirement, compiled, with tasks 1..n planned, and the edges given (`from` waits for `to`). */
-const plan = (s: Store["Service"], n: number, edges: ReadonlyArray<[number, number]> = []) =>
+const plan = (
+  s: ProjectStateStore["Service"],
+  n: number,
+  edges: ReadonlyArray<[number, number]> = [],
+) =>
   Effect.gen(function* () {
     yield* apply(s, {
       type: "requirement.created",
@@ -153,7 +158,7 @@ const migrationIds = () => {
   return ids
 }
 
-describe("StoreSqlite: file and migrations", () => {
+describe("ProjectStateStoreSqlite: file and migrations", () => {
   test("makes ~/.agent-os/agent-os.sqlite with every migration; a second open changes nothing", async () => {
     await run((s) => s.requirements(P))
     await run((s) => s.requirements(P))
@@ -263,7 +268,7 @@ describe("StoreSqlite: file and migrations", () => {
   })
 })
 
-describe("StoreSqlite: plan, claim, run, review, done", () => {
+describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
   test("the whole path of a task, with the ready queue and the requirement status", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
@@ -348,7 +353,7 @@ describe("StoreSqlite: plan, claim, run, review, done", () => {
   })
 })
 
-describe("StoreSqlite: guards", () => {
+describe("ProjectStateStoreSqlite: guards", () => {
   test("a cycle is refused with its path; a self edge too", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
@@ -432,7 +437,7 @@ describe("StoreSqlite: guards", () => {
   })
 })
 
-describe("StoreSqlite: discussions and history", () => {
+describe("ProjectStateStoreSqlite: discussions and history", () => {
   test("an open discussion blocks its tasks and the requirement; the answer frees them", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {

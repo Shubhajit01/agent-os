@@ -1,6 +1,6 @@
 import { Layer } from "effect"
 import { GitCli } from "../../git/index.ts"
-import { ProjectStoreSqlite } from "./ProjectStoreSqlite.ts"
+import { ProjectRegistrySqlite } from "./ProjectRegistrySqlite.ts"
 import { ProjectsLive } from "./ProjectsLive.ts"
 
 /**
@@ -8,4 +8,4 @@ import { ProjectsLive } from "./ProjectsLive.ts"
  * table. Needs `ForgeApi` and `ForgeConnectionStore` (from `ForgeLive`), `IdGenerator`,
  * `SqlClient` (`StateDatabaseSqlite`), and the platform (FileSystem, Path, ChildProcessSpawner).
  */
-export const ProjectLive = ProjectsLive.pipe(Layer.provide([GitCli, ProjectStoreSqlite]))
+export const ProjectLive = ProjectsLive.pipe(Layer.provide([GitCli, ProjectRegistrySqlite]))

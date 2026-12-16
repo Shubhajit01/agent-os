@@ -3,13 +3,13 @@ import { Effect, FileSystem, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { column, json, row } from "../../sql/index.ts"
 import { deleteProjectState } from "../../state/index.ts"
-import { ProjectStoreError } from "../Errors.ts"
+import { ProjectRegistryError } from "../Errors.ts"
 import {
   type ListedProject,
   ProjectForgeLink,
   ProjectRecord,
-  ProjectStore,
-} from "../ProjectStore.ts"
+  ProjectRegistry,
+} from "../ProjectRegistry.ts"
 
 /** The `projects` table: one row per project on this device; `repo` is unique. */
 export const ProjectRow = row({ ...ProjectRecord.fields, forge: json(ProjectForgeLink) })
@@ -21,7 +21,7 @@ const UPDATE_ALL = Object.keys(ProjectRow.from.fields)
   .join(", ")
 
 const storeError = (e: unknown) =>
-  new ProjectStoreError({
+  new ProjectRegistryError({
     reason:
       typeof e === "object" && e !== null && "message" in e && typeof e.message === "string"
         ? e.message
@@ -29,16 +29,16 @@ const storeError = (e: unknown) =>
   })
 
 /**
- * `ProjectStore` on the `projects` table of the state database. Nothing in the repo clone.
+ * `ProjectRegistry` on the `projects` table of the state database. Nothing in the repo clone.
  * - `save`: insert, or update the row with the same ID. Another project on the same repo is
- *   refused (`ProjectStoreError`).
+ *   refused (`ProjectRegistryError`).
  * - `forget`: one transaction: deletes the row (none: `ProjectNotFound`), then the project's
  *   Core state rows (`deleteProjectState`).
  * - `list`: all rows, oldest ID first. A record whose repo folder is gone is `Missing`.
  * Needs `SqlClient` (`StateDatabaseSqlite`) and `FileSystem` (the repo check).
  */
-export const ProjectStoreSqlite = Layer.effect(
-  ProjectStore,
+export const ProjectRegistrySqlite = Layer.effect(
+  ProjectRegistry,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const fs = yield* FileSystem.FileSystem
@@ -53,7 +53,7 @@ export const ProjectStoreSqlite = Layer.effect(
       execute: () => sql`SELECT * FROM projects ORDER BY id`,
     })
 
-    return ProjectStore.of({
+    return ProjectRegistry.of({
       save: (record) => save(record).pipe(Effect.mapError(storeError)),
 
       forget: (id) =>

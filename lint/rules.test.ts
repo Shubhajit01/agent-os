@@ -74,10 +74,10 @@ const files: Record<string, string> = {
     "export const DaemonClientUnixSocket = 2",
     "export const DaemonHandlersLive = 3",
   ].join("\n"),
-  "packages/demo/src/state/live/StoreSqlite.ts": [
+  "packages/demo/src/state/live/ProjectStateStoreSqlite.ts": [
     "export const deleteProjectState = (id: string) => id",
   ].join("\n"),
-  "packages/demo/src/project/live/ProjectStoreSqlite.ts": [
+  "packages/demo/src/project/live/ProjectRegistrySqlite.ts": [
     'import { deleteProjectState } from "../../state/index.ts"',
     'export const forget = deleteProjectState("p")',
   ].join("\n"),
@@ -202,9 +202,9 @@ describe("lint rules", () => {
     expect(rulesIn("BadName.ts")).toEqual(["plugin"])
   })
 
-  test("only ProjectStoreSqlite deletes a project's Core state (deleteProjectState)", () => {
-    expect(rulesIn("state/live/StoreSqlite.ts")).toEqual([])
-    expect(rulesIn("project/live/ProjectStoreSqlite.ts")).toEqual([])
+  test("only ProjectRegistrySqlite deletes a project's Core state (deleteProjectState)", () => {
+    expect(rulesIn("state/live/ProjectStateStoreSqlite.ts")).toEqual([])
+    expect(rulesIn("project/live/ProjectRegistrySqlite.ts")).toEqual([])
     expect(rulesIn("ForgetAlone.ts")).toEqual(["plugin", "plugin"])
     expect(rulesIn("ForgetAlone.test.ts")).toEqual(["plugin", "plugin"])
   })
@@ -237,7 +237,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
     "packages/daemon/src/secrets/live/SecretStoreFile.ts",
     "packages/daemon/src/state/live/StateDatabaseSqlite.ts",
   ],
-  "lint/plugin/forget-via-project-store": [],
+  "lint/plugin/forget-via-project-registry": [],
   "lint/plugin/no-real-home": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",
     "packages/daemon/src/device/live/HomeLive.ts",
