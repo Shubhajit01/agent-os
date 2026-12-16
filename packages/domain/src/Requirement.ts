@@ -31,6 +31,7 @@ export const RequirementStatus = Schema.Literals([
   "compiled", // has a hidden schema for its current version
   "planned", // has a task subtree for its current version
   "done", // every task of the current subtree is done
+  "failed", // every task of the current subtree ended, and at least one failed (slice 5)
 ])
 export type RequirementStatus = typeof RequirementStatus.Type
 
