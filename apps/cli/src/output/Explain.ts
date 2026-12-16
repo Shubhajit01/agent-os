@@ -55,13 +55,19 @@ export const explainApiError = (error: ApiError, root: string): string => {
     case "AgentAlreadyExists":
       return `An agent with this name is already added (${error.message}). See: agent-os agent list`
     case "AgentNotFound":
-      return `No such agent (${error.message}). See: agent-os agent list`
+      return `No such agent (${error.message}). See: agent-os agent list. To add one: agent-os agent add claude`
+    case "AgentAuthRequired":
+      return `The agent needs a login (${error.message}). Log in with the agent's own tool (such as claude), then try again.`
     case "AgentStartError":
       return `The agent's ACP adapter did not start: ${error.message}\nNothing was saved.`
     case "AgentProtocolError":
       return `The agent's adapter did not answer as ACP 1 expects: ${error.message}\nNothing was saved.`
     case "RequirementNotFound":
       return "No requirement with this ID in this project. See: agent-os req list"
+    case "RequirementLocked":
+      return 'This requirement is locked: it never changes. For a change, add a new requirement: agent-os req add "<text>"'
+    case "NotStructured":
+      return 'The agent has not written the structured form yet. Chat more: agent-os req chat <id> "<text>"'
     case "DiscussionNotFound":
       return "No open question with this ID in this project. See: agent-os discuss"
     case "ProjectNotFound":

@@ -13,6 +13,7 @@ Requirements, their refinement chat, and the questions about them.
 - Slice: 5 and 5b. Plans: [docs/slice5-requirements.md](../../../../docs/slice5-requirements.md),
   [docs/requirement-refinement.md](../../../../docs/requirement-refinement.md).
 - Live: `RequirementsLive`, `DiscussionsLive` (`live/`), on `ProjectStateStore`, wired in
-  `PlatformLive`; `RequirementRefinementLive` (one `read-only` agent session per turn, not wired yet); the Unix socket server serves `RequirementRpcs`.
+  `PlatformLive`; `RequirementRefinementLive` (one `read-only` agent session per turn); the Unix socket server serves `RequirementRpcs` and
+  `RequirementRefinementRpcs`.
 - Writes to disk: only through `ProjectStateStore.apply` (SQLite).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { DiscussionAnswer, DiscussionId, ProjectId, RequirementText } from "@agent-os/domain"
+import type {
+  DiscussionAnswer,
+  DiscussionId,
+  ProjectId,
+  RequirementMessageText,
+  RequirementText,
+} from "@agent-os/domain"
 import { DaemonCoreRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { Effect, Exit, Fiber, Layer, Schema } from "effect"
@@ -114,7 +120,7 @@ describe("DaemonServerUnixSocket", () => {
     )
   })
 
-  test("serves the slice 5 requirement and discussion RPCs end to end", async () => {
+  test("serves the slice 5 and 5b requirement and discussion RPCs end to end", async () => {
     await setup(root)
     const P = `prj_01JF${"0".repeat(21)}1` as ProjectId
     const result = await Effect.runPromise(
@@ -151,9 +157,25 @@ describe("DaemonServerUnixSocket", () => {
             "y" as DiscussionAnswer,
           ),
         )
+        // Slice 5b: no agent yet, so a turn fails before anything is stored.
+        const noAgent = yield* Effect.flip(
+          client.requirementChat(P, added.id, "Magic link" as RequirementMessageText),
+        )
+        const messages = yield* client.requirementMessages(P, added.id)
+        const notStructured = yield* Effect.flip(client.requirementLock(P, added.id))
         yield* client.shutdown
         yield* Fiber.await(fiber)
-        return { added, list, detail, open, unknownProject, unknownQuestion }
+        return {
+          added,
+          list,
+          detail,
+          open,
+          unknownProject,
+          unknownQuestion,
+          noAgent,
+          messages,
+          notStructured,
+        }
       }).pipe(Effect.provide(DaemonClientUnixSocket.pipe(Layer.provide(env(root))))),
     )
     expect(result.added).toMatchObject({ version: 1, text: "Login", status: "draft" })
@@ -166,5 +188,8 @@ describe("DaemonServerUnixSocket", () => {
     expect(result.open).toEqual([])
     expect(result.unknownProject).toMatchObject({ _tag: "ApiError", code: "ProjectNotFound" })
     expect(result.unknownQuestion).toMatchObject({ _tag: "ApiError", code: "DiscussionNotFound" })
+    expect(result.noAgent).toMatchObject({ _tag: "ApiError", code: "AgentNotFound" })
+    expect(result.messages).toEqual([])
+    expect(result.notStructured).toMatchObject({ _tag: "ApiError", code: "NotStructured" })
   })
 })
