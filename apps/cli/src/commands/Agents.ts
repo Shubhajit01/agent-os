@@ -1,0 +1,83 @@
+import { DaemonClient } from "@agent-os/daemon"
+import { AGENT_PRESETS, type Agent, AgentName } from "@agent-os/domain"
+import { Console, Effect, Option, Schema } from "effect"
+import { Argument, Command, Flag } from "effect/cli"
+import { userError, withExplain } from "../output/Explain.ts"
+
+const NAME_RULE = "lower case letters, digits and -, starting with a letter"
+
+const adapter = (a: Agent) =>
+  [a.adapterName ?? a.command, a.adapterVersion].filter((s) => s !== undefined).join(" ")
+
+const line = (a: Agent) =>
+  `${a.name}${a.isDefault ? " (default)" : ""}  ${[a.command, ...a.args].join(" ")}  ${adapter(a)}, ACP ${a.protocolVersion}`
+
+const agentName = (name: string) =>
+  Schema.is(AgentName)(name)
+    ? Effect.succeed(name)
+    : Effect.fail(userError(`Not an agent name: ${name} (${NAME_RULE}).`))
+
+const command = Flag.String("command").pipe(
+  Flag.optional,
+  Flag.withDescription(
+    `The ACP adapter to start. Default for ${Object.keys(AGENT_PRESETS).join(", ")}: its known adapter.`,
+  ),
+)
+
+// agent-os agent add <name> [--command <cmd>] [-- <args>...]
+const add = Command.make(
+  "add",
+  {
+    name: Argument.String("name"),
+    command,
+    args: Argument.String("args").pipe(Argument.variadic()),
+  },
+  ({ name, command, args }) =>
+    withExplain(
+      Effect.gen(function* () {
+        const valid = yield* agentName(name)
+        if (Option.isNone(command) && args.length > 0)
+          return yield* userError("Adapter arguments need --command.")
+        const launch = Option.match(command, {
+          onNone: () => undefined,
+          onSome: (c) => ({ command: c, args }),
+        })
+        const added = yield* (yield* DaemonClient).agentAdd(valid, launch)
+        yield* Console.log(
+          `Added ${added.name} (${adapter(added)}, ACP ${added.protocolVersion})${added.isDefault ? ", the default agent" : ""}.`,
+        )
+      }),
+    ),
+).pipe(
+  Command.withDescription(
+    "Add a coding agent: Agent OS starts its ACP adapter once to check it, then saves it.",
+  ),
+)
+
+const list = Effect.gen(function* () {
+  const all = yield* (yield* DaemonClient).agentList
+  if (all.length === 0) return yield* Console.log("No agents. Add one: agent-os agent add claude")
+  yield* Console.log(all.map(line).join("\n"))
+})
+
+// agent-os agent list
+const listCommand = Command.make("list", {}, () => withExplain(list)).pipe(
+  Command.withDescription("List the coding agents of this device."),
+)
+
+// agent-os agent remove <name>
+const remove = Command.make("remove", { name: Argument.String("name") }, ({ name }) =>
+  withExplain(
+    Effect.gen(function* () {
+      const valid = yield* agentName(name)
+      yield* (yield* DaemonClient).agentRemove(valid)
+      yield* Console.log(`Removed ${valid}. The adapter stays installed.`)
+    }),
+  ),
+).pipe(Command.withDescription("Remove a coding agent from this device."))
+
+// agent-os agent: the list
+export const agent = Command.make("agent", {}, () => withExplain(list)).pipe(
+  Command.withDescription("Add, list and remove the coding agents of this device."),
+  Command.withSubcommands([add, listCommand, remove]),
+)

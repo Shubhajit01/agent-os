@@ -1,4 +1,5 @@
 import { Command } from "effect/cli"
+import { agent } from "./commands/Agents.ts"
 import { daemon } from "./commands/Daemon.ts"
 import { discuss } from "./commands/Discuss.ts"
 import { doctor } from "./commands/Doctor.ts"
@@ -12,5 +13,16 @@ import { status } from "./commands/Status.ts"
 /** The `agent-os` command. Each command group has its own file in commands/. */
 export const agentOs = Command.make("agent-os").pipe(
   Command.withDescription("Agent OS: a local daemon for coding agents."),
-  Command.withSubcommands([setup, daemon, forge, init, projects, req, discuss, status, doctor]),
+  Command.withSubcommands([
+    setup,
+    daemon,
+    forge,
+    init,
+    projects,
+    agent,
+    req,
+    discuss,
+    status,
+    doctor,
+  ]),
 )
