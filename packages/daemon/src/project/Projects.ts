@@ -2,6 +2,7 @@ import type { ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { GitError, PushRejected } from "../git/index.ts"
+import type { StateError } from "../state/index.ts"
 import type {
   DetachedHead,
   ForgeRepoNameTaken,
@@ -9,7 +10,6 @@ import type {
   NoCommits,
   NotAGitRepo,
   ProjectAlreadyInitialized,
-  ProjectRegistryError,
 } from "./Errors.ts"
 import type { ProjectForgeLink } from "./ProjectRegistry.ts"
 
@@ -50,7 +50,7 @@ export type InitError =
   | ProjectAlreadyInitialized
   | GitError
   | PushRejected
-  | ProjectRegistryError
+  | StateError
 
 /**
  * Projects on this device. Journey step 4 (`agent-os init`). Use case over `Git`,
@@ -77,14 +77,14 @@ export class Projects extends Context.Service<
      * force-pushes, never changes an existing remote, and never deletes anything.
      */
     readonly init: (input: InitInput) => Effect.Effect<Project, InitError>
-    readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectNotFound | ProjectRegistryError>
+    readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectNotFound | StateError>
     /** `ProjectRegistry.list`. A repo folder that is gone gives status `missing`. */
-    readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectRegistryError>
+    readonly list: Effect.Effect<ReadonlyArray<Project>, StateError>
     /**
      * Drops a project from this device: `ProjectRegistry.forget`, one transaction for the record
      * and all its Core state. The repo, the `agent-os` remote and the forge repo are not
      * touched. `agent-os init` again makes a new project ID.
      */
-    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectRegistryError>
+    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | StateError>
   }
 >()("@agent-os/daemon/project/Projects") {}

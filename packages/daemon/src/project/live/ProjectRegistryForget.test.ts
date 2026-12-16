@@ -137,7 +137,7 @@ describe("ProjectRegistrySqlite.forget: the record and its Core state, one trans
         return { error, counts: yield* counts }
       }),
     )
-    expect(result.error).toMatchObject({ _tag: "ProjectRegistryError" })
+    expect(result.error).toMatchObject({ _tag: "StateError" })
     expect(result.counts).toEqual({ [P]: full, [Q]: full })
   })
 

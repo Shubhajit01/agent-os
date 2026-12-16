@@ -88,11 +88,11 @@ describe("ProjectRegistrySqlite", () => {
         return { error, listed: yield* store.list }
       }),
     )
-    expect(result.error._tag).toBe("ProjectRegistryError")
+    expect(result.error._tag).toBe("StateError")
     expect(result.listed).toEqual([{ _tag: "Ok", record: record(1) }])
   })
 
-  test("list: a broken row is ProjectRegistryError", async () => {
+  test("list: a broken row is StateError", async () => {
     const result = await run((store, sql) =>
       Effect.gen(function* () {
         yield* store.save(record(1))
@@ -100,7 +100,7 @@ describe("ProjectRegistrySqlite", () => {
         return yield* Effect.flip(store.list)
       }),
     )
-    expect(result._tag).toBe("ProjectRegistryError")
+    expect(result._tag).toBe("StateError")
   })
 
   test("list: oldest ID first; a moved repo is Missing", async () => {
