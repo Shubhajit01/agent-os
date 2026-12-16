@@ -42,14 +42,14 @@ rows with the PR link); the daemon and the protocol both use it, with no second 
 
 The Store derives it each time a change touches the requirement (`refreshRequirement`).
 
-| Status     | When                                                                 |
-| ---------- | -------------------------------------------------------------------- |
-| `draft`    | Created, not compiled yet                                            |
-| `blocked`  | A discussion about it is open                                        |
-| `compiled` | Has a hidden schema for its current version, no tasks yet            |
-| `planned`  | Has tasks, and at least one is not final                             |
-| `done`     | Every task of the current version is `done`                          |
-| `failed`   | A task of the current version failed (new; open point from PR 44)    |
+| Status     | When                                                              |
+| ---------- | ----------------------------------------------------------------- |
+| `draft`    | Created, not compiled yet                                         |
+| `blocked`  | A discussion about it is open                                     |
+| `compiled` | Has a hidden schema for its current version, no tasks yet         |
+| `planned`  | Has tasks, and at least one is not final                          |
+| `done`     | Every task of the current version is `done`                       |
+| `failed`   | A task of the current version failed (new; open point from PR 44) |
 
 A failed task fails its requirement at once, also while other tasks still run (owner,
 2026-12-16), so `req list` shows that it needs a person. Only an open discussion (`blocked`)
