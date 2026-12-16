@@ -2,9 +2,10 @@
 
 Requirements and the questions about them.
 
-- `Requirements`, `Discussions`: use cases.
-- `RequirementCompiler`: requirement to task graph (through an agent).
+- `Requirements`: use case. `add`, `list`, `get` (`agent-os req add`, `req list`, `req show`).
+- `Discussions`: use case. `listOpen`, `answer` (`agent-os discuss`, `discuss answer`).
+- `RequirementCompiler`: port. Requirement text to the hidden schema, through an agent.
 
-- Slice: 5. Plan: [docs/daemon-plan.md](../../../../docs/daemon-plan.md).
+- Slice: 5. Plan: [docs/slice5-requirements.md](../../../../docs/slice5-requirements.md).
 - Writes to disk: Not yet (no live Layer).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

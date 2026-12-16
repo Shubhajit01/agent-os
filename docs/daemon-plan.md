@@ -898,7 +898,7 @@ Rules:
    "Slice 3 part 1: init a project". Part 2: `ProjectStateStore` (plain SQLite tables); see
    [core-state.md](core-state.md).
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
-5. Requirement and discussion.
+5. Requirement and discussion. See [slice5-requirements.md](slice5-requirements.md).
 6. Plan and run (walking skeleton on fakes): `Planner`, `Scheduler`, `TaskRunner`, `RunLog`.
 7. Review and merge: `Reconciler`.
 8. Change: `ChangeManager`.
