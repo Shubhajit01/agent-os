@@ -1,27 +1,15 @@
 import type {
-  Discussion,
   ProjectId,
   ProjectNotFound,
   Requirement,
+  RequirementDetail,
   RequirementId,
   RequirementNotFound,
   RequirementText,
-  Task,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ProjectRegistryError } from "../project/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
-
-/** What `agent-os req show` prints: one requirement, its open questions and its tasks. */
-export interface RequirementDetail {
-  readonly requirement: Requirement
-  /** The open discussions about this requirement. */
-  readonly openDiscussions: ReadonlyArray<Discussion>
-  /** The tasks of the current version, without discarded ones. Empty until slice 6 plans. */
-  readonly tasks: ReadonlyArray<Task>
-  /** `done` of `total` tasks above. */
-  readonly progress: { readonly done: number; readonly total: number }
-}
 
 /**
  * Requirements of a project. Journey step 6 (`agent-os req add`, `req list`, `req show`).
