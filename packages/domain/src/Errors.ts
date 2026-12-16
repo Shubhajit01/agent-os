@@ -13,6 +13,17 @@ export class RequirementNotFound extends Schema.TaggedError<RequirementNotFound>
   { requirement: RequirementId },
 ) {}
 
+/** The requirement is not a draft: it is locked and never changes (a change is a new one). */
+export class RequirementLocked extends Schema.TaggedError<RequirementLocked>()(
+  "RequirementLocked",
+  { requirement: RequirementId },
+) {}
+
+/** Lock needs a structured form: chat with the agent until it gives one. */
+export class NotStructured extends Schema.TaggedError<NotStructured>()("NotStructured", {
+  requirement: RequirementId,
+}) {}
+
 export class DiscussionNotFound extends Schema.TaggedError<DiscussionNotFound>()(
   "DiscussionNotFound",
   { discussion: DiscussionId },

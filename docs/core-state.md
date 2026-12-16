@@ -37,17 +37,17 @@ Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not
 
 ## Where each piece of data lives
 
-| Data                                    | Gitea                                        | `~/.agent-os/agent-os.sqlite` (Phase 1 truth)          |
-| --------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
-| Code, branches                          | Repo, one branch per task: `agent-os/<task>` | `tasks.attempts` counts the attempts                   |
-| Task result                             | PR (review, merge)                           | `tasks.pr_number`, `tasks.pr_url`, `tasks.status`      |
-| Requirements, versions, compiled schema | None                                         | `requirements`                                         |
-| Task graph (DAG)                        | None                                         | `tasks.parent`, `edges`                                |
-| Claims, leases                          | None                                         | `tasks.claimed_by`, `tasks.lease_until`                |
-| Questions (discussions) and answers     | None                                         | `discussions`; shown in the CLI and GUI                |
-| Why a task ended                        | None                                         | `tasks.status` (done, failed, discarded), `tasks.note` |
-| Who changed what, and when              | None                                         | `history` (append-only)                                |
-| Live agent output, ACP traces           | None                                         | Files in `~/.agent-os/runs/<project>/`                 |
+| Data                                   | Gitea                                        | `~/.agent-os/agent-os.sqlite` (Phase 1 truth)          |
+| -------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+| Code, branches                         | Repo, one branch per task: `agent-os/<task>` | `tasks.attempts` counts the attempts                   |
+| Task result                            | PR (review, merge)                           | `tasks.pr_number`, `tasks.pr_url`, `tasks.status`      |
+| Requirements and their structured form | None                                         | `requirements`, `requirement_messages` (the chat)      |
+| Task graph (DAG)                       | None                                         | `tasks.parent`, `edges`                                |
+| Claims, leases                         | None                                         | `tasks.claimed_by`, `tasks.lease_until`                |
+| Questions (discussions) and answers    | None                                         | `discussions`; shown in the CLI and GUI                |
+| Why a task ended                       | None                                         | `tasks.status` (done, failed, discarded), `tasks.note` |
+| Who changed what, and when             | None                                         | `history` (append-only)                                |
+| Live agent output, ACP traces          | None                                         | Files in `~/.agent-os/runs/<project>/`                 |
 
 Nothing is in the clone. Each row has a `project_id`. One file gives one migration path.
 
@@ -94,7 +94,10 @@ candidate supports Effect 4 (`@effect/sql-drizzle` is Effect 3 only), and drizzl
 generated SQL and snapshots for six tables. Revisit when Drizzle 1.0 with Effect 4 support is
 stable, or when the queries get more complex; the change then touches only `ProjectStateStoreSqlite`.
 
-- `requirements`: `project_id`, `id`, `version`, `text`, `compiled` (JSON).
+- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured`
+  (JSON), `locked_at`.
+- `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`),
+  `text`, `at`. The refinement chat ([requirement-refinement.md](requirement-refinement.md)).
 - `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON),
   `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `note`.
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`).
@@ -115,7 +118,7 @@ Migrations run when the daemon starts. Before a migration, the ProjectStateStore
 
 | Group       | Changes                                                                                                   |
 | ----------- | --------------------------------------------------------------------------------------------------------- |
-| Requirement | `requirement.created`, `requirement.revised`, `requirement.compiled`                                      |
+| Requirement | `requirement.created`, `requirement.message`, `requirement.shaped`, `requirement.locked`                  |
 | Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                       |
 | Planning    | `task.planned`, `task.edge.added`                                                                         |
 | Execution   | `task.claimed` (holder, lease; attempts + 1), `task.released` (back to planned, optional note)            |

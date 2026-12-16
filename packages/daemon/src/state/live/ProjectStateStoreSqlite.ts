@@ -27,7 +27,6 @@ import type { ChangeError } from "../ChangeError.ts"
 import { type StateError, stateError } from "../Errors.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
 import {
-  CompiledColumn,
   DiscussionFromRow,
   DiscussionRow,
   EdgeRow,
@@ -35,7 +34,10 @@ import {
   HistoryRow,
   LeaseColumn,
   RequirementFromRow,
+  RequirementMessageFromRow,
+  RequirementMessageRow,
   RequirementRow,
+  StructuredColumn,
   TASK_COLUMNS,
   TaskFromRow,
   TaskRow,
@@ -50,10 +52,10 @@ const ProjectAndId = Schema.Struct({ project: Schema.String, id: Schema.String }
 const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
   switch (change.type) {
     case "requirement.created":
-    case "requirement.revised":
+    case "requirement.message":
+    case "requirement.shaped":
+    case "requirement.locked":
       return change.payload.requirement
-    case "requirement.compiled":
-      return change.payload.compiled.requirementId
     case "discussion.opened":
     case "discussion.resolved":
       return change.payload.discussion
@@ -79,6 +81,7 @@ export const deleteProjectState = (project: ProjectId) =>
     yield* sql`DELETE FROM discussions WHERE project_id = ${project}`
     yield* sql`UPDATE tasks SET parent = NULL WHERE project_id = ${project}`
     yield* sql`DELETE FROM tasks WHERE project_id = ${project}`
+    yield* sql`DELETE FROM requirement_messages WHERE project_id = ${project}`
     yield* sql`DELETE FROM requirements WHERE project_id = ${project}`
     yield* sql`DELETE FROM forgetting WHERE project_id = ${project}`
   })
@@ -171,6 +174,16 @@ export const ProjectStateStoreSqlite = Layer.effect(
       execute: (project) =>
         sql`SELECT * FROM requirements WHERE project_id = ${project} ORDER BY id`,
     })
+    const insertMessage = SqlSchema.void({
+      Request: RequirementMessageRow,
+      execute: (row) => sql`INSERT INTO requirement_messages ${sql.insert(row)}`,
+    })
+    const listMessages = SqlSchema.findAll({
+      Request: ProjectAndId,
+      Result: RequirementMessageFromRow,
+      execute: (r) => sql`SELECT * FROM requirement_messages
+          WHERE project_id = ${r.project} AND requirement_id = ${r.id} ORDER BY seq`,
+    })
     const listOpenDiscussions = SqlSchema.findAll({
       Request: Schema.String,
       Result: DiscussionFromRow,
@@ -241,8 +254,8 @@ export const ProjectStateStoreSqlite = Layer.effect(
                 ? tasks?.n === tasks?.done
                   ? "done"
                   : "planned"
-                : req.compiled !== undefined
-                  ? "compiled"
+                : req.lockedAt !== undefined
+                  ? "locked"
                   : "draft"
         yield* run(
           sql`UPDATE requirements SET status = ${status} WHERE project_id = ${project} AND id = ${id}`,
@@ -267,6 +280,14 @@ export const ProjectStateStoreSqlite = Layer.effect(
           }
           return task
         })
+      /** The requirement, if it is a draft: only a draft takes chat messages and changes. */
+      const draftRequirement = (id: string) =>
+        Effect.gen(function* () {
+          const req = yield* requirementRow(project, id)
+          if (req === undefined) return yield* invalid(`requirement ${id} does not exist`)
+          if (req.status !== "draft") return yield* invalid(`requirement ${id} is ${req.status}`)
+          return req
+        })
       const endTask = (id: string, status: TaskStatus, note: string | null) =>
         run(sql`UPDATE tasks SET status = ${status}, note = ${note},
               claimed_by = NULL, lease_until = NULL
@@ -290,33 +311,45 @@ export const ProjectStateStoreSqlite = Layer.effect(
             )
             return
           }
-          case "requirement.revised": {
-            const { requirement, version, text } = change.payload
-            const req = yield* requirementRow(project, requirement)
-            if (req === undefined)
-              return yield* invalid(`requirement ${requirement} does not exist`)
-            if (version !== req.version + 1) {
-              return yield* invalid(`version ${version} does not follow ${req.version}`)
-            }
-            yield* run(sql`UPDATE requirements SET version = ${version}, text = ${text},
-                compiled = NULL
-              WHERE project_id = ${project} AND id = ${requirement}`)
-            yield* refreshRequirement(project, requirement)
+          case "requirement.message": {
+            const { requirement, role, text } = change.payload
+            yield* draftRequirement(requirement)
+            const [last] = yield* run(
+              sql<{ seq: number | null }>`SELECT max(seq) AS seq FROM requirement_messages
+                WHERE project_id = ${project} AND requirement_id = ${requirement}`,
+            )
+            yield* run(
+              insertMessage({
+                projectId: project,
+                requirementId: requirement,
+                seq: (last?.seq ?? 0) + 1,
+                role,
+                text,
+                at: yield* DateTime.now,
+              }),
+            )
             return
           }
-          case "requirement.compiled": {
-            const { compiled } = change.payload
-            const req = yield* requirementRow(project, compiled.requirementId)
-            if (req === undefined) {
-              return yield* invalid(`requirement ${compiled.requirementId} does not exist`)
+          case "requirement.shaped": {
+            const { requirement, structured } = change.payload
+            yield* draftRequirement(requirement)
+            const json = yield* run(Schema.encodeEffect(StructuredColumn)(structured))
+            yield* run(sql`UPDATE requirements SET structured = ${json}
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.locked": {
+            const { requirement } = change.payload
+            const req = yield* draftRequirement(requirement)
+            if (req.structured === undefined) {
+              return yield* invalid(`requirement ${requirement} has no structured form`)
             }
-            if (compiled.version !== req.version) {
-              return yield* invalid(`version ${compiled.version} is not current (${req.version})`)
-            }
-            const json = yield* run(Schema.encodeEffect(CompiledColumn)(compiled))
-            yield* run(sql`UPDATE requirements SET compiled = ${json}
-              WHERE project_id = ${project} AND id = ${compiled.requirementId}`)
-            yield* refreshRequirement(project, compiled.requirementId)
+            const at = yield* run(
+              Schema.encodeEffect(Schema.DateTimeUtcFromString)(yield* DateTime.now),
+            )
+            yield* run(sql`UPDATE requirements SET locked_at = ${at}
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            yield* refreshRequirement(project, requirement)
             return
           }
           case "discussion.opened": {
@@ -562,6 +595,8 @@ export const ProjectStateStoreSqlite = Layer.effect(
       tasks: (project) => taskRows(project, "", []),
 
       readyTasks,
+
+      messages: (project, requirement) => run(listMessages({ project, id: requirement })),
 
       openDiscussions: (project) => run(listOpenDiscussions(project)),
 

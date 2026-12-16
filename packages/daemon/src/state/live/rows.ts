@@ -1,10 +1,12 @@
 import {
   Actor,
   Change,
-  CompiledRequirement,
   Discussion,
   HistoryEntry,
   Requirement,
+  RequirementId,
+  RequirementMessage,
+  StructuredRequirement,
   Task,
   TaskId,
   TaskPr,
@@ -24,21 +26,37 @@ import { json, nullable, row } from "../../sql/index.ts"
 /** The project of a row. Domain models have no project: it is only a column. */
 const projectId = { projectId: Schema.String }
 
-/** A requirement's `compiled` column. */
-export const CompiledColumn = json(CompiledRequirement)
+/** A requirement's `structured` column. */
+export const StructuredColumn = json(StructuredRequirement)
 
 /** A task's `lease_until` column: epoch milliseconds. */
 export const LeaseColumn = Schema.DateTimeUtcFromMillis
 
 // requirements
 
-const requirementColumns = { ...Requirement.fields, compiled: nullable(CompiledColumn) }
+const requirementColumns = {
+  ...Requirement.fields,
+  structured: nullable(StructuredColumn),
+  lockedAt: nullable(Requirement.fields.lockedAt.schema),
+}
 
 /** A `requirements` row, decoded to a `Requirement`. */
 export const RequirementFromRow = row(requirementColumns)
 
 /** A whole `requirements` row, for inserts. */
 export const RequirementRow = row({ ...projectId, ...requirementColumns })
+
+// requirement_messages
+
+/** A `requirement_messages` row, decoded to a `RequirementMessage`. */
+export const RequirementMessageFromRow = row(RequirementMessage.fields)
+
+/** A whole `requirement_messages` row, for inserts. */
+export const RequirementMessageRow = row({
+  ...projectId,
+  requirementId: RequirementId,
+  ...RequirementMessage.fields,
+})
 
 // tasks
 
@@ -119,6 +137,7 @@ export const ForgettingRow = row(projectId)
 /** Each table, its row schema, and the columns SQLite makes itself. */
 export const TABLES = {
   requirements: { row: RequirementRow, generated: [] },
+  requirement_messages: { row: RequirementMessageRow, generated: [] },
   tasks: { row: TaskRow, generated: [] },
   edges: { row: EdgeRow, generated: [] },
   discussions: { row: DiscussionRow, generated: [] },

@@ -1,7 +1,13 @@
 import { Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { DeviceId, DiscussionId, RequirementId, TaskId } from "./Ids.ts"
-import { CompiledRequirement, RequirementText, RequirementVersion } from "./Requirement.ts"
+import {
+  RequirementMessageRole,
+  RequirementMessageText,
+  RequirementText,
+  RequirementVersion,
+  StructuredRequirement,
+} from "./Requirement.ts"
 import { TaskSpec } from "./Task.ts"
 
 /**
@@ -19,12 +25,16 @@ const def = <const T extends string, P extends Schema.Struct.Fields>(type: T, pa
 export const Change = Schema.Union([
   // Requirement
   def("requirement.created", { requirement: RequirementId, text: RequirementText }),
-  def("requirement.revised", {
+  /** One chat message (draft only). The Store gives `seq` and `at`. */
+  def("requirement.message", {
     requirement: RequirementId,
-    version: RequirementVersion,
-    text: RequirementText,
+    role: RequirementMessageRole,
+    text: RequirementMessageText,
   }),
-  def("requirement.compiled", { compiled: CompiledRequirement }),
+  /** The latest structured form (draft only); it replaces the one before. */
+  def("requirement.shaped", { requirement: RequirementId, structured: StructuredRequirement }),
+  /** Draft with a structured form only. After it, the requirement never changes. */
+  def("requirement.locked", { requirement: RequirementId }),
   // Discussion
   def("discussion.opened", {
     discussion: DiscussionId,
@@ -65,7 +75,8 @@ export const Change = Schema.Union([
   }),
   def("task.failed", { task: TaskId, note: Schema.String }),
   /**
-   * A requirement change drops this task (journey step 10). Applied to each task of the
+   * A change to a requirement (now: a new requirement) drops this task (slice 8, clean up and
+   * adjust the DAG). Applied to each task of the
    * subtree in one transaction. The branch, commits and PR stay; the row keeps their refs.
    */
   def("task.discarded", { task: TaskId, version: RequirementVersion }),

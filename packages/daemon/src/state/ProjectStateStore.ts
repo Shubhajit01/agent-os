@@ -8,6 +8,7 @@ import type {
   ProjectId,
   Requirement,
   RequirementId,
+  RequirementMessage,
   RequirementNotFound,
   Task,
   TaskAlreadyClaimed,
@@ -21,7 +22,8 @@ import type { StateError } from "./Errors.ts"
 
 /**
  * The Core state: plain tables in one SQLite file for all projects, `~/.agent-os/agent-os.sqlite`
- * (docs/core-state.md). Each row has a `project_id`. Tables: `requirements`, `tasks` (status,
+ * (docs/core-state.md). Each row has a `project_id`. Tables: `requirements`,
+ * `requirement_messages` (the refinement chat), `tasks` (status,
  * claim, attempts, PR and note are columns), `edges`, `discussions`, and the append-only
  * `history`. One service with plain functions, not one service per table.
  * The live Layer opens the file and runs the migrations when the daemon starts; before a
@@ -87,6 +89,11 @@ export class ProjectStateStore extends Context.Service<
      * and that no open discussion blocks (invariant 8).
      */
     readonly readyTasks: (project: ProjectId) => Effect.Effect<ReadonlyArray<Task>, StateError>
+    /** The refinement chat of one requirement, oldest first. Unknown requirement: none. */
+    readonly messages: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<ReadonlyArray<RequirementMessage>, StateError>
     readonly openDiscussions: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Discussion>, StateError>

@@ -9,7 +9,7 @@ Status: interfaces and decisions approved by the owner (2026-12-16). Live Layers
 The plan in [daemon-plan.md](daemon-plan.md) is a guide, not a spec. This file can change it.
 What the user can do at the end of the slice stays the same: journey step 5,
 `agent-os agent add claude` with an ACP handshake. The compile step of slice 5
-(`RequirementCompiler`) and task runs (slice 6) use `AgentRuntime` from this slice.
+(now the refinement chat, slice 5b) and task runs (slice 6) use `AgentRuntime` from this slice.
 
 ## What the user does
 
@@ -178,7 +178,7 @@ Each PR is on its own branch from `main` and depends on no other open PR.
    `PlatformLive`, `DaemonClient` calls, CLI `agent add`, `agent list`, `agent remove` with
    next-step text per error.
 
-Then slice 5 part 5: the compile job (`RequirementCompiler` over `AgentRuntime`).
+Then slice 5b: requirement refinement over `AgentRuntime` ([requirement-refinement.md](requirement-refinement.md)).
 
 ## Decisions (made by Claude while the owner was away; owner can change them)
 

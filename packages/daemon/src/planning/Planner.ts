@@ -1,4 +1,4 @@
-import type { CompiledRequirement, CycleDetected, TaskId, TaskSpec } from "@agent-os/domain"
+import type { CycleDetected, StructuredRequirement, TaskId, TaskSpec } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
 
@@ -15,12 +15,12 @@ export interface Plan {
   readonly tasks: ReadonlyArray<PlannedTask>
 }
 
-/** Compiled requirement to a task DAG. Writes nothing; the use case applies `task.planned` changes. */
+/** A locked requirement's structured form to a task DAG. Writes nothing; the use case applies `task.planned` changes. */
 export class Planner extends Context.Service<
   Planner,
   {
     readonly plan: (
-      requirement: CompiledRequirement,
+      requirement: StructuredRequirement,
       context: { readonly finished: ReadonlyArray<TaskId> },
     ) => Effect.Effect<
       Plan,

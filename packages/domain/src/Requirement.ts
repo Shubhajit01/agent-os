@@ -5,30 +5,32 @@ import { RequirementId } from "./Ids.ts"
 export const RequirementText = Schema.NonEmptyString.pipe(Schema.brand("RequirementText"))
 export type RequirementText = typeof RequirementText.Type
 
-/** Versions start at 1. Each `requirement.revised` adds one. */
+/**
+ * Always 1 now: a locked requirement never changes; a change is a new requirement
+ * (docs/requirement-refinement.md). The column goes in a later cleanup with the task columns.
+ */
 export const RequirementVersion = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(
   Schema.brand("RequirementVersion"),
 )
 export type RequirementVersion = typeof RequirementVersion.Type
 
 /**
- * The hidden schema of one requirement version (ADR-3: structured inside).
- * The user never sees it. DRAFT: the fields will change after the decomposition evals.
+ * The structured form of a requirement (ADR-3: structured inside). The agent writes it during
+ * refinement; each new one replaces the last. Locked with the requirement.
+ * DRAFT: the fields will change after the decomposition evals.
  */
-export const CompiledRequirement = Schema.Struct({
-  requirementId: RequirementId,
-  version: RequirementVersion,
+export const StructuredRequirement = Schema.Struct({
   goal: Schema.String,
   acceptanceCriteria: Schema.Array(Schema.String),
   constraints: Schema.Array(Schema.String),
   outOfScope: Schema.Array(Schema.String),
 })
-export type CompiledRequirement = typeof CompiledRequirement.Type
+export type StructuredRequirement = typeof StructuredRequirement.Type
 
 export const RequirementStatus = Schema.Literals([
-  "draft", // created or revised, not compiled yet
-  "blocked", // compile found an ambiguity; a discussion is open (ADR-5)
-  "compiled", // has a hidden schema for its current version
+  "draft", // in refinement: the user chats with an agent; it can change
+  "blocked", // a discussion is open (ADR-5). Nothing opens one now: discuss is deferred
+  "locked", // the user locked it: text and structured form never change again
   "planned", // has a task subtree for its current version
   "done", // every task of the current subtree is done
   "failed", // a task of the current subtree failed (at once, also while others run)
@@ -41,6 +43,42 @@ export const Requirement = Schema.Struct({
   version: RequirementVersion,
   text: RequirementText,
   status: RequirementStatus,
-  compiled: Schema.optionalKey(CompiledRequirement),
+  /** The latest structured form from the refinement chat. Required to lock. */
+  structured: Schema.optionalKey(StructuredRequirement),
+  lockedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
 })
 export type Requirement = typeof Requirement.Type
+
+/** Who wrote a message of the refinement chat. */
+export const RequirementMessageRole = Schema.Literals(["user", "agent"])
+export type RequirementMessageRole = typeof RequirementMessageRole.Type
+
+/** The text of one chat message: not empty. */
+export const RequirementMessageText = Schema.NonEmptyString.pipe(
+  Schema.brand("RequirementMessageText"),
+)
+export type RequirementMessageText = typeof RequirementMessageText.Type
+
+/**
+ * One message of a requirement's refinement chat (`requirement_messages` table). Only the
+ * user's messages and the agent's final replies: no reasoning, no tool steps (owner,
+ * 2026-12-16). The stored messages let a draft resume at any time.
+ */
+export const RequirementMessage = Schema.Struct({
+  /** 1, 2, 3, ... in the chat of one requirement. */
+  seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  role: RequirementMessageRole,
+  text: RequirementMessageText,
+  at: Schema.DateTimeUtcFromString,
+})
+export type RequirementMessage = typeof RequirementMessage.Type
+
+/**
+ * The answer of one refinement turn. It is also the `outputSchema` of the agent's prompt: the
+ * agent replies to the user and, when it can, gives the structured form so far.
+ */
+export const RefinementTurn = Schema.Struct({
+  reply: RequirementMessageText,
+  structured: Schema.optionalKey(StructuredRequirement),
+})
+export type RefinementTurn = typeof RefinementTurn.Type

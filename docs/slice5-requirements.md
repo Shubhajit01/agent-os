@@ -1,7 +1,8 @@
 # Slice 5: requirements and questions
 
-Status: interfaces for owner review (2026-12-16). Decisions 1-5 confirmed by the owner
-(2026-12-16). No live Layer yet.
+Status: done (PRs 49, 53-57), except part 5. Part 5 (the compile job) is replaced by slice 5b,
+[requirement-refinement.md](requirement-refinement.md) (owner, 2026-12-16): a new requirement is
+made in a chat with an agent, and a locked requirement never changes. Discussions are deferred.
 
 The plan in [daemon-plan.md](daemon-plan.md) is a guide, not a spec (owner, 2026-12-16). This
 file can change it. What the user can do at the end of the slice stays the same: journey steps
@@ -42,14 +43,14 @@ rows with the PR link); the daemon and the protocol both use it, with no second 
 
 The Store derives it each time a change touches the requirement (`refreshRequirement`).
 
-| Status     | When                                                              |
-| ---------- | ----------------------------------------------------------------- |
-| `draft`    | Created, not compiled yet                                         |
-| `blocked`  | A discussion about it is open                                     |
-| `compiled` | Has a hidden schema for its current version, no tasks yet         |
-| `planned`  | Has tasks, and at least one is not final                          |
-| `done`     | Every task of the current version is `done`                       |
-| `failed`   | A task of the current version failed (new; open point from PR 44) |
+| Status    | When                                                              |
+| --------- | ----------------------------------------------------------------- |
+| `draft`   | Created; in refinement (slice 5b)                                 |
+| `blocked` | A discussion about it is open                                     |
+| `locked`  | Locked by the user after refinement (slice 5b), no tasks yet      |
+| `planned` | Has tasks, and at least one is not final                          |
+| `done`    | Every task of the current version is `done`                       |
+| `failed`  | A task of the current version failed (new; open point from PR 44) |
 
 A failed task fails its requirement at once, also while other tasks still run (owner,
 2026-12-16), so `req list` shows that it needs a person. Only an open discussion (`blocked`)
@@ -125,34 +126,20 @@ sequenceDiagram
   CLI-->>U: Answered. Compile runs again (part 5).
 ```
 
-### 5d. Compile (part 5, needs an agent)
+### 5d. Compile (replaced)
 
-```mermaid
-sequenceDiagram
-  participant BG as Compile job
-  participant S as ProjectStateStore
-  participant C as RequirementCompiler
-  BG->>S: requirements with status draft
-  BG->>C: compile requirement, with the answers of its resolved questions
-  alt Ambiguous
-    BG->>S: apply discussion.opened per question (status blocked)
-  else Compiled
-    BG->>S: apply requirement.compiled (status compiled; slice 6 plans)
-  end
-```
-
-The job runs after `req add`, after an answer, and at daemon start (a crash leaves `draft`
-rows, and the job finds them again). It writes only through `apply`.
+Replaced by slice 5b: the refinement chat makes the structured form, and the user locks it
+([requirement-refinement.md](requirement-refinement.md)). `RequirementCompiler` is removed.
 
 ## Decisions (confirmed by the owner, 2026-12-16)
 
 | #   | Question                                     | Recommended                                                               |
 | --- | -------------------------------------------- | ------------------------------------------------------------------------- |
 | 1   | A failed task and its requirement            | `failed` at once when one task fails; fix with `req edit`                 |
-| 2   | `req edit` in slice 5                        | No: slice 8 (`ChangeManager`), as in the journey                          |
+| 2   | `req edit` in slice 5                        | No. Changed (owner, 2026-12-16): no edit; a change is a new requirement   |
 | 3   | Compile without an agent (slice 4 not built) | Parts 1-4 now; part 5 after slice 4. Until then requirements stay `draft` |
 | 4   | How the CLI finds the project                | `project.list` and the working folder; the GUI uses `project.list` too    |
-| 5   | Who opens a discussion                       | Only the compile step. People answer; they do not open one                |
+| 5   | Who opens a discussion                       | Changed (owner, 2026-12-16): deferred; nothing opens one now              |
 
 ## PRs after approval (one step per PR)
 
@@ -161,4 +148,4 @@ rows, and the job finds them again). It writes only through `apply`.
    in-memory database in tests), and `failed` in `refreshRequirement`.
 3. RPC handlers; `RequirementRpcs` joins `DaemonServedRpcs`.
 4. CLI: `req add`, `req list`, `req show`, `discuss`, `discuss answer`.
-5. After slice 4: the compile job on `RequirementCompiler` (fake first, then the agent).
+5. Replaced by slice 5b ([requirement-refinement.md](requirement-refinement.md)).
