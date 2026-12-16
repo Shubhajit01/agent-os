@@ -92,7 +92,13 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                 extendEnv: true,
               }),
             )
-            .pipe(Effect.mapError((e) => startError(e.message)))
+            .pipe(
+              Effect.mapError((e) =>
+                startError(
+                  e.reason._tag === "NotFound" ? `${launch.command} is not on the PATH` : e.message,
+                ),
+              ),
+            )
 
           const stderr = yield* Ref.make<ReadonlyArray<string>>([])
           yield* proc.stderr.pipe(

@@ -64,6 +64,7 @@ describe("AgentRuntimeAcp", () => {
     const launch = { command: "claude-agent-acp-not-here", args: [] }
     const e = failure(await run(Effect.flatMap(AgentRuntime, (r) => r.handshake(launch))))
     expect(e._tag).toBe("AgentStartError")
+    expect(e.reason).toBe("claude-agent-acp-not-here is not on the PATH")
     expect(e.install).toBeUndefined()
   })
 
