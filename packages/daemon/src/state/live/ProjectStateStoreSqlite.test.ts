@@ -18,6 +18,7 @@ import { BunServices } from "@effect/platform-bun"
 import { ConfigProvider, Effect, Exit, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
+import { AgentRow } from "../../agent/index.ts"
 import {
   Consent,
   DeviceGuard,
@@ -149,6 +150,7 @@ const ALL_TABLES = {
   projects: { row: ProjectRow, generated: [] },
   forge: { row: ForgeRow, generated: [] },
   file_secrets_consent: { row: FileSecretsConsentRow, generated: [] },
+  agents: { row: AgentRow, generated: [] },
 }
 
 const migrationIds = () => {
@@ -162,7 +164,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
   test("makes ~/.agent-os/agent-os.sqlite with every migration; a second open changes nothing", async () => {
     await run((s) => s.requirements(P))
     await run((s) => s.requirements(P))
-    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }])
+    expect(migrationIds()).toEqual(Object.keys(MIGRATIONS).map((_, i) => ({ id: i + 1 })))
     await expect(stat(join(home, `${STATE_FILE}.before-2`))).rejects.toThrow()
   })
 
@@ -226,19 +228,20 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
         payload: { requirement: R, text: "Login" as RequirementText },
       }),
     )
+    const n = Object.keys(MIGRATIONS).length + 1
     const next = {
       ...MIGRATIONS,
-      "3_extra": Effect.gen(function* () {
+      [`${n}_extra`]: Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
         yield* sql`CREATE TABLE extra (id TEXT PRIMARY KEY) STRICT`
       }),
     }
     expect((await run((s) => s.requirements(P), next)).map((r) => r.id)).toEqual([R])
-    expect(migrationIds()).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
-    const copy = new Database(join(home, `${STATE_FILE}.before-3`), { readonly: true })
+    expect(migrationIds()).toEqual(Array.from({ length: n }, (_, i) => ({ id: i + 1 })))
+    const copy = new Database(join(home, `${STATE_FILE}.before-${n}`), { readonly: true })
     expect(copy.query("SELECT id FROM requirements").all()).toEqual([{ id: R }])
     expect(copy.query("SELECT max(migration_id) AS n FROM effect_sql_migrations").get()).toEqual({
-      n: 2,
+      n: n - 1,
     })
     copy.close()
   })
