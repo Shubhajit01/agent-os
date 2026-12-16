@@ -1,9 +1,8 @@
 import type { Gitea } from "@agent-os/gitea-client"
 import { Duration, Effect, Layer, Option } from "effect"
 import { HttpClient } from "effect/http"
-import { ForgeNotConnected } from "../Errors.ts"
 import { ForgeApi, ForgeApiError, type ForgeRepo } from "../ForgeApi.ts"
-import { ForgeConnectionStore } from "../ForgeConnectionStore.ts"
+import { ForgeConnectionStore, savedConnection } from "../ForgeConnectionStore.ts"
 import { giteaClient, giteaFailure } from "./Gitea.ts"
 
 /** Time limit for one HTTP call to the forge. */
@@ -84,12 +83,7 @@ export const GiteaForgeApiLive = Layer.effect(
     const http = yield* HttpClient.HttpClient
     const store = yield* ForgeConnectionStore
 
-    const saved = Effect.flatMap(store.get, (s) =>
-      Option.match(s, {
-        onNone: () => Effect.fail(new ForgeNotConnected()),
-        onSome: Effect.succeed,
-      }),
-    )
+    const saved = savedConnection(store)
 
     /** A Gitea client for the saved connection. */
     const client = Effect.gen(function* () {
