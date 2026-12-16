@@ -112,4 +112,19 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       at TEXT NOT NULL
     ) STRICT`,
   ]),
+  // Coding agents on this device (docs/slice4-agents.md). At most one default agent.
+  "3_agents": statements([
+    `CREATE TABLE agents (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      command TEXT NOT NULL,
+      args TEXT NOT NULL,
+      protocol_version INTEGER NOT NULL,
+      adapter_name TEXT,
+      adapter_version TEXT,
+      added_at TEXT NOT NULL,
+      is_default INTEGER NOT NULL CHECK (is_default IN (0, 1))
+    ) STRICT`,
+    `CREATE UNIQUE INDEX agents_one_default ON agents (is_default) WHERE is_default = 1`,
+  ]),
 }

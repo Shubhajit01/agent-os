@@ -63,6 +63,7 @@ that `SqlClient` and defines its row schema from its domain model (`sql/` helper
 | `projects`             | `projects/<id>.json`  | `ProjectRegistrySqlite`                  |
 | `forge` (one row)      | `forge.json`          | `ForgeConnectionStoreSqlite` (no token)  |
 | `file_secrets_consent` | `secret-backend.json` | `SecretBackendChoice` (consent to files) |
+| `agents`               | (new, slice 4)        | `Agents` (`AgentsSqlite`)                |
 
 These stay files, on purpose:
 
