@@ -8,7 +8,6 @@ import type {
   RequirementText,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { ProjectRegistryError } from "../project/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
 
 /**
@@ -28,7 +27,7 @@ export class Requirements extends Context.Service<
     readonly add: (
       project: ProjectId,
       text: RequirementText,
-    ) => Effect.Effect<Requirement, ProjectNotFound | ProjectRegistryError | ChangeError>
+    ) => Effect.Effect<Requirement, ProjectNotFound | ChangeError>
     /** ProjectStateStore.requirements: every requirement of the project, oldest first. */
     readonly list: (project: ProjectId) => Effect.Effect<ReadonlyArray<Requirement>, StateError>
     /**
