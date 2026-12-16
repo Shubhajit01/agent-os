@@ -1,6 +1,6 @@
 import { ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Option, Path, Schema } from "effect"
-import { ForgeApi, ForgeConnectionStore, ForgeNotConnected } from "../../forge/index.ts"
+import { ForgeApi, ForgeConnectionStore, savedConnection } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import {
@@ -68,12 +68,7 @@ export const ProjectsLive = Layer.effect(
     const ids = yield* IdGenerator
     const path = yield* Path.Path
 
-    const connection = Effect.flatMap(connections.get, (s) =>
-      Option.match(s, {
-        onNone: () => Effect.fail(new ForgeNotConnected()),
-        onSome: (v) => Effect.succeed(v.connection),
-      }),
-    )
+    const connection = Effect.map(savedConnection(connections), (s) => s.connection)
 
     /** The first free `<name>-2`, `<name>-3`, ... on the forge. */
     const suggest = (owner: string, name: string) =>

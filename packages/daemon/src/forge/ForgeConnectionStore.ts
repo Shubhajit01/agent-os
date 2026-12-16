@@ -1,6 +1,6 @@
 import type { ForgeConnection } from "@agent-os/domain"
-import { Context, type Effect, type Option, type Redacted } from "effect"
-import type { ForgeConnectionStoreError } from "./Errors.ts"
+import { Context, Effect, Option, type Redacted } from "effect"
+import { type ForgeConnectionStoreError, ForgeNotConnected } from "./Errors.ts"
 
 /** The saved connection with its token. */
 export interface SavedConnection {
@@ -27,3 +27,14 @@ export class ForgeConnectionStore extends Context.Service<
     readonly remove: Effect.Effect<void, ForgeConnectionStoreError>
   }
 >()("@agent-os/daemon/forge/ForgeConnectionStore") {}
+
+/** The saved connection, or `ForgeNotConnected` when none is saved. */
+export const savedConnection = (
+  store: ForgeConnectionStore["Service"],
+): Effect.Effect<SavedConnection, ForgeNotConnected | ForgeConnectionStoreError> =>
+  Effect.flatMap(store.get, (saved) =>
+    Option.match(saved, {
+      onNone: () => Effect.fail(new ForgeNotConnected()),
+      onSome: Effect.succeed,
+    }),
+  )

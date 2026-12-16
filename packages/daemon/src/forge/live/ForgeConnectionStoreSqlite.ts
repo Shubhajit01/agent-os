@@ -3,6 +3,7 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { SecretKey, SecretStore } from "../../secrets/index.ts"
 import { row, singleton } from "../../sql/index.ts"
+import { errorText } from "../../state/index.ts"
 import { ForgeConnectionStoreError } from "../Errors.ts"
 import { ForgeConnectionStore } from "../ForgeConnectionStore.ts"
 
@@ -16,12 +17,7 @@ const fail = (e: unknown) =>
   e instanceof ForgeConnectionStoreError
     ? e
     : new ForgeConnectionStoreError({
-        reason:
-          typeof e === "object" && e !== null && "reason" in e && typeof e.reason === "string"
-            ? e.reason
-            : e instanceof Error
-              ? e.message
-              : String(e),
+        reason: errorText(e),
       })
 
 /**

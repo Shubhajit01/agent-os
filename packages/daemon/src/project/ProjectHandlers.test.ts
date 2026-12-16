@@ -3,7 +3,8 @@ import type { ProjectId } from "@agent-os/domain"
 import { ProjectRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
-import { ForgeRepoNameTaken, NotAGitRepo, ProjectRegistryError } from "./Errors.ts"
+import { StateError } from "../state/index.ts"
+import { ForgeRepoNameTaken, NotAGitRepo } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
 import { type Project, Projects } from "./Projects.ts"
 
@@ -85,17 +86,17 @@ describe("ProjectHandlersLive", () => {
     expect(other).toMatchObject({ _tag: "ApiError", code: "NotAGitRepo", message: "path /tmp" })
   })
 
-  test("forget: a database failure is ApiError ProjectRegistryError with the reason", async () => {
+  test("forget: a database failure is ApiError StateError with the reason", async () => {
     const error = await withClient(
       fake(
         () => Effect.succeed(project),
-        () => Effect.fail(new ProjectRegistryError({ reason: "database is locked" })),
+        () => Effect.fail(new StateError({ reason: "database is locked" })),
       ),
       (c) => Effect.flip(c["project.forget"]({ id })),
     )
     expect(error).toMatchObject({
       _tag: "ApiError",
-      code: "ProjectRegistryError",
+      code: "StateError",
       message: "database is locked",
     })
   })
