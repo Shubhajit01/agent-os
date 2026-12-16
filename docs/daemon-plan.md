@@ -4,7 +4,8 @@ Status: slices 1, 2 and 3 part 1 are live. Slice 3 part 2 (Core state) is design
 [core-state.md](core-state.md) (owner decision, 2026-12-15): the daemon owns Core state in a
 plain SQLite tables in one file, `~/.agent-os/agent-os.sqlite`; the forge holds code and PRs only.
 The owner approves the interfaces before any Layer is written. Slice 4 (agents):
-[slice4-agents.md](slice4-agents.md).
+[slice4-agents.md](slice4-agents.md); agent drivers (ACP or vendor SDK):
+[agent-drivers.md](agent-drivers.md).
 
 ## Workflow (owner's rule)
 

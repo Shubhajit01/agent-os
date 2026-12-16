@@ -12,9 +12,10 @@ export class AgentAlreadyExists extends Schema.TaggedError<AgentAlreadyExists>()
 ) {}
 
 /**
- * The adapter did not start, or stopped before it answered: not on the PATH, not executable,
- * exited, or no answer within the time limit. `reason` holds the last lines of its stderr.
- * `install` names the npm package of a known agent, for the CLI's next-step text.
+ * The agent did not start, or stopped before it answered: not on the PATH, not executable,
+ * exited, or no answer within the time limit. `command`: `launchName` of the launch (the ACP
+ * command, or the SDK driver). `reason` holds the last lines of its stderr. `install` names
+ * the npm package of a known ACP agent, for the CLI's next-step text.
  */
 export class AgentStartError extends Schema.TaggedError<AgentStartError>()("AgentStartError", {
   command: Schema.String,
@@ -22,15 +23,16 @@ export class AgentStartError extends Schema.TaggedError<AgentStartError>()("Agen
   install: Schema.optionalKey(Schema.String),
 }) {}
 
-/** The adapter answered, but not as ACP 1 expects (bad message, other version, JSON-RPC error). */
+/** The agent answered, but not as its driver expects (bad message, other ACP version, error). */
 export class AgentProtocolError extends Schema.TaggedError<AgentProtocolError>()(
   "AgentProtocolError",
   { reason: Schema.String },
 ) {}
 
 /**
- * The agent needs a login before it can open a session (ACP `auth_required`). Agent OS never
+ * The agent needs a login (ACP `auth_required`, or the SDK's own auth error). Agent OS never
  * logs in for the user: the CLI says to log in with the agent's own tool (such as `claude`).
+ * `command`: `launchName` of the launch. `methods`: ACP auth method ids; empty for an SDK.
  */
 export class AgentAuthRequired extends Schema.TaggedError<AgentAuthRequired>()(
   "AgentAuthRequired",

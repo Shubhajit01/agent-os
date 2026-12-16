@@ -1,16 +1,23 @@
 import { DaemonClient } from "@agent-os/daemon"
-import { AGENT_PRESETS, type Agent, AgentName } from "@agent-os/domain"
+import { AGENT_PRESETS, type Agent, AgentName, launchName } from "@agent-os/domain"
 import { Console, Effect, Option, Schema } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 
 const NAME_RULE = "lower case letters, digits and -, starting with a letter"
 
+/** The program that answered and its version; `, ACP <n>` for an ACP agent. */
 const adapter = (a: Agent) =>
-  [a.adapterName ?? a.command, a.adapterVersion].filter((s) => s !== undefined).join(" ")
+  [a.adapterName ?? launchName(a.launch), a.adapterVersion]
+    .filter((s) => s !== undefined)
+    .join(" ") + (a.protocolVersion === undefined ? "" : `, ACP ${a.protocolVersion}`)
+
+/** How Agent OS starts the agent: the ACP command line, or the SDK driver. */
+const launchText = (a: Agent) =>
+  a.launch._tag === "Acp" ? [a.launch.command, ...a.launch.args].join(" ") : launchName(a.launch)
 
 const line = (a: Agent) =>
-  `${a.name}${a.isDefault ? " (default)" : ""}  ${[a.command, ...a.args].join(" ")}  ${adapter(a)}, ACP ${a.protocolVersion}`
+  `${a.name}${a.isDefault ? " (default)" : ""}  ${launchText(a)}  ${adapter(a)}`
 
 const agentName = (name: string) =>
   Schema.is(AgentName)(name)
@@ -40,11 +47,11 @@ const add = Command.make(
           return yield* userError("Adapter arguments need --command.")
         const launch = Option.match(command, {
           onNone: () => undefined,
-          onSome: (c) => ({ command: c, args }),
+          onSome: (c) => ({ _tag: "Acp" as const, command: c, args }),
         })
         const added = yield* (yield* DaemonClient).agentAdd(valid, launch)
         yield* Console.log(
-          `Added ${added.name} (${adapter(added)}, ACP ${added.protocolVersion})${added.isDefault ? ", the default agent" : ""}.`,
+          `Added ${added.name} (${adapter(added)})${added.isDefault ? ", the default agent" : ""}.`,
         )
       }),
     ),

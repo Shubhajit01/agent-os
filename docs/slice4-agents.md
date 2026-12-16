@@ -1,5 +1,9 @@
 # Slice 4: agents
 
+> Changed after slice 4: one interface with a driver per launch kind (ACP or the vendor SDK),
+> `access` in place of `PermissionPolicy`, and a `launch` column. See
+> [agent-drivers.md](agent-drivers.md).
+
 Status: interfaces and decisions approved by the owner (2026-12-16). Live Layers in PRs 59-62.
 
 The plan in [daemon-plan.md](daemon-plan.md) is a guide, not a spec. This file can change it.
@@ -62,7 +66,7 @@ each to `ApiError` with `code` = the tag, as for the forge.
 - Agent OS speaks ACP 1 (`PROTOCOL_VERSION`). Another version in the answer:
   `AgentProtocolError`.
 - No client capabilities (`fs`, `terminal`): the agent reads and writes files itself in `cwd`.
-  Each tool call it wants to run comes to the caller's `PermissionPolicy`; the adapter answers
+  Each tool call it wants to run is checked against the session's `access`; the adapter answers
   with the agent's `allow_once` or `reject_once` option. Never `allow_always`.
 - The child gets the daemon's environment (the agent finds the user's login) and nothing from
   the `SecretStore`. Stderr goes to `daemon.log`; its last lines go into `AgentStartError`.

@@ -10,8 +10,7 @@ import { AgentAlreadyExists, AgentNotFound, AgentStartError } from "./Errors.ts"
 const claude: Agent = {
   id: `agt_01JF${"0".repeat(21)}1` as AgentId,
   name: AgentName.make("claude"),
-  command: "claude-agent-acp",
-  args: [],
+  launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
   protocolVersion: 1,
   adapterVersion: "0.118.0",
   addedAt: DateTime.makeUnsafe("2026-12-16T10:00:00Z"),

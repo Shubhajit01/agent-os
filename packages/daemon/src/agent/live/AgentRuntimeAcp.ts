@@ -1,4 +1,10 @@
-import { AGENT_PRESETS, type AgentLaunch, type AgentUpdate } from "@agent-os/domain"
+import {
+  AGENT_PRESETS,
+  type AgentAccess,
+  type AgentLaunch,
+  type AgentUpdate,
+  launchName,
+} from "@agent-os/domain"
 import {
   type AuthMethod,
   type ClientConnection,
@@ -13,7 +19,6 @@ import {
   Effect,
   Exit,
   Fiber,
-  FiberSet,
   Layer,
   Queue,
   Ref,
@@ -22,13 +27,14 @@ import {
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { VERSION } from "../../version.ts"
-import { AgentRuntime, type AgentSession, type PermissionPolicy } from "../AgentRuntime.ts"
+import { AgentRuntime, type AgentSession, type PromptOptions } from "../AgentRuntime.ts"
 import { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../Errors.ts"
 import {
   type ToolCalls,
   toAgentUpdate,
-  toPermissionRequest,
   toPermissionResponse,
+  turnResult,
+  withOutputSchema,
 } from "./AcpUpdates.ts"
 
 export interface AgentRuntimeAcpOptions {
@@ -47,8 +53,10 @@ const AUTH_REQUIRED = RequestError.authRequired().code
 
 /** The npm package to install, when the command is the adapter of a known agent. */
 export const installHint = (command: string) => {
-  const preset = Object.values(AGENT_PRESETS).find((p) => p.launch.command === command)
-  return preset === undefined ? {} : { install: `npm i -g ${preset.npmPackage}` }
+  const preset = Object.values(AGENT_PRESETS).find(
+    (p) => p.launch._tag === "Acp" && p.launch.command === command,
+  )
+  return preset?.npmPackage === undefined ? {} : { install: `npm i -g ${preset.npmPackage}` }
 }
 
 interface Connection {
@@ -59,9 +67,27 @@ interface Connection {
     send: () => Promise<A>,
     timeout: Duration.Input | undefined,
   ) => Effect.Effect<A, AgentStartError | RequestError>
-  /** The open turn's queue; `session/update` goes there. */
-  readonly turn: Ref.Ref<Queue.Queue<AgentUpdate, AgentProtocolError | Cause.Done> | undefined>
+  /** The open turn; `session/update` goes there. */
+  readonly turn: Ref.Ref<Turn | undefined>
 }
+
+interface Turn {
+  readonly queue: Queue.Queue<AgentUpdate, AgentProtocolError | Cause.Done>
+  /** The message text since the last tool call: the final answer when the turn ends. */
+  answer: string
+}
+
+/** An ACP launch; another driver's launch is a start error (`AgentRuntimeLive` routes by tag). */
+type AcpLaunch = Extract<AgentLaunch, { _tag: "Acp" }>
+const acpLaunch = (launch: AgentLaunch): Effect.Effect<AcpLaunch, AgentStartError> =>
+  launch._tag === "Acp"
+    ? Effect.succeed(launch)
+    : Effect.fail(
+        new AgentStartError({
+          command: launchName(launch),
+          reason: `the ACP driver cannot start a ${launch._tag} agent`,
+        }),
+      )
 
 /**
  * `AgentRuntime` over ACP 1 with `@agentclientprotocol/sdk`: the adapter is a child process
@@ -78,8 +104,8 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       const timeout = options.timeout ?? Duration.seconds(30)
 
       const connect = (
-        launch: AgentLaunch,
-        permissions: PermissionPolicy,
+        launch: AcpLaunch,
+        access: AgentAccess,
       ): Effect.Effect<Connection, AgentStartError, Scope.Scope> =>
         Effect.gen(function* () {
           const startError = (reason: string) =>
@@ -115,25 +141,21 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             Effect.forkScoped,
           )
 
-          const runPromise = yield* FiberSet.makeRuntimePromise()
-          const turn = yield* Ref.make<
-            Queue.Queue<AgentUpdate, AgentProtocolError | Cause.Done> | undefined
-          >(undefined)
+          const turn = yield* Ref.make<Turn | undefined>(undefined)
           const tools: ToolCalls = new Map()
 
           const app = client()
             .onRequest("session/request_permission", ({ params }) =>
-              runPromise(
-                permissions(toPermissionRequest(params)).pipe(
-                  Effect.map((decision) => toPermissionResponse(params, decision)),
-                ),
-              ),
+              Promise.resolve(toPermissionResponse(params, access)),
             )
             .onNotification("session/update", ({ params }) => {
               const update = toAgentUpdate(params.update, tools)
               // Sync, so the updates keep the order in which they came.
-              const queue = Ref.getUnsafe(turn)
-              if (update !== undefined && queue !== undefined) Queue.offerUnsafe(queue, update)
+              const open = Ref.getUnsafe(turn)
+              if (update === undefined || open === undefined) return
+              if (update._tag === "Message") open.answer += update.text
+              if (update._tag === "ToolCall") open.answer = ""
+              Queue.offerUnsafe(open.queue, update)
             })
 
           const readable = Stream.toReadableStream(proc.stdout.pipe(Stream.orDie))
@@ -209,7 +231,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       const handshake = (launch: AgentLaunch) =>
         Effect.scoped(
           Effect.gen(function* () {
-            const c = yield* connect(launch, () => Effect.succeed("deny"))
+            const c = yield* connect(yield* acpLaunch(launch), "read-only")
             const r = yield* initialize(c)
             return {
               protocolVersion: r.protocolVersion,
@@ -221,9 +243,11 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           }),
         )
 
-      const open: AgentRuntime["Service"]["open"] = ({ launch, cwd, permissions }) =>
+      const open: AgentRuntime["Service"]["open"] = (input) =>
         Effect.gen(function* () {
-          const c = yield* connect(launch, permissions)
+          const launch = yield* acpLaunch(input.launch)
+          const { cwd, access } = input
+          const c = yield* connect(launch, access)
           const init = yield* initialize(c)
           const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
           const { sessionId } = yield* c
@@ -256,22 +280,29 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             ),
           )
 
-          const prompt = (text: string): Stream.Stream<AgentUpdate, AgentProtocolError> =>
+          const prompt = (
+            text: string,
+            options: PromptOptions = {},
+          ): Stream.Stream<AgentUpdate, AgentProtocolError> =>
             Stream.unwrap(
               Effect.gen(function* () {
                 if ((yield* Ref.get(c.turn)) !== undefined)
                   return yield* new AgentProtocolError({ reason: "a turn is already running" })
                 const queue = yield* Queue.unbounded<AgentUpdate, AgentProtocolError | Cause.Done>()
-                yield* Effect.acquireRelease(Ref.set(c.turn, queue), () =>
+                const open: Turn = { queue, answer: "" }
+                yield* Effect.acquireRelease(Ref.set(c.turn, open), () =>
                   Ref.set(c.turn, undefined),
                 )
+                const { outputSchema } = options
+                const sent =
+                  outputSchema === undefined ? text : withOutputSchema(text, outputSchema)
                 const send = c
                   .request(
                     "session/prompt",
                     () =>
                       c.acp.agent.request("session/prompt", {
                         sessionId,
-                        prompt: [{ type: "text", text }],
+                        prompt: [{ type: "text", text: sent }],
                       }),
                     undefined,
                   )
@@ -283,10 +314,14 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                         }),
                     ),
                     Effect.matchEffect({
-                      onSuccess: (r) =>
-                        Queue.offer(queue, { _tag: "TurnEnded", stopReason: r.stopReason }).pipe(
-                          Effect.andThen(Queue.end(queue)),
-                        ),
+                      onSuccess: (r) => {
+                        const result = turnResult(open.answer, outputSchema !== undefined)
+                        return Queue.offer(queue, {
+                          _tag: "TurnEnded",
+                          stopReason: r.stopReason,
+                          ...(result === undefined ? {} : { result }),
+                        }).pipe(Effect.andThen(Queue.end(queue)))
+                      },
                       onFailure: (e) => Queue.fail(queue, e),
                     }),
                   )

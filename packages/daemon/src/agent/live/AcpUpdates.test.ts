@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test"
 import type { RequestPermissionRequest } from "@agentclientprotocol/sdk"
-import { type ToolCalls, toAgentUpdate, toPermissionResponse } from "./AcpUpdates.ts"
+import {
+  allows,
+  type ToolCalls,
+  toAgentUpdate,
+  toPermissionResponse,
+  turnResult,
+} from "./AcpUpdates.ts"
 
 const request = (kinds: Array<"allow_once" | "allow_always" | "reject_once" | "reject_always">) =>
   ({
     sessionId: "s",
-    toolCall: { toolCallId: "t" },
+    toolCall: { toolCallId: "t", kind: "edit" },
     options: kinds.map((kind) => ({ optionId: kind, name: kind, kind })),
   }) as RequestPermissionRequest
 
@@ -45,13 +51,36 @@ describe("ACP mapping", () => {
 
   test("permissions: once only, never an always option", () => {
     const all = request(["allow_always", "allow_once", "reject_always", "reject_once"])
-    expect(toPermissionResponse(all, "allow")).toEqual({
+    expect(toPermissionResponse(all, "workspace-write")).toEqual({
       outcome: { outcome: "selected", optionId: "allow_once" },
     })
-    expect(toPermissionResponse(all, "deny")).toEqual({
+    expect(toPermissionResponse(all, "read-only")).toEqual({
       outcome: { outcome: "selected", optionId: "reject_once" },
     })
     const always = request(["allow_always", "reject_always"])
-    expect(toPermissionResponse(always, "allow")).toEqual({ outcome: { outcome: "cancelled" } })
+    expect(toPermissionResponse(always, "workspace-write")).toEqual({
+      outcome: { outcome: "cancelled" },
+    })
+  })
+
+  test("access: read-only reads; workspace-write also edits and runs; never fetch", () => {
+    for (const kind of ["read", "search", "think"]) {
+      expect(allows("read-only", kind)).toBe(true)
+      expect(allows("workspace-write", kind)).toBe(true)
+    }
+    for (const kind of ["edit", "delete", "move", "execute"]) {
+      expect(allows("read-only", kind)).toBe(false)
+      expect(allows("workspace-write", kind)).toBe(true)
+    }
+    for (const kind of ["fetch", "switch_mode", "other", undefined]) {
+      expect(allows("workspace-write", kind)).toBe(false)
+    }
+  })
+
+  test("result: trimmed text; with a schema, a JSON code fence is removed", () => {
+    expect(turnResult("  done \n", false)).toBe("done")
+    expect(turnResult("", true)).toBeUndefined()
+    expect(turnResult('```json\n{"a":1}\n```', true)).toBe('{"a":1}')
+    expect(turnResult('{"a":1}', true)).toBe('{"a":1}')
   })
 })

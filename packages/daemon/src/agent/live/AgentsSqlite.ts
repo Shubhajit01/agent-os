@@ -1,4 +1,4 @@
-import { AGENT_PRESETS, Agent, AgentId, type AgentLaunch, type AgentName } from "@agent-os/domain"
+import { AGENT_PRESETS, Agent, AgentId, AgentLaunch, type AgentName } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { IdGenerator } from "../../ids/index.ts"
@@ -11,7 +11,8 @@ import { AgentAlreadyExists, AgentNotFound, AgentStartError } from "../Errors.ts
 /** The `agents` table: one row per agent on this device; `name` is unique, one row is default. */
 export const AgentRow = row({
   ...Agent.fields,
-  args: json(Schema.Array(Schema.String)),
+  launch: json(AgentLaunch),
+  protocolVersion: nullable(Schema.Int),
   adapterName: nullable(Schema.String),
   adapterVersion: nullable(Schema.String),
   isDefault: Schema.BooleanFromBit,
@@ -76,7 +77,7 @@ export const AgentsSqlite = Layer.effect(
           if (chosen === undefined)
             return yield* new AgentStartError({
               command: name,
-              reason: `no adapter is known for "${name}": give its command`,
+              reason: `no agent is known for "${name}": give its command`,
             })
           const handshake = yield* runtime.handshake(chosen)
           const id = AgentId.make(yield* ids.make("agent"))
@@ -86,8 +87,7 @@ export const AgentsSqlite = Layer.effect(
             const agent: Agent = {
               id,
               name,
-              command: chosen.command,
-              args: chosen.args,
+              launch: chosen,
               ...handshake,
               addedAt,
               isDefault: (counted[0]?.n ?? 0) === 0,

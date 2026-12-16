@@ -74,6 +74,9 @@ const app = agent()
       toolCallId: "t1",
       status: allowed ? "completed" : "failed",
     })
+    // The final answer: JSON in a code fence when the prompt asks for a JSON Schema.
+    const final = text.includes("JSON Schema") ? '```json\n{"ok":true}\n```' : "done"
+    await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: final } })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }
   })
 

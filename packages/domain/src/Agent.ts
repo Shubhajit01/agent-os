@@ -2,9 +2,10 @@ import { Schema } from "effect"
 import { AgentId } from "./Ids.ts"
 
 /**
- * Coding agents on this device (journey step 5, slice 4). Agent OS talks to each agent through
- * its ACP adapter: a program that speaks the Agent Client Protocol over stdio.
- * Plan: docs/slice4-agents.md.
+ * Coding agents on this device (journey step 5, slice 4). Agent OS has one interface to every
+ * agent (`AgentRuntime` in the daemon) and one driver per way to reach an agent. Rule (owner,
+ * 2026-12-16): ACP when the agent speaks ACP itself; else the vendor's official SDK.
+ * Plan: docs/agent-drivers.md.
  */
 
 /** The name the user gives an agent, such as `claude`: lower case, digits and `-`. */
@@ -13,35 +14,65 @@ export const AgentName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0
 )
 export type AgentName = typeof AgentName.Type
 
-/** How to start an ACP adapter: a program on the PATH (or an absolute path) and its arguments. */
-export const AgentLaunch = Schema.Struct({
-  command: Schema.NonEmptyString,
-  args: Schema.Array(Schema.String),
+/**
+ * How to reach an agent: the driver and what it needs.
+ * - `Acp`: a program that speaks ACP over stdio, on the PATH (or an absolute path).
+ * - `ClaudeAgentSdk`: Claude Code through `@anthropic-ai/claude-agent-sdk`.
+ * - `CodexSdk`: Codex through `@openai/codex-sdk`.
+ * The SDK drivers need nothing more: each SDK ships its agent, and the agent uses the user's
+ * own login.
+ */
+export const AgentLaunch = Schema.TaggedUnion({
+  Acp: { command: Schema.NonEmptyString, args: Schema.Array(Schema.String) },
+  ClaudeAgentSdk: {},
+  CodexSdk: {},
 })
 export type AgentLaunch = typeof AgentLaunch.Type
 
+/** A short name of the launch for messages: the ACP command, or the SDK driver. */
+export const launchName = (launch: AgentLaunch): string => {
+  switch (launch._tag) {
+    case "Acp":
+      return launch.command
+    case "ClaudeAgentSdk":
+      return "claude-agent-sdk"
+    case "CodexSdk":
+      return "codex-sdk"
+  }
+}
+
 /**
- * Known agents: `agent-os agent add <name>` with no `--command` uses the adapter of the name.
- * The user installs the adapter (`npm i -g <package>`); Agent OS does not install it.
+ * Known agents: `agent-os agent add <name>` with no `--command` uses the launch of the name.
+ * For an ACP adapter, `npmPackage` is what the user installs; Agent OS does not install it.
  */
 export const AGENT_PRESETS: Readonly<
-  Record<string, { readonly launch: AgentLaunch; readonly npmPackage: string }>
+  Record<string, { readonly launch: AgentLaunch; readonly npmPackage?: string }>
 > = {
   claude: {
-    launch: { command: "claude-agent-acp", args: [] },
+    launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
     npmPackage: "@agentclientprotocol/claude-agent-acp",
   },
   codex: {
-    launch: { command: "codex-acp", args: [] },
+    launch: { _tag: "Acp", command: "codex-acp", args: [] },
     npmPackage: "@agentclientprotocol/codex-acp",
   },
 }
 
-/** What the adapter says about itself in the ACP `initialize` answer. */
+/**
+ * What an agent may do in its working folder during a session. Each driver maps it to the
+ * agent's own controls (docs/agent-drivers.md, "Access"). No network for the agent's tools in
+ * either level.
+ * - `read-only`: read and search files (the compile step).
+ * - `workspace-write`: also edit files and run commands in the working folder (a task run).
+ */
+export const AgentAccess = Schema.Literals(["read-only", "workspace-write"])
+export type AgentAccess = typeof AgentAccess.Type
+
+/** What the agent says about itself when Agent OS checks it (`AgentRuntime.handshake`). */
 export const AgentHandshake = Schema.Struct({
-  /** The ACP version both sides agreed on. Agent OS speaks ACP 1. */
-  protocolVersion: Schema.Int,
-  /** `agentInfo.name` and `agentInfo.version`, when the adapter sends them. */
+  /** ACP only: the ACP version both sides agreed on. Agent OS speaks ACP 1. */
+  protocolVersion: Schema.optionalKey(Schema.Int),
+  /** The program that answered (ACP `agentInfo`, or the SDK) and its version. */
   adapterName: Schema.optionalKey(Schema.String),
   adapterVersion: Schema.optionalKey(Schema.String),
 })
@@ -49,12 +80,12 @@ export type AgentHandshake = typeof AgentHandshake.Type
 
 /**
  * A row of the `agents` table of `~/.agent-os/agent-os.sqlite`: an agent that passed the
- * handshake. Device data, not project data. No secret: the adapter uses the user's own login.
+ * handshake. Device data, not project data. No secret: the agent uses the user's own login.
  */
 export const Agent = Schema.Struct({
   id: AgentId,
   name: AgentName,
-  ...AgentLaunch.fields,
+  launch: AgentLaunch,
   ...AgentHandshake.fields,
   addedAt: Schema.DateTimeUtcFromString,
   /** The agent the Core uses when a task names none. Exactly one agent has it, if any exist. */
@@ -73,7 +104,8 @@ export const StopReason = Schema.Literals([
 export type StopReason = typeof StopReason.Type
 
 /**
- * One update from the agent during a prompt turn, cut down from ACP `session/update`.
+ * One update from the agent during a prompt turn, the same for every driver (from ACP
+ * `session/update`, Claude Agent SDK messages, or Codex thread events).
  * High volume: it goes to the run log (slice 6), not to the Core state. The last update of a
  * turn is always `TurnEnded`.
  */
@@ -91,6 +123,10 @@ export const AgentUpdate = Schema.TaggedUnion({
   },
   /** The agent's plan for the turn (`plan`). */
   Plan: { entries: Schema.Array(Schema.String) },
-  TurnEnded: { stopReason: StopReason },
+  /**
+   * The last update of a turn. `result`: the agent's final answer as text; with an
+   * `outputSchema`, JSON that the caller decodes with its own schema.
+   */
+  TurnEnded: { stopReason: StopReason, result: Schema.optionalKey(Schema.String) },
 })
 export type AgentUpdate = typeof AgentUpdate.Type

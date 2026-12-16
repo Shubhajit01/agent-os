@@ -246,6 +246,29 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     copy.close()
   })
 
+  test("4_agent_drivers: an agent row of 3_agents becomes an ACP launch", async () => {
+    const before = Object.fromEntries(
+      Object.entries(MIGRATIONS).filter(([id]) => id !== "4_agent_drivers"),
+    )
+    await run((s) => s.requirements(P), before)
+    const db = new Database(join(home, STATE_FILE))
+    db.run(`INSERT INTO agents VALUES
+      ('agt_1', 'claude', 'claude-agent-acp', '["--x"]', 1, NULL, NULL, '2026-12-16T10:00:00Z', 1)`)
+    db.close()
+    await run((s) => s.requirements(P))
+    const after = new Database(join(home, STATE_FILE), { readonly: true })
+    const rows = after.query("SELECT name, launch, protocol_version, is_default FROM agents").all()
+    after.close()
+    expect(rows).toEqual([
+      {
+        name: "claude",
+        launch: '{"_tag":"Acp","command":"claude-agent-acp","args":["--x"]}',
+        protocol_version: 1,
+        is_default: 1,
+      },
+    ])
+  })
+
   test("each table has exactly the columns of its row schema", async () => {
     await run((s) => s.requirements(P))
     const db = new Database(join(home, STATE_FILE), { readonly: true })

@@ -239,9 +239,12 @@ describe("agent-os CLI", () => {
     expect(added.code).toBe(0)
     expect(added.text).toContain("Added fake (fake-acp 1.2.3, ACP 1), the default agent.")
     expect((await cli("agent", "list")).text).toContain("fake (default)")
-    expect(rowsOf("agents")).toMatchObject([
-      { name: "fake", command: process.execPath, is_default: 1 },
-    ])
+    const rows = rowsOf("agents") as Array<{ name: string; launch: string; is_default: number }>
+    expect(rows).toMatchObject([{ name: "fake", is_default: 1 }])
+    expect(JSON.parse(rows[0]?.launch ?? "")).toMatchObject({
+      _tag: "Acp",
+      command: process.execPath,
+    })
 
     const again = await cli("agent", "add", "fake", ...via("ok"))
     expect(again.text).toContain("An agent with this name is already added")
