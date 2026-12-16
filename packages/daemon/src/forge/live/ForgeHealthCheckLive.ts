@@ -1,8 +1,8 @@
 import type { ForgeHealth } from "@agent-os/domain"
-import { Gitea } from "@agent-os/gitea-client"
-import { DateTime, Duration, Effect, Layer, Option, Redacted } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { DateTime, Duration, Effect, Layer, Option, type Redacted } from "effect"
+import { HttpClient } from "effect/http"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
+import { giteaClient, giteaFailure } from "./Gitea.ts"
 
 /** Time limit for one HTTP call. */
 export const HEALTH_CALL_TIMEOUT = Duration.seconds(5)
@@ -13,22 +13,18 @@ type CallProblem =
   | { readonly _tag: "Other"; readonly text: string }
 
 const toProblem = (e: unknown): CallProblem => {
-  if (typeof e === "object" && e !== null && "_tag" in e) {
-    if (e._tag === "TimeoutError") {
+  const f = giteaFailure(e)
+  switch (f._tag) {
+    case "Timeout":
       return { _tag: "Other", text: `no answer in ${Duration.format(HEALTH_CALL_TIMEOUT)}` }
-    }
-    if (e._tag === "SchemaError")
+    case "BadAnswer":
       return { _tag: "Other", text: "the answer is not what Gitea sends" }
-    if ("reason" in e && typeof e.reason === "object" && e.reason !== null && "_tag" in e.reason) {
-      const reason = e.reason as { _tag: string; response?: { status: number } }
-      if (reason._tag === "StatusCodeError" && reason.response !== undefined) {
-        return { _tag: "Status", status: reason.response.status }
-      }
-      return { _tag: "Other", text: reason._tag }
-    }
-    return { _tag: "Other", text: String(e._tag) }
+    case "Status":
+      return { _tag: "Status", status: f.status }
+    case "NoAnswer":
+    case "Other":
+      return { _tag: "Other", text: f.text }
   }
-  return { _tag: "Other", text: String(e) }
 }
 
 /**
@@ -48,20 +44,7 @@ export const ForgeHealthCheckLive = Layer.effect(
 
     /** A Gitea client for one base URL, with the token header when there is one. */
     const client = (url: string, token: Option.Option<Redacted.Redacted<string>>) =>
-      Gitea.make(
-        http.pipe(
-          HttpClient.mapRequest((request) => {
-            const based = HttpClientRequest.prependUrl(request, `${url}/api/v1`)
-            return Option.isSome(token)
-              ? HttpClientRequest.setHeader(
-                  based,
-                  "authorization",
-                  `token ${Redacted.value(token.value)}`,
-                )
-              : based
-          }),
-        ),
-      )
+      giteaClient(http, url, token)
 
     const call = <A, E>(effect: Effect.Effect<A, E>) =>
       effect.pipe(Effect.timeout(HEALTH_CALL_TIMEOUT), Effect.mapError(toProblem), Effect.result)
