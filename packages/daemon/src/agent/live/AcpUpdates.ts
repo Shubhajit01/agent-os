@@ -1,10 +1,9 @@
-import type { AgentUpdate } from "@agent-os/domain"
+import type { AgentAccess, AgentUpdate } from "@agent-os/domain"
 import type {
   RequestPermissionRequest,
   RequestPermissionResponse,
   SessionUpdate,
 } from "@agentclientprotocol/sdk"
-import type { PermissionDecision, PermissionRequest } from "../AgentRuntime.ts"
 
 type ToolStatus = Extract<AgentUpdate, { _tag: "ToolCall" }>["status"]
 
@@ -53,11 +52,16 @@ export const toAgentUpdate = (update: SessionUpdate, tools: ToolCalls): AgentUpd
   }
 }
 
-/** The request as the caller's `PermissionPolicy` sees it. */
-export const toPermissionRequest = (request: RequestPermissionRequest): PermissionRequest => ({
-  toolKind: request.toolCall.kind ?? "other",
-  title: request.toolCall.title ?? "",
-})
+/** ACP tool kinds that `read-only` allows. `fetch` (network) is never allowed. */
+const READ_KINDS: ReadonlySet<string> = new Set(["read", "search", "think"])
+/** ACP tool kinds that `workspace-write` allows on top: work in the working folder. */
+const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "delete", "move", "execute"])
+
+/** Whether `access` allows a tool call of this ACP `ToolKind` (docs/agent-drivers.md, "Access"). */
+export const allows = (access: AgentAccess, toolKind: string | null | undefined): boolean => {
+  const kind = toolKind ?? "other"
+  return READ_KINDS.has(kind) || (access === "workspace-write" && WRITE_KINDS.has(kind))
+}
 
 /**
  * The answer to the agent: the option of kind `allow_once` or `reject_once`. Never an
@@ -66,11 +70,27 @@ export const toPermissionRequest = (request: RequestPermissionRequest): Permissi
  */
 export const toPermissionResponse = (
   request: RequestPermissionRequest,
-  decision: PermissionDecision,
+  access: AgentAccess,
 ): RequestPermissionResponse => {
-  const kind = decision === "allow" ? "allow_once" : "reject_once"
+  const kind = allows(access, request.toolCall.kind) ? "allow_once" : "reject_once"
   const option = request.options.find((o) => o.kind === kind)
   return option === undefined
     ? { outcome: { outcome: "cancelled" } }
     : { outcome: { outcome: "selected", optionId: option.optionId } }
+}
+
+/**
+ * The prompt text with the answer format, for `outputSchema`: ACP has no structured output,
+ * so the agent is asked for JSON only.
+ */
+export const withOutputSchema = (text: string, schema: Readonly<Record<string, unknown>>) =>
+  `${text}\n\nEnd with your final answer: only JSON that matches this JSON Schema, with no other text.\n${JSON.stringify(schema)}`
+
+/** The final answer from the turn's message text; with a schema, a JSON code fence is removed. */
+export const turnResult = (messages: string, structured: boolean): string | undefined => {
+  const text = messages.trim()
+  if (text === "") return undefined
+  if (!structured) return text
+  const fenced = /```(?:json)?\s*\n([\s\S]*?)\n```\s*$/.exec(text)
+  return fenced?.[1] ?? text
 }

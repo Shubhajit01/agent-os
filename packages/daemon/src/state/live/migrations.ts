@@ -127,4 +127,25 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     ) STRICT`,
     `CREATE UNIQUE INDEX agents_one_default ON agents (is_default) WHERE is_default = 1`,
   ]),
+  // One agent interface, a driver per launch kind (docs/agent-drivers.md): `command` and `args`
+  // become `launch` (JSON of `AgentLaunch`); `protocol_version` is ACP only. Old rows are ACP.
+  "4_agent_drivers": statements([
+    `CREATE TABLE agents_new (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      launch TEXT NOT NULL,
+      protocol_version INTEGER,
+      adapter_name TEXT,
+      adapter_version TEXT,
+      added_at TEXT NOT NULL,
+      is_default INTEGER NOT NULL CHECK (is_default IN (0, 1))
+    ) STRICT`,
+    `INSERT INTO agents_new
+      SELECT id, name, json_object('_tag', 'Acp', 'command', command, 'args', json(args)),
+        protocol_version, adapter_name, adapter_version, added_at, is_default
+      FROM agents`,
+    `DROP TABLE agents`,
+    `ALTER TABLE agents_new RENAME TO agents`,
+    `CREATE UNIQUE INDEX agents_one_default ON agents (is_default) WHERE is_default = 1`,
+  ]),
 }

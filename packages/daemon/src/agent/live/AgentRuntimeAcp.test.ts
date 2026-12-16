@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
-import type { AgentLaunch, AgentUpdate } from "@agent-os/domain"
+import type { AgentAccess, AgentLaunch, AgentUpdate } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Duration, Effect, Exit, Layer, Ref, Stream } from "effect"
-import { AgentRuntime, type PermissionDecision, type PermissionRequest } from "../AgentRuntime.ts"
+import { Duration, Effect, Exit, Layer, Stream } from "effect"
+import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
 import { installHint, makeAgentRuntimeAcp } from "./AgentRuntimeAcp.ts"
 
 const FAKE = join(import.meta.dir, "fixtures", "fake-acp-agent.ts")
-const fake = (mode: string): AgentLaunch => ({ command: process.execPath, args: [FAKE, mode] })
+const fake = (mode: string): AgentLaunch => ({
+  _tag: "Acp",
+  command: process.execPath,
+  args: [FAKE, mode],
+})
 
 const layer = makeAgentRuntimeAcp({ timeout: Duration.seconds(2) }).pipe(
   Layer.provide(BunServices.layer),
@@ -23,19 +27,13 @@ const failure = <A, E>(exit: Exit.Exit<A, E>) => {
   return e.error as E & { _tag: string; reason?: string; install?: string; methods?: Array<string> }
 }
 
-const promptOnce = (decision: PermissionDecision, text = "hello") =>
+const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions) =>
   Effect.scoped(
     Effect.gen(function* () {
       const runtime = yield* AgentRuntime
-      const asked = yield* Ref.make<ReadonlyArray<PermissionRequest>>([])
-      const session = yield* runtime.open({
-        launch: fake("ok"),
-        cwd: import.meta.dir,
-        permissions: (request) =>
-          Ref.update(asked, (a) => [...a, request]).pipe(Effect.as(decision)),
-      })
-      const updates = yield* Stream.runCollect(session.prompt(text))
-      return { updates: Array.from(updates) as Array<AgentUpdate>, asked: yield* Ref.get(asked) }
+      const session = yield* runtime.open({ launch: fake("ok"), cwd: import.meta.dir, access })
+      const updates = yield* Stream.runCollect(session.prompt(text, options))
+      return Array.from(updates) as Array<AgentUpdate>
     }),
   )
 
@@ -61,7 +59,7 @@ describe("AgentRuntimeAcp", () => {
   })
 
   test("handshake: a command that is not on the PATH is a start error", async () => {
-    const launch = { command: "claude-agent-acp-not-here", args: [] }
+    const launch: AgentLaunch = { _tag: "Acp", command: "claude-agent-acp-not-here", args: [] }
     const e = failure(await run(Effect.flatMap(AgentRuntime, (r) => r.handshake(launch))))
     expect(e._tag).toBe("AgentStartError")
     expect(e.reason).toBe("claude-agent-acp-not-here is not on the PATH")
@@ -80,24 +78,43 @@ describe("AgentRuntimeAcp", () => {
     expect(e.reason).toContain("no answer to initialize")
   })
 
-  test("prompt: updates in order, the policy allows once, the turn ends", async () => {
-    const exit = await run(promptOnce("allow"))
+  test("handshake: a launch of another driver is a start error", async () => {
+    const e = failure(
+      await run(Effect.flatMap(AgentRuntime, (r) => r.handshake({ _tag: "CodexSdk" }))),
+    )
+    expect(e._tag).toBe("AgentStartError")
+    expect(e.reason).toContain("CodexSdk")
+  })
+
+  test("prompt: workspace-write allows an edit once; the answer after the last tool", async () => {
+    const exit = await run(promptOnce("workspace-write"))
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
-    expect(exit.value.asked).toEqual([{ toolKind: "edit", title: "Edit a.txt" }])
-    expect(exit.value.updates).toEqual([
+    expect(exit.value).toEqual([
       { _tag: "Thought", text: "hmm" },
       { _tag: "Message", text: "echo: hello" },
       { _tag: "Plan", entries: ["step 1"] },
       { _tag: "ToolCall", id: "t1", kind: "edit", title: "Edit a.txt", status: "pending" },
       { _tag: "ToolCall", id: "t1", kind: "edit", title: "Edit a.txt", status: "completed" },
-      { _tag: "TurnEnded", stopReason: "end_turn" },
+      { _tag: "Message", text: "done" },
+      { _tag: "TurnEnded", stopReason: "end_turn", result: "done" },
     ])
   })
 
-  test("prompt: a denied tool call fails in the agent, never with an always option", async () => {
-    const exit = await run(promptOnce("deny"))
+  test("prompt: read-only denies an edit; the agent's tool call fails", async () => {
+    const exit = await run(promptOnce("read-only"))
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
-    expect(exit.value.updates.at(-2)).toMatchObject({ _tag: "ToolCall", status: "failed" })
+    expect(exit.value.at(-3)).toMatchObject({ _tag: "ToolCall", status: "failed" })
+  })
+
+  test("prompt: with an outputSchema the result is the JSON, without its code fence", async () => {
+    const schema = { type: "object", properties: { ok: { type: "boolean" } } }
+    const exit = await run(promptOnce("read-only", "check", { outputSchema: schema }))
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.at(-1)).toEqual({
+      _tag: "TurnEnded",
+      stopReason: "end_turn",
+      result: '{"ok":true}',
+    })
   })
 
   test("prompt: interrupting the stream sends session/cancel", async () => {
@@ -108,7 +125,7 @@ describe("AgentRuntimeAcp", () => {
           const session = yield* runtime.open({
             launch: fake("ok"),
             cwd: import.meta.dir,
-            permissions: () => Effect.succeed("deny"),
+            access: "read-only",
           })
           const first = yield* session
             .prompt("wait")
@@ -121,7 +138,7 @@ describe("AgentRuntimeAcp", () => {
     )
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
     expect(exit.value.first._tag).toBe("None")
-    expect(exit.value.last).toEqual({ _tag: "TurnEnded", stopReason: "end_turn" })
+    expect(exit.value.last).toEqual({ _tag: "TurnEnded", stopReason: "end_turn", result: "done" })
   })
 
   test("open: auth_required is AgentAuthRequired with the agent's login methods", async () => {
@@ -132,7 +149,7 @@ describe("AgentRuntimeAcp", () => {
             r.open({
               launch: fake("auth"),
               cwd: import.meta.dir,
-              permissions: () => Effect.succeed("deny"),
+              access: "read-only",
             }),
           ),
         ),

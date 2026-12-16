@@ -1,58 +1,58 @@
-import type { AgentHandshake, AgentLaunch, AgentUpdate } from "@agent-os/domain"
-import { Context, type Effect, Schema, type Scope, type Stream } from "effect"
+import type { AgentAccess, AgentHandshake, AgentLaunch, AgentUpdate } from "@agent-os/domain"
+import { Context, type Effect, type Scope, type Stream } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "./Errors.ts"
 
-/** An agent asks to run a tool (ACP `session/request_permission`). */
-export const PermissionRequest = Schema.Struct({
-  /** ACP `ToolKind`: `read`, `edit`, `delete`, `move`, `search`, `execute`, `fetch`, ... */
-  toolKind: Schema.String,
-  title: Schema.String,
-})
-export type PermissionRequest = typeof PermissionRequest.Type
-
-/** The Core's answer. The adapter picks the agent's `allow_once` or `reject_once` option. */
-export const PermissionDecision = Schema.Literals(["allow", "deny"])
-export type PermissionDecision = typeof PermissionDecision.Type
-
-/** Who uses the session decides: the compile step allows reads only; a task run (slice 6) more. */
-export type PermissionPolicy = (request: PermissionRequest) => Effect.Effect<PermissionDecision>
+/** One prompt turn's options. */
+export interface PromptOptions {
+  /**
+   * A JSON Schema (object) for the final answer. `TurnEnded.result` is then JSON text that the
+   * caller decodes with its own `effect/Schema` (the compile step, slice 5).
+   */
+  readonly outputSchema?: Readonly<Record<string, unknown>>
+}
 
 export interface AgentSession {
   readonly sessionId: string
   /**
-   * Sends one prompt (ACP `session/prompt`). The stream has the turn's updates and ends with
-   * `TurnEnded`. Interrupting the stream sends `session/cancel`. One turn at a time.
+   * Sends one prompt. The stream has the turn's updates and ends with `TurnEnded`, which holds
+   * the final answer in `result`. Interrupting the stream cancels the turn. One turn at a time;
+   * the next turn of the same session keeps the conversation (a follow-up question).
    */
-  readonly prompt: (text: string) => Stream.Stream<AgentUpdate, AgentProtocolError>
+  readonly prompt: (
+    text: string,
+    options?: PromptOptions,
+  ) => Stream.Stream<AgentUpdate, AgentProtocolError | AgentAuthRequired>
 }
 
 /**
- * Port to coding agents over ACP 1. Live Layer: `AgentRuntimeAcp` (`@agentclientprotocol/sdk`,
- * the adapter as a child process, ndjson over stdio). Test Layer: a scripted fake agent.
+ * The one port to coding agents. Each `AgentLaunch` case has a driver (docs/agent-drivers.md):
+ * `Acp` (`AgentRuntimeAcp`, `@agentclientprotocol/sdk`), `ClaudeAgentSdk`
+ * (`@anthropic-ai/claude-agent-sdk`) and `CodexSdk` (`@openai/codex-sdk`). The live Layer
+ * `AgentRuntimeLive` sends each call to the driver of `launch._tag`. Rule: ACP when the agent
+ * speaks ACP itself; else the vendor's official SDK.
  *
- * The child gets the daemon's environment (the agent uses the user's own login) and no secret
- * from Agent OS. Agent OS offers no ACP client capability (no `fs`, no `terminal`): the agent
- * reads and writes files itself, in `cwd`. Every tool call it wants to run comes to
- * `permissions`.
+ * Every driver: the agent gets the daemon's environment (it uses the user's own login) and no
+ * secret from Agent OS. It works on files itself, in `cwd`, inside `access`.
  */
 export class AgentRuntime extends Context.Service<
   AgentRuntime,
   {
     /**
-     * Starts the adapter, sends `initialize` (ACP 1), stops it. Time limit 30 s (a first
-     * `npx` run is slow). An answer with another protocol version: `AgentProtocolError`.
+     * Checks that the agent starts and answers, then stops it. Time limit 30 s. ACP:
+     * `initialize` (ACP 1). SDK drivers: the SDK starts its agent and reads its info.
      */
     readonly handshake: (
       launch: AgentLaunch,
     ) => Effect.Effect<AgentHandshake, AgentStartError | AgentProtocolError>
     /**
-     * Starts the adapter, `initialize`, then `session/new` in `cwd` (absolute, no MCP servers).
-     * The adapter process lives as long as the scope; closing the scope stops it.
+     * Starts the agent and opens a session in `cwd` (absolute) with `access`. The agent lives
+     * as long as the scope; closing the scope cancels a running turn and stops it. No login:
+     * `AgentAuthRequired`, here or at the first prompt (the SDKs find out only then).
      */
     readonly open: (input: {
       readonly launch: AgentLaunch
       readonly cwd: string
-      readonly permissions: PermissionPolicy
+      readonly access: AgentAccess
     }) => Effect.Effect<
       AgentSession,
       AgentStartError | AgentProtocolError | AgentAuthRequired,

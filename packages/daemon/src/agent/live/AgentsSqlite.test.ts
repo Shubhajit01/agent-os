@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type AgentLaunch, AgentName } from "@agent-os/domain"
+import { type AgentHandshake, type AgentLaunch, AgentName } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Layer, Ref } from "effect"
 import { IdGeneratorLive } from "../../ids/index.ts"
@@ -11,20 +11,25 @@ import { AgentsSqlite } from "./AgentsSqlite.ts"
 
 const name = (n: string) => AgentName.make(n)
 
-/** A fake runtime: records each handshake; a command named `broken` fails to start. */
+/**
+ * A fake runtime: records each handshake; a command named `broken` fails to start. An SDK
+ * launch answers without an ACP version.
+ */
 const runtime = (calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) =>
   Layer.succeed(AgentRuntime, {
     handshake: (launch) =>
       Ref.update(calls, (c) => [...c, launch]).pipe(
-        Effect.andThen(
-          launch.command === "broken"
-            ? Effect.fail(new AgentStartError({ command: "broken", reason: "exited" }))
-            : Effect.succeed({
-                protocolVersion: 1,
-                adapterName: launch.command,
-                adapterVersion: "1.0.0",
-              }),
-        ),
+        Effect.andThen((): Effect.Effect<AgentHandshake, AgentStartError> => {
+          if (launch._tag !== "Acp")
+            return Effect.succeed({ adapterName: launch._tag, adapterVersion: "2.0.0" })
+          if (launch.command === "broken")
+            return Effect.fail(new AgentStartError({ command: "broken", reason: "exited" }))
+          return Effect.succeed({
+            protocolVersion: 1,
+            adapterName: launch.command,
+            adapterVersion: "1.0.0",
+          })
+        }),
       ),
     open: () => Effect.die("not used"),
   })
@@ -74,11 +79,10 @@ describe("AgentsSqlite", () => {
         }),
       ),
     )
-    expect(result.calls).toEqual([{ command: "claude-agent-acp", args: [] }])
+    expect(result.calls).toEqual([{ _tag: "Acp", command: "claude-agent-acp", args: [] }])
     expect(result.added).toMatchObject({
       name: "claude",
-      command: "claude-agent-acp",
-      args: [],
+      launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
       protocolVersion: 1,
       adapterName: "claude-agent-acp",
       adapterVersion: "1.0.0",
@@ -96,17 +100,29 @@ describe("AgentsSqlite", () => {
           yield* agents.add({ name: name("claude"), launch: undefined })
           return yield* agents.add({
             name: name("mine"),
-            launch: { command: "my-acp", args: ["--x", "y z"] },
+            launch: { _tag: "Acp", command: "my-acp", args: ["--x", "y z"] },
           })
         }),
       ),
     )
     expect(second).toMatchObject({
       name: "mine",
-      command: "my-acp",
-      args: ["--x", "y z"],
+      launch: { _tag: "Acp", command: "my-acp", args: ["--x", "y z"] },
       isDefault: false,
     })
+  })
+
+  test("an SDK launch is kept as it is, with no ACP version", async () => {
+    const result = value(
+      await run((agents) =>
+        Effect.gen(function* () {
+          yield* agents.add({ name: name("cc"), launch: { _tag: "ClaudeAgentSdk" } })
+          return yield* agents.get(name("cc"))
+        }),
+      ),
+    )
+    expect(result).toMatchObject({ launch: { _tag: "ClaudeAgentSdk" }, adapterVersion: "2.0.0" })
+    expect(result.protocolVersion).toBeUndefined()
   })
 
   test("a taken name: AgentAlreadyExists, no handshake", async () => {
@@ -129,7 +145,7 @@ describe("AgentsSqlite", () => {
             agents.add({ name: name("constructor"), launch: undefined }),
           )
           const broken = yield* Effect.exit(
-            agents.add({ name: name("x"), launch: { command: "broken", args: [] } }),
+            agents.add({ name: name("x"), launch: { _tag: "Acp", command: "broken", args: [] } }),
           )
           return { unknown: errorTag(unknown), broken: errorTag(broken), list: yield* agents.list }
         }),
@@ -144,7 +160,10 @@ describe("AgentsSqlite", () => {
         Effect.gen(function* () {
           yield* agents.add({ name: name("claude"), launch: undefined })
           yield* agents.add({ name: name("codex"), launch: undefined })
-          yield* agents.add({ name: name("mine"), launch: { command: "my-acp", args: [] } })
+          yield* agents.add({
+            name: name("mine"),
+            launch: { _tag: "Acp", command: "my-acp", args: [] },
+          })
           yield* agents.remove(name("claude"))
           const def = yield* agents.default
           yield* agents.remove(name("mine"))

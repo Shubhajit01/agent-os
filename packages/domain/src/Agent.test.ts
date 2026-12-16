@@ -20,8 +20,7 @@ describe("agent schemas", () => {
     const row = {
       id: "agt_01JDQ8X7K3M9ABCDEFGHJKMNPQ",
       name: "claude",
-      command: "claude-agent-acp",
-      args: [],
+      launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
       protocolVersion: 1,
       adapterName: "claude-agent-acp",
       adapterVersion: "0.118.0",
