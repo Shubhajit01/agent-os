@@ -7,7 +7,8 @@ Requirements, their refinement chat, and the questions about them.
   `req lock`): a draft is shaped in a chat with an agent, then locked.
 - `Discussions`: use case. `listOpen`, `answer` (`agent-os discuss`, `discuss answer`). Deferred:
   nothing opens a discussion now.
-- `RequirementHandlers.ts`: handlers for `requirement.*` and `discussion.*` RPCs (transport-free).
+- `RequirementHandlers.ts`: handlers for `RequirementRpcs` (transport-free).
+- `RequirementRefinementHandlers.ts`: handlers for `RequirementRefinementRpcs` (transport-free).
 
 - Slice: 5 and 5b. Plans: [docs/slice5-requirements.md](../../../../docs/slice5-requirements.md),
   [docs/requirement-refinement.md](../../../../docs/requirement-refinement.md).
