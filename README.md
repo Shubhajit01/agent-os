@@ -9,14 +9,15 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 
 ## Status
 
-| Slice               | State                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                      |
-| 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent    |
-| 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                             |
-| 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                          |
-| 5. Requirements     | `req add/list/show`, `discuss`, `discuss answer`. Compile waits for slice 4 (agents): requirements stay draft |
-| 4, 6 to 9           | Interfaces only (see the plan)                                                                                |
+| Slice               | State                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                   |
+| 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent |
+| 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                          |
+| 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                       |
+| 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter, such as `claude-agent-acp`)       |
+| 5. Requirements     | `req add/list/show`, `discuss`, `discuss answer`. The compile job is next: requirements stay draft         |
+| 6 to 9              | Interfaces only (see the plan)                                                                             |
 
 ## Use the CLI
 
@@ -32,6 +33,8 @@ bun apps/cli/src/main.ts forge setup --url https://git.example.com   # your Gite
 echo "$TOKEN" | bun apps/cli/src/main.ts forge setup --url https://git.example.com --token-stdin
 bun apps/cli/src/main.ts forge status    # checks the forge now
 cd ~/code/my-app && bun ~/agent-os/apps/cli/src/main.ts init   # forge repo, remote agent-os, push
+npm i -g @agentclientprotocol/claude-agent-acp   # the ACP adapter; log in with claude first
+bun apps/cli/src/main.ts agent add claude   # checks the adapter (ACP handshake), saves it
 bun apps/cli/src/main.ts projects        # projects on this device
 bun apps/cli/src/main.ts status          # daemon, device and forge
 bun apps/cli/src/main.ts forge disconnect  # deletes the token; a local Gitea stops, its data stays

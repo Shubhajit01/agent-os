@@ -1,4 +1,7 @@
 import type {
+  Agent,
+  AgentLaunch,
+  AgentName,
   Discussion,
   DiscussionAnswer,
   DiscussionId,
@@ -71,6 +74,13 @@ export class DaemonClient extends Context.Service<
       DaemonCallError | ApiError
     >
     readonly projectForget: (id: ProjectId) => Effect.Effect<void, DaemonCallError | ApiError>
+    /** `agent-os agent add` (slice 4): the daemon starts the adapter for the handshake. */
+    readonly agentAdd: (
+      name: AgentName,
+      launch: AgentLaunch | undefined,
+    ) => Effect.Effect<Agent, DaemonCallError | ApiError>
+    readonly agentList: Effect.Effect<ReadonlyArray<Agent>, DaemonCallError | ApiError>
+    readonly agentRemove: (name: AgentName) => Effect.Effect<void, DaemonCallError | ApiError>
     /** `agent-os req add` (slice 5). */
     readonly requirementAdd: (
       project: ProjectId,

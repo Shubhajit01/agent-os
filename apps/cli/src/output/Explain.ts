@@ -52,6 +52,14 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return `The forge repo has commits that this branch does not have (${error.message}). Agent OS never force-pushes. Pull or merge them, then run agent-os init again.`
     case "ProjectAlreadyInitialized":
       return `This repo is already a project (${error.message}). It cannot get another name or forge repo.`
+    case "AgentAlreadyExists":
+      return `An agent with this name is already added (${error.message}). See: agent-os agent list`
+    case "AgentNotFound":
+      return `No such agent (${error.message}). See: agent-os agent list`
+    case "AgentStartError":
+      return `The agent's ACP adapter did not start: ${error.message}\nNothing was saved.`
+    case "AgentProtocolError":
+      return `The agent's adapter did not answer as ACP 1 expects: ${error.message}\nNothing was saved.`
     case "RequirementNotFound":
       return "No requirement with this ID in this project. See: agent-os req list"
     case "DiscussionNotFound":

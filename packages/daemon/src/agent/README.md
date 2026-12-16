@@ -8,5 +8,6 @@ Coding agents on this device and the port to them (ACP).
 - `AgentHandlers.ts`: handlers for `agent.*` RPCs (errors to `ApiError`, with the install command).
 
 - Slice: 4 (`RunLog`: 6). Plan: [docs/slice4-agents.md](../../../../docs/slice4-agents.md).
-- Writes to disk: No (`AgentRuntimeAcp` starts the adapter; the agent itself writes in its `cwd`). `AgentsSqlite` will write the `agents` rows of `agent-os.sqlite`.
+- Live: `AgentRuntimeAcp`, `AgentsSqlite`, wired in `PlatformLive`; the Unix socket server serves `AgentRpcs`.
+- Writes to disk: `AgentsSqlite` writes the `agents` rows of `agent-os.sqlite` (migration `3_agents`). `AgentRuntimeAcp` writes nothing; the agent itself works in its `cwd`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

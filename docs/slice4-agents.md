@@ -1,6 +1,6 @@
 # Slice 4: agents
 
-Status: interfaces for owner review (2026-12-16). No live Layer yet.
+Status: interfaces and decisions approved by the owner (2026-12-16). Live Layers in PRs 59-62.
 
 The plan in [daemon-plan.md](daemon-plan.md) is a guide, not a spec. This file can change it.
 What the user can do at the end of the slice stays the same: journey step 5,

@@ -17,6 +17,8 @@ export interface DaemonClientUnixSocketOptions {
   readonly setupTimeout?: Duration.Input
   /** Limit for `project.init`, which can make a forge repo and push. Default 10 minutes. */
   readonly initTimeout?: Duration.Input
+  /** Limit for `agent.add`: the daemon waits up to 30 s for the adapter's handshake. Default 1 minute. */
+  readonly agentAddTimeout?: Duration.Input
 }
 
 /**
@@ -36,6 +38,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
       const stopTimeout = options.stopTimeout ?? "5 seconds"
       const setupTimeout = options.setupTimeout ?? "10 minutes"
       const initTimeout = options.initTimeout ?? "10 minutes"
+      const agentAddTimeout = options.agentAddTimeout ?? "1 minute"
 
       const unreachable = (message: string) => new DaemonUnreachable({ socketPath, message })
 
@@ -119,6 +122,13 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         projectInit: (input) => callApi((c) => c["project.init"](input), initTimeout),
         projectList: callApiOnly((c) => c["project.list"]()),
         projectForget: (id) => callApiOnly((c) => c["project.forget"]({ id })),
+        agentAdd: (name, launch) =>
+          callApiOnly(
+            (c) => c["agent.add"]({ name, ...(launch === undefined ? {} : { launch }) }),
+            agentAddTimeout,
+          ),
+        agentList: callApiOnly((c) => c["agent.list"]()),
+        agentRemove: (name) => callApiOnly((c) => c["agent.remove"]({ name })),
         requirementAdd: (project, text) =>
           callApiOnly((c) => c["requirement.add"]({ project, text })),
         requirementList: (project) => callApiOnly((c) => c["requirement.list"]({ project })),
