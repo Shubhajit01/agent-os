@@ -269,6 +269,25 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
 })
 
 describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
+  test("a failed task fails its requirement at once, also while another task runs", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 2)
+        yield* s.claim(P, T(1), "10 minutes")
+        yield* s.claim(P, T(2), "10 minutes")
+        yield* apply(s, { type: "task.failed", payload: { task: T(1), note: "tests fail" } })
+        const failed = (yield* s.requirement(P, R)).status
+        const running = (yield* s.task(P, T(2))).status
+        yield* apply(s, {
+          type: "task.done",
+          payload: { task: T(2), result: { kind: "no-change", note: "already there" } },
+        })
+        return { failed, running, after: (yield* s.requirement(P, R)).status }
+      }),
+    )
+    expect(result).toEqual({ failed: "failed", running: "claimed", after: "failed" })
+  })
+
   test("the whole path of a task, with the ready queue and the requirement status", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
