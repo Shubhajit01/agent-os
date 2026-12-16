@@ -1,0 +1,315 @@
+import { AGENT_PRESETS, type AgentLaunch, type AgentUpdate } from "@agent-os/domain"
+import {
+  type AuthMethod,
+  type ClientConnection,
+  client,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  RequestError,
+} from "@agentclientprotocol/sdk"
+import {
+  type Cause,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FiberSet,
+  Layer,
+  Queue,
+  Ref,
+  type Scope,
+  Stream,
+} from "effect"
+import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { VERSION } from "../../version.ts"
+import { AgentRuntime, type AgentSession, type PermissionPolicy } from "../AgentRuntime.ts"
+import { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../Errors.ts"
+import {
+  type ToolCalls,
+  toAgentUpdate,
+  toPermissionRequest,
+  toPermissionResponse,
+} from "./AcpUpdates.ts"
+
+export interface AgentRuntimeAcpOptions {
+  /** Time limit for `initialize` and for `session/new`. Default 30 s (a first `npx` run is slow). */
+  readonly timeout?: Duration.Input
+}
+
+/** Lines of the adapter's stderr kept for `AgentStartError.reason`. */
+const STDERR_LINES = 20
+
+/** Marks a request that got no answer within its time limit. */
+const TIMED_OUT = Symbol("timed out")
+
+/** The JSON-RPC code of ACP `auth_required`. */
+const AUTH_REQUIRED = RequestError.authRequired().code
+
+/** The npm package to install, when the command is the adapter of a known agent. */
+export const installHint = (command: string) => {
+  const preset = Object.values(AGENT_PRESETS).find((p) => p.launch.command === command)
+  return preset === undefined ? {} : { install: `npm i -g ${preset.npmPackage}` }
+}
+
+interface Connection {
+  readonly acp: ClientConnection
+  /** A JSON-RPC error answer stays a `RequestError`; anything else is a start error with the stderr tail. */
+  readonly request: <A>(
+    what: string,
+    send: () => Promise<A>,
+    timeout: Duration.Input | undefined,
+  ) => Effect.Effect<A, AgentStartError | RequestError>
+  /** The open turn's queue; `session/update` goes there. */
+  readonly turn: Ref.Ref<Queue.Queue<AgentUpdate, AgentProtocolError | Cause.Done> | undefined>
+}
+
+/**
+ * `AgentRuntime` over ACP 1 with `@agentclientprotocol/sdk`: the adapter is a child process
+ * (Effect `ChildProcessSpawner`), ndjson over its stdin and stdout. Agent OS offers no client
+ * capability, so the agent works on files itself in `cwd`. Stderr is logged at debug level; its
+ * last lines go into `AgentStartError`. Closing the scope cancels a running turn and stops the
+ * process.
+ */
+export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
+  Layer.effect(
+    AgentRuntime,
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const timeout = options.timeout ?? Duration.seconds(30)
+
+      const connect = (
+        launch: AgentLaunch,
+        permissions: PermissionPolicy,
+      ): Effect.Effect<Connection, AgentStartError, Scope.Scope> =>
+        Effect.gen(function* () {
+          const startError = (reason: string) =>
+            new AgentStartError({ command: launch.command, reason, ...installHint(launch.command) })
+          const input = yield* Queue.unbounded<Uint8Array, Cause.Done>()
+          const proc = yield* spawner
+            .spawn(
+              ChildProcess.make(launch.command, [...launch.args], {
+                stdin: Stream.fromQueue(input),
+                extendEnv: true,
+              }),
+            )
+            .pipe(
+              Effect.mapError((e) =>
+                startError(
+                  e.reason._tag === "NotFound" ? `${launch.command} is not on the PATH` : e.message,
+                ),
+              ),
+            )
+
+          const stderr = yield* Ref.make<ReadonlyArray<string>>([])
+          yield* proc.stderr.pipe(
+            Stream.decodeText,
+            Stream.splitLines,
+            Stream.runForEach((line) =>
+              Ref.update(stderr, (lines) => [...lines, line].slice(-STDERR_LINES)).pipe(
+                Effect.andThen(
+                  Effect.logDebug(line).pipe(Effect.annotateLogs("agent", launch.command)),
+                ),
+              ),
+            ),
+            Effect.ignore,
+            Effect.forkScoped,
+          )
+
+          const runPromise = yield* FiberSet.makeRuntimePromise()
+          const turn = yield* Ref.make<
+            Queue.Queue<AgentUpdate, AgentProtocolError | Cause.Done> | undefined
+          >(undefined)
+          const tools: ToolCalls = new Map()
+
+          const app = client()
+            .onRequest("session/request_permission", ({ params }) =>
+              runPromise(
+                permissions(toPermissionRequest(params)).pipe(
+                  Effect.map((decision) => toPermissionResponse(params, decision)),
+                ),
+              ),
+            )
+            .onNotification("session/update", ({ params }) => {
+              const update = toAgentUpdate(params.update, tools)
+              // Sync, so the updates keep the order in which they came.
+              const queue = Ref.getUnsafe(turn)
+              if (update !== undefined && queue !== undefined) Queue.offerUnsafe(queue, update)
+            })
+
+          const readable = Stream.toReadableStream(proc.stdout.pipe(Stream.orDie))
+          const writable = new WritableStream<Uint8Array>({
+            write: (chunk) => {
+              Queue.offerUnsafe(input, chunk)
+            },
+            close: () => {
+              Queue.endUnsafe(input)
+            },
+          })
+          const acp = app.connect(ndJsonStream(writable, readable))
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              acp.close()
+              Queue.endUnsafe(input)
+            }),
+          )
+
+          const explain = (what: string, e: unknown) =>
+            Effect.gen(function* () {
+              if (e instanceof RequestError) return yield* Effect.fail(e)
+              const lines = yield* Ref.get(stderr)
+              const tail = lines.length === 0 ? "" : `\n${lines.join("\n")}`
+              if (e === TIMED_OUT)
+                return yield* Effect.fail(startError(`no answer to ${what} in time${tail}`))
+              return yield* Effect.fail(
+                startError(`the adapter closed the connection before it answered ${what}${tail}`),
+              )
+            })
+
+          const request: Connection["request"] = (what, send, limit) => {
+            const call = Effect.tryPromise({ try: send, catch: (e) => e })
+            const limited =
+              limit === undefined
+                ? call
+                : call.pipe(
+                    Effect.timeoutOrElse({ duration: limit, orElse: () => Effect.fail(TIMED_OUT) }),
+                  )
+            return limited.pipe(Effect.catch((e) => explain(what, e)))
+          }
+
+          return { acp, request, turn }
+        })
+
+      /** `initialize` with ACP 1 and no client capabilities; another version is a protocol error. */
+      const initialize = (c: Connection) =>
+        c
+          .request(
+            "initialize",
+            () =>
+              c.acp.agent.request("initialize", {
+                protocolVersion: PROTOCOL_VERSION,
+                clientCapabilities: {},
+                clientInfo: { name: "agent-os", version: VERSION },
+              }),
+            timeout,
+          )
+          .pipe(
+            Effect.catchIf(
+              (e): e is RequestError => e instanceof RequestError,
+              (e) => Effect.fail(new AgentProtocolError({ reason: `initialize: ${e.message}` })),
+            ),
+            Effect.filterOrFail(
+              (r) => r.protocolVersion === PROTOCOL_VERSION,
+              (r) =>
+                new AgentProtocolError({
+                  reason: `the adapter speaks ACP ${r.protocolVersion}; Agent OS speaks ACP ${PROTOCOL_VERSION}`,
+                }),
+            ),
+          )
+
+      const handshake = (launch: AgentLaunch) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const c = yield* connect(launch, () => Effect.succeed("deny"))
+            const r = yield* initialize(c)
+            return {
+              protocolVersion: r.protocolVersion,
+              ...(r.agentInfo?.name === undefined ? {} : { adapterName: r.agentInfo.name }),
+              ...(r.agentInfo?.version === undefined
+                ? {}
+                : { adapterVersion: r.agentInfo.version }),
+            }
+          }),
+        )
+
+      const open: AgentRuntime["Service"]["open"] = ({ launch, cwd, permissions }) =>
+        Effect.gen(function* () {
+          const c = yield* connect(launch, permissions)
+          const init = yield* initialize(c)
+          const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
+          const { sessionId } = yield* c
+            .request(
+              "session/new",
+              () => c.acp.agent.request("session/new", { cwd, mcpServers: [] }),
+              timeout,
+            )
+            .pipe(
+              Effect.catchIf(
+                (e): e is RequestError => e instanceof RequestError,
+                (e) =>
+                  Effect.fail(
+                    e.code === AUTH_REQUIRED
+                      ? new AgentAuthRequired({ command: launch.command, methods })
+                      : new AgentProtocolError({ reason: `session/new: ${e.message}` }),
+                  ),
+              ),
+            )
+          // A turn still open when the scope closes is cancelled first.
+          yield* Effect.addFinalizer(() =>
+            Ref.get(c.turn).pipe(
+              Effect.flatMap((q) =>
+                q === undefined
+                  ? Effect.void
+                  : Effect.tryPromise(() =>
+                      c.acp.agent.notify("session/cancel", { sessionId }),
+                    ).pipe(Effect.ignore),
+              ),
+            ),
+          )
+
+          const prompt = (text: string): Stream.Stream<AgentUpdate, AgentProtocolError> =>
+            Stream.unwrap(
+              Effect.gen(function* () {
+                if ((yield* Ref.get(c.turn)) !== undefined)
+                  return yield* new AgentProtocolError({ reason: "a turn is already running" })
+                const queue = yield* Queue.unbounded<AgentUpdate, AgentProtocolError | Cause.Done>()
+                yield* Effect.acquireRelease(Ref.set(c.turn, queue), () =>
+                  Ref.set(c.turn, undefined),
+                )
+                const send = c
+                  .request(
+                    "session/prompt",
+                    () =>
+                      c.acp.agent.request("session/prompt", {
+                        sessionId,
+                        prompt: [{ type: "text", text }],
+                      }),
+                    undefined,
+                  )
+                  .pipe(
+                    Effect.mapError(
+                      (e) =>
+                        new AgentProtocolError({
+                          reason: `session/prompt: ${e instanceof RequestError ? e.message : e.reason}`,
+                        }),
+                    ),
+                    Effect.matchEffect({
+                      onSuccess: (r) =>
+                        Queue.offer(queue, { _tag: "TurnEnded", stopReason: r.stopReason }).pipe(
+                          Effect.andThen(Queue.end(queue)),
+                        ),
+                      onFailure: (e) => Queue.fail(queue, e),
+                    }),
+                  )
+                const fiber = yield* Effect.forkScoped(send)
+                // Interrupting the stream before the turn ends sends `session/cancel`.
+                yield* Effect.addFinalizer((exit) =>
+                  Exit.hasInterrupts(exit)
+                    ? Effect.tryPromise(() =>
+                        c.acp.agent.notify("session/cancel", { sessionId }),
+                      ).pipe(Effect.ignore, Effect.andThen(Fiber.join(fiber)), Effect.asVoid)
+                    : Effect.void,
+                )
+                return Stream.fromQueue(queue)
+              }),
+            )
+
+          const session: AgentSession = { sessionId, prompt }
+          return session
+        })
+
+      return { handshake, open }
+    }),
+  )
+
+/** `AgentRuntime` over ACP with the default time limits. */
+export const AgentRuntimeAcp = makeAgentRuntimeAcp()
