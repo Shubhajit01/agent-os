@@ -7,5 +7,7 @@ Requirements and the questions about them.
 - `RequirementCompiler`: port. Requirement text to the hidden schema, through an agent.
 
 - Slice: 5. Plan: [docs/slice5-requirements.md](../../../../docs/slice5-requirements.md).
-- Writes to disk: Not yet (no live Layer).
+- Live: `RequirementsLive`, `DiscussionsLive` (`live/`), on `ProjectStateStore`. Not wired into
+  the daemon yet: the RPC handlers and the CLI join them.
+- Writes to disk: only through `ProjectStateStore.apply` (SQLite).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).
