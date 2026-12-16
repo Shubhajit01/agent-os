@@ -1,6 +1,6 @@
 import type { CompiledRequirement, CycleDetected, TaskId, TaskSpec } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentProtocolError, AgentStartError } from "../agent/index.ts"
+import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
 
 export interface PlannedTask {
   /** Local key inside the plan; the Core gives real task IDs when it records the plan. */
@@ -22,6 +22,9 @@ export class Planner extends Context.Service<
     readonly plan: (
       requirement: CompiledRequirement,
       context: { readonly finished: ReadonlyArray<TaskId> },
-    ) => Effect.Effect<Plan, CycleDetected | AgentStartError | AgentProtocolError>
+    ) => Effect.Effect<
+      Plan,
+      CycleDetected | AgentStartError | AgentProtocolError | AgentAuthRequired
+    >
   }
 >()("@agent-os/daemon/planning/Planner") {}

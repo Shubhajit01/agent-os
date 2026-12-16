@@ -1,6 +1,6 @@
 import type { ProjectId, Task } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentProtocolError, AgentStartError } from "../agent/index.ts"
+import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
 import type { GitError } from "../git/index.ts"
 import type { ChangeError } from "../state/index.ts"
 
@@ -23,7 +23,7 @@ export class TaskRunner extends Context.Service<
       task: Task,
     ) => Effect.Effect<
       AttemptOutcome,
-      GitError | AgentStartError | AgentProtocolError | ChangeError
+      GitError | AgentStartError | AgentProtocolError | AgentAuthRequired | ChangeError
     >
   }
 >()("@agent-os/daemon/execution/TaskRunner") {}

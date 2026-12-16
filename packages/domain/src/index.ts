@@ -1,4 +1,5 @@
 export * from "./Actor.ts"
+export * from "./Agent.ts"
 export * from "./Changes.ts"
 export * from "./Discussion.ts"
 export * from "./Errors.ts"

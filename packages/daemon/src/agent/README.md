@@ -1,11 +1,11 @@
 # agent
 
-Coding agents and their runs.
+Coding agents on this device and the port to them (ACP).
 
-- `Agents`: add and list agents.
-- `AgentRuntime`: port to the agent (fake, ACP).
-- `RunLog`: local run logs.
+- `Agents`: add (after an ACP handshake), list, get, default, remove. The `agents` table of `agent-os.sqlite`.
+- `AgentRuntime`: port to the agent over ACP 1: `handshake`, `open` a session, `prompt`.
+- `RunLog`: local run logs (slice 6).
 
-- Slice: 4, 6. Plan: [docs/daemon-plan.md](../../../../docs/daemon-plan.md).
-- Writes to disk: Not yet (no live Layer).
+- Slice: 4 (`RunLog`: 6). Plan: [docs/slice4-agents.md](../../../../docs/slice4-agents.md).
+- Writes to disk: Not yet (no live Layer). `AgentsSqlite` will write the `agents` rows of `agent-os.sqlite`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

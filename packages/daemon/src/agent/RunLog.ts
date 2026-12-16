@@ -1,13 +1,12 @@
-import type { TaskId } from "@agent-os/domain"
+import type { AgentUpdate, TaskId } from "@agent-os/domain"
 import { Context, type Effect, type Stream } from "effect"
-import type { AgentUpdate } from "./AgentRuntime.ts"
 
 export interface RunLogEntry {
   readonly at: Date
   readonly update: AgentUpdate
 }
 
-/** Live logs and ACP traces per attempt (`~/.agent-os/runs/<project>/`). Local only (ADR-8). */
+/** Slice 6, not part of slice 4. Live logs and ACP traces per attempt (`~/.agent-os/runs/<project>/`). Local only (ADR-8). */
 export class RunLog extends Context.Service<
   RunLog,
   {
