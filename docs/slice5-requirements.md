@@ -1,6 +1,7 @@
 # Slice 5: requirements and questions
 
-Status: interfaces for owner review (2026-12-16). No live Layer yet.
+Status: interfaces for owner review (2026-12-16). Decisions 1-5 confirmed by the owner
+(2026-12-16). No live Layer yet.
 
 The plan in [daemon-plan.md](daemon-plan.md) is a guide, not a spec (owner, 2026-12-16). This
 file can change it. What the user can do at the end of the slice stays the same: journey steps
@@ -18,7 +19,7 @@ file can change it. What the user can do at the end of the slice stays the same:
 
 Each command runs in the repo. The CLI finds the project with `project.list`: the project whose
 path holds the working folder. None: "This folder is not in a project. Run: agent-os init". No
-new RPC.
+new RPC. The local GUI needs `project.list` too: it lists the projects and the user picks one.
 
 `req edit` (journey step 10) is slice 8, with `ChangeManager`.
 
@@ -48,11 +49,12 @@ The Store derives it each time a change touches the requirement (`refreshRequire
 | `compiled` | Has a hidden schema for its current version, no tasks yet            |
 | `planned`  | Has tasks, and at least one is not final                             |
 | `done`     | Every task of the current version is `done`                          |
-| `failed`   | Every task ended, at least one `failed` (new; open point from PR 44) |
+| `failed`   | A task of the current version failed (new; open point from PR 44)    |
 
-A failed task does not fail the requirement while other tasks still run. When all tasks end
-and one failed, the requirement is `failed`, so `req list` shows that it needs a person. The
-fix is `req edit` (slice 8): a new version gets a new plan. A task retry command can come later.
+A failed task fails its requirement at once, also while other tasks still run (owner,
+2026-12-16), so `req list` shows that it needs a person. Only an open discussion (`blocked`)
+comes first. The other tasks are not stopped. The fix is `req edit` (slice 8): a new version
+gets a new plan. A task retry command can come later.
 
 ## Flows
 
@@ -142,14 +144,14 @@ sequenceDiagram
 The job runs after `req add`, after an answer, and at daemon start (a crash leaves `draft`
 rows, and the job finds them again). It writes only through `apply`.
 
-## Decisions (recommended; the owner confirms)
+## Decisions (confirmed by the owner, 2026-12-16)
 
 | #   | Question                                     | Recommended                                                               |
 | --- | -------------------------------------------- | ------------------------------------------------------------------------- |
-| 1   | A failed task and its requirement            | `failed` when every task ended and one failed; fix with `req edit`        |
+| 1   | A failed task and its requirement            | `failed` at once when one task fails; fix with `req edit`                 |
 | 2   | `req edit` in slice 5                        | No: slice 8 (`ChangeManager`), as in the journey                          |
 | 3   | Compile without an agent (slice 4 not built) | Parts 1-4 now; part 5 after slice 4. Until then requirements stay `draft` |
-| 4   | How the CLI finds the project                | `project.list` and the working folder; no new RPC                         |
+| 4   | How the CLI finds the project                | `project.list` and the working folder; the GUI uses `project.list` too    |
 | 5   | Who opens a discussion                       | Only the compile step. People answer; they do not open one                |
 
 ## PRs after approval (one step per PR)
