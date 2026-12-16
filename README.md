@@ -9,12 +9,14 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 
 ## Status
 
-| Slice               | State                                                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                   |
-| 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent |
-| 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                          |
-| 3 (Core state) to 9 | Interfaces only (see the plan)                                                                             |
+| Slice               | State                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                      |
+| 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent    |
+| 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                             |
+| 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                          |
+| 5. Requirements     | `req add/list/show`, `discuss`, `discuss answer`. Compile waits for slice 4 (agents): requirements stay draft |
+| 4, 6 to 9           | Interfaces only (see the plan)                                                                                |
 
 ## Use the CLI
 

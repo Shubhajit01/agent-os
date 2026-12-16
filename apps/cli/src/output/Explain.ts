@@ -52,6 +52,10 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return `The forge repo has commits that this branch does not have (${error.message}). Agent OS never force-pushes. Pull or merge them, then run agent-os init again.`
     case "ProjectAlreadyInitialized":
       return `This repo is already a project (${error.message}). It cannot get another name or forge repo.`
+    case "RequirementNotFound":
+      return "No requirement with this ID in this project. See: agent-os req list"
+    case "DiscussionNotFound":
+      return "No open question with this ID in this project. See: agent-os discuss"
     case "ProjectNotFound":
       return "No project with this ID on this device. See: agent-os projects"
     case "StateError":
