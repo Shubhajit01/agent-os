@@ -213,7 +213,10 @@ export const ProjectStateStoreSqlite = Layer.effect(
         (rows) => rows[0]?.path.split(","),
       )
 
-    /** After a requirement's state changes: `blocked` while a discussion is open, else derived. */
+    /**
+     * After a requirement's state changes: `blocked` while a discussion is open, then `failed`
+     * as soon as a task of its current version failed (owner, 2026-12-16), else derived.
+     */
     const refreshRequirement = (project: ProjectId, id: string) =>
       Effect.gen(function* () {
         const req = yield* requirementRow(project, id)
@@ -223,21 +226,24 @@ export const ProjectStateStoreSqlite = Layer.effect(
             WHERE project_id = ${project} AND requirement_id = ${id} AND status = 'open'`,
         )
         const [tasks] = yield* run(
-          sql<{ n: number; done: number }>`SELECT count(*) AS n,
-              coalesce(sum(status = 'done'), 0) AS done
+          sql<{ n: number; done: number; failed: number }>`SELECT count(*) AS n,
+              coalesce(sum(status = 'done'), 0) AS done,
+              coalesce(sum(status = 'failed'), 0) AS failed
             FROM tasks WHERE project_id = ${project} AND requirement_id = ${id}
               AND requirement_version = ${req.version} AND status <> 'discarded'`,
         )
         const status: RequirementStatus =
           (open?.n ?? 0) > 0
             ? "blocked"
-            : (tasks?.n ?? 0) > 0
-              ? tasks?.n === tasks?.done
-                ? "done"
-                : "planned"
-              : req.compiled !== undefined
-                ? "compiled"
-                : "draft"
+            : (tasks?.failed ?? 0) > 0
+              ? "failed"
+              : (tasks?.n ?? 0) > 0
+                ? tasks?.n === tasks?.done
+                  ? "done"
+                  : "planned"
+                : req.compiled !== undefined
+                  ? "compiled"
+                  : "draft"
         yield* run(
           sql`UPDATE requirements SET status = ${status} WHERE project_id = ${project} AND id = ${id}`,
         )
@@ -431,8 +437,9 @@ export const ProjectStateStoreSqlite = Layer.effect(
           }
           case "task.failed": {
             const { task, note } = change.payload
-            yield* openTask(task)
+            const t = yield* openTask(task)
             yield* endTask(task, "failed", note)
+            yield* refreshRequirement(project, t.requirementId)
             return
           }
           case "task.discarded": {
