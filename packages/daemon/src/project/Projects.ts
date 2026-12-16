@@ -9,9 +9,9 @@ import type {
   NoCommits,
   NotAGitRepo,
   ProjectAlreadyInitialized,
-  ProjectStoreError,
+  ProjectRegistryError,
 } from "./Errors.ts"
-import type { ProjectForgeLink } from "./ProjectStore.ts"
+import type { ProjectForgeLink } from "./ProjectRegistry.ts"
 
 export interface Project {
   readonly id: ProjectId
@@ -50,11 +50,11 @@ export type InitError =
   | ProjectAlreadyInitialized
   | GitError
   | PushRejected
-  | ProjectStoreError
+  | ProjectRegistryError
 
 /**
  * Projects on this device. Journey step 4 (`agent-os init`). Use case over `Git`,
- * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator` and `ProjectStore`.
+ * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator` and `ProjectRegistry`.
  * Flows: docs/daemon-plan.md, "Slice 3 part 1: init a project".
  *
  * The Core state (docs/core-state.md) adds no step to `init`: it is one file in `~/.agent-os/`,
@@ -65,26 +65,26 @@ export class Projects extends Context.Service<
   {
     /**
      * Registers the repo as a project and connects it to the forge:
-     * Git.repoRoot, ProjectStore.list (resume: by repo path, or by the `agent-os` remote URL
+     * Git.repoRoot, ProjectRegistry.list (resume: by repo path, or by the `agent-os` remote URL
      * if the clone moved), Git.headCommit, Git.currentBranch,
      * ForgeConnectionStore.get, ForgeApi.getRepo (name taken: `ForgeRepoNameTaken` with a
      * suggested free name, nothing written), IdGenerator.make project,
-     * ProjectStore.save, ForgeApi.createRepo, Git.remoteUrl /
-     * addRemote, ForgeApi.gitAuth, Git.push, ProjectStore.save with `pushedAt`.
+     * ProjectRegistry.save, ForgeApi.createRepo, Git.remoteUrl /
+     * addRemote, ForgeApi.gitAuth, Git.push, ProjectRegistry.save with `pushedAt`.
      *
      * Safe to run again: a finished project is returned as it is; a project that stopped
      * half way (crash, forge down) goes on from the step after the last one saved. It never
      * force-pushes, never changes an existing remote, and never deletes anything.
      */
     readonly init: (input: InitInput) => Effect.Effect<Project, InitError>
-    readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectNotFound | ProjectStoreError>
-    /** `ProjectStore.list`. A repo folder that is gone gives status `missing`. */
-    readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectStoreError>
+    readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectNotFound | ProjectRegistryError>
+    /** `ProjectRegistry.list`. A repo folder that is gone gives status `missing`. */
+    readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectRegistryError>
     /**
-     * Drops a project from this device: `ProjectStore.forget`, one transaction for the record
+     * Drops a project from this device: `ProjectRegistry.forget`, one transaction for the record
      * and all its Core state. The repo, the `agent-os` remote and the forge repo are not
      * touched. `agent-os init` again makes a new project ID.
      */
-    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
+    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectRegistryError>
   }
 >()("@agent-os/daemon/project/Projects") {}

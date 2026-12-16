@@ -6,7 +6,7 @@ import fc from "fast-check"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
 import { Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
-import { type ProjectRecord, ProjectStore } from "../ProjectStore.ts"
+import { type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
 import { type InitInput, Projects } from "../Projects.ts"
 import { forgeRepoName, ProjectsLive } from "./ProjectsLive.ts"
 
@@ -102,7 +102,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     remove: Effect.void,
   })
 
-  const store = Layer.succeed(ProjectStore, {
+  const store = Layer.succeed(ProjectRegistry, {
     save: (record) =>
       Effect.sync(() => {
         w.log.push(`save${record.forge.pushedAt ? " pushed" : record.forge.webUrl ? " web" : ""}`)

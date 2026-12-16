@@ -21,7 +21,7 @@ export const stateError = (e: unknown) =>
 
 /**
  * The `SqlClient` on `~/.agent-os/agent-os.sqlite`, opened once and shared by every Layer that
- * keeps state on this device (`StoreSqlite`, `DeviceIdentitySqlite`, `ProjectStoreSqlite`,
+ * keeps state on this device (`ProjectStateStoreSqlite`, `DeviceIdentitySqlite`, `ProjectRegistrySqlite`,
  * `ForgeConnectionStoreSqlite`, the secret backend choice). On open: `DeviceGuard.allowWrite`,
  * mode 0600 (the -wal and -shm files follow it), WAL mode and a 5 s busy timeout (client options), foreign keys on, then `SqliteMigrator` runs `migrations.ts`. Before it migrates a
  * file that has data, it copies it with `VACUUM INTO agent-os.sqlite.before-<version>`.

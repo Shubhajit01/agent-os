@@ -7,8 +7,8 @@ import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { makeStateDatabaseForTests } from "../../state/index.ts"
-import { type ProjectRecord, ProjectStore } from "../ProjectStore.ts"
-import { ProjectStoreSqlite } from "./ProjectStoreSqlite.ts"
+import { type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
+import { ProjectRegistrySqlite } from "./ProjectRegistrySqlite.ts"
 
 let base: string
 beforeEach(async () => {
@@ -40,14 +40,14 @@ const record = (n: number, pushed = false): ProjectRecord => ({
 
 /** The store on an in-memory state database. */
 const run = <A, E>(
-  f: (store: ProjectStore["Service"], sql: SqlClient.SqlClient) => Effect.Effect<A, E>,
+  f: (store: ProjectRegistry["Service"], sql: SqlClient.SqlClient) => Effect.Effect<A, E>,
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      return yield* f(yield* ProjectStore, yield* SqlClient.SqlClient)
+      return yield* f(yield* ProjectRegistry, yield* SqlClient.SqlClient)
     }).pipe(
       Effect.provide(
-        ProjectStoreSqlite.pipe(
+        ProjectRegistrySqlite.pipe(
           Layer.provideMerge(makeStateDatabaseForTests()),
           Layer.provide(BunServices.layer),
         ),
@@ -61,7 +61,7 @@ const newRepo = async (name: string) => {
   return repo
 }
 
-describe("ProjectStoreSqlite", () => {
+describe("ProjectRegistrySqlite", () => {
   test("save inserts the row, a second save replaces it, nothing in the repo", async () => {
     const repo = await newRepo("app1")
     const result = await run((store, sql) =>
@@ -88,11 +88,11 @@ describe("ProjectStoreSqlite", () => {
         return { error, listed: yield* store.list }
       }),
     )
-    expect(result.error._tag).toBe("ProjectStoreError")
+    expect(result.error._tag).toBe("ProjectRegistryError")
     expect(result.listed).toEqual([{ _tag: "Ok", record: record(1) }])
   })
 
-  test("list: a broken row is ProjectStoreError", async () => {
+  test("list: a broken row is ProjectRegistryError", async () => {
     const result = await run((store, sql) =>
       Effect.gen(function* () {
         yield* store.save(record(1))
@@ -100,7 +100,7 @@ describe("ProjectStoreSqlite", () => {
         return yield* Effect.flip(store.list)
       }),
     )
-    expect(result._tag).toBe("ProjectStoreError")
+    expect(result._tag).toBe("ProjectRegistryError")
   })
 
   test("list: oldest ID first; a moved repo is Missing", async () => {

@@ -28,8 +28,8 @@ import type { StateError } from "./Errors.ts"
  * migration it copies the file to `agent-os.sqlite.before-<version>`. That copy is the only
  * backup: there is no backup service (Phase 2 moves the state off this device).
  */
-export class Store extends Context.Service<
-  Store,
+export class ProjectStateStore extends Context.Service<
+  ProjectStateStore,
   {
     // Writes. Each one is one transaction.
 
@@ -96,4 +96,4 @@ export class Store extends Context.Service<
       subject: TaskId | RequirementId | DiscussionId,
     ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
   }
->()("@agent-os/daemon/state/Store") {}
+>()("@agent-os/daemon/state/ProjectStateStore") {}

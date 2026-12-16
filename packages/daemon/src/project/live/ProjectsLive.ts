@@ -15,8 +15,8 @@ import {
   FORGE_REMOTE,
   type ListedProject,
   type ProjectRecord,
-  ProjectStore,
-} from "../ProjectStore.ts"
+  ProjectRegistry,
+} from "../ProjectRegistry.ts"
 import { type Project, Projects } from "../Projects.ts"
 
 /** How many `<name>-<n>` names init tries before it suggests a name with a random end. */
@@ -62,7 +62,7 @@ export const ProjectsLive = Layer.effect(
   Projects,
   Effect.gen(function* () {
     const git = yield* Git
-    const store = yield* ProjectStore
+    const registry = yield* ProjectRegistry
     const forge = yield* ForgeApi
     const connections = yield* ForgeConnectionStore
     const ids = yield* IdGenerator
@@ -108,7 +108,7 @@ export const ProjectsLive = Layer.effect(
             ...record,
             forge: { ...record.forge, webUrl: forgeRepo.webUrl, cloneUrl: forgeRepo.cloneUrl },
           }
-          yield* store.save(record)
+          yield* registry.save(record)
         }
 
         const remote = yield* git.remoteUrl(repo, FORGE_REMOTE)
@@ -126,7 +126,7 @@ export const ProjectsLive = Layer.effect(
           auth: yield* forge.gitAuth,
         })
         record = { ...record, forge: { ...record.forge, pushedAt: yield* DateTime.now } }
-        yield* store.save(record)
+        yield* registry.save(record)
         return toProject(repo, record)
       })
 
@@ -141,7 +141,7 @@ export const ProjectsLive = Layer.effect(
      */
     const recordOf = (repo: string) =>
       Effect.gen(function* () {
-        const all = yield* store.list
+        const all = yield* registry.list
         const byPath = all.find((l) => l.record.repo === repo)
         if (byPath !== undefined) return Option.some(byPath.record)
         const remote = yield* git.remoteUrl(repo, FORGE_REMOTE)
@@ -151,12 +151,12 @@ export const ProjectsLive = Layer.effect(
         )
         if (moved === undefined) return Option.none<ProjectRecord>()
         const record: ProjectRecord = { ...moved.record, repo }
-        yield* store.save(record)
+        yield* registry.save(record)
         return Option.some(record)
       })
 
     const find = (id: ProjectId) =>
-      Effect.flatMap(store.list, (all) => {
+      Effect.flatMap(registry.list, (all) => {
         const hit = all.find((l) => l.record.id === id)
         return hit === undefined
           ? Effect.fail(new ProjectNotFound({ project: id }))
@@ -220,15 +220,15 @@ export const ProjectsLive = Layer.effect(
               branch: branch.value,
             },
           }
-          yield* store.save(record)
+          yield* registry.save(record)
           return yield* finish(repo, record)
         }),
 
       get: find,
 
-      list: Effect.map(store.list, (all) => all.map(listed)),
+      list: Effect.map(registry.list, (all) => all.map(listed)),
 
-      forget: store.forget,
+      forget: registry.forget,
     })
   }),
 )

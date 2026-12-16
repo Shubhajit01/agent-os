@@ -13,7 +13,7 @@ import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
 import { ProjectLive } from "../project/index.ts"
 import { DaemonServerUnixSocket } from "../rpc/index.ts"
-import { StateDatabaseSqlite, StoreSqlite } from "../state/index.ts"
+import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
 /**
@@ -21,7 +21,7 @@ import { VERSION } from "../version.ts"
  * slice 3, for a given Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
- * that keeps state on the device uses it, the Core state `Store` too.
+ * that keeps state on the device uses it, the Core state `ProjectStateStore` too.
  */
 export const PlatformLive = Layer.unwrap(
   Effect.gen(function* () {
@@ -33,7 +33,7 @@ export const PlatformLive = Layer.unwrap(
     )
     return ProjectLive.pipe(
       Layer.provideMerge(ForgeLive),
-      Layer.provideMerge(StoreSqlite),
+      Layer.provideMerge(ProjectStateStoreSqlite),
       Layer.provideMerge(base),
     )
   }),

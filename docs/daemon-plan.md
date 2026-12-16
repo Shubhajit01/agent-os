@@ -50,7 +50,7 @@ Each flow is one thing a user does. It shows the CLI command, the RPC it calls o
 | 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                              |
 | 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
 
-In every flow, a write goes through `Store.apply`: one SQLite transaction that checks the
+In every flow, a write goes through `ProjectStateStore.apply`: one SQLite transaction that checks the
 change against the current rows, updates the tables and appends one `history` row
 ([core-state.md](core-state.md)). The flows show it as one step.
 
@@ -85,7 +85,7 @@ sequenceDiagram
   Note over CLI,S: details in "Slice 2: forge connection"
   U->>CLI: agent-os init, in a git repo
   CLI->>D: project.init path
-  D->>S: Projects.init: Git.repoRoot, IdGenerator, ProjectStore.save
+  D->>S: Projects.init: Git.repoRoot, IdGenerator, ProjectRegistry.save
   D->>S: ForgeApi.getRepo, createRepo, Git.addRemote, Git.push
   Note over D,S: details in "Slice 3 part 1: init a project"
   D-->>CLI: ProjectSummary prj_ id
@@ -108,17 +108,17 @@ sequenceDiagram
   U->>CLI: agent-os req add "Add login with email"
   CLI->>D: requirement.add project, text
   D->>S: Requirements.add
-  S->>S: Store.apply requirement.created
+  S->>S: ProjectStateStore.apply requirement.created
   D-->>CLI: Requirement req_ id, status draft
   CLI-->>U: Added req_..., compiling
   Note over BG: runs after the reply
   BG->>S: RequirementCompiler.compile via AgentRuntime
   alt not clear
-    BG->>S: Discussions.open, Store.apply discussion.opened
+    BG->>S: Discussions.open, ProjectStateStore.apply discussion.opened
     Note over U: status blocked, see flow 4
   else clear
-    BG->>S: Store.apply requirement.compiled
-    BG->>S: Planner.plan, Store.apply task.planned per task
+    BG->>S: ProjectStateStore.apply requirement.compiled
+    BG->>S: Planner.plan, ProjectStateStore.apply task.planned per task
     BG->>S: Scheduler.tick, see flow 5
   end
 ```
@@ -133,14 +133,14 @@ sequenceDiagram
   participant S as Services
   U->>CLI: agent-os req list
   CLI->>D: requirement.list project
-  D->>S: Store.requirements
+  D->>S: ProjectStateStore.requirements
   D-->>CLI: id, text, status, version per requirement
   CLI-->>U: table of requirements
   U->>CLI: agent-os req show req_...
   CLI->>D: requirement.get project, requirement
-  D->>S: Store.requirement
-  D->>S: Store.tasks, filter by requirement
-  D->>S: Store.openDiscussions, filter by requirement
+  D->>S: ProjectStateStore.requirement
+  D->>S: ProjectStateStore.tasks, filter by requirement
+  D->>S: ProjectStateStore.openDiscussions, filter by requirement
   D->>S: task rows carry pr_number, pr_url
   D-->>CLI: RequirementDetail
   CLI-->>U: status, progress done of total, open questions, tasks with PR links
@@ -157,12 +157,12 @@ sequenceDiagram
   participant BG as Background work
   U->>CLI: agent-os discuss
   CLI->>D: discussion.list project
-  D->>S: Store.openDiscussions
+  D->>S: ProjectStateStore.openDiscussions
   D-->>CLI: question, requirement, blocked tasks
   U->>CLI: agent-os discuss answer dsc_... "Use magic links"
   CLI->>D: discussion.answer project, discussion, answer
   D->>S: Discussions.answer
-  S->>S: Store.apply discussion.resolved
+  S->>S: ProjectStateStore.apply discussion.resolved
   D-->>CLI: Discussion resolved
   BG->>S: RequirementCompiler.compile again, with the answer
   Note over BG: then as flow 2: compile, plan, run
@@ -178,20 +178,20 @@ sequenceDiagram
   participant D as Daemon RPC
   participant S as Services
   participant BG as Scheduler loop
-  BG->>S: Store.readyTasks
-  BG->>S: Store.claim (task.claimed, attempts + 1)
+  BG->>S: ProjectStateStore.readyTasks
+  BG->>S: ProjectStateStore.claim (task.claimed, attempts + 1)
   BG->>S: TaskRunner.run on agent-os/<task>: Git.addWorktree, AgentRuntime.open
   BG->>S: RunLog.write per agent update
   U->>CLI: agent-os tasks
   CLI->>D: task.list project
-  D->>S: Store.tasks
+  D->>S: ProjectStateStore.tasks
   D-->>CLI: id, title, status, attempt
   U->>CLI: agent-os logs tsk_...
   CLI->>D: task.logs project, task
   D->>S: RunLog.follow task, attempt
   D-->>CLI: stream of RunLogLine
   CLI-->>U: live agent output
-  BG->>S: Store.apply task.verified
+  BG->>S: ProjectStateStore.apply task.verified
   BG->>S: Reconciler: findPullRequestByBranch, openPullRequest if none, apply pr.linked
   Note over U: task status in_review, see flow 6
 ```
@@ -210,7 +210,7 @@ sequenceDiagram
   BG->>S: Reconciler.reconcile
   S->>S: ForgeApi.getPullRequest for in_review tasks
   S->>S: Git.isAncestor merge commit, default branch
-  S->>S: Store.apply task.done merged
+  S->>S: ProjectStateStore.apply task.done merged
   Note over S: tasks that depend on it become ready
   U->>CLI: agent-os req show req_...
   CLI->>D: requirement.get
@@ -229,10 +229,10 @@ sequenceDiagram
   U->>CLI: agent-os req edit req_... "Login with email and Google"
   CLI->>D: requirement.revise project, requirement, text
   D->>S: Requirements.revise
-  S->>S: Store.apply requirement.revised, version + 1
+  S->>S: ProjectStateStore.apply requirement.revised, version + 1
   D-->>CLI: Requirement, new version
   BG->>S: ChangeManager.replaceSubtree
-  S->>S: Store.transaction: task.discarded per unfinished task
+  S->>S: ProjectStateStore.transaction: task.discarded per unfinished task
   Note over S: discarded tasks never change again, done work is kept
   BG->>S: compile and plan again, as flow 2
 ```
@@ -247,9 +247,9 @@ sequenceDiagram
   participant D as Daemon RPC
   U->>CLI: agent-os daemon start
   CLI->>S: Lifecycle.acquire, removes stale socket and pid
-  S->>S: Store opens ~/.agent-os/agent-os.sqlite, copies it, then migrates if needed
+  S->>S: ProjectStateStore opens ~/.agent-os/agent-os.sqlite, copies it, then migrates if needed
   S->>S: ForgeConnector.ensureOnStart, starts the managed Gitea if stopped
-  S->>S: Store.expireStale, applies task.released
+  S->>S: ProjectStateStore.expireStale, applies task.released
   S->>S: Reconciler.reconcile: PRs for verified tasks, merges
   S->>S: Scheduler.start
   U->>CLI: agent-os status
@@ -268,7 +268,7 @@ sequenceDiagram
   U->>CLI: agent-os daemon stop
   CLI->>D: daemon.shutdown
   D->>S: Lifecycle.requestShutdown
-  S->>S: Scheduler.stop, Store.apply task.released for running tasks
+  S->>S: Scheduler.stop, ProjectStateStore.apply task.released for running tasks
   S->>S: remove pid and socket
   CLI-->>U: Daemon stopped
 ```
@@ -627,7 +627,7 @@ command to run: `agent-os init --name app-2`, or `--yes` to take the suggestion,
 
 | Data           | Place                                                                           | Written by                   |
 | -------------- | ------------------------------------------------------------------------------- | ---------------------------- |
-| Project record | `~/.agent-os/projects/<prj_id>.json`: ID, repo path, name, forge repo, progress | `ProjectStore`               |
+| Project record | `~/.agent-os/projects/<prj_id>.json`: ID, repo path, name, forge repo, progress | `ProjectRegistry`            |
 | Git remote     | `agent-os` in `<repo>/.git/config`, URL with no credentials                     | `Git.addRemote` (git itself) |
 | Forge repo     | `<token user>/<name>` on the forge, private                                     | `ForgeApi.createRepo`        |
 | Token          | unchanged: OS secret manager (slice 2)                                          | not written by init          |
@@ -648,21 +648,21 @@ Phase 2 server.
 
 ### Services
 
-| Service        | Interface (this PR)                                                     | Live Layer (after approval)                      |
-| -------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
-| `Projects`     | `init`, `get`, `list`, `forget`                                         | `ProjectsLive`: use case over the services below |
-| `ProjectStore` | `save`, `delete`, `list`                                                | `ProjectStoreSqlite`: `projects` table           |
-| `Git`          | new: `repoRoot`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
-| `ForgeApi`     | new: `getRepo`, `createRepo`, `gitAuth` (was `ensureRepo`)              | `GiteaForgeApi`: `@agent-os/gitea-client`        |
-| `DeviceGuard`  | unchanged: `allowWrite`                                                 | done (slice 1)                                   |
-| `IdGenerator`  | unchanged: `make("project")`                                            | done (slice 1)                                   |
+| Service           | Interface (this PR)                                                     | Live Layer (after approval)                      |
+| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------ |
+| `Projects`        | `init`, `get`, `list`, `forget`                                         | `ProjectsLive`: use case over the services below |
+| `ProjectRegistry` | `save`, `delete`, `list`                                                | `ProjectRegistrySqlite`: `projects` table        |
+| `Git`             | new: `repoRoot`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
+| `ForgeApi`        | new: `getRepo`, `createRepo`, `gitAuth` (was `ensureRepo`)              | `GiteaForgeApi`: `@agent-os/gitea-client`        |
+| `DeviceGuard`     | unchanged: `allowWrite`                                                 | done (slice 1)                                   |
+| `IdGenerator`     | unchanged: `make("project")`                                            | done (slice 1)                                   |
 
 Gitea calls to add to the `@agent-os/gitea-client` allowlist (`OPERATIONS`): `repoGet`,
 `createCurrentUserRepo`. Both are in Gitea 1.26.4.
 
 Errors (`project/Errors.ts`, plus the ones of the services it calls): `NotAGitRepo`,
 `NoCommits`, `DetachedHead`, `ForgeRepoNameTaken`, `GitRemoteTaken`, `ProjectAlreadyInitialized`,
-`ProjectStoreError`;
+`ProjectRegistryError`;
 `PushRejected` (`git/`). The RPC edge maps each to `ApiError` with `code` = the tag, and the
 CLI prints the next step, as for the forge.
 
@@ -683,7 +683,7 @@ sequenceDiagram
   alt not in a git work tree
     P-->>D: NotAGitRepo
   end
-  P->>S: ProjectStore.list: record for this repo (by path, or by agent-os remote URL)
+  P->>S: ProjectRegistry.list: record for this repo (by path, or by agent-os remote URL)
   opt record found
     Note over P: go to flow 3b
   end
@@ -714,11 +714,11 @@ sequenceDiagram
     Note over CLI,P: init starts again with the new name; a taken name asks again
   end
   P->>S: IdGenerator.make project
-  P->>S: ProjectStore.save ~/.agent-os/projects/id.json: id, repo, name, forge owner/name/branch
+  P->>S: ProjectRegistry.save ~/.agent-os/projects/id.json: id, repo, name, forge owner/name/branch
   opt repo absent
     P->>F: ForgeApi.createRepo name, private, default branch = current branch
   end
-  P->>S: ProjectStore.save webUrl, cloneUrl
+  P->>S: ProjectRegistry.save webUrl, cloneUrl
   P->>S: Git.remoteUrl agent-os
   alt remote points somewhere else
     P-->>D: GitRemoteTaken
@@ -730,7 +730,7 @@ sequenceDiagram
   alt not a fast-forward
     P-->>D: PushRejected, nothing lost on either side
   end
-  P->>S: ProjectStore.save pushedAt
+  P->>S: ProjectRegistry.save pushedAt
   P-->>D: Project
   D-->>CLI: ProjectSummary
   CLI-->>U: Project prj_... at owner/name on the forge. Next: agent-os agent add claude
@@ -752,9 +752,9 @@ sequenceDiagram
   U->>CLI: agent-os init, for example after the forge was down
   CLI->>D: project.init path
   D->>P: Projects.init
-  P->>S: Git.repoRoot, ProjectStore.list: record with this repo path found
+  P->>S: Git.repoRoot, ProjectRegistry.list: record with this repo path found
   opt none, and the agent-os remote URL matches a record whose repo folder is gone
-    P->>S: ProjectStore.save with the new repo path (the clone moved)
+    P->>S: ProjectRegistry.save with the new repo path (the clone moved)
   end
   alt pushedAt set
     P-->>D: Project as it is
@@ -763,7 +763,7 @@ sequenceDiagram
     P->>F: ForgeApi.getRepo: exists, so use it (the record chose it); absent, so createRepo
     P->>S: Git.remoteUrl, Git.addRemote if absent
     P->>F: ForgeApi.gitAuth, Git.push
-    P->>S: ProjectStore.save pushedAt
+    P->>S: ProjectRegistry.save pushedAt
     P-->>D: Project
   end
   D-->>CLI: ProjectSummary
@@ -785,14 +785,14 @@ sequenceDiagram
   U->>CLI: agent-os projects
   CLI->>D: project.list
   D->>P: Projects.list
-  P->>S: ProjectStore.list: the projects table
+  P->>S: ProjectRegistry.list: the projects table
   P-->>D: Project per record, status missing when the repo folder is gone
   D-->>CLI: ProjectSummary list
   CLI-->>U: table: id, name, path, forge repo, status
   U->>CLI: agent-os projects forget prj_...
   CLI->>D: project.forget id
   D->>P: Projects.forget
-  P->>S: ProjectStore.forget id: one transaction, the record and its Core state rows (none: ProjectNotFound)
+  P->>S: ProjectRegistry.forget id: one transaction, the record and its Core state rows (none: ProjectNotFound)
   D-->>CLI: ok
   CLI-->>U: Forgotten on this device, with its requirements, tasks and history.
 ```
@@ -821,7 +821,7 @@ submodules to get wrong.
    repo, with a bare repo as the remote.
 2. `GiteaForgeApiLive` (`getRepo`, `createRepo`, `gitAuth`), the allowlist and the regenerated
    client, tests with a fake `HttpClient`; a real Gitea test that skips without Docker.
-3. `ProjectStoreLive` and tests (temp home, atomic write, broken links).
+3. `ProjectRegistryLive` and tests (temp home, atomic write, broken links).
 4. `ProjectsLive` and tests (fakes for the services above, a crash after each step, then init
    again).
 5. RPC: `ProjectHandlersLive`, `ProjectRpcs` joins `DaemonServedRpcs`.
@@ -852,9 +852,9 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 | forge       | `LocalForgeContainer`                     | port (docker CLI)            | 3        | 2     |
 | forge       | `ForgeApi`                                | port (fake, Gitea, GitHub)   | 3, 8, 9  | 2     |
 | git         | `Git`                                     | port (git CLI)               | 4, 8     | 3, 6  |
-| state       | `Store`                                   | infra (one SQLite file)      | all      | 3     |
+| state       | `ProjectStateStore`                       | infra (one SQLite file)      | all      | 3     |
 | project     | `Projects`                                | use case                     | 4        | 3     |
-| project     | `ProjectStore`                            | infra (`projects` table)     | 4        | 3     |
+| project     | `ProjectRegistry`                         | infra (`projects` table)     | 4        | 3     |
 | agent       | `Agents`                                  | use case                     | 5        | 4     |
 | agent       | `AgentRuntime`                            | port (fake, ACP)             | 5, 6, 8  | 4     |
 | agent       | `RunLog`                                  | infra (local only)           | 8        | 6     |
@@ -867,7 +867,7 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 
 Rules:
 
-- Every state change goes through `Store.apply` (tables and `history`: one transaction).
+- Every state change goes through `ProjectStateStore.apply` (tables and `history`: one transaction).
 - A live Layer holds only what a current use case calls: no stubs for later slices, nothing for
   Phase 2 ([core-state.md](core-state.md), "Cleanup").
 - `Planner` and `RequirementCompiler` write nothing; the use cases apply their output.
@@ -878,14 +878,14 @@ Rules:
 
 | Invariant                   | Service                                                          |
 | --------------------------- | ---------------------------------------------------------------- |
-| 1 One live claim            | `Store.claim`                                                    |
-| 2 Acyclic graph             | `Planner`, `Store.apply`                                         |
+| 1 One live claim            | `ProjectStateStore.claim`                                        |
+| 2 Acyclic graph             | `Planner`, `ProjectStateStore.apply`                             |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
-| 5 History kept              | `history` (append-only triggers; `ProjectStore.forget` only)     |
+| 5 History kept              | `history` (append-only triggers; `ProjectRegistry.forget` only)  |
 | 6 Deterministic             | `IdGenerator` and `Clock` as services; no replay                 |
-| 7 Discarded means frozen    | `ChangeManager`, `Store.apply` (final statuses)                  |
-| 8 Open questions block      | `Store.readyTasks`                                               |
+| 7 Discarded means frozen    | `ChangeManager`, `ProjectStateStore.apply` (final statuses)      |
+| 8 Open questions block      | `ProjectStateStore.readyTasks`                                   |
 | 9 No duplicate side effects | `Reconciler`: `findPullRequestByBranch` before `openPullRequest` |
 
 ## Slices (implementation order, after approval)
@@ -894,8 +894,8 @@ Rules:
 2. Forge connection: `SecretStore`, `ForgeConnectionStore`, `ForgeHealthCheck`, `LocalForgeContainer`, `ForgeConnector`,
    RPC and CLI. See "Slice 2: forge connection". The `ForgeApi` port (fake + Gitea) comes in the
    slice that first calls it (`getRepo`, `createRepo` in slice 3, PRs in slice 6; no issues).
-3. Init. Part 1: `Projects`, `ProjectStore`, `Git` (root, remote, push), `ForgeApi` (repo); see
-   "Slice 3 part 1: init a project". Part 2: `Store` (plain SQLite tables); see
+3. Init. Part 1: `Projects`, `ProjectRegistry`, `Git` (root, remote, push), `ForgeApi` (repo); see
+   "Slice 3 part 1: init a project". Part 2: `ProjectStateStore` (plain SQLite tables); see
    [core-state.md](core-state.md).
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
 5. Requirement and discussion.

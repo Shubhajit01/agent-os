@@ -12,9 +12,13 @@ import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql"
 import { DeviceIdentity } from "../../device/index.ts"
-import { makeStateDatabaseForTests, Store, StoreSqlite } from "../../state/index.ts"
-import { ProjectStore } from "../ProjectStore.ts"
-import { ProjectStoreSqlite } from "./ProjectStoreSqlite.ts"
+import {
+  makeStateDatabaseForTests,
+  ProjectStateStore,
+  ProjectStateStoreSqlite,
+} from "../../state/index.ts"
+import { ProjectRegistry } from "../ProjectRegistry.ts"
+import { ProjectRegistrySqlite } from "./ProjectRegistrySqlite.ts"
 
 const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
@@ -25,12 +29,14 @@ const D = `dsc_${ulid(1)}` as DiscussionId
 const DEVICE = `dmn_${ulid(9)}` as DeviceId
 const spec = { title: "Do it", instructions: "", acceptanceCriteria: [] }
 
-/** `ProjectStoreSqlite` and `StoreSqlite` (to seed rows) on one in-memory state database. */
-const run = <A, E>(body: Effect.Effect<A, E, ProjectStore | Store | SqlClient.SqlClient>) =>
+/** `ProjectRegistrySqlite` and `ProjectStateStoreSqlite` (to seed rows) on one in-memory state database. */
+const run = <A, E>(
+  body: Effect.Effect<A, E, ProjectRegistry | ProjectStateStore | SqlClient.SqlClient>,
+) =>
   Effect.runPromise(
     body.pipe(
       Effect.provide(
-        Layer.mergeAll(ProjectStoreSqlite, StoreSqlite).pipe(
+        Layer.mergeAll(ProjectRegistrySqlite, ProjectStateStoreSqlite).pipe(
           Layer.provide(
             Layer.succeed(DeviceIdentity, {
               deviceId: DEVICE,
@@ -47,8 +53,8 @@ const run = <A, E>(body: Effect.Effect<A, E, ProjectStore | Store | SqlClient.Sq
 
 /** Two projects. Each: a record, a requirement, two tasks with an edge, a discussion. */
 const seed = Effect.gen(function* () {
-  const records = yield* ProjectStore
-  const state = yield* Store
+  const records = yield* ProjectRegistry
+  const state = yield* ProjectStateStore
   for (const id of [P, Q]) {
     yield* records.save({
       id,
@@ -102,12 +108,12 @@ const counts = Effect.gen(function* () {
 const full = { projects: 1, requirements: 1, tasks: 2, edges: 1, discussions: 1, history: 5 }
 const none = { projects: 0, requirements: 0, tasks: 0, edges: 0, discussions: 0, history: 0 }
 
-describe("ProjectStoreSqlite.forget: the record and its Core state, one transaction", () => {
+describe("ProjectRegistrySqlite.forget: the record and its Core state, one transaction", () => {
   test("deletes every row of the project, nothing of another; history stays append-only", async () => {
     const result = await run(
       Effect.gen(function* () {
         yield* seed
-        yield* (yield* ProjectStore).forget(P)
+        yield* (yield* ProjectRegistry).forget(P)
         const sql = yield* SqlClient.SqlClient
         const gate = yield* sql<{ n: number }>`SELECT count(*) AS n FROM forgetting`
         const append = yield* Effect.flip(sql`DELETE FROM history`)
@@ -127,11 +133,11 @@ describe("ProjectStoreSqlite.forget: the record and its Core state, one transact
         // The requirements rows go last: fail there, after every other delete ran.
         yield* sql`CREATE TRIGGER fail_forget BEFORE DELETE ON requirements
           BEGIN SELECT RAISE(ABORT, 'disk full'); END`
-        const error = yield* Effect.flip((yield* ProjectStore).forget(P))
+        const error = yield* Effect.flip((yield* ProjectRegistry).forget(P))
         return { error, counts: yield* counts }
       }),
     )
-    expect(result.error).toMatchObject({ _tag: "ProjectStoreError" })
+    expect(result.error).toMatchObject({ _tag: "ProjectRegistryError" })
     expect(result.counts).toEqual({ [P]: full, [Q]: full })
   })
 
@@ -140,7 +146,7 @@ describe("ProjectStoreSqlite.forget: the record and its Core state, one transact
     const result = await run(
       Effect.gen(function* () {
         yield* seed
-        const error = yield* Effect.flip((yield* ProjectStore).forget(unknown))
+        const error = yield* Effect.flip((yield* ProjectRegistry).forget(unknown))
         return { error, counts: yield* counts }
       }),
     )
