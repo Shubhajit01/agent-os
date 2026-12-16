@@ -1,7 +1,9 @@
+import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { DiscussionAnswer, DiscussionId, ProjectId, RequirementText } from "@agent-os/domain"
 import { DaemonCoreRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { Effect, Exit, Fiber, Layer, Schema } from "effect"
@@ -10,6 +12,8 @@ import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/inde
 import { socketAnswers } from "../../lifecycle/index.ts"
 import { serveDaemon } from "../../main/index.ts"
 import { VERSION } from "../../version.ts"
+import { DaemonClient } from "../DaemonClient.ts"
+import { DaemonClientUnixSocket } from "./DaemonClientUnixSocket.ts"
 
 let root: string
 beforeEach(async () => {
@@ -108,5 +112,59 @@ describe("DaemonServerUnixSocket", () => {
         yield* Fiber.await(first)
       }),
     )
+  })
+
+  test("serves the slice 5 requirement and discussion RPCs end to end", async () => {
+    await setup(root)
+    const P = `prj_01JF${"0".repeat(21)}1` as ProjectId
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* start
+        // The daemon made and migrated the database; add a project record as init would.
+        const db = new Database(join(root, "agent-os.sqlite"))
+        db.run("INSERT INTO projects (id, repo, name, created_at, forge) VALUES (?, ?, ?, ?, ?)", [
+          P,
+          "/work/app",
+          "app",
+          new Date(0).toISOString(),
+          JSON.stringify({
+            provider: "gitea",
+            url: "http://forge",
+            owner: "me",
+            name: "app",
+            branch: "main",
+          }),
+        ])
+        db.close()
+        const client = yield* DaemonClient
+        const added = yield* client.requirementAdd(P, "Login" as RequirementText)
+        const list = yield* client.requirementList(P)
+        const detail = yield* client.requirementGet(P, added.id)
+        const open = yield* client.discussionList(P)
+        const unknownProject = yield* Effect.flip(
+          client.requirementAdd(`prj_01JF${"0".repeat(21)}2` as ProjectId, "x" as RequirementText),
+        )
+        const unknownQuestion = yield* Effect.flip(
+          client.discussionAnswer(
+            P,
+            `dsc_01JF${"0".repeat(21)}1` as DiscussionId,
+            "y" as DiscussionAnswer,
+          ),
+        )
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+        return { added, list, detail, open, unknownProject, unknownQuestion }
+      }).pipe(Effect.provide(DaemonClientUnixSocket.pipe(Layer.provide(env(root))))),
+    )
+    expect(result.added).toMatchObject({ version: 1, text: "Login", status: "draft" })
+    expect(result.list.map((r) => r.id)).toEqual([result.added.id])
+    expect(result.detail).toMatchObject({
+      openDiscussions: [],
+      tasks: [],
+      progress: { done: 0, total: 0 },
+    })
+    expect(result.open).toEqual([])
+    expect(result.unknownProject).toMatchObject({ _tag: "ApiError", code: "ProjectNotFound" })
+    expect(result.unknownQuestion).toMatchObject({ _tag: "ApiError", code: "DiscussionNotFound" })
   })
 })
