@@ -2,6 +2,7 @@ import type { ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { GitError, PushRejected } from "../git/index.ts"
+import type { StateError } from "../state/index.ts"
 import type {
   DetachedHead,
   ForgeRepoNameTaken,
@@ -54,7 +55,7 @@ export type InitError =
 
 /**
  * Projects on this device. Journey step 4 (`agent-os init`). Use case over `Git`,
- * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator` and `ProjectStore`.
+ * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator`, `ProjectStore` and `Store` (forget).
  * Flows: docs/daemon-plan.md, "Slice 3 part 1: init a project".
  *
  * The Core state (docs/core-state.md) adds no step to `init`: it is one file in `~/.agent-os/`,
@@ -81,10 +82,13 @@ export class Projects extends Context.Service<
     /** `ProjectStore.list`. A repo folder that is gone gives status `missing`. */
     readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectStoreError>
     /**
-     * Drops a project from this device: `ProjectStore.delete` (the record file). The repo, the
-     * `agent-os` remote and the forge repo are not touched. `agent-os init` again makes a new
-     * project ID. (The Core state rows of the project go too, once the Store Layer exists.)
+     * Drops a project from this device, in one transaction (`Store.transaction`):
+     * `Store.forgetProject` (requirements, tasks, discussions, history) and
+     * `ProjectStore.delete` (the record). A failure keeps all of it. The repo, the `agent-os`
+     * remote and the forge repo are not touched. `agent-os init` again makes a new project ID.
      */
-    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
+    readonly forget: (
+      id: ProjectId,
+    ) => Effect.Effect<void, ProjectNotFound | ProjectStoreError | StateError>
   }
 >()("@agent-os/daemon/project/Projects") {}

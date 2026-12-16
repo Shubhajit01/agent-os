@@ -3,6 +3,7 @@ import { DateTime, Effect, Layer, Option, Path, Schema } from "effect"
 import { ForgeApi, ForgeConnectionStore, ForgeNotConnected } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
+import { Store } from "../../state/index.ts"
 import {
   DetachedHead,
   ForgeRepoNameTaken,
@@ -67,6 +68,7 @@ export const ProjectsLive = Layer.effect(
     const connections = yield* ForgeConnectionStore
     const ids = yield* IdGenerator
     const path = yield* Path.Path
+    const state = yield* Store
 
     const connection = Effect.flatMap(connections.get, (s) =>
       Option.match(s, {
@@ -228,7 +230,10 @@ export const ProjectsLive = Layer.effect(
 
       list: Effect.map(store.list, (all) => all.map(listed)),
 
-      forget: (id) => Effect.flatMap(find(id), () => store.delete(id)),
+      forget: (id) =>
+        Effect.flatMap(find(id), () =>
+          state.transaction(id, Effect.andThen(state.forgetProject(id), store.delete(id))),
+        ),
     })
   }),
 )

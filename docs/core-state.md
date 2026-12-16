@@ -243,7 +243,8 @@ repo path, forge repo, clone URL) is a row of the `projects` table. A command ru
 finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
 DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
 `agent-os projects forget` deletes the record and, through `Store.forgetProject`, all the
-project's rows, history included (owner, 2026-12-15; called once the Store is wired in).
+project's rows, history included, in one transaction (owner, 2026-12-15). The daemon wires
+`StoreSqlite` into `PlatformLive`.
 `init --forge-repo <name>` brings the project back with a new ID.
 
 ## Product changes
