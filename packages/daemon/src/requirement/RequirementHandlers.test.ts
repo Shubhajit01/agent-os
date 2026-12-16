@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test"
+import {
+  type Discussion,
+  type DiscussionAnswer,
+  type DiscussionId,
+  DiscussionNotFound,
+  type ProjectId,
+  ProjectNotFound,
+  type Requirement,
+  type RequirementId,
+  RequirementNotFound,
+  type RequirementText,
+  type RequirementVersion,
+} from "@agent-os/domain"
+import { RequirementRpcs } from "@agent-os/protocol"
+import { Effect, Layer } from "effect"
+import { type RpcClient, RpcTest } from "effect/rpc"
+import { Discussions } from "./Discussions.ts"
+import { RequirementHandlersLive } from "./RequirementHandlers.ts"
+import { Requirements } from "./Requirements.ts"
+
+const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
+const P = `prj_${ulid(1)}` as ProjectId
+const R = `req_${ulid(1)}` as RequirementId
+const D = `dsc_${ulid(1)}` as DiscussionId
+
+const requirement: Requirement = {
+  id: R,
+  version: 1 as RequirementVersion,
+  text: "Login" as RequirementText,
+  status: "draft",
+}
+const discussion: Discussion = {
+  id: D,
+  requirementId: R,
+  question: "Which?",
+  blocks: [],
+  status: "open",
+}
+
+/** The handlers over fake use cases: P has one requirement R and one open question D. */
+const withClient = <A, E>(
+  f: (c: RpcClient.FromGroup<typeof RequirementRpcs>) => Effect.Effect<A, E>,
+) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* f(yield* RpcTest.makeClient(RequirementRpcs))
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        RequirementHandlersLive.pipe(
+          Layer.provide([
+            Layer.succeed(Requirements, {
+              add: (project, text) =>
+                project === P
+                  ? Effect.succeed({ ...requirement, text })
+                  : Effect.fail(new ProjectNotFound({ project })),
+              list: () => Effect.succeed([requirement]),
+              get: (_project, id) =>
+                id === R
+                  ? Effect.succeed({
+                      requirement,
+                      openDiscussions: [discussion],
+                      tasks: [],
+                      progress: { done: 0, total: 0 },
+                    })
+                  : Effect.fail(new RequirementNotFound({ requirement: id })),
+            }),
+            Layer.succeed(Discussions, {
+              listOpen: () => Effect.succeed([discussion]),
+              answer: (_project, id, answer) =>
+                id === D
+                  ? Effect.succeed({ ...discussion, status: "resolved" as const, answer })
+                  : Effect.fail(new DiscussionNotFound({ discussion: id })),
+            }),
+          ]),
+        ),
+      ),
+    ),
+  )
+
+describe("RequirementHandlersLive", () => {
+  test("each RPC returns the use case's result as the protocol schema", async () => {
+    const result = await withClient((c) =>
+      Effect.all({
+        added: c["requirement.add"]({ project: P, text: "Logout" as RequirementText }),
+        list: c["requirement.list"]({ project: P }),
+        detail: c["requirement.get"]({ project: P, requirement: R }),
+        open: c["discussion.list"]({ project: P }),
+        answered: c["discussion.answer"]({
+          project: P,
+          discussion: D,
+          answer: "Magic links" as DiscussionAnswer,
+        }),
+      }),
+    )
+    expect(result.added).toMatchObject({ id: R, text: "Logout" })
+    expect(result.list).toEqual([requirement])
+    expect(result.detail.openDiscussions).toEqual([discussion])
+    expect(result.open).toEqual([discussion])
+    expect(result.answered).toMatchObject({ status: "resolved", answer: "Magic links" })
+  })
+
+  test("errors are ApiError with code = tag", async () => {
+    const other = `prj_${ulid(2)}` as ProjectId
+    const result = await withClient((c) =>
+      Effect.all({
+        project: Effect.flip(
+          c["requirement.add"]({ project: other, text: "x" as RequirementText }),
+        ),
+        requirement: Effect.flip(
+          c["requirement.get"]({ project: P, requirement: `req_${ulid(2)}` as RequirementId }),
+        ),
+        discussion: Effect.flip(
+          c["discussion.answer"]({
+            project: P,
+            discussion: `dsc_${ulid(2)}` as DiscussionId,
+            answer: "x" as DiscussionAnswer,
+          }),
+        ),
+      }),
+    )
+    expect(result.project).toMatchObject({ _tag: "ApiError", code: "ProjectNotFound" })
+    expect(result.requirement).toMatchObject({ _tag: "ApiError", code: "RequirementNotFound" })
+    expect(result.discussion).toMatchObject({ _tag: "ApiError", code: "DiscussionNotFound" })
+  })
+})
