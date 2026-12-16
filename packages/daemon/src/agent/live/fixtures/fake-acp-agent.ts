@@ -1,5 +1,6 @@
 // A fake ACP adapter for AgentRuntimeAcp tests, written with the ACP SDK's agent app.
-// Usage: bun fake-acp-agent.ts <mode>. Modes: ok, v2, auth, crash, silent.
+// Usage: bun fake-acp-agent.ts <mode>. Modes: ok, v2, auth, crash, silent, refine (answers a
+// refinement turn: a question first, then a reply with the structured form).
 import { Readable, Writable } from "node:stream"
 import { agent, ndJsonStream, RequestError, type SessionUpdate } from "@agentclientprotocol/sdk"
 
@@ -75,7 +76,24 @@ const app = agent()
       status: allowed ? "completed" : "failed",
     })
     // The final answer: JSON in a code fence when the prompt asks for a JSON Schema.
-    const final = text.includes("JSON Schema") ? '```json\n{"ok":true}\n```' : "done"
+    const final =
+      mode === "refine"
+        ? JSON.stringify(
+            text.includes("User: Magic link")
+              ? {
+                  reply: "Clear. I wrote the requirement.",
+                  structured: {
+                    goal: "Users log in with an email magic link",
+                    acceptanceCriteria: ["A link in the email logs the user in"],
+                    constraints: [],
+                    outOfScope: ["Passwords"],
+                  },
+                }
+              : { reply: "Password or magic link?" },
+          )
+        : text.includes("JSON Schema")
+          ? '```json\n{"ok":true}\n```'
+          : "done"
     await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: final } })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }
   })

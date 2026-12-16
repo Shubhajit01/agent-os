@@ -13,14 +13,19 @@ import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
 import { ProjectLive } from "../project/index.ts"
-import { DiscussionsLive, RequirementsLive } from "../requirement/index.ts"
+import {
+  DiscussionsLive,
+  RequirementRefinementLive,
+  RequirementsLive,
+} from "../requirement/index.ts"
 import { DaemonServerUnixSocket } from "../rpc/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
 /**
  * The platform services of slice 1, the forge services of slice 2, the project services of
- * slice 3, the agents of slice 4 and the requirement services of slice 5, for a given Home.
+ * slice 3, the agents of slice 4 and the requirement services of slices 5 and 5b, for a given
+ * Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
  * that keeps state on the device uses it, the Core state `ProjectStateStore` too.
@@ -33,7 +38,8 @@ export const PlatformLive = Layer.unwrap(
       Layer.provideMerge(IdGeneratorLive),
       Layer.provideMerge(StateDatabaseSqlite),
     )
-    return Layer.mergeAll(RequirementsLive, DiscussionsLive, AgentsSqlite).pipe(
+    return Layer.mergeAll(RequirementsLive, DiscussionsLive, RequirementRefinementLive).pipe(
+      Layer.provideMerge(AgentsSqlite),
       Layer.provideMerge(AgentRuntimeAcp),
       Layer.provideMerge(ProjectLive),
       Layer.provideMerge(ForgeLive),

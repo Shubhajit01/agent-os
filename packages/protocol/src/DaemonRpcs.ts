@@ -11,7 +11,7 @@ import { TaskRpcs } from "./TaskRpcs.ts"
  * The CLI uses it now; the local GUI uses it later; Phase 2 carries it over WebRTC.
  *
  * The groups the daemon serves today: slice 1 core, slice 2 forge, slice 3 project, slice 4
- * agents, slice 5 requirements and discussions. Other groups join as
+ * agents, slice 5 requirements and discussions, slice 5b requirement refinement. Other groups join as
  * their modules get Layers. Server and client both use this group.
  */
 export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
@@ -19,6 +19,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   ProjectRpcs,
   AgentRpcs,
   RequirementRpcs,
+  RequirementRefinementRpcs,
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(

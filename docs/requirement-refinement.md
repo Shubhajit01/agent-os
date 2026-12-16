@@ -2,8 +2,7 @@
 
 A new requirement is made in a chat with an agent, then locked.
 
-Status: interfaces and Store for owner review (2026-12-16). Owner rules below. No live
-`RequirementRefinement` yet.
+Status: interfaces and Store merged (PR 64). Live Layer, handlers and CLI in PRs 65-67 (2026-12-16).
 
 ## Owner rules (2026-12-16)
 

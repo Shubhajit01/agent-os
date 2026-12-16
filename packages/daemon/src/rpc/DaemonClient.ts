@@ -7,9 +7,12 @@ import type {
   DiscussionId,
   ForgeStatus,
   ProjectId,
+  RefinementTurn,
   Requirement,
   RequirementDetail,
   RequirementId,
+  RequirementMessage,
+  RequirementMessageText,
   RequirementText,
 } from "@agent-os/domain"
 import type {
@@ -93,6 +96,22 @@ export class DaemonClient extends Context.Service<
       project: ProjectId,
       requirement: RequirementId,
     ) => Effect.Effect<RequirementDetail, DaemonCallError | ApiError>
+    /** `agent-os req chat` and the first turn of `req add` (slice 5b): one refinement turn. */
+    readonly requirementChat: (
+      project: ProjectId,
+      requirement: RequirementId,
+      text: RequirementMessageText,
+    ) => Effect.Effect<RefinementTurn, DaemonCallError | ApiError>
+    /** `agent-os req log`: the refinement chat, oldest first. */
+    readonly requirementMessages: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<ReadonlyArray<RequirementMessage>, DaemonCallError | ApiError>
+    /** `agent-os req lock`. */
+    readonly requirementLock: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<Requirement, DaemonCallError | ApiError>
     /** `agent-os discuss`: the open questions. */
     readonly discussionList: (
       project: ProjectId,

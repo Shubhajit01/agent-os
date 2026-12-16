@@ -7,7 +7,10 @@ import { Home } from "../../device/index.ts"
 import { ForgeHandlersLive } from "../../forge/index.ts"
 import { DaemonHandlersLive, Lifecycle } from "../../lifecycle/index.ts"
 import { ProjectHandlersLive } from "../../project/index.ts"
-import { RequirementHandlersLive } from "../../requirement/index.ts"
+import {
+  RequirementHandlersLive,
+  RequirementRefinementHandlersLive,
+} from "../../requirement/index.ts"
 
 /**
  * Start order: the single-instance lock is taken (it removes a stale socket), then the socket
@@ -25,7 +28,8 @@ const SocketLive = Layer.unwrap(
 /**
  * The daemon's local API over the Unix socket `<home>/daemon.sock`: Effect RPC, NDJSON frames.
  * Only the transport lives here. The handlers (`DaemonHandlersLive`, `ForgeHandlersLive`,
- * `ProjectHandlersLive`, `AgentHandlersLive`, `RequirementHandlersLive`) are
+ * `ProjectHandlersLive`, `AgentHandlersLive`, `RequirementHandlersLive`,
+ * `RequirementRefinementHandlersLive`) are
  * shared, so later server Layers
  * (`DaemonServerWebSocket` for the local GUI, `DaemonServerWebRtc` in Phase 2) reuse it.
  */
@@ -36,6 +40,7 @@ export const DaemonServerUnixSocket = RpcServer.layer(DaemonServedRpcs).pipe(
     ProjectHandlersLive,
     AgentHandlersLive,
     RequirementHandlersLive,
+    RequirementRefinementHandlersLive,
   ]),
   Layer.provide(RpcServer.layerProtocolSocketServer),
   Layer.provide(RpcSerialization.layerNdjson),

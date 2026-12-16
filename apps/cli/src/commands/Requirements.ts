@@ -1,23 +1,131 @@
 import { DaemonClient } from "@agent-os/daemon"
-import { type Requirement, RequirementId, RequirementText } from "@agent-os/domain"
+import {
+  type ProjectId,
+  type RefinementTurn,
+  type Requirement,
+  RequirementId,
+  RequirementMessageText,
+  RequirementText,
+  type StructuredRequirement,
+} from "@agent-os/domain"
 import { Console, Effect, Schema } from "effect"
-import { Argument, Command } from "effect/cli"
+import { Argument, Command, Flag } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
 
 const line = (r: Requirement) => `${r.id}  ${r.status}  v${r.version}  ${r.text}`
 
-// agent-os req add "<text>"
-const add = Command.make("add", { text: Argument.String("text") }, ({ text }) =>
+/** The structured form, one item per line. */
+const structuredLines = (form: StructuredRequirement) => {
+  const items = (title: string, list: ReadonlyArray<string>) =>
+    list.length === 0 ? [] : [`${title}:`, ...list.map((i) => `  - ${i}`)]
+  return [
+    `Goal: ${form.goal}`,
+    ...items("Acceptance criteria", form.acceptanceCriteria),
+    ...items("Constraints", form.constraints),
+    ...items("Out of scope", form.outOfScope),
+  ]
+}
+
+/** One refinement turn: the agent's reply, and the next step. */
+const turnText = (id: RequirementId, turn: RefinementTurn) =>
+  [
+    `agent> ${turn.reply}`,
+    "",
+    turn.structured === undefined
+      ? `Reply: agent-os req chat ${id} "<text>"`
+      : `Structured form stored. Reply: agent-os req chat ${id} "<text>", or lock it: agent-os req lock ${id}`,
+  ].join("\n")
+
+const chatTurn = (project: ProjectId, id: RequirementId, text: RequirementMessageText) =>
+  Effect.gen(function* () {
+    const turn = yield* (yield* DaemonClient).requirementChat(project, id, text)
+    yield* Console.log(turnText(id, turn))
+  })
+
+const noChat = Flag.Boolean("no-chat").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription("Only save the draft; do not send the text to the agent (for scripts)."),
+)
+
+// agent-os req add "<text>" [--no-chat]
+const add = Command.make("add", { text: Argument.String("text"), noChat }, ({ text, noChat }) =>
   withExplain(
     Effect.gen(function* () {
       if (!Schema.is(RequirementText)(text)) return yield* userError("The requirement is empty.")
       const project = yield* currentProject
       const added = yield* (yield* DaemonClient).requirementAdd(project, text)
       yield* Console.log(`Added ${added.id} (${added.status}).`)
+      if (noChat) {
+        return yield* Console.log(
+          `Refine it with the agent: agent-os req chat ${added.id} "<text>"`,
+        )
+      }
+      // The draft stays when the turn fails: the user can resume with req chat.
+      yield* chatTurn(project, added.id, text as string as RequirementMessageText).pipe(
+        Effect.tapError(() =>
+          Console.error(`The draft is saved. Try again: agent-os req chat ${added.id} "<text>"`),
+        ),
+      )
     }),
   ),
-).pipe(Command.withDescription("Add a requirement to the project of this folder."))
+).pipe(
+  Command.withDescription(
+    "Add a draft requirement to the project of this folder and send it to the agent.",
+  ),
+)
+
+const requirementId = (id: string) =>
+  Schema.is(RequirementId)(id)
+    ? Effect.succeed(id)
+    : Effect.fail(userError(`Not a requirement ID: ${id}`))
+
+// agent-os req chat <id> "<text>"
+const chat = Command.make(
+  "chat",
+  { id: Argument.String("id"), text: Argument.String("text") },
+  ({ id, text }) =>
+    withExplain(
+      Effect.gen(function* () {
+        const valid = yield* requirementId(id)
+        if (!Schema.is(RequirementMessageText)(text))
+          return yield* userError("The message is empty.")
+        yield* chatTurn(yield* currentProject, valid, text)
+      }),
+    ),
+).pipe(Command.withDescription("Send one message to the agent about a draft requirement."))
+
+// agent-os req log <id>
+const log = Command.make("log", { id: Argument.String("id") }, ({ id }) =>
+  withExplain(
+    Effect.gen(function* () {
+      const valid = yield* requirementId(id)
+      const messages = yield* (yield* DaemonClient).requirementMessages(
+        yield* currentProject,
+        valid,
+      )
+      if (messages.length === 0) {
+        return yield* Console.log(`No messages yet. Start: agent-os req chat ${valid} "<text>"`)
+      }
+      yield* Console.log(
+        messages.map((m) => `${m.role === "user" ? "you" : "agent"}> ${m.text}`).join("\n"),
+      )
+    }),
+  ),
+).pipe(Command.withDescription("Show the chat with the agent about a requirement."))
+
+// agent-os req lock <id>
+const lock = Command.make("lock", { id: Argument.String("id") }, ({ id }) =>
+  withExplain(
+    Effect.gen(function* () {
+      const valid = yield* requirementId(id)
+      const locked = yield* (yield* DaemonClient).requirementLock(yield* currentProject, valid)
+      yield* Console.log(
+        `Locked ${locked.id}. It never changes now; for a change, add a new requirement.`,
+      )
+    }),
+  ),
+).pipe(Command.withDescription("Lock a draft requirement that has a structured form."))
 
 const list = Effect.gen(function* () {
   const project = yield* currentProject
@@ -37,14 +145,15 @@ const listCommand = Command.make("list", {}, () => withExplain(list)).pipe(
 const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
   withExplain(
     Effect.gen(function* () {
-      if (!Schema.is(RequirementId)(id)) return yield* userError(`Not a requirement ID: ${id}`)
+      const valid = yield* requirementId(id)
       const project = yield* currentProject
-      const d = yield* (yield* DaemonClient).requirementGet(project, id)
+      const d = yield* (yield* DaemonClient).requirementGet(project, valid)
       const r = d.requirement
       yield* Console.log(
         [
           `${r.id} (${r.status}, version ${r.version})`,
           r.text,
+          ...(r.structured === undefined ? [] : structuredLines(r.structured)),
           `Progress: ${d.progress.done} of ${d.progress.total} tasks done`,
           ...(d.openDiscussions.length === 0
             ? []
@@ -66,6 +175,6 @@ const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
 
 // agent-os req: the list
 export const req = Command.make("req", {}, () => withExplain(list)).pipe(
-  Command.withDescription("Add, list and show the requirements of this project."),
-  Command.withSubcommands([add, listCommand, show]),
+  Command.withDescription("Add, refine, lock, list and show the requirements of this project."),
+  Command.withSubcommands([add, chat, log, lock, listCommand, show]),
 )
