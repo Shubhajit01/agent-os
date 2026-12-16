@@ -1,31 +1,43 @@
-import type { AgentId } from "@agent-os/domain"
+import type { Agent, AgentLaunch, AgentName } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentNotFound, AgentProtocolError, AgentStartError } from "./Errors.ts"
-
-export interface AgentConfig {
-  readonly id: AgentId
-  readonly name: string
-  /** ACP adapter command, such as `claude-agent-acp` or `codex-acp`. */
-  readonly command: string
-  readonly args: ReadonlyArray<string>
-  readonly protocolVersion: number | undefined
-}
+import type { StateError } from "../state/index.ts"
+import type {
+  AgentAlreadyExists,
+  AgentNotFound,
+  AgentProtocolError,
+  AgentStartError,
+} from "./Errors.ts"
 
 /**
- * Coding agents configured on this device. Journey step 5 (`agent-os agent add`):
- * store the config after a working ACP `initialize` handshake.
+ * Coding agents on this device. Journey step 5 (`agent-os agent add claude`, `agent list`,
+ * `agent remove`). Use case over `AgentRuntime`, `IdGenerator` and the `agents` table of
+ * `~/.agent-os/agent-os.sqlite` (Layer: `AgentsSqlite`). Flows: docs/slice4-agents.md.
  */
 export class Agents extends Context.Service<
   Agents,
   {
+    /**
+     * Name taken: `AgentAlreadyExists`. No `launch`: the preset of the name (`AGENT_PRESETS`),
+     * else `AgentStartError`. Then `AgentRuntime.handshake` (the adapter starts, answers ACP
+     * `initialize`, and stops). Only after a good handshake: one insert. The first agent is the
+     * default. On any failure nothing is written.
+     */
     readonly add: (input: {
-      readonly name: string
-      readonly command: string
-      readonly args: ReadonlyArray<string>
-    }) => Effect.Effect<AgentConfig, AgentStartError | AgentProtocolError>
-    readonly get: (id: AgentId) => Effect.Effect<AgentConfig, AgentNotFound>
-    readonly list: Effect.Effect<ReadonlyArray<AgentConfig>>
-    /** The agent the Core uses when a task names none. */
-    readonly default: Effect.Effect<AgentConfig, AgentNotFound>
+      readonly name: AgentName
+      readonly launch: AgentLaunch | undefined
+    }) => Effect.Effect<
+      Agent,
+      AgentAlreadyExists | AgentStartError | AgentProtocolError | StateError
+    >
+    /** Every agent, oldest first. */
+    readonly list: Effect.Effect<ReadonlyArray<Agent>, StateError>
+    readonly get: (name: AgentName) => Effect.Effect<Agent, AgentNotFound | StateError>
+    /** The agent with `isDefault`. None: `AgentNotFound` with agent `default`. */
+    readonly default: Effect.Effect<Agent, AgentNotFound | StateError>
+    /**
+     * Deletes the row. When it was the default, the oldest agent left becomes the default,
+     * in the same transaction. Nothing else changes: the adapter stays installed.
+     */
+    readonly remove: (name: AgentName) => Effect.Effect<void, AgentNotFound | StateError>
   }
 >()("@agent-os/daemon/agent/Agents") {}

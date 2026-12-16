@@ -3,7 +3,8 @@
 Status: slices 1, 2 and 3 part 1 are live. Slice 3 part 2 (Core state) is designed in
 [core-state.md](core-state.md) (owner decision, 2026-12-15): the daemon owns Core state in a
 plain SQLite tables in one file, `~/.agent-os/agent-os.sqlite`; the forge holds code and PRs only.
-The owner approves the interfaces before any Layer is written.
+The owner approves the interfaces before any Layer is written. Slice 4 (agents):
+[slice4-agents.md](slice4-agents.md).
 
 ## Workflow (owner's rule)
 
@@ -90,9 +91,10 @@ sequenceDiagram
   Note over D,S: details in "Slice 3 part 1: init a project"
   D-->>CLI: ProjectSummary prj_ id
   U->>CLI: agent-os agent add claude
-  CLI->>D: agent.add claude-agent-acp
-  D->>S: AgentRuntime.handshake, Agents.add
-  D-->>CLI: AgentSummary
+  CLI->>D: agent.add name claude
+  D->>S: Agents.add: preset claude-agent-acp, AgentRuntime.handshake, insert row
+  Note over D,S: details in slice4-agents.md
+  D-->>CLI: Agent
   CLI-->>U: Ready. Add a requirement next.
 ```
 
