@@ -1,4 +1,14 @@
-import type { ForgeStatus, ProjectId } from "@agent-os/domain"
+import type {
+  Discussion,
+  DiscussionAnswer,
+  DiscussionId,
+  ForgeStatus,
+  ProjectId,
+  Requirement,
+  RequirementDetail,
+  RequirementId,
+  RequirementText,
+} from "@agent-os/domain"
 import type {
   ApiError,
   DaemonStatus,
@@ -61,5 +71,26 @@ export class DaemonClient extends Context.Service<
       DaemonCallError | ApiError
     >
     readonly projectForget: (id: ProjectId) => Effect.Effect<void, DaemonCallError | ApiError>
+    /** `agent-os req add` (slice 5). */
+    readonly requirementAdd: (
+      project: ProjectId,
+      text: RequirementText,
+    ) => Effect.Effect<Requirement, DaemonCallError | ApiError>
+    readonly requirementList: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<Requirement>, DaemonCallError | ApiError>
+    readonly requirementGet: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<RequirementDetail, DaemonCallError | ApiError>
+    /** `agent-os discuss`: the open questions. */
+    readonly discussionList: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<Discussion>, DaemonCallError | ApiError>
+    readonly discussionAnswer: (
+      project: ProjectId,
+      discussion: DiscussionId,
+      answer: DiscussionAnswer,
+    ) => Effect.Effect<Discussion, DaemonCallError | ApiError>
   }
 >()("@agent-os/daemon/api/DaemonClient") {}

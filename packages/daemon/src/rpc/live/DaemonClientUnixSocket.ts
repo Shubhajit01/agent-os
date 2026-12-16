@@ -119,6 +119,14 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         projectInit: (input) => callApi((c) => c["project.init"](input), initTimeout),
         projectList: callApiOnly((c) => c["project.list"]()),
         projectForget: (id) => callApiOnly((c) => c["project.forget"]({ id })),
+        requirementAdd: (project, text) =>
+          callApiOnly((c) => c["requirement.add"]({ project, text })),
+        requirementList: (project) => callApiOnly((c) => c["requirement.list"]({ project })),
+        requirementGet: (project, requirement) =>
+          callApiOnly((c) => c["requirement.get"]({ project, requirement })),
+        discussionList: (project) => callApiOnly((c) => c["discussion.list"]({ project })),
+        discussionAnswer: (project, discussion, answer) =>
+          callApiOnly((c) => c["discussion.answer"]({ project, discussion, answer })),
       })
     }),
   )
