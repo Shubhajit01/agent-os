@@ -5,10 +5,13 @@ import {
   DockerUnavailable,
   ForgeAlreadyConnected,
   ForgeAuthFailed,
-  ForgeNotConnected,
   ForgeUnreachable,
 } from "../Errors.ts"
-import { ForgeConnectionStore, type SavedConnection } from "../ForgeConnectionStore.ts"
+import {
+  ForgeConnectionStore,
+  type SavedConnection,
+  savedConnection,
+} from "../ForgeConnectionStore.ts"
 import { ForgeConnector } from "../ForgeConnector.ts"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
 import { LocalForgeContainer } from "../LocalForgeContainer.ts"
@@ -126,11 +129,7 @@ export const ForgeConnectorLive = Layer.effect(
             : yield* connectExternal(saved, target.url, target.token)
         }).pipe(Effect.withSpan("ForgeConnector.connect", { attributes: { target: target._tag } })),
 
-      status: Effect.gen(function* () {
-        const saved = yield* store.get
-        if (Option.isNone(saved)) return yield* new ForgeNotConnected()
-        return yield* statusOf(saved.value)
-      }),
+      status: Effect.flatMap(savedConnection(store), statusOf),
 
       ensureOnStart: Effect.gen(function* () {
         const saved = yield* store.get
@@ -159,10 +158,9 @@ export const ForgeConnectorLive = Layer.effect(
       ),
 
       disconnect: Effect.gen(function* () {
-        const saved = yield* store.get
-        if (Option.isNone(saved)) return yield* new ForgeNotConnected()
+        const saved = yield* savedConnection(store)
         yield* store.remove
-        if (saved.value.connection.mode === "managed") yield* container.stop
+        if (saved.connection.mode === "managed") yield* container.stop
       }),
     })
   }),
