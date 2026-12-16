@@ -10,9 +10,11 @@
     "@agent-os/domain": "workspace:*",
     "@agent-os/gitea-client": "workspace:*",
     "@agent-os/protocol": "workspace:*",
+    "@agentclientprotocol/sdk": "2.15.0",
     "@effect/platform-bun": "4.2.1",
     "@effect/sql-sqlite-bun": "4.2.1",
     "effect": "4.2.1",
-    "ulid": "^3.0.2"
+    "ulid": "^3.0.2",
+    "zod": "^4"
   }
 }
