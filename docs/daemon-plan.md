@@ -662,7 +662,7 @@ Gitea calls to add to the `@agent-os/gitea-client` allowlist (`OPERATIONS`): `re
 
 Errors (`project/Errors.ts`, plus the ones of the services it calls): `NotAGitRepo`,
 `NoCommits`, `DetachedHead`, `ForgeRepoNameTaken`, `GitRemoteTaken`, `ProjectAlreadyInitialized`,
-`ProjectRegistryError`;
+`StateError` (`state/`);
 `PushRejected` (`git/`). The RPC edge maps each to `ApiError` with `code` = the tag, and the
 CLI prints the next step, as for the forge.
 

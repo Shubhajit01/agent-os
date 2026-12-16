@@ -38,12 +38,6 @@ export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRem
   url: Schema.String,
 }) {}
 
-/** The `projects` table cannot be read or written, or a row is not valid. */
-export class ProjectRegistryError extends Schema.TaggedError<ProjectRegistryError>()(
-  "ProjectRegistryError",
-  { reason: Schema.String },
-) {}
-
 /**
  * `init` with `--name` or `--forge-repo` in a repo that is already a project, and the values
  * differ from its record. Init never renames a project or moves it to another forge repo.

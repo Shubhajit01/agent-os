@@ -3,21 +3,11 @@ import { Effect, FileSystem, Layer, Path } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient } from "effect/sql"
 import { DeviceGuard, Home } from "../../device/index.ts"
-import { StateError } from "../Errors.ts"
+import { stateError } from "../Errors.ts"
 import { MIGRATIONS } from "./migrations.ts"
 
 /** The one SQLite file of this device, for all projects: `~/.agent-os/agent-os.sqlite`. */
 export const STATE_FILE = "agent-os.sqlite"
-
-export const stateError = (e: unknown) =>
-  e instanceof StateError
-    ? e
-    : new StateError({
-        reason:
-          typeof e === "object" && e !== null && "message" in e && typeof e.message === "string"
-            ? e.message
-            : String(e),
-      })
 
 /**
  * The `SqlClient` on `~/.agent-os/agent-os.sqlite`, opened once and shared by every Layer that
