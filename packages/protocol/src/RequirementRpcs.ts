@@ -4,9 +4,9 @@ import {
   DiscussionId,
   ProjectId,
   Requirement,
+  RequirementDetail,
   RequirementId,
   RequirementText,
-  Task,
 } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -14,16 +14,6 @@ import { ApiError } from "./ApiError.ts"
 
 // Steps 6 and 7: requirements and their questions (slice 5). `requirement.revise` comes back
 // with slice 8 (journey step 10, `ChangeManager`).
-
-/** What `agent-os req show` prints: one requirement with its open questions and its tasks. */
-export const RequirementDetail = Schema.Struct({
-  requirement: Requirement,
-  openDiscussions: Schema.Array(Discussion),
-  /** The current version's tasks, without discarded ones. A task carries its PR link. */
-  tasks: Schema.Array(Task),
-  progress: Schema.Struct({ done: Schema.Int, total: Schema.Int }),
-})
-export type RequirementDetail = typeof RequirementDetail.Type
 
 export const RequirementRpcs = RpcGroup.make(
   /** `agent-os req add "<text>"`. */

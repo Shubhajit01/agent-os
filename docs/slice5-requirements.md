@@ -31,9 +31,11 @@ new RPC.
 | `RequirementCompiler` | `compile` (port, through the agent)                                | None. Used in part 5                     |
 | `ProjectStateStore`   | `apply`, `requirements`, `requirement`, `tasks`, `openDiscussions` | None                                     |
 
-Domain: `DiscussionAnswer` (non-empty text); requirement status `failed` (below).
+Domain: `DiscussionAnswer` (non-empty text), `RequirementDetail`, requirement status `failed`
+(below).
 Protocol: `RequirementRpcs` without `requirement.revise` and without `issue` (no forge issues);
-every RPC has `ApiError`; `RequirementDetail.tasks` are `Task` rows (they carry the PR link).
+every RPC has `ApiError`. `RequirementDetail` is one schema in the domain (its `tasks` are `Task`
+rows with the PR link); the daemon and the protocol both use it, with no second type.
 
 ## Requirement status
 
