@@ -1,8 +1,9 @@
-import { Gitea } from "@agent-os/gitea-client"
-import { Duration, Effect, Layer, Option, Redacted } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import type { Gitea } from "@agent-os/gitea-client"
+import { Duration, Effect, Layer, Option } from "effect"
+import { HttpClient } from "effect/http"
 import { ForgeApi, ForgeApiError, type ForgeRepo } from "../ForgeApi.ts"
 import { ForgeConnectionStore, savedConnection } from "../ForgeConnectionStore.ts"
+import { giteaClient, giteaFailure } from "./Gitea.ts"
 
 /** Time limit for one HTTP call to the forge. */
 export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
@@ -14,37 +15,29 @@ export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
 export const toForgeApiError = (operation: string, e: unknown): ForgeApiError => {
   const fail = (reason: string, retryable: boolean) =>
     new ForgeApiError({ operation, reason, retryable })
-  if (typeof e !== "object" || e === null || !("_tag" in e)) return fail(String(e), true)
-  const tag = String(e._tag)
-  if (tag === "TimeoutError")
-    return fail(`no answer in ${Duration.format(FORGE_CALL_TIMEOUT)}`, true)
-  if (tag === "SchemaError") return fail("the answer is not what Gitea sends", false)
-  // Generated client errors for a documented status: `_tag` is the status, such as "409".
-  if (/^\d{3}$/.test(tag)) {
-    const status = Number(tag)
-    return fail(
-      status === 409
-        ? "a repo with this name exists"
-        : status === 422
-          ? "the forge refused the input (for example a name it does not allow)"
-          : status === 401 || status === 403
-            ? "the forge refused the token"
-            : `HTTP ${status}`,
-      status >= 500,
-    )
-  }
-  if ("reason" in e && typeof e.reason === "object" && e.reason !== null && "_tag" in e.reason) {
-    const reason = e.reason as { _tag: string; response?: { status: number } }
-    if (reason._tag === "StatusCodeError" && reason.response !== undefined) {
-      const status = reason.response.status
-      return fail(
-        status === 401 || status === 403 ? "the forge refused the token" : `HTTP ${status}`,
-        status >= 500,
-      )
+  const f = giteaFailure(e)
+  switch (f._tag) {
+    case "Timeout":
+      return fail(`no answer in ${Duration.format(FORGE_CALL_TIMEOUT)}`, true)
+    case "BadAnswer":
+      return fail("the answer is not what Gitea sends", false)
+    case "Status": {
+      const refused = f.status === 401 || f.status === 403
+      // Only a status the client names for the operation has its own words.
+      const text = refused
+        ? "the forge refused the token"
+        : f.documented && f.status === 409
+          ? "a repo with this name exists"
+          : f.documented && f.status === 422
+            ? "the forge refused the input (for example a name it does not allow)"
+            : `HTTP ${f.status}`
+      return fail(text, f.status >= 500)
     }
-    return fail(`cannot reach the forge (${reason._tag})`, true)
+    case "NoAnswer":
+      return fail(`cannot reach the forge (${f.text})`, true)
+    case "Other":
+      return fail(f.text, true)
   }
-  return fail(tag, true)
 }
 
 /** Our `ForgeRepo` from Gitea's `Repository`. Fails when Gitea leaves out a field we need. */
@@ -102,17 +95,7 @@ export const GiteaForgeApiLive = Layer.effect(
           retryable: false,
         })
       }
-      return Gitea.make(
-        http.pipe(
-          HttpClient.mapRequest((request) =>
-            HttpClientRequest.setHeader(
-              HttpClientRequest.prependUrl(request, `${s.connection.url}/api/v1`),
-              "authorization",
-              `token ${Redacted.value(s.token)}`,
-            ),
-          ),
-        ),
-      )
+      return giteaClient(http, s.connection.url, Option.some(s.token))
     })
 
     const call = <A, E>(operation: string, effect: Effect.Effect<A, E>) =>

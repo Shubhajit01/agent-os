@@ -1,6 +1,6 @@
 import { ProjectId, type ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect, Schema } from "effect"
-import type { ProjectRegistryError } from "./Errors.ts"
+import type { StateError } from "../state/index.ts"
 
 /** The name of the git remote that `agent-os init` adds. The user's `origin` is not touched. */
 export const FORGE_REMOTE = "agent-os"
@@ -57,14 +57,14 @@ export class ProjectRegistry extends Context.Service<
   ProjectRegistry,
   {
     /** Inserts the record, or updates the one with the same ID. One project per repo. */
-    readonly save: (record: ProjectRecord) => Effect.Effect<void, ProjectRegistryError>
+    readonly save: (record: ProjectRecord) => Effect.Effect<void, StateError>
     /**
      * Forgets the project on this device, in one transaction: the record and all its Core state
      * (requirements, tasks, edges, discussions, history). A failure keeps all of it. No record:
      * `ProjectNotFound`, nothing deleted. Nothing in the repo or on the forge.
      */
-    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectRegistryError>
+    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | StateError>
     /** Every record, oldest ID first. Never scans for repos. */
-    readonly list: Effect.Effect<ReadonlyArray<ListedProject>, ProjectRegistryError>
+    readonly list: Effect.Effect<ReadonlyArray<ListedProject>, StateError>
   }
 >()("@agent-os/daemon/project/ProjectRegistry") {}
