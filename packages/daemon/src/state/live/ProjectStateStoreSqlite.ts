@@ -24,7 +24,7 @@ import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { DeviceIdentity } from "../../device/index.ts"
 import type { ChangeError } from "../ChangeError.ts"
-import type { StateError } from "../Errors.ts"
+import { type StateError, stateError } from "../Errors.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
 import {
   CompiledColumn,
@@ -40,7 +40,6 @@ import {
   TaskFromRow,
   TaskRow,
 } from "./rows.ts"
-import { stateError } from "./StateDatabaseSqlite.ts"
 
 const FINAL: ReadonlyArray<TaskStatus> = FinalTaskStatus.literals
 const CLAIMED: ReadonlyArray<TaskStatus> = ClaimedTaskStatus.literals
