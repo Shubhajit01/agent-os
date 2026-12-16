@@ -26,11 +26,11 @@ The owner approves the interfaces before any Layer is written. Slice 4 (agents):
 | 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker) |
 | 4   | Init a project       | `agent-os init` in a git repo                  |
 | 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)    |
-| 6   | Give a requirement   | `agent-os req add "..."`                       |
-| 7   | Answer questions     | `agent-os discuss`                             |
+| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`     |
+| 7   | Answer questions     | `agent-os discuss` (deferred)                  |
 | 8   | Watch the plan run   | `agent-os tasks`, `agent-os logs <task>`       |
 | 9   | Review and merge     | merge the PR in the forge                      |
-| 10  | Change a requirement | `agent-os req edit`                            |
+| 10  | Change a requirement | a new requirement (`req add`)                  |
 | 11  | Restart or crash     | automatic recovery on start                    |
 | 12  | Upgrade or remove    | `agent-os upgrade`, `agent-os uninstall`       |
 
@@ -40,17 +40,17 @@ Each flow is one thing a user does. It shows the CLI command, the RPC it calls o
 (`DaemonRpcs` in `packages/protocol`), and the services that do the work
 (`packages/daemon/src`). The local GUI will call the same RPCs.
 
-| #   | Use case                      | CLI                                                          | RPC                                                                          |
-| --- | ----------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| 1   | First-time setup              | `doctor`, `daemon start`, `forge setup`, `init`, `agent add` | `daemon.doctor`, `daemon.status`, `forge.setup`, `project.init`, `agent.add` |
-| 2   | Add a requirement             | `req add "<text>"`                                           | `requirement.add`                                                            |
-| 3   | List and check requirements   | `req list`, `req show <id>`                                  | `requirement.list`, `requirement.get`                                        |
-| 4   | Answer a question             | `discuss`, `discuss answer <id> "<text>"`                    | `discussion.list`, `discussion.answer`                                       |
-| 5   | Watch tasks run               | `tasks`, `logs <task>`                                       | `task.list`, `task.logs` (stream)                                            |
-| 6   | Review and merge a PR         | merge in the forge, then `req show <id>`                     | none (Reconciler), then `requirement.get`                                    |
-| 7   | Change a requirement          | `req edit <id> "<text>"`                                     | `requirement.revise`                                                         |
-| 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                              |
-| 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                            |
+| #   | Use case                      | CLI                                                          | RPC                                                                               |
+| --- | ----------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 1   | First-time setup              | `doctor`, `daemon start`, `forge setup`, `init`, `agent add` | `daemon.doctor`, `daemon.status`, `forge.setup`, `project.init`, `agent.add`      |
+| 2   | Add and refine a requirement  | `req add`, `req chat`, `req log`, `req lock`                 | `requirement.add`, `requirement.chat`, `requirement.messages`, `requirement.lock` |
+| 3   | List and check requirements   | `req list`, `req show <id>`                                  | `requirement.list`, `requirement.get`                                             |
+| 4   | Answer a question             | `discuss`, `discuss answer <id> "<text>"`                    | `discussion.list`, `discussion.answer`                                            |
+| 5   | Watch tasks run               | `tasks`, `logs <task>`                                       | `task.list`, `task.logs` (stream)                                                 |
+| 6   | Review and merge a PR         | merge in the forge, then `req show <id>`                     | none (Reconciler), then `requirement.get`                                         |
+| 7   | Change a requirement          | `req add` (a new requirement)                                | `requirement.add`, then slice 8 cleans up                                         |
+| 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                                   |
+| 9   | Stop the daemon               | `daemon stop`                                                | `daemon.shutdown`                                                                 |
 
 In every flow, a write goes through `ProjectStateStore.apply`: one SQLite transaction that checks the
 change against the current rows, updates the tables and appends one `history` row
@@ -99,32 +99,11 @@ sequenceDiagram
   CLI-->>U: Ready. Add a requirement next.
 ```
 
-### 2. Add a requirement
+### 2. Add and refine a requirement
 
-```mermaid
-sequenceDiagram
-  actor U as User
-  participant CLI as agent-os CLI
-  participant D as Daemon RPC
-  participant S as Services
-  participant BG as Background work
-  U->>CLI: agent-os req add "Add login with email"
-  CLI->>D: requirement.add project, text
-  D->>S: Requirements.add
-  S->>S: ProjectStateStore.apply requirement.created
-  D-->>CLI: Requirement req_ id, status draft
-  CLI-->>U: Added req_..., compiling
-  Note over BG: runs after the reply
-  BG->>S: RequirementCompiler.compile via AgentRuntime
-  alt not clear
-    BG->>S: Discussions.open, ProjectStateStore.apply discussion.opened
-    Note over U: status blocked, see flow 4
-  else clear
-    BG->>S: ProjectStateStore.apply requirement.compiled
-    BG->>S: Planner.plan, ProjectStateStore.apply task.planned per task
-    BG->>S: Scheduler.tick, see flow 5
-  end
-```
+A new requirement is made in a chat with an agent: see
+[requirement-refinement.md](requirement-refinement.md) (slice 5b). The user locks it when the
+agent has given a structured form; then slice 6 plans it.
 
 ### 3. List and check requirements
 
@@ -151,26 +130,9 @@ sequenceDiagram
 
 ### 4. Answer a question
 
-```mermaid
-sequenceDiagram
-  actor U as User
-  participant CLI as agent-os CLI
-  participant D as Daemon RPC
-  participant S as Services
-  participant BG as Background work
-  U->>CLI: agent-os discuss
-  CLI->>D: discussion.list project
-  D->>S: ProjectStateStore.openDiscussions
-  D-->>CLI: question, requirement, blocked tasks
-  U->>CLI: agent-os discuss answer dsc_... "Use magic links"
-  CLI->>D: discussion.answer project, discussion, answer
-  D->>S: Discussions.answer
-  S->>S: ProjectStateStore.apply discussion.resolved
-  D-->>CLI: Discussion resolved
-  BG->>S: RequirementCompiler.compile again, with the answer
-  Note over BG: then as flow 2: compile, plan, run
-  Note over S: blocked tasks become ready when no open discussion names them
-```
+Deferred (owner, 2026-12-16): discussions are not part of refinement. The `discuss` commands
+stay, but nothing opens a discussion now. A later slice decides who asks questions (for
+example a task run). See [slice5-requirements.md](slice5-requirements.md), flow 5c.
 
 ### 5. Watch tasks run
 
@@ -222,23 +184,9 @@ sequenceDiagram
 
 ### 7. Change a requirement
 
-```mermaid
-sequenceDiagram
-  actor U as User
-  participant CLI as agent-os CLI
-  participant D as Daemon RPC
-  participant S as Services
-  participant BG as Background work
-  U->>CLI: agent-os req edit req_... "Login with email and Google"
-  CLI->>D: requirement.revise project, requirement, text
-  D->>S: Requirements.revise
-  S->>S: ProjectStateStore.apply requirement.revised, version + 1
-  D-->>CLI: Requirement, new version
-  BG->>S: ChangeManager.replaceSubtree
-  S->>S: ProjectStateStore.transaction: task.discarded per unfinished task
-  Note over S: discarded tasks never change again, done work is kept
-  BG->>S: compile and plan again, as flow 2
-```
+A locked requirement never changes (owner, 2026-12-16). A change is a new requirement
+(`req add`). Slice 8 (`ChangeManager`) then cleans up the old one's unfinished tasks and adjusts
+the task DAG. The flow comes with slice 8.
 
 ### 8. Daily start, or after a crash
 
@@ -861,8 +809,8 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 | agent       | `Agents`                                  | use case                     | 5        | 4     |
 | agent       | `AgentRuntime`                            | port (fake, ACP)             | 5, 6, 8  | 4     |
 | agent       | `RunLog`                                  | infra (local only)           | 8        | 6     |
-| requirement | `Requirements`, `Discussions`             | use case                     | 6, 7, 10 | 5     |
-| requirement | `RequirementCompiler`                     | domain service (via agent)   | 6        | 5     |
+| requirement | `Requirements`, `Discussions`             | use case                     | 6, 7     | 5     |
+| requirement | `RequirementRefinement`                   | use case (via agent)         | 6        | 5b    |
 | planning    | `Planner`                                 | domain service (via agent)   | 8        | 6     |
 | planning    | `ChangeManager`                           | use case                     | 10       | 8     |
 | execution   | `TaskRunner`, `Scheduler`                 | use case                     | 8        | 6     |
@@ -873,7 +821,7 @@ Rules:
 - Every state change goes through `ProjectStateStore.apply` (tables and `history`: one transaction).
 - A live Layer holds only what a current use case calls: no stubs for later slices, nothing for
   Phase 2 ([core-state.md](core-state.md), "Cleanup").
-- `Planner` and `RequirementCompiler` write nothing; the use cases apply their output.
+- `Planner` writes nothing; the use case applies its output.
 - Ports have a fake Layer for tests and the simulation suite before a live Layer.
 - Each guard has its own typed error. There is no global `--force`.
 
@@ -902,9 +850,12 @@ Rules:
    [core-state.md](core-state.md).
 4. Agent: fake + ACP `AgentRuntime`, `Agents`.
 5. Requirement and discussion. See [slice5-requirements.md](slice5-requirements.md).
-6. Plan and run (walking skeleton on fakes): `Planner`, `Scheduler`, `TaskRunner`, `RunLog`.
+   5b. Requirement refinement: a chat with an agent, then lock. See
+   [requirement-refinement.md](requirement-refinement.md). It replaces the compile job.
+6. Plan and run (walking skeleton on fakes): `Planner` (from `locked` requirements), `Scheduler`,
+   `TaskRunner`, `RunLog`.
 7. Review and merge: `Reconciler`.
-8. Change: `ChangeManager`.
+8. Change: `ChangeManager`. A change is a new requirement: clean up and adjust the DAG.
 9. Crash and upgrade: start-up recovery, seeded simulation of all 9 invariants.
 
 ## Open questions

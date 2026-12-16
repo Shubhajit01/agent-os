@@ -10,6 +10,7 @@ import type {
   DiscussionId,
   ProjectId,
   RequirementId,
+  RequirementMessageText,
   RequirementText,
   RequirementVersion,
   TaskId,
@@ -248,7 +249,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
 
   test("4_agent_drivers: an agent row of 3_agents becomes an ACP launch", async () => {
     const before = Object.fromEntries(
-      Object.entries(MIGRATIONS).filter(([id]) => id !== "4_agent_drivers"),
+      Object.entries(MIGRATIONS).filter(([id]) => Number.parseInt(id, 10) < 4),
     )
     await run((s) => s.requirements(P), before)
     const db = new Database(join(home, STATE_FILE))
@@ -416,29 +417,16 @@ describe("ProjectStateStoreSqlite: guards", () => {
     expect(result[1]).toMatchObject({ _tag: "CycleDetected" })
   })
 
-  test("a discarded task never changes again; discard needs a newer version", async () => {
+  test("discard needs a newer version (no revise now: slice 8 changes discard)", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
         yield* plan(s, 1)
-        const sameVersion = yield* failure(
+        return yield* failure(
           apply(s, { type: "task.discarded", payload: { task: T(1), version: v(1) } }),
         )
-        yield* apply(s, {
-          type: "requirement.revised",
-          payload: { requirement: R, version: v(2), text: "Login v2" as RequirementText },
-        })
-        yield* apply(s, { type: "task.discarded", payload: { task: T(1), version: v(2) } })
-        const claim = yield* failure(s.claim(P, T(1), "1 minute"))
-        const fail = yield* failure(
-          apply(s, { type: "task.failed", payload: { task: T(1), note: "x" } }),
-        )
-        return { sameVersion, claim, fail, task: yield* s.task(P, T(1)) }
       }),
     )
-    expect(result.sameVersion).toMatchObject({ _tag: "InvalidChange" })
-    expect(result.claim).toMatchObject({ _tag: "TaskNotClaimable", status: "discarded" })
-    expect(result.fail).toMatchObject({ _tag: "InvalidChange", change: "task.failed" })
-    expect(result.task.status).toBe("discarded")
+    expect(result).toMatchObject({ _tag: "InvalidChange", change: "task.discarded" })
   })
 
   test("a plan in a transaction: a bad change rolls back all of it", async () => {
@@ -482,6 +470,99 @@ describe("ProjectStateStoreSqlite: guards", () => {
   })
 })
 
+const structured = {
+  goal: "Users log in with an email magic link",
+  acceptanceCriteria: ["A link logs the user in"],
+  constraints: [],
+  outOfScope: ["Passwords"],
+}
+
+describe("ProjectStateStoreSqlite: refinement", () => {
+  const created: Change = {
+    type: "requirement.created",
+    payload: { requirement: R, text: "Login" as RequirementText },
+  }
+  const message = (role: "user" | "agent", text: string): Change => ({
+    type: "requirement.message",
+    payload: { requirement: R, role, text: text as RequirementMessageText },
+  })
+
+  test("messages get seq 1, 2, ...; the latest structured form wins; lock makes it locked", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* apply(s, created)
+        yield* apply(s, message("user", "Add login"))
+        yield* apply(s, message("agent", "Password or magic link?"))
+        yield* apply(s, {
+          type: "requirement.shaped",
+          payload: { requirement: R, structured: { ...structured, goal: "first" } },
+        })
+        yield* apply(s, { type: "requirement.shaped", payload: { requirement: R, structured } })
+        const draft = yield* s.requirement(P, R)
+        yield* apply(s, { type: "requirement.locked", payload: { requirement: R } })
+        return {
+          draft,
+          locked: yield* s.requirement(P, R),
+          messages: yield* s.messages(P, R),
+          history: (yield* s.history(P, R)).map((h) => h.change.type),
+        }
+      }),
+    )
+    expect(result.draft).toMatchObject({ status: "draft", structured })
+    expect(result.draft.lockedAt).toBeUndefined()
+    expect(result.locked).toMatchObject({ status: "locked", structured })
+    expect(result.locked.lockedAt).toBeDefined()
+    expect(result.messages.map((m) => [m.seq, m.role, m.text as string])).toEqual([
+      [1, "user", "Add login"],
+      [2, "agent", "Password or magic link?"],
+    ])
+    expect(result.history).toEqual([
+      "requirement.created",
+      "requirement.message",
+      "requirement.message",
+      "requirement.shaped",
+      "requirement.shaped",
+      "requirement.locked",
+    ])
+  })
+
+  test("lock needs a structured form; a locked requirement takes no message, shape or lock", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* apply(s, created)
+        const noForm = yield* failure(
+          apply(s, { type: "requirement.locked", payload: { requirement: R } }),
+        )
+        yield* apply(s, { type: "requirement.shaped", payload: { requirement: R, structured } })
+        yield* apply(s, { type: "requirement.locked", payload: { requirement: R } })
+        return {
+          noForm,
+          after: [
+            yield* failure(apply(s, message("user", "One more thing"))),
+            yield* failure(
+              apply(s, { type: "requirement.shaped", payload: { requirement: R, structured } }),
+            ),
+            yield* failure(apply(s, { type: "requirement.locked", payload: { requirement: R } })),
+          ],
+          messages: yield* s.messages(P, R),
+        }
+      }),
+    )
+    expect(result.noForm).toMatchObject({ _tag: "InvalidChange", change: "requirement.locked" })
+    expect(result.after.map((e) => e?._tag)).toEqual([
+      "InvalidChange",
+      "InvalidChange",
+      "InvalidChange",
+    ])
+    expect(result.messages).toEqual([])
+  })
+
+  test("a message for an unknown requirement is refused", async () => {
+    const error = await run((s) => failure(apply(s, message("user", "Hi"))))
+    expect(error).toMatchObject({ _tag: "InvalidChange", change: "requirement.message" })
+  })
+})
+
 describe("ProjectStateStoreSqlite: discussions and history", () => {
   test("an open discussion blocks its tasks and the requirement; the answer frees them", async () => {
     const result = await run((s) =>
@@ -514,31 +595,6 @@ describe("ProjectStateStoreSqlite: discussions and history", () => {
       "discussion.opened",
       "discussion.resolved",
     ])
-  })
-
-  test("a revised requirement stays blocked while a discussion is open", async () => {
-    const result = await run((s) =>
-      Effect.gen(function* () {
-        yield* plan(s, 1)
-        yield* apply(s, {
-          type: "discussion.opened",
-          payload: { discussion: D, requirement: R, question: "Which login?", blocks: [T(1)] },
-        })
-        yield* apply(s, {
-          type: "requirement.revised",
-          payload: { requirement: R, version: v(2), text: "Email login" as RequirementText },
-        })
-        const blocked = yield* s.requirement(P, R)
-        yield* apply(s, {
-          type: "discussion.resolved",
-          payload: { discussion: D, answer: "Email" },
-        })
-        return { blocked, freed: yield* s.requirement(P, R) }
-      }),
-    )
-    expect(result.blocked).toMatchObject({ version: 2, status: "blocked" })
-    expect(result.blocked.compiled).toBeUndefined()
-    expect(result.freed.status).toBe("draft")
   })
 
   test("history: one row per change, by subject, oldest first; it cannot be changed", async () => {

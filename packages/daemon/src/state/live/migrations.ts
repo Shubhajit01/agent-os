@@ -148,4 +148,21 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     `ALTER TABLE agents_new RENAME TO agents`,
     `CREATE UNIQUE INDEX agents_one_default ON agents (is_default) WHERE is_default = 1`,
   ]),
+  // Requirement refinement (docs/requirement-refinement.md): a draft is shaped in a chat with an
+  // agent, then locked. `compiled` becomes `structured`; no requirement was compiled before.
+  "5_requirement_refinement": statements([
+    `ALTER TABLE requirements RENAME COLUMN compiled TO structured`,
+    `ALTER TABLE requirements ADD COLUMN locked_at TEXT`,
+    `UPDATE requirements SET status = 'draft' WHERE status = 'compiled'`,
+    `CREATE TABLE requirement_messages (
+      project_id TEXT NOT NULL,
+      requirement_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      role TEXT NOT NULL,
+      text TEXT NOT NULL,
+      at TEXT NOT NULL,
+      PRIMARY KEY (project_id, requirement_id, seq),
+      FOREIGN KEY (project_id, requirement_id) REFERENCES requirements (project_id, id)
+    ) STRICT`,
+  ]),
 }
