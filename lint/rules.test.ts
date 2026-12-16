@@ -74,6 +74,21 @@ const files: Record<string, string> = {
     "export const DaemonClientUnixSocket = 2",
     "export const DaemonHandlersLive = 3",
   ].join("\n"),
+  "packages/demo/src/state/live/StoreSqlite.ts": [
+    "export const deleteProjectState = (id: string) => id",
+  ].join("\n"),
+  "packages/demo/src/project/live/ProjectStoreSqlite.ts": [
+    'import { deleteProjectState } from "../../state/index.ts"',
+    'export const forget = deleteProjectState("p")',
+  ].join("\n"),
+  "packages/demo/src/thing/live/ForgetAlone.ts": [
+    'import { deleteProjectState } from "../../state/index.ts"',
+    'export const forget = deleteProjectState("p")',
+  ].join("\n"),
+  "packages/demo/src/thing/live/ForgetAlone.test.ts": [
+    'import { deleteProjectState } from "../../state/index.ts"',
+    'export const forget = deleteProjectState("p")',
+  ].join("\n"),
   "packages/demo/src/Allowed.ts": [
     "// biome-ignore lint/style/noRestrictedGlobals: Effect has no PATH lookup",
     'export const a = Bun.which("git")',
@@ -187,6 +202,13 @@ describe("lint rules", () => {
     expect(rulesIn("BadName.ts")).toEqual(["plugin"])
   })
 
+  test("only ProjectStoreSqlite deletes a project's Core state (deleteProjectState)", () => {
+    expect(rulesIn("state/live/StoreSqlite.ts")).toEqual([])
+    expect(rulesIn("project/live/ProjectStoreSqlite.ts")).toEqual([])
+    expect(rulesIn("ForgetAlone.ts")).toEqual(["plugin", "plugin"])
+    expect(rulesIn("ForgetAlone.test.ts")).toEqual(["plugin", "plugin"])
+  })
+
   test("a biome-ignore with a reason allows one use", () => {
     expect(rulesIn("Allowed.ts")).toEqual([])
   })
@@ -215,6 +237,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
     "packages/daemon/src/secrets/live/SecretStoreFile.ts",
     "packages/daemon/src/state/live/StateDatabaseSqlite.ts",
   ],
+  "lint/plugin/forget-via-project-store": [],
   "lint/plugin/no-real-home": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",
     "packages/daemon/src/device/live/HomeLive.ts",

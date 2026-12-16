@@ -118,7 +118,6 @@ const plan = (s: Store["Service"], n: number, edges: ReadonlyArray<[number, numb
       payload: { requirement: R, text: "Login" as RequirementText },
     })
     yield* s.transaction(
-      P,
       Effect.gen(function* () {
         for (let i = 1; i <= n; i++) {
           yield* apply(s, {
@@ -401,7 +400,6 @@ describe("StoreSqlite: guards", () => {
         })
         const error = yield* failure(
           s.transaction(
-            P,
             Effect.gen(function* () {
               yield* apply(s, {
                 type: "task.planned",
@@ -511,45 +509,6 @@ describe("StoreSqlite: discussions and history", () => {
     expect(history.requirement.map((h) => h.change.type)).toEqual(["requirement.created"])
     const db = new Database(join(home, STATE_FILE))
     expect(() => db.run("UPDATE history SET subject = 'x'")).toThrow("append-only")
-    expect(() => db.run("DELETE FROM history")).toThrow("append-only")
-    db.close()
-  })
-
-  test("forgetProject deletes every row of one project, history too; other projects stay", async () => {
-    const result = await run((s) =>
-      Effect.gen(function* () {
-        yield* plan(s, 2, [[2, 1]])
-        yield* apply(s, {
-          type: "discussion.opened",
-          payload: { discussion: D, requirement: R, question: "Which?", blocks: [T(1)] },
-        })
-        yield* apply(
-          s,
-          {
-            type: "requirement.created",
-            payload: { requirement: R, text: "Other" as RequirementText },
-          },
-          Q,
-        )
-        yield* s.forgetProject(P)
-        return {
-          p: [
-            yield* s.tasks(P),
-            yield* s.requirements(P),
-            yield* s.openDiscussions(P),
-            yield* s.history(P, T(1)),
-            yield* s.history(P, R),
-          ],
-          q: (yield* s.requirements(Q)).map((r) => r.id),
-          qHistory: (yield* s.history(Q, R)).length,
-        }
-      }),
-    )
-    expect(result.p).toEqual([[], [], [], [], []])
-    expect(result.q).toEqual([R])
-    expect(result.qHistory).toBe(1)
-    const db = new Database(join(home, STATE_FILE))
-    expect(db.query("SELECT count(*) AS n FROM forgetting").get()).toEqual({ n: 0 })
     expect(() => db.run("DELETE FROM history")).toThrow("append-only")
     db.close()
   })

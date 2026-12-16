@@ -3,7 +3,7 @@ import type { ProjectId } from "@agent-os/domain"
 import { ProjectRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
-import { ForgeRepoNameTaken, NotAGitRepo } from "./Errors.ts"
+import { ForgeRepoNameTaken, NotAGitRepo, ProjectStoreError } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
 import { type Project, Projects } from "./Projects.ts"
 
@@ -25,12 +25,15 @@ const project: Project = {
   },
 }
 
-const fake = (init: Projects["Service"]["init"]) =>
+const fake = (
+  init: Projects["Service"]["init"],
+  forget: Projects["Service"]["forget"] = () => Effect.void,
+) =>
   Layer.succeed(Projects, {
     init,
     get: () => Effect.succeed(project),
     list: Effect.succeed([project, { ...project, status: "missing" as const, forge: undefined }]),
-    forget: () => Effect.void,
+    forget,
   })
 
 const withClient = <A, E>(
@@ -80,5 +83,20 @@ describe("ProjectHandlersLive", () => {
       (c) => Effect.flip(c["project.init"]({ path: "/tmp" })),
     )
     expect(other).toMatchObject({ _tag: "ApiError", code: "NotAGitRepo", message: "path /tmp" })
+  })
+
+  test("forget: a database failure is ApiError ProjectStoreError with the reason", async () => {
+    const error = await withClient(
+      fake(
+        () => Effect.succeed(project),
+        () => Effect.fail(new ProjectStoreError({ reason: "database is locked" })),
+      ),
+      (c) => Effect.flip(c["project.forget"]({ id })),
+    )
+    expect(error).toMatchObject({
+      _tag: "ApiError",
+      code: "ProjectStoreError",
+      message: "database is locked",
+    })
   })
 })

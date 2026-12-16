@@ -1,6 +1,8 @@
+import { ProjectNotFound } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { column, json, row } from "../../sql/index.ts"
+import { deleteProjectState } from "../../state/index.ts"
 import { ProjectStoreError } from "../Errors.ts"
 import {
   type ListedProject,
@@ -30,7 +32,8 @@ const storeError = (e: unknown) =>
  * `ProjectStore` on the `projects` table of the state database. Nothing in the repo clone.
  * - `save`: insert, or update the row with the same ID. Another project on the same repo is
  *   refused (`ProjectStoreError`).
- * - `delete`: deletes the row; no row is fine.
+ * - `forget`: one transaction: deletes the row (none: `ProjectNotFound`), then the project's
+ *   Core state rows (`deleteProjectState`).
  * - `list`: all rows, oldest ID first. A record whose repo folder is gone is `Missing`.
  * Needs `SqlClient` (`StateDatabaseSqlite`) and `FileSystem` (the repo check).
  */
@@ -53,8 +56,16 @@ export const ProjectStoreSqlite = Layer.effect(
     return ProjectStore.of({
       save: (record) => save(record).pipe(Effect.mapError(storeError)),
 
-      delete: (id) =>
-        sql`DELETE FROM projects WHERE id = ${id}`.pipe(Effect.asVoid, Effect.mapError(storeError)),
+      forget: (id) =>
+        Effect.gen(function* () {
+          const rows = yield* sql`DELETE FROM projects WHERE id = ${id} RETURNING id`
+          if (rows.length === 0) return yield* new ProjectNotFound({ project: id })
+          yield* deleteProjectState(id)
+        }).pipe(
+          sql.withTransaction,
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.mapError((e) => (e instanceof ProjectNotFound ? e : storeError(e))),
+        ),
 
       list: Effect.gen(function* () {
         const records = yield* all(undefined).pipe(Effect.mapError(storeError))

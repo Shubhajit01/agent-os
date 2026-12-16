@@ -81,9 +81,9 @@ export class Projects extends Context.Service<
     /** `ProjectStore.list`. A repo folder that is gone gives status `missing`. */
     readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectStoreError>
     /**
-     * Drops a project from this device: `ProjectStore.delete` (the record file). The repo, the
-     * `agent-os` remote and the forge repo are not touched. `agent-os init` again makes a new
-     * project ID. (The Core state rows of the project go too, once the Store Layer exists.)
+     * Drops a project from this device: `ProjectStore.forget`, one transaction for the record
+     * and all its Core state. The repo, the `agent-os` remote and the forge repo are not
+     * touched. `agent-os init` again makes a new project ID.
      */
     readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
   }

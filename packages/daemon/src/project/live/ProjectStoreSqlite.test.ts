@@ -120,16 +120,16 @@ describe("ProjectStoreSqlite", () => {
     ])
   })
 
-  test("delete removes the row; a second delete is fine", async () => {
+  test("forget removes the row; a second forget is ProjectNotFound", async () => {
     await newRepo("app1")
-    const listed = await run((store) =>
+    const [again, listed] = await run((store) =>
       Effect.gen(function* () {
         yield* store.save(record(1))
-        yield* store.delete(id(1))
-        yield* store.delete(id(1))
-        return yield* store.list
+        yield* store.forget(id(1))
+        return [yield* Effect.flip(store.forget(id(1))), yield* store.list] as const
       }),
     )
+    expect(again).toMatchObject({ _tag: "ProjectNotFound", project: id(1) })
     expect(listed).toEqual([])
   })
 

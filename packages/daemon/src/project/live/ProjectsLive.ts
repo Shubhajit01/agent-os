@@ -228,7 +228,7 @@ export const ProjectsLive = Layer.effect(
 
       list: Effect.map(store.list, (all) => all.map(listed)),
 
-      forget: (id) => Effect.flatMap(find(id), () => store.delete(id)),
+      forget: store.forget,
     })
   }),
 )

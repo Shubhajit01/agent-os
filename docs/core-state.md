@@ -100,8 +100,8 @@ stable, or when the queries get more complex; the change then touches only `Stor
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`,
   `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers
-  refuse UPDATE and DELETE, except `Store.forgetProject`, which deletes all rows of one project
-  (history included) for `agent-os projects forget`. A record for people, not a source of state.
+  refuse UPDATE and DELETE, except `ProjectStore.forget`, which deletes the project record and
+  all rows of the project (history included) in one transaction, for `agent-os projects forget`. A record for people, not a source of state.
 
 One write path: `Store.apply(project, change, actor)` runs one transaction. It checks the change
 against the current rows, updates the tables, and appends one `history` row. A crash leaves
@@ -242,8 +242,9 @@ sequenceDiagram
 repo path, forge repo, clone URL) is a row of the `projects` table. A command run in a repo
 finds its project by repo path, then by the `agent-os` remote URL if the clone moved.
 DeviceGuard allows writes only under `~/.agent-os/`; the project links are gone.
-`agent-os projects forget` deletes the record and, through `Store.forgetProject`, all the
-project's rows, history included (owner, 2026-12-15; called once the Store is wired in).
+`agent-os projects forget` calls `ProjectStore.forget`: one transaction deletes the record and
+all the project's rows, history included (owner, 2026-12-15 and 2026-12-16). The daemon wires
+`StoreSqlite` into `PlatformLive`.
 `init --forge-repo <name>` brings the project back with a new ID.
 
 ## Product changes

@@ -612,7 +612,7 @@ changes").
 | `agent-os init --yes`               | `project.init`   | For scripts: if the name is taken, take the suggested free name, no prompt.    |
 | `agent-os init` again               | `project.init`   | Finished: shows the project. Stopped half way: goes on from where it stopped.  |
 | `agent-os projects`                 | `project.list`   | ID, name, path, forge repo, status (`missing` if the repo moved).              |
-| `agent-os projects forget <id>`     | `project.forget` | Deletes the project record only. The repo and the forge repo stay.             |
+| `agent-os projects forget <id>`     | `project.forget` | Deletes the project record and its Core state. The repo and forge repo stay.   |
 
 `init` works from any folder in the repo. It needs a connected forge (`agent-os forge setup`)
 and at least one commit on a branch.
@@ -634,7 +634,7 @@ command to run: `agent-os init --name app-2`, or `--yes` to take the suggestion,
 
 Nothing is in the repo clone. A repo finds its record by its path, or, if the clone moved, by
 the URL of its `agent-os` remote (the record then gets the new path). `projects forget` deletes
-the record, so `init` again makes a new ID; `--forge-repo <name>` reuses the forge repo. The
+the record and the project's Core state rows in one transaction, so `init` again makes a new ID; `--forge-repo <name>` reuses the forge repo. The
 Core state is in `~/.agent-os/agent-os.sqlite`. A second device gets the project through the
 Phase 2 server.
 
@@ -785,17 +785,16 @@ sequenceDiagram
   U->>CLI: agent-os projects
   CLI->>D: project.list
   D->>P: Projects.list
-  P->>S: ProjectStore.list: readdir ~/.agent-os/projects, read each id.json
+  P->>S: ProjectStore.list: the projects table
   P-->>D: Project per record, status missing when the repo folder is gone
   D-->>CLI: ProjectSummary list
   CLI-->>U: table: id, name, path, forge repo, status
   U->>CLI: agent-os projects forget prj_...
   CLI->>D: project.forget id
   D->>P: Projects.forget
-  P->>S: ProjectStore.list, else ProjectNotFound
-  P->>S: ProjectStore.delete id
+  P->>S: ProjectStore.forget id: one transaction, the record and its Core state rows (none: ProjectNotFound)
   D-->>CLI: ok
-  CLI-->>U: Forgotten on this device. The repo and the forge repo are not changed.
+  CLI-->>U: Forgotten on this device, with its requirements, tasks and history.
 ```
 
 ### Decisions (recommended; the owner confirms)
@@ -883,7 +882,7 @@ Rules:
 | 2 Acyclic graph             | `Planner`, `Store.apply`                                         |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
-| 5 History kept              | `history` (append-only triggers; `Store.forgetProject` only)     |
+| 5 History kept              | `history` (append-only triggers; `ProjectStore.forget` only)     |
 | 6 Deterministic             | `IdGenerator` and `Clock` as services; no replay                 |
 | 7 Discarded means frozen    | `ChangeManager`, `Store.apply` (final statuses)                  |
 | 8 Open questions block      | `Store.readyTasks`                                               |

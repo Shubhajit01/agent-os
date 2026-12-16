@@ -59,6 +59,9 @@ export const ProjectRpcs = RpcGroup.make(
   }),
   /** `agent-os projects`. */
   Rpc.make("project.list", { success: Schema.Array(ProjectSummary), error: ApiError }),
-  /** `agent-os projects forget <id>`: removes the project record on this device only. */
+  /**
+   * `agent-os projects forget <id>`: removes the project record and all its Core state
+   * (requirements, tasks, discussions, history) on this device. Nothing in the repo or forge.
+   */
   Rpc.make("project.forget", { payload: { id: ProjectId }, error: ApiError }),
 )

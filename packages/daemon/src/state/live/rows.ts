@@ -113,7 +113,7 @@ export const HistoryRow = row({ ...projectId, ...historyColumns })
 
 // forgetting
 
-/** Set only inside `Store.forgetProject`: the one path that may delete history rows. */
+/** Set only inside `deleteProjectState` (`ProjectStore.forget`): the one path that may delete history rows. */
 export const ForgettingRow = row(projectId)
 
 /** Each table, its row schema, and the columns SQLite makes itself. */
