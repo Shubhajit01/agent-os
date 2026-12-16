@@ -57,16 +57,15 @@ export const ProjectStoreSqlite = Layer.effect(
       save: (record) => save(record).pipe(Effect.mapError(storeError)),
 
       forget: (id) =>
-        sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const rows = yield* sql`DELETE FROM projects WHERE id = ${id} RETURNING id`
-              if (rows.length === 0) return yield* new ProjectNotFound({ project: id })
-              yield* deleteProjectState(id)
-            }),
-          )
-          .pipe(Effect.provideService(SqlClient.SqlClient, sql))
-          .pipe(Effect.mapError((e) => (e instanceof ProjectNotFound ? e : storeError(e)))),
+        Effect.gen(function* () {
+          const rows = yield* sql`DELETE FROM projects WHERE id = ${id} RETURNING id`
+          if (rows.length === 0) return yield* new ProjectNotFound({ project: id })
+          yield* deleteProjectState(id)
+        }).pipe(
+          sql.withTransaction,
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.mapError((e) => (e instanceof ProjectNotFound ? e : storeError(e))),
+        ),
 
       list: Effect.gen(function* () {
         const records = yield* all(undefined).pipe(Effect.mapError(storeError))

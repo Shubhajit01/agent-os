@@ -69,7 +69,7 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
  * Deletes every Core state row of the project, history included: the only path that may delete
  * history rows (the `forgetting` gate). Not a Store call: `ProjectStore.forget` runs it in the
  * transaction that deletes the project row, so a project and its state go together.
- * Run it inside a transaction.
+ * Lint (`forget-via-project-store`) allows no other caller.
  */
 export const deleteProjectState = (project: ProjectId) =>
   Effect.gen(function* () {

@@ -45,6 +45,15 @@
       "includes": ["packages/*/src/**"]
     },
     {
+      "path": "./lint/forget-via-project-store.grit",
+      "includes": [
+        "packages/*/src/**",
+        "apps/*/src/**",
+        "!**/state/live/StoreSqlite.ts",
+        "!**/project/live/ProjectStoreSqlite.ts"
+      ]
+    },
+    {
       "path": "./lint/no-live-in-interface.grit",
       "includes": ["packages/*/src/*/*.ts", "!packages/*/src/*/index.ts", "!**/*.test.ts"]
     }
