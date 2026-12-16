@@ -792,8 +792,7 @@ sequenceDiagram
   U->>CLI: agent-os projects forget prj_...
   CLI->>D: project.forget id
   D->>P: Projects.forget
-  P->>S: ProjectStore.list, else ProjectNotFound
-  P->>S: Store.transaction: Store.forgetProject id, ProjectStore.delete id
+  P->>S: Store.transaction: ProjectStore.delete id (none: ProjectNotFound), Store.forgetProject id
   D-->>CLI: ok
   CLI-->>U: Forgotten on this device, with its requirements, tasks and history.
 ```

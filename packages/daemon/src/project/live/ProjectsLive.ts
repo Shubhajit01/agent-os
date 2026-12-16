@@ -230,10 +230,9 @@ export const ProjectsLive = Layer.effect(
 
       list: Effect.map(store.list, (all) => all.map(listed)),
 
+      // No record: `delete` fails with ProjectNotFound first and the transaction rolls back.
       forget: (id) =>
-        Effect.flatMap(find(id), () =>
-          state.transaction(id, Effect.andThen(state.forgetProject(id), store.delete(id))),
-        ),
+        state.transaction(id, Effect.andThen(store.delete(id), state.forgetProject(id))),
     })
   }),
 )

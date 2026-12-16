@@ -1,3 +1,4 @@
+import { ProjectNotFound } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { column, json, row } from "../../sql/index.ts"
@@ -30,7 +31,7 @@ const storeError = (e: unknown) =>
  * `ProjectStore` on the `projects` table of the state database. Nothing in the repo clone.
  * - `save`: insert, or update the row with the same ID. Another project on the same repo is
  *   refused (`ProjectStoreError`).
- * - `delete`: deletes the row; no row is fine.
+ * - `delete`: deletes the row; no row is `ProjectNotFound`.
  * - `list`: all rows, oldest ID first. A record whose repo folder is gone is `Missing`.
  * Needs `SqlClient` (`StateDatabaseSqlite`) and `FileSystem` (the repo check).
  */
@@ -54,7 +55,12 @@ export const ProjectStoreSqlite = Layer.effect(
       save: (record) => save(record).pipe(Effect.mapError(storeError)),
 
       delete: (id) =>
-        sql`DELETE FROM projects WHERE id = ${id}`.pipe(Effect.asVoid, Effect.mapError(storeError)),
+        sql<{ id: string }>`DELETE FROM projects WHERE id = ${id} RETURNING id`.pipe(
+          Effect.mapError(storeError),
+          Effect.flatMap((rows) =>
+            rows.length === 0 ? Effect.fail(new ProjectNotFound({ project: id })) : Effect.void,
+          ),
+        ),
 
       list: Effect.gen(function* () {
         const records = yield* all(undefined).pipe(Effect.mapError(storeError))

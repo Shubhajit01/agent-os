@@ -1,4 +1,4 @@
-import { ProjectId } from "@agent-os/domain"
+import { ProjectId, type ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect, Schema } from "effect"
 import type { ProjectStoreError } from "./Errors.ts"
 
@@ -58,8 +58,8 @@ export class ProjectStore extends Context.Service<
   {
     /** Inserts the record, or updates the one with the same ID. One project per repo. */
     readonly save: (record: ProjectRecord) => Effect.Effect<void, ProjectStoreError>
-    /** Deletes the record. Nothing in the repo or on the forge. No record: no error. */
-    readonly delete: (id: ProjectId) => Effect.Effect<void, ProjectStoreError>
+    /** Deletes the record. Nothing in the repo or on the forge. No record: `ProjectNotFound`. */
+    readonly delete: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
     /** Every record, oldest ID first. Never scans for repos. */
     readonly list: Effect.Effect<ReadonlyArray<ListedProject>, ProjectStoreError>
   }

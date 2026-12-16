@@ -6,8 +6,7 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi, ForgeConnectionStore } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
-import { makeStateDatabaseForTests, Store, StoreSqlite } from "../../state/index.ts"
-import { ProjectStoreError } from "../Errors.ts"
+import { makeStateDatabaseForTests, StateError, Store, StoreSqlite } from "../../state/index.ts"
 import { ProjectStore } from "../ProjectStore.ts"
 import { Projects } from "../Projects.ts"
 import { ProjectStoreSqlite } from "./ProjectStoreSqlite.ts"
@@ -19,27 +18,27 @@ const Q = `prj_${ulid(2)}` as ProjectId
 const R = `req_${ulid(1)}` as RequirementId
 const DEVICE = `dmn_${ulid(9)}` as DeviceId
 
-/** `ProjectStoreSqlite`, but `delete` fails after its DELETE ran (a crash in the middle). */
-const failingDelete = Layer.effect(
-  ProjectStore,
+/** `StoreSqlite`, but `forgetProject` fails after its DELETEs ran: forget's last step. */
+const failingForget = Layer.effect(
+  Store,
   Effect.gen(function* () {
-    const real = yield* ProjectStore
-    return ProjectStore.of({
+    const real = yield* Store
+    return Store.of({
       ...real,
-      delete: (id) =>
-        Effect.andThen(real.delete(id), Effect.fail(new ProjectStoreError({ reason: "disk" }))),
+      forgetProject: (id) =>
+        Effect.andThen(real.forgetProject(id), Effect.fail(new StateError({ reason: "disk" }))),
     })
   }),
-).pipe(Layer.provide(ProjectStoreSqlite))
+).pipe(Layer.provide(StoreSqlite))
 
 /**
  * `ProjectsLive` on one in-memory state database: the real `projects` table and the real Core
  * state tables. Git and the forge are not used by forget.
  */
-const layerWith = (projectStore: typeof ProjectStoreSqlite) =>
+const layerWith = (store: typeof StoreSqlite) =>
   ProjectsLive.pipe(
-    Layer.provideMerge(projectStore),
-    Layer.provideMerge(StoreSqlite),
+    Layer.provideMerge(ProjectStoreSqlite),
+    Layer.provideMerge(store),
     Layer.provide([
       Layer.mock(Git)({}),
       Layer.mock(ForgeApi)({ provider: "gitea" }),
@@ -88,14 +87,14 @@ const left = Effect.gen(function* () {
 })
 
 const run = <A, E>(
-  projectStore: typeof ProjectStoreSqlite,
+  store: typeof StoreSqlite,
   body: Effect.Effect<A, E, Projects | ProjectStore | Store>,
-) => Effect.runPromise(Effect.exit(body).pipe(Effect.provide(layerWith(projectStore))))
+) => Effect.runPromise(Effect.exit(body).pipe(Effect.provide(layerWith(store))))
 
 describe("ProjectsLive.forget on SQLite (flow 3c)", () => {
   test("deletes the record and all Core state rows of the project, nothing of another", async () => {
     const exit = await run(
-      ProjectStoreSqlite,
+      StoreSqlite,
       Effect.gen(function* () {
         yield* seed
         yield* (yield* Projects).forget(P)
@@ -112,7 +111,7 @@ describe("ProjectsLive.forget on SQLite (flow 3c)", () => {
 
   test("one transaction: a failure after the deletes keeps the record and every row", async () => {
     const exit = await run(
-      failingDelete,
+      failingForget,
       Effect.gen(function* () {
         yield* seed
         const forgot = yield* Effect.exit((yield* Projects).forget(P))
@@ -122,6 +121,27 @@ describe("ProjectsLive.forget on SQLite (flow 3c)", () => {
     expect(exit).toEqual(
       Exit.succeed({
         forgot: true,
+        left: {
+          [P]: { record: true, requirements: 1, history: 1 },
+          [Q]: { record: true, requirements: 1, history: 1 },
+        },
+      }),
+    )
+  })
+
+  test("an unknown ID: ProjectNotFound, and no row of any project is deleted", async () => {
+    const unknown = `prj_${ulid(3)}` as ProjectId
+    const exit = await run(
+      StoreSqlite,
+      Effect.gen(function* () {
+        yield* seed
+        const forgot = yield* Effect.flip((yield* Projects).forget(unknown))
+        return { forgot: forgot._tag, left: yield* left }
+      }),
+    )
+    expect(exit).toEqual(
+      Exit.succeed({
+        forgot: "ProjectNotFound",
         left: {
           [P]: { record: true, requirements: 1, history: 1 },
           [Q]: { record: true, requirements: 1, history: 1 },

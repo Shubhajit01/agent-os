@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { ProjectId } from "@agent-os/domain"
+import { type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
 import fc from "fast-check"
@@ -109,7 +109,8 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
         w.log.push(`save${record.forge.pushedAt ? " pushed" : record.forge.webUrl ? " web" : ""}`)
         w.records.set(record.id, record)
       }),
-    delete: (id) => Effect.sync(() => void w.records.delete(id)),
+    delete: (id) =>
+      w.records.delete(id) ? Effect.void : Effect.fail(new ProjectNotFound({ project: id })),
     list: Effect.sync(() =>
       [...w.records.values()].map((record) => ({
         _tag: w.dirs.has(record.repo) ? ("Ok" as const) : ("Missing" as const),

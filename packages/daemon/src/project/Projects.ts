@@ -83,8 +83,8 @@ export class Projects extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Project>, ProjectStoreError>
     /**
      * Drops a project from this device, in one transaction (`Store.transaction`):
-     * `Store.forgetProject` (requirements, tasks, discussions, history) and
-     * `ProjectStore.delete` (the record). A failure keeps all of it. The repo, the `agent-os`
+     * `ProjectStore.delete` (the record; none: `ProjectNotFound`) and `Store.forgetProject`
+     * (requirements, tasks, discussions, history). A failure keeps all of it. The repo, the `agent-os`
      * remote and the forge repo are not touched. `agent-os init` again makes a new project ID.
      */
     readonly forget: (
