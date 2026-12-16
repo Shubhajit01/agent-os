@@ -6,7 +6,6 @@ import fc from "fast-check"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
 import { Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
-import { Store } from "../../state/index.ts"
 import { type ProjectRecord, ProjectStore } from "../ProjectStore.ts"
 import { type InitInput, Projects } from "../Projects.ts"
 import { forgeRepoName, ProjectsLive } from "./ProjectsLive.ts"
@@ -109,7 +108,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
         w.log.push(`save${record.forge.pushedAt ? " pushed" : record.forge.webUrl ? " web" : ""}`)
         w.records.set(record.id, record)
       }),
-    delete: (id) =>
+    forget: (id) =>
       w.records.delete(id) ? Effect.void : Effect.fail(new ProjectNotFound({ project: id })),
     list: Effect.sync(() =>
       [...w.records.values()].map((record) => ({
@@ -119,14 +118,8 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     ),
   })
 
-  // Only forget uses the Core state. ProjectsForget.test.ts checks it on SQLite.
-  const state = Layer.mock(Store)({
-    transaction: (_project, body) => body,
-    forgetProject: (id) => Effect.sync(() => void w.log.push(`forget state ${id}`)),
-  })
-
   const layer = ProjectsLive.pipe(
-    Layer.provide([git, forge, connections, store, state, IdGeneratorSeeded(7), BunServices.layer]),
+    Layer.provide([git, forge, connections, store, IdGeneratorSeeded(7), BunServices.layer]),
   )
   return { w, layer, repoOf }
 }

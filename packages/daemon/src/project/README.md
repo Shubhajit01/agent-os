@@ -4,7 +4,7 @@ Projects on this device: `agent-os init`, the project list, forget.
 
 - `Projects`: use case. `init` registers a repo and connects it to the forge (makes or picks
   the forge repo, adds the `agent-os` git remote, pushes the current branch). `list`, `get`,
-  `forget` (the record and, through `Store.forgetProject`, the Core state, in one transaction).
+  `forget` (`ProjectStore.forget`: the record and its Core state, in one transaction).
 - `ProjectStore`: infra. the `projects` table of `~/.agent-os/agent-os.sqlite`, the local project record. Nothing in
   the repo clone.
 - `Errors.ts`: init errors, each with the next step for the user.

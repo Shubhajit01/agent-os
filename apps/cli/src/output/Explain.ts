@@ -17,6 +17,9 @@ export const userError = (message: string, cause?: unknown) =>
 type Known =
   DaemonCallError | DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError | ApiError
 
+const DATABASE_NEXT_STEP =
+  "Nothing was changed. If another agent-os command is running, wait and run this command again. If not, check the free disk space and that you own the file."
+
 /**
  * The next step for each daemon error code. `ApiError.code` is the daemon error tag;
  * `ApiError.message` is the daemon's own words. `root` is the Agent OS home folder.
@@ -52,9 +55,8 @@ export const explainApiError = (error: ApiError, root: string): string => {
     case "ProjectNotFound":
       return "No project with this ID on this device. See: agent-os projects"
     case "ProjectStoreError":
-      return `Cannot read or write the project record: ${error.message}`
     case "StateError":
-      return `Cannot read or write the Agent OS database (${root}/agent-os.sqlite): ${error.message}\nNothing was changed. If another agent-os command is running, wait and run this command again. If not, check the free disk space and that you own the file.`
+      return `Cannot read or write the Agent OS database (${root}/agent-os.sqlite): ${error.message}\n${DATABASE_NEXT_STEP}`
     case "ForgeApiError":
       return `The forge call failed: ${error.message}\nNothing is lost: run the command again when the forge works.`
     case "GitError":

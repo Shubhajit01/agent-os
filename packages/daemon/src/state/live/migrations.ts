@@ -73,7 +73,7 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       change TEXT NOT NULL
     ) STRICT`,
     `CREATE INDEX history_subject ON history (project_id, subject, seq)`,
-    // Set only inside Store.forgetProject: the one path that may delete history rows.
+    // Set only inside deleteProjectState (ProjectStore.forget): the one path that may delete history rows.
     `CREATE TABLE forgetting (project_id TEXT PRIMARY KEY) STRICT`,
     `CREATE TRIGGER history_no_update BEFORE UPDATE ON history
       BEGIN SELECT RAISE(ABORT, 'history is append-only'); END`,

@@ -792,7 +792,7 @@ sequenceDiagram
   U->>CLI: agent-os projects forget prj_...
   CLI->>D: project.forget id
   D->>P: Projects.forget
-  P->>S: Store.transaction: ProjectStore.delete id (none: ProjectNotFound), Store.forgetProject id
+  P->>S: ProjectStore.forget id: one transaction, the record and its Core state rows (none: ProjectNotFound)
   D-->>CLI: ok
   CLI-->>U: Forgotten on this device, with its requirements, tasks and history.
 ```
@@ -882,7 +882,7 @@ Rules:
 | 2 Acyclic graph             | `Planner`, `Store.apply`                                         |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
-| 5 History kept              | `history` (append-only triggers; `Store.forgetProject` only)     |
+| 5 History kept              | `history` (append-only triggers; `ProjectStore.forget` only)     |
 | 6 Deterministic             | `IdGenerator` and `Clock` as services; no replay                 |
 | 7 Discarded means frozen    | `ChangeManager`, `Store.apply` (final statuses)                  |
 | 8 Open questions block      | `Store.readyTasks`                                               |

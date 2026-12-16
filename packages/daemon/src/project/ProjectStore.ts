@@ -51,15 +51,19 @@ export interface ListedProject {
 
 /**
  * Reads and writes project records in the `projects` table of `~/.agent-os/agent-os.sqlite`.
- * Infra. Live Layer: `ProjectStoreSqlite`. Each write is one SQLite statement.
+ * Infra. Live Layer: `ProjectStoreSqlite`. Each write is one transaction.
  */
 export class ProjectStore extends Context.Service<
   ProjectStore,
   {
     /** Inserts the record, or updates the one with the same ID. One project per repo. */
     readonly save: (record: ProjectRecord) => Effect.Effect<void, ProjectStoreError>
-    /** Deletes the record. Nothing in the repo or on the forge. No record: `ProjectNotFound`. */
-    readonly delete: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
+    /**
+     * Forgets the project on this device, in one transaction: the record and all its Core state
+     * (requirements, tasks, edges, discussions, history). A failure keeps all of it. No record:
+     * `ProjectNotFound`, nothing deleted. Nothing in the repo or on the forge.
+     */
+    readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | ProjectStoreError>
     /** Every record, oldest ID first. Never scans for repos. */
     readonly list: Effect.Effect<ReadonlyArray<ListedProject>, ProjectStoreError>
   }

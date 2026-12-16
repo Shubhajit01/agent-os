@@ -66,6 +66,25 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
 }
 
 /**
+ * Deletes every Core state row of the project, history included: the only path that may delete
+ * history rows (the `forgetting` gate). Not a Store call: `ProjectStore.forget` runs it in the
+ * transaction that deletes the project row, so a project and its state go together.
+ * Run it inside a transaction.
+ */
+export const deleteProjectState = (project: ProjectId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`INSERT INTO forgetting (project_id) VALUES (${project})`
+    yield* sql`DELETE FROM history WHERE project_id = ${project}`
+    yield* sql`DELETE FROM edges WHERE project_id = ${project}`
+    yield* sql`DELETE FROM discussions WHERE project_id = ${project}`
+    yield* sql`UPDATE tasks SET parent = NULL WHERE project_id = ${project}`
+    yield* sql`DELETE FROM tasks WHERE project_id = ${project}`
+    yield* sql`DELETE FROM requirements WHERE project_id = ${project}`
+    yield* sql`DELETE FROM forgetting WHERE project_id = ${project}`
+  })
+
+/**
  * `Store` on the state database (`StateDatabaseSqlite`, docs/core-state.md). The schemas of
  * `rows.ts` map rows to domain models both ways: `SqlSchema` decodes every query result and
  * encodes every insert with them. Each write is one transaction. Needs `SqlClient` and
@@ -456,7 +475,7 @@ export const StoreSqlite = Layer.effect(
     return Store.of({
       apply,
 
-      transaction: (_project, body) => inTransaction(body),
+      transaction: inTransaction,
 
       claim: (project, task, ttl) =>
         Effect.gen(function* () {
@@ -515,20 +534,6 @@ export const StoreSqlite = Layer.effect(
           }
           return stale.map((r) => r.id)
         }),
-
-      forgetProject: (project) =>
-        inTransaction(
-          Effect.gen(function* () {
-            yield* run(sql`INSERT INTO forgetting (project_id) VALUES (${project})`)
-            yield* run(sql`DELETE FROM history WHERE project_id = ${project}`)
-            yield* run(sql`DELETE FROM edges WHERE project_id = ${project}`)
-            yield* run(sql`DELETE FROM discussions WHERE project_id = ${project}`)
-            yield* run(sql`UPDATE tasks SET parent = NULL WHERE project_id = ${project}`)
-            yield* run(sql`DELETE FROM tasks WHERE project_id = ${project}`)
-            yield* run(sql`DELETE FROM requirements WHERE project_id = ${project}`)
-            yield* run(sql`DELETE FROM forgetting WHERE project_id = ${project}`)
-          }),
-        ),
 
       requirement: (project, id) =>
         Effect.flatMap(

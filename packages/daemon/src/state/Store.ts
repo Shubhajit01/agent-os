@@ -48,7 +48,6 @@ export class Store extends Context.Service<
      * it; any failure rolls back all of it.
      */
     readonly transaction: <A, E, R>(
-      project: ProjectId,
       body: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | StateError, R>
     /** Applies `task.claimed` for this device if the task is ready (invariant 1). */
@@ -68,12 +67,6 @@ export class Store extends Context.Service<
     ) => Effect.Effect<void, ClaimLost | StateError>
     /** Applies `task.released` to each task whose lease has expired (crash recovery). */
     readonly expireStale: (project: ProjectId) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
-
-    /**
-     * Deletes every row of the project, history included, in one transaction (for
-     * `agent-os projects forget`). The only way history rows are ever deleted.
-     */
-    readonly forgetProject: (project: ProjectId) => Effect.Effect<void, StateError>
 
     // Reads.
 
