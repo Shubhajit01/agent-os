@@ -1,6 +1,6 @@
 # Agent drivers: one interface, ACP or the vendor SDK
 
-Status: interface PR. The SDK drivers wait for the owner's approval.
+Status: interfaces merged (PR 63, 2026-12-16). Only `AgentRuntimeAcp` is live. PRs 2 to 4 below (SDK drivers, router, preset switch) wait for the owner's approval of the decisions.
 
 ## Rule (owner, 2026-12-16)
 
