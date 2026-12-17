@@ -2,7 +2,7 @@ import { Context, type Effect, Schema } from "effect"
 
 export class DaemonAlreadyRunning extends Schema.TaggedError<DaemonAlreadyRunning>()(
   "DaemonAlreadyRunning",
-  { socketPath: Schema.String, pid: Schema.optionalKey(Schema.Number) },
+  { socketPath: Schema.String, pid: Schema.optionalKey(Schema.Int) },
 ) {}
 
 /**

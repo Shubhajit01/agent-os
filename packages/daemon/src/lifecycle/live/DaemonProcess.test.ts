@@ -33,7 +33,7 @@ const run = <A, E>(
 
 const setup = Effect.gen(function* () {
   yield* (yield* DeviceGuard).setup(
-    Schema.decodeUnknownSync(Consent)({
+    yield* Schema.decodeEffect(Consent)({
       via: "flag",
       at: new Date().toISOString(),
       adoptExisting: false,

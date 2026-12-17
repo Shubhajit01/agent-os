@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ApiError, ForgeRpcs } from "@agent-os/protocol"
-import { Effect, Layer, Option, Redacted } from "effect"
+import { Effect, Layer, Redacted } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
 import { ForgeAlreadyConnected, ForgeAuthFailed, ForgeNotConnected } from "./Errors.ts"
 import { ForgeConnector } from "./ForgeConnector.ts"
@@ -21,7 +21,7 @@ const fakeConnector = (fail: {
     },
     status: Effect.fail(fail.status),
     disconnect: Effect.fail(new ForgeNotConnected()),
-    ensureOnStart: Effect.succeed(Option.none()),
+    ensureOnStart: Effect.succeedNone,
   })
   return { seen, layer }
 }

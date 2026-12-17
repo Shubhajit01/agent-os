@@ -50,8 +50,8 @@ describe("project handlers: the message of each error", () => {
     [new DetachedHead({ path: "/w" }), "path /w"],
     [new GitRemoteTaken({ remote: "agent-os", url: "http://x" }), "remote agent-os, url http://x"],
     [
-      new ProjectAlreadyInitialized({ project: "prj_1", name: "app", forgeRepo: "o/app" }),
-      "project prj_1, name app, forgeRepo o/app",
+      new ProjectAlreadyInitialized({ project: "prj_1", projectName: "app", forgeRepo: "o/app" }),
+      "project prj_1, projectName app, forgeRepo o/app",
     ],
     [new GitError({ command: "git push", exitCode: 1, stderr: "denied" }), "denied"],
     [new GitError({ command: "git push", exitCode: 1, stderr: "" }), "command git push, stderr "],

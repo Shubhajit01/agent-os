@@ -87,8 +87,10 @@ export const LifecycleLive = Layer.effect(
 
     const requestShutdown = Deferred.succeed(shutdown, undefined).pipe(Effect.asVoid)
 
+    // An OS signal handler is an edge: it starts the Effect, with the services of this Layer.
     // biome-ignore lint/plugin/no-effect-run: an OS signal handler is an edge; it must start the Effect
-    const onSignal = () => Effect.runFork(requestShutdown)
+    const runFork = Effect.runForkWith(yield* Effect.context())
+    const onSignal = () => runFork(requestShutdown)
     yield* Effect.sync(() => {
       // biome-ignore lint/style/noRestrictedGlobals: Effect has no OS signal API in a Layer
       for (const signal of SIGNALS) process.on(signal, onSignal)

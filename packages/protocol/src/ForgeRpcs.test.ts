@@ -7,7 +7,7 @@ const Json = Schema.fromJsonString(ForgeTarget)
 describe("forge.setup target", () => {
   test("the token crosses the socket as text and comes back Redacted", async () => {
     const target = await Effect.runPromise(
-      Schema.decodeUnknownEffect(Json)(
+      Schema.decodeEffect(Json)(
         JSON.stringify({ _tag: "External", url: "http://127.0.0.1:3330", token: "s3cret" }),
       ),
     )
@@ -19,7 +19,7 @@ describe("forge.setup target", () => {
 
   test("an empty token is refused", async () => {
     const exit = await Effect.runPromiseExit(
-      Schema.decodeUnknownEffect(ForgeTarget)({ _tag: "External", url: "http://x", token: "" }),
+      Schema.decodeEffect(ForgeTarget)({ _tag: "External", url: "http://x", token: "" }),
     )
     expect(exit._tag).toBe("Failure")
   })

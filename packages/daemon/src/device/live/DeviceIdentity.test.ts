@@ -42,15 +42,11 @@ const idsLayer = (id: string) =>
   })
 
 const load = (file: string, id = ID_A, name = "laptop") =>
-  Effect.runPromise(
-    Effect.exit(
-      Effect.gen(function* () {
-        return yield* DeviceIdentity
-      }).pipe(
-        Effect.provide(
-          makeDeviceIdentitySqlite(Effect.succeed(name)).pipe(
-            Layer.provide([makeStateDatabaseForTests(file), idsLayer(id)]),
-          ),
+  Effect.runPromiseExit(
+    Effect.service(DeviceIdentity).pipe(
+      Effect.provide(
+        makeDeviceIdentitySqlite(Effect.succeed(name)).pipe(
+          Layer.provide([makeStateDatabaseForTests(file), idsLayer(id)]),
         ),
       ),
     ),

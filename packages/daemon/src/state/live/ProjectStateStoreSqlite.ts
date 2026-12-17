@@ -575,21 +575,21 @@ export const ProjectStateStoreSqlite = Layer.effect(
         }),
 
       requirement: (project, id) =>
-        Effect.flatMap(
-          requirementRow(project, id),
-          (row): Effect.Effect<Requirement, RequirementNotFound> =>
-            row === undefined
-              ? Effect.fail(new RequirementNotFound({ requirement: id }))
-              : Effect.succeed(row),
+        requirementRow(project, id).pipe(
+          Effect.filterOrFail(
+            (row): row is Requirement => row !== undefined,
+            () => new RequirementNotFound({ requirement: id }),
+          ),
         ),
 
       requirements: (project) => run(listRequirements(project)),
 
       task: (project, id) =>
-        Effect.flatMap(
-          findTask(project, id),
-          (t): Effect.Effect<Task, TaskNotFound> =>
-            t === undefined ? Effect.fail(new TaskNotFound({ task: id })) : Effect.succeed(t),
+        findTask(project, id).pipe(
+          Effect.filterOrFail(
+            (t): t is Task => t !== undefined,
+            () => new TaskNotFound({ task: id }),
+          ),
         ),
 
       tasks: (project) => taskRows(project, "", []),

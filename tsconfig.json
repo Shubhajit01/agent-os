@@ -18,7 +18,22 @@
       {
         "name": "@effect/language-service",
         "diagnosticSeverity": {
-          "unstableApiUsage": "off"
+          "unstableApiUsage": "off",
+          "schemaClassMissingBrand": "off",
+          "schemaNumber": "error",
+          "errorPayloadShadowsName": "error",
+          "runEffectInsideEffect": "error",
+          "preferTypedSchemaDecoder": "warning",
+          "preferSucceedSomeOrNone": "warning",
+          "schemaSyncInEffect": "warning",
+          "flatMapConditionalToFilterOrFail": "warning",
+          "unnecessaryFailYieldableError": "warning",
+          "unnecessaryEffectGen": "warning",
+          "runOfExitToRunExit": "warning",
+          "optionMatchToFromOption": "warning",
+          "mapSomeToAsSome": "warning",
+          "flatMapMapToZipWith": "warning",
+          "allOfMapToForEach": "warning"
         }
       }
     ]

@@ -56,7 +56,7 @@ export const SecretStoreFile = Layer.effect(
         fs.readFileString(fileOf(key)).pipe(
           Effect.map((text) => Option.some(Redacted.make(text))),
           Effect.catchTag("PlatformError", (e) =>
-            e.reason._tag === "NotFound" ? Effect.succeed(Option.none()) : Effect.fail(e),
+            e.reason._tag === "NotFound" ? Effect.succeedNone : Effect.fail(e),
           ),
           Effect.mapError(fail(key)),
         ),

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ForgeRpcs } from "@agent-os/protocol"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
 import {
   DockerUnavailable,
@@ -31,7 +31,7 @@ const apiErrorOf = (error: ForgeConnectError | ForgeNotConnected) =>
               connect: () => Effect.fail(error as ForgeConnectError),
               status: Effect.fail(new ForgeNotConnected()),
               disconnect: Effect.fail(new ForgeNotConnected()),
-              ensureOnStart: Effect.succeed(Option.none()),
+              ensureOnStart: Effect.succeedNone,
             }),
           ),
         ),

@@ -94,7 +94,7 @@ export const DeviceGuardLive = Layer.effect(
           const marker = yield* Schema.encodeEffect(MarkerJson)({
             v: 1,
             tool: "agent-os",
-            createdAt: yield* Schema.decodeUnknownEffect(Schema.DateTimeUtcFromString)(
+            createdAt: yield* Schema.decodeEffect(Schema.DateTimeUtcFromString)(
               new Date(now).toISOString(),
             ),
             consent,

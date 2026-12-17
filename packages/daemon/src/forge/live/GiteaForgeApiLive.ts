@@ -113,10 +113,10 @@ export const GiteaForgeApiLive = Layer.effect(
           const found = yield* call(
             "getRepo",
             gitea.repoGet(repo.owner, repo.name, undefined).pipe(
-              Effect.map(Option.some),
+              Effect.asSome,
               Effect.catchIf(
                 (e) => typeof e === "object" && e !== null && "_tag" in e && e._tag === "404",
-                () => Effect.succeed(Option.none()),
+                () => Effect.succeedNone,
               ),
             ),
           )

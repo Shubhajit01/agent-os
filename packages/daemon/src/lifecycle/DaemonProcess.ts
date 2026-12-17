@@ -8,7 +8,7 @@ export class DaemonStartFailed extends Schema.TaggedError<DaemonStartFailed>()(
     reason: Schema.String,
     /** The last lines of `<home>/daemon.log`, to show the user. */
     logTail: Schema.String,
-    exitCode: Schema.optionalKey(Schema.Number),
+    exitCode: Schema.optionalKey(Schema.Int),
   },
 ) {}
 
