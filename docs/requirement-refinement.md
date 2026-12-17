@@ -2,7 +2,7 @@
 
 A new requirement is made in a chat with an agent, then locked.
 
-Status: interfaces and Store merged (PR 64). Live Layer, handlers and CLI in PRs 65-67 (2026-12-16).
+Status: done (PR 64 and the Live Layer, handlers and CLI commits, merged 2026-12-16). Next: slice 6 plans only `locked` requirements.
 
 ## Owner rules (2026-12-16)
 

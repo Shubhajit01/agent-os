@@ -1,6 +1,6 @@
 # Daemon plan: user journey, modules, services
 
-Status: slices 1, 2 and 3 part 1 are live. Slice 3 part 2 (Core state) is designed in
+Status: slices 1 to 5b are live (5b: [requirement-refinement.md](requirement-refinement.md)). Slice 3 part 2 (Core state) is designed in
 [core-state.md](core-state.md) (owner decision, 2026-12-15): the daemon owns Core state in a
 plain SQLite tables in one file, `~/.agent-os/agent-os.sqlite`; the forge holds code and PRs only.
 The owner approves the interfaces before any Layer is written. Slice 4 (agents):

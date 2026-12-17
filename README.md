@@ -15,8 +15,8 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 | 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent |
 | 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                          |
 | 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                       |
-| 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter, such as `claude-agent-acp`)       |
-| 5. Requirements     | `req add/list/show`, `discuss`, `discuss answer`. The compile job is next: requirements stay draft         |
+| 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter). SDK drivers wait for approval   |
+| 5. Requirements     | Done: `req add/list/show`, `discuss`, `discuss answer`. 5b: `req add` chats with an agent, `req chat/log/lock` |
 | 6 to 9              | Interfaces only (see the plan)                                                                             |
 
 ## Use the CLI

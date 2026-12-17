@@ -4,7 +4,7 @@
 > `access` in place of `PermissionPolicy`, and a `launch` column. See
 > [agent-drivers.md](agent-drivers.md).
 
-Status: interfaces and decisions approved by the owner (2026-12-16). Live Layers in PRs 59-62.
+Status: done (PRs 58-62, merged 2026-12-16). The SDK drivers in [agent-drivers.md](agent-drivers.md) are not built yet.
 
 The plan in [daemon-plan.md](daemon-plan.md) is a guide, not a spec. This file can change it.
 What the user can do at the end of the slice stays the same: journey step 5,
