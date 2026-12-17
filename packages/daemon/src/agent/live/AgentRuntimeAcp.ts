@@ -48,6 +48,9 @@ const STDERR_LINES = 20
 /** Marks a request that got no answer within its time limit. */
 const TIMED_OUT = Symbol("timed out")
 
+/** Marks a request that failed without a JSON-RPC error answer: the connection closed. */
+const CLOSED = Symbol("closed")
+
 /** The JSON-RPC code of ACP `auth_required`. */
 const AUTH_REQUIRED = RequestError.authRequired().code
 
@@ -175,7 +178,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             }),
           )
 
-          const explain = (what: string, e: unknown) =>
+          const explain = (what: string, e: RequestError | typeof TIMED_OUT | typeof CLOSED) =>
             Effect.gen(function* () {
               if (e instanceof RequestError) return yield* Effect.fail(e)
               const lines = yield* Ref.get(stderr)
@@ -188,7 +191,10 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             })
 
           const request: Connection["request"] = (what, send, limit) => {
-            const call = Effect.tryPromise({ try: send, catch: (e) => e })
+            const call = Effect.tryPromise({
+              try: send,
+              catch: (e) => (e instanceof RequestError ? e : CLOSED),
+            })
             const limited =
               limit === undefined
                 ? call

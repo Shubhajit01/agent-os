@@ -69,6 +69,5 @@ export const serveDaemon = Effect.gen(function* () {
 
 /** `agent-os daemon run`: Home from the environment, real platform. */
 export const runDaemon = serveDaemon.pipe(
-  Effect.provide(HomeLive),
-  Effect.provide(BunServices.layer),
+  Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))),
 )

@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Exit, Option, Redacted } from "effect"
+import { Effect, Exit, Layer, Option, Redacted } from "effect"
 import { Git } from "../Git.ts"
 import { makeGitCli, rejectedRefs } from "./GitCli.ts"
 
@@ -42,7 +42,7 @@ const withGit = <A, E>(f: (git: Git["Service"]) => Effect.Effect<A, E>, git?: st
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* f(yield* Git)
-    }).pipe(Effect.provide(makeGitCli(git ? { git } : {})), Effect.provide(BunServices.layer)),
+    }).pipe(Effect.provide(makeGitCli(git ? { git } : {}).pipe(Layer.provide(BunServices.layer)))),
   )
 
 const withGitExit = <A, E>(f: (git: Git["Service"]) => Effect.Effect<A, E>) =>
@@ -51,7 +51,7 @@ const withGitExit = <A, E>(f: (git: Git["Service"]) => Effect.Effect<A, E>) =>
       Effect.gen(function* () {
         return yield* f(yield* Git)
       }),
-    ).pipe(Effect.provide(makeGitCli()), Effect.provide(BunServices.layer)),
+    ).pipe(Effect.provide(makeGitCli().pipe(Layer.provide(BunServices.layer)))),
   )
 
 beforeAll(async () => {

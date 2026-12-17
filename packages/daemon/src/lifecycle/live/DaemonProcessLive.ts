@@ -94,7 +94,8 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
             })
             const handle = yield* spawner.spawn(command)
             // Before the scope closes: an unref'ed child is not stopped by the scope.
-            yield* handle.unref
+            // The daemon is never re-ref'ed, so the re-ref effect is dropped on purpose.
+            yield* Effect.asVoid(handle.unref)
             return handle
           }),
         ).pipe(Effect.catch((e) => failed(`could not run ${file}: ${e.message}`)))
