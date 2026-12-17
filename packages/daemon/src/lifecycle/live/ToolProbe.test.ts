@@ -23,7 +23,8 @@ beforeAll(async () => {
   await script("no-number", 'echo "  "; echo "custom build"')
   await script("fails", 'echo "9.9.9"; exit 3')
   await script("silent", "exit 0")
-  await script("slow", "sleep 5; echo 1.0.0")
+  // `exec`: the time limit stops the tool itself, not only the shell around it.
+  await script("slow", "exec sleep 5")
   await writeFile(join(dir, "not-exec"), "#!/bin/sh\necho 1.0.0\n")
 })
 

@@ -16,8 +16,13 @@ const fake = (mode: string): AgentLaunch => ({
 const layer = makeAgentRuntimeAcp({ timeout: Duration.seconds(2) }).pipe(
   Layer.provide(BunServices.layer),
 )
-const run = <A, E>(effect: Effect.Effect<A, E, AgentRuntime>) =>
-  Effect.runPromiseExit(effect.pipe(Effect.provide(layer)))
+const run = <A, E>(effect: Effect.Effect<A, E, AgentRuntime>, runtime = layer) =>
+  Effect.runPromiseExit(effect.pipe(Effect.provide(runtime)))
+
+/** A short limit, for a test that waits until the limit passes. */
+const shortLimit = makeAgentRuntimeAcp({ timeout: Duration.millis(200) }).pipe(
+  Layer.provide(BunServices.layer),
+)
 
 const failure = <A, E>(exit: Exit.Exit<A, E>) => {
   if (Exit.isSuccess(exit)) throw new Error("expected a failure")
@@ -37,7 +42,8 @@ const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions
     }),
   )
 
-describe("AgentRuntimeAcp", () => {
+// Each test starts its own fake adapter process, so the tests run at the same time.
+describe.concurrent("AgentRuntimeAcp", () => {
   test("handshake: ACP 1 and the adapter's name and version", async () => {
     const exit = await run(Effect.flatMap(AgentRuntime, (r) => r.handshake(fake("ok"))))
     expect(exit).toEqual(
@@ -73,7 +79,12 @@ describe("AgentRuntimeAcp", () => {
   })
 
   test("handshake: no answer within the time limit", async () => {
-    const e = failure(await run(Effect.flatMap(AgentRuntime, (r) => r.handshake(fake("silent")))))
+    const e = failure(
+      await run(
+        Effect.flatMap(AgentRuntime, (r) => r.handshake(fake("silent"))),
+        shortLimit,
+      ),
+    )
     expect(e._tag).toBe("AgentStartError")
     expect(e.reason).toContain("no answer to initialize")
   })
