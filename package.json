@@ -7,7 +7,7 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "biome check --error-on-warnings . && bun check --no-script",
+    "check": "biome check --error-on-warnings . && bun check --no-script && effect-tsgo tsc -p tsconfig.json",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "bun check --no-script",

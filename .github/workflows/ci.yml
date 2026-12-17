@@ -26,9 +26,8 @@ jobs:
       - run: bun run typecheck
   effect-lint:
     runs-on: ubuntu-latest
-    # Trial: the Effect Language Service diagnostics (@effect/tsgo) report, but do not block,
-    # until the owner picks the rules.
-    continue-on-error: true
+    # Effect Language Service diagnostics (@effect/tsgo). Errors and warnings fail the job;
+    # suggestions do not. Rule severities: tsconfig.json, plugin "@effect/language-service".
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

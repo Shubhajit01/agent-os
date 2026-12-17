@@ -79,9 +79,9 @@ const setUpHome = () =>
       }),
     )
   }).pipe(
-    Effect.provide(guardLayer),
-    Effect.provide(HomeAt(home)),
-    Effect.provide(BunServices.layer),
+    Effect.provide(
+      guardLayer.pipe(Layer.provideMerge(HomeAt(home)), Layer.provideMerge(BunServices.layer)),
+    ),
   )
 
 /** A fresh ProjectStateStore on the temp home (set up with consent), with a TestClock. */
