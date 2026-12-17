@@ -31,10 +31,16 @@ feat(protocol)!: rename status RPC
 
 Add `!` after the type or scope for a breaking change.
 
-## Local check (optional)
+## Local checks (optional)
 
-`bun run hooks` sets `core.hooksPath` to `.githooks`. The `commit-msg` hook then runs commitlint
-on each commit. No Node needed.
+`bun run hooks` sets `core.hooksPath` to `.githooks`. Then:
+
+- `commit-msg` runs commitlint on each commit.
+- `pre-push` runs commitlint on the pushed commits, then the CI checks (`bun run ci`: lint, type
+  check, Effect diagnostics and the test groups of CI, as parallel jobs, about 10 s). A failed
+  job stops the push and shows its output. Skip once: `git push --no-verify`.
+
+No Node needed.
 
 ## Where code goes
 
