@@ -1,0 +1,17 @@
+#!/bin/sh
+# Before a push: commitlint on the pushed commits, then the CI checks (.githooks/ci-local.sh).
+# Turn on with: bun run hooks. Skip once: git push --no-verify
+set -u
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # a delete pushes no commits
+  if [ "$remote_sha" = "$zero" ]; then
+    base=$(git merge-base origin/main "$local_sha" 2>/dev/null) || base=""
+  else
+    base=$remote_sha
+  fi
+  if [ -n "$base" ] && [ "$base" != "$local_sha" ]; then
+    bunx --bun commitlint --from "$base" --to "$local_sha" || exit 1
+  fi
+done
+exec sh "$(git rev-parse --show-toplevel)/.githooks/ci-local.sh"
