@@ -9,5 +9,6 @@ Task plans and changes to them.
 - `ChangeManager`: apply a changed requirement (slice 8).
 
 - Slice: 6a, 8. Plan: [docs/slice6-planning.md](../../../../docs/slice6-planning.md).
-- Writes to disk: Not yet (no live Layer). Later only through `ProjectStateStore.apply` (SQLite).
+- Live: `PlannerAgent` (`live/`): one `read-only` agent session per plan, then the DAG checks.
+- Writes to disk: nothing. Later `Planning` writes only through `ProjectStateStore.apply` (SQLite).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

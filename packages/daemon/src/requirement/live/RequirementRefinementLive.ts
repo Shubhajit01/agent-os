@@ -1,5 +1,4 @@
 import {
-  type AgentLaunch,
   NotStructured,
   type ProjectId,
   RefinementTurn,
@@ -8,18 +7,15 @@ import {
   RequirementLocked,
   type RequirementMessage,
 } from "@agent-os/domain"
-import { Effect, Layer, Schema, Stream } from "effect"
-import { AgentProtocolError, AgentRuntime, Agents } from "../../agent/index.ts"
+import { Effect, Layer } from "effect"
+import { AgentRuntime, Agents, agentJsonTurn, jsonSchemaOf } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { Projects } from "../../project/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
 
 /** The JSON Schema of a turn's answer: the `outputSchema` of every refinement prompt. */
-export const REFINEMENT_OUTPUT_SCHEMA = Schema.toJsonSchemaDocument(RefinementTurn)
-  .schema as Readonly<Record<string, unknown>>
-
-const decodeTurn = Schema.decodeUnknownEffect(Schema.fromJsonString(RefinementTurn))
+export const REFINEMENT_OUTPUT_SCHEMA = jsonSchemaOf(RefinementTurn)
 
 /**
  * The prompt of one turn: the instructions, the requirement's first text and the whole chat
@@ -60,8 +56,7 @@ export const RequirementRefinementLive = Layer.effect(
   Effect.gen(function* () {
     const projects = yield* Projects
     const agents = yield* Agents
-    // Destructured: the fs-write lint rule matches any `x.open(` call.
-    const { open: openSession } = yield* AgentRuntime
+    const runtime = yield* AgentRuntime
     const state = yield* ProjectStateStore
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
@@ -73,35 +68,6 @@ export const RequirementRefinementLive = Layer.effect(
         if (requirement.status !== "draft") return yield* new RequirementLocked({ requirement: id })
         return requirement
       })
-
-    /** Runs one prompt in a new session and decodes the final answer. */
-    const ask = (launch: AgentLaunch, cwd: string, prompt: string) =>
-      Effect.gen(function* () {
-        const session = yield* openSession({ launch, cwd, access: "read-only" })
-        const updates = yield* Stream.runCollect(
-          session.prompt(prompt, { outputSchema: REFINEMENT_OUTPUT_SCHEMA }),
-        )
-        const end = Array.from(updates)
-          .filter((u) => u._tag === "TurnEnded")
-          .at(-1)
-        if (end === undefined || end._tag !== "TurnEnded") {
-          return yield* new AgentProtocolError({ reason: "the turn did not end" })
-        }
-        if (end.stopReason !== "end_turn") {
-          return yield* new AgentProtocolError({ reason: `the turn stopped: ${end.stopReason}` })
-        }
-        if (end.result === undefined) {
-          return yield* new AgentProtocolError({ reason: "the turn has no answer" })
-        }
-        return yield* decodeTurn(end.result).pipe(
-          Effect.mapError(
-            (e) =>
-              new AgentProtocolError({
-                reason: `the answer is not a refinement turn: ${e.message}`,
-              }),
-          ),
-        )
-      }).pipe(Effect.scoped)
 
     return RequirementRefinement.of({
       chat: (project, id, text) =>
@@ -116,11 +82,14 @@ export const RequirementRefinementLive = Layer.effect(
             actor,
           )
           const requirement = yield* draft(project, id)
-          const turn = yield* ask(
-            agent.launch,
-            path,
-            refinementPrompt(requirement, yield* state.messages(project, id)),
-          )
+          const turn = yield* agentJsonTurn({
+            launch: agent.launch,
+            cwd: path,
+            access: "read-only",
+            prompt: refinementPrompt(requirement, yield* state.messages(project, id)),
+            schema: RefinementTurn,
+            what: "a refinement turn",
+          }).pipe(Effect.provideService(AgentRuntime, runtime))
           yield* state.transaction(
             Effect.gen(function* () {
               yield* state.apply(
