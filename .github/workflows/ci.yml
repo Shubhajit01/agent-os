@@ -32,19 +32,19 @@ jobs:
       matrix:
         include:
           # Each CLI test file compiles the CLI and runs its journeys at the same time.
-          - group: cli setup
+          - group: "CLI: setup, daemon, forge"
             files: apps/cli/src/CliSetup.test.ts
-          - group: cli projects
+          - group: "CLI: projects, requirements"
             files: apps/cli/src/CliProjects.test.ts
-          - group: cli agents
+          - group: "CLI: agents, refinement"
             files: apps/cli/src/CliRefine.test.ts apps/cli/src/CliAgents.test.ts
           # Starts a real Gitea container where Docker answers.
-          - group: docker
+          - group: "Forge in Docker"
             files: packages/daemon/src/forge/live/GiteaLocalForgeContainer.test.ts
-          # All other test files (new files land here), in two halves.
-          - group: rest 1
+          # All other test files (a new test file lands here), in two shards.
+          - group: "Unit and Layer tests (1 of 2)"
             files: --shard=1/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='**/GiteaLocalForgeContainer.test.ts'
-          - group: rest 2
+          - group: "Unit and Layer tests (2 of 2)"
             files: --shard=2/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='**/GiteaLocalForgeContainer.test.ts'
     steps:
       - uses: actions/checkout@v4
