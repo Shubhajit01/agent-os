@@ -1,12 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { Effect, Layer, Option, Redacted } from "effect"
+import { Effect, Fiber, Layer, Option, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { TestClock } from "effect/testing"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
-import { ForgeHealthCheckLive } from "./ForgeHealthCheckLive.ts"
+import { ForgeHealthCheckLive, HEALTH_CALL_TIMEOUT } from "./ForgeHealthCheckLive.ts"
 
 /** A fake Gitea API on a free port. The token "good" belongs to user "agent-os". */
 let server: ReturnType<typeof Bun.serve>
 let seenAuth: Array<string | null> = []
+/** Resolves when the fake server gets a call on /slow (it never answers it). */
+let slowCalled = Promise.withResolvers<void>()
 beforeAll(() => {
   server = Bun.serve({
     port: 0,
@@ -15,6 +18,7 @@ beforeAll(() => {
       const path = new URL(req.url).pathname
       if (path.startsWith("/notgitea")) return new Response("<html>", { status: 404 })
       if (path.startsWith("/slow")) {
+        slowCalled.resolve()
         await Bun.sleep(10_000)
         return new Response("{}")
       }
@@ -104,13 +108,32 @@ describe("ForgeHealthCheckLive (Gitea)", () => {
     expect(health.problem).toContain("not supported")
   })
 
-  test(
-    "a server that does not answer: stops after the time limit",
-    async () => {
-      const health = await check(`${base()}/slow`, "good")
-      expect(health.reachable).toBe(false)
-      expect(health.problem).toContain("no answer in 5s")
-    },
-    { timeout: 8000 },
-  )
+  test("a server that does not answer: stops after the time limit", async () => {
+    slowCalled = Promise.withResolvers<void>()
+    // The TestClock moves the 5 s limit only when the call waits on the server.
+    const health = await Effect.runPromise(
+      Effect.gen(function* () {
+        const h = yield* ForgeHealthCheck
+        const fiber = yield* Effect.forkChild(
+          h.check({
+            provider: "gitea",
+            url: `${base()}/slow`,
+            token: Option.some(Redacted.make("good")),
+          }),
+        )
+        yield* Effect.promise(() => slowCalled.promise)
+        yield* TestClock.adjust(HEALTH_CALL_TIMEOUT)
+        return yield* Fiber.join(fiber)
+      }).pipe(
+        Effect.provide(
+          Layer.merge(
+            ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer)),
+            TestClock.layer(),
+          ),
+        ),
+      ),
+    )
+    expect(health.reachable).toBe(false)
+    expect(health.problem).toContain("no answer in 5s")
+  })
 })

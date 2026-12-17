@@ -186,7 +186,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
 
   test("a write waits for another process's write lock (busy timeout)", async () => {
     await run((s) => s.requirements(P))
-    // Another process (bun:sqlite blocks this thread while it waits) holds the lock for 500 ms.
+    // Another process (bun:sqlite blocks this thread while it waits) holds the lock for 300 ms.
     const holder = Bun.spawn(
       [
         process.execPath,
@@ -195,7 +195,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
          const db = new Database(process.argv[1])
          db.run("BEGIN IMMEDIATE")
          console.log("locked")
-         setTimeout(() => { db.run("COMMIT"); db.close() }, 500)`,
+         setTimeout(() => { db.run("COMMIT"); db.close() }, 300)`,
         join(home, STATE_FILE),
       ],
       { stdout: "pipe" },
@@ -209,7 +209,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
         payload: { requirement: R, text: "Login" as RequirementText },
       }),
     )
-    expect(Date.now() - started).toBeGreaterThanOrEqual(200)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(150)
     expect(await holder.exited).toBe(0)
     expect((await run((s) => s.requirements(P))).map((r) => r.id)).toEqual([R])
   })

@@ -170,7 +170,7 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
         Effect.provide(
           makeGiteaLocalForgeContainer({
             docker: join(dir, "docker"),
-            readyTimeout: "1500 millis",
+            readyTimeout: "200 millis",
           }).pipe(
             Layer.provide([
               neverReady,
