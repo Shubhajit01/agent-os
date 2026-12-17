@@ -13,9 +13,11 @@ import {
   type Requirement,
   type RequirementId,
   type RequirementText,
+  type RequirementVersion,
+  type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, Layer } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Layer } from "effect"
 import { AgentNotFound, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
@@ -54,11 +56,20 @@ const task = (key: string, dependsOn: ReadonlyArray<string> = []) => ({
 
 type Answer = PlanDraft | InvalidPlan
 
+/**
+ * Runs before the fake Planner answers: the tests set it to hold the agent turn open, or to
+ * write in the Store while the turn runs.
+ */
+interface Hooks {
+  duringPlan?: Effect.Effect<void, unknown>
+}
+
 const run = <A, E>(
-  answer: Answer,
+  answer: Answer | ReadonlyArray<Answer>,
   body: Effect.Effect<A, E, Planning | ProjectStateStore>,
-  options: { readonly noAgent?: boolean } = {},
+  options: { readonly noAgent?: boolean; readonly hooks?: Hooks } = {},
 ) => {
+  const answers = Array.isArray(answer) ? [...answer] : [answer as Answer]
   const calls: Array<{ launch: AgentLaunch; repo: string; requirement: Requirement }> = []
   return body.pipe(
     Effect.provide(
@@ -67,9 +78,12 @@ const run = <A, E>(
         Layer.provide([
           Layer.succeed(Planner, {
             plan: (input) =>
-              Effect.suspend(() => {
+              Effect.gen(function* () {
                 calls.push(input)
-                return answer instanceof InvalidPlan ? Effect.fail(answer) : Effect.succeed(answer)
+                const during = options.hooks?.duringPlan
+                if (during !== undefined) yield* Effect.orDie(during)
+                const next = (answers.length > 1 ? answers.shift() : answers[0]) as Answer
+                return next instanceof InvalidPlan ? yield* next : next
               }),
           }),
           Layer.mock(Agents)({
@@ -252,5 +266,104 @@ describe("PlanningLive", () => {
     expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "task.planned" })
     expect(result.tasks).toEqual([])
     expect(result.status).toBe("locked")
+  })
+})
+
+describe("PlanningLive: one plan per requirement at a time", () => {
+  test("a second plan while the first runs: PlanInProgress at once; one DAG is stored", async () => {
+    const hooks: Hooks = {}
+    const { result, calls } = await run(
+      { tasks: [task("t1"), task("t2", ["t1"])] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const p = yield* Planning
+        const started = yield* Deferred.make<void>()
+        const finish = yield* Deferred.make<void>()
+        hooks.duringPlan = Effect.andThen(
+          Deferred.succeed(started, undefined),
+          Deferred.await(finish),
+        )
+        const first = yield* Effect.forkChild(p.plan(P, R))
+        yield* Deferred.await(started)
+        const second = yield* Effect.flip(p.plan(P, R))
+        yield* Deferred.succeed(finish, undefined)
+        const planned = yield* Fiber.join(first)
+        delete hooks.duringPlan
+        const third = yield* Effect.flip(p.plan(P, R))
+        return { second, planned: planned.length, third, stored: (yield* p.tasks(P)).length }
+      }),
+      { hooks },
+    )
+    expect(result.second).toMatchObject({ _tag: "PlanInProgress", requirement: R })
+    expect(result.planned).toBe(2)
+    expect(result.third).toMatchObject({ _tag: "RequirementNotLocked", status: "planned" })
+    expect(result.stored).toBe(2)
+    expect(calls.length).toBe(1)
+  })
+
+  test("the lock ends with the plan: after InvalidPlan the user can plan again", async () => {
+    const { result } = await run(
+      [new InvalidPlan({ reason: "no tasks" }), { tasks: [task("t1")] }],
+      Effect.gen(function* () {
+        yield* requirement()
+        const p = yield* Planning
+        const first = yield* Effect.flip(p.plan(P, R))
+        const second = yield* p.plan(P, R)
+        return { first, second: second.length }
+      }),
+    )
+    expect(result.first).toMatchObject({ _tag: "InvalidPlan" })
+    expect(result.second).toBe(1)
+  })
+
+  test("the lock ends when the plan is interrupted (daemon shutdown, client gone)", async () => {
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const p = yield* Planning
+        const started = yield* Deferred.make<void>()
+        hooks.duringPlan = Effect.andThen(Deferred.succeed(started, undefined), Effect.never)
+        const first = yield* Effect.forkChild(p.plan(P, R))
+        yield* Deferred.await(started)
+        yield* Fiber.interrupt(first)
+        delete hooks.duringPlan
+        const again = yield* p.plan(P, R)
+        return { again: again.length }
+      }),
+      { hooks },
+    )
+    expect(result.again).toBe(1)
+  })
+
+  test("re-check in the transaction: planned by another writer during the turn, nothing stored", async () => {
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1"), task("t2")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const s = yield* ProjectStateStore
+        const other = `tsk_${ulid(8)}` as TaskId
+        hooks.duringPlan = s.apply(
+          P,
+          {
+            type: "task.planned",
+            payload: {
+              task: other,
+              requirement: R,
+              version: 1 as RequirementVersion,
+              spec: { title: "Other", instructions: "", acceptanceCriteria: [] },
+            },
+          },
+          me,
+        )
+        const error = yield* Effect.flip((yield* Planning).plan(P, R))
+        return { error, tasks: (yield* s.tasks(P)).map((t) => t.id), other }
+      }),
+      { hooks },
+    )
+    expect(result.error).toMatchObject({ _tag: "RequirementNotLocked", status: "planned" })
+    expect(result.tasks).toEqual([result.other])
   })
 })

@@ -35,6 +35,14 @@ export class RequirementNotLocked extends Schema.TaggedError<RequirementNotLocke
 ) {}
 
 /**
+ * Another `req plan` of this requirement is still running on this daemon. Wait for it to end,
+ * then look at the requirement: it is `planned`, or still `locked` if that plan failed.
+ */
+export class PlanInProgress extends Schema.TaggedError<PlanInProgress>()("PlanInProgress", {
+  requirement: RequirementId,
+}) {}
+
+/**
  * The planning agent's task DAG is not valid: a duplicate key, a dependency on an unknown key,
  * a cycle, or no tasks or too many. Nothing is stored; the user plans again.
  */
