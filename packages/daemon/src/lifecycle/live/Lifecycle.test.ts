@@ -179,10 +179,9 @@ describe("LifecycleLive", () => {
       Effect.gen(function* () {
         for (let round = 0; round < 20; round++) {
           const all = yield* Effect.all(Array.from({ length: 8 }, () => build))
-          const results = yield* Effect.all(
-            all.map((x) => Effect.exit(x.lifecycle.acquire)),
-            { concurrency: "unbounded" },
-          )
+          const results = yield* Effect.forEach(all, (x) => Effect.exit(x.lifecycle.acquire), {
+            concurrency: "unbounded",
+          })
           expect(results.filter(Exit.isSuccess).length).toBe(1)
           expect(readdirSync(root).filter((name) => name.startsWith("daemon.pid."))).toEqual([])
           for (const x of all) yield* Scope.close(x.scope, Exit.void)

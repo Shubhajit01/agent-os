@@ -2,6 +2,6 @@
 language js
 
 `Effect.$run($args)` as $call where {
-  $run <: r"^runSync$|^runSyncExit$|^runPromise$|^runPromiseExit$|^runFork$|^runCallback$",
+  $run <: r"^runSync$|^runSyncExit$|^runPromise$|^runPromiseExit$|^runFork$|^runCallback$|^runSyncWith$|^runSyncExitWith$|^runPromiseWith$|^runPromiseExitWith$|^runForkWith$|^runCallbackWith$",
   register_diagnostic(span=$call, message="Do not run Effects in library code. Return the Effect; the entry point runs it.")
 }

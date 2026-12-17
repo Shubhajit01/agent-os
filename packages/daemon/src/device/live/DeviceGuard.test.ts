@@ -40,7 +40,7 @@ const homeLayer = (dir: string) =>
   })
 
 const consent = (adoptExisting = false) =>
-  Schema.decodeUnknownSync(Consent)({ via: "flag", at: new Date().toISOString(), adoptExisting })
+  Schema.decodeSync(Consent)({ via: "flag", at: new Date().toISOString(), adoptExisting })
 
 const run = <A, E>(
   use: (g: DeviceGuard["Service"]) => Effect.Effect<A, E>,

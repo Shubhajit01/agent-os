@@ -183,10 +183,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               if (e instanceof RequestError) return yield* Effect.fail(e)
               const lines = yield* Ref.get(stderr)
               const tail = lines.length === 0 ? "" : `\n${lines.join("\n")}`
-              if (e === TIMED_OUT)
-                return yield* Effect.fail(startError(`no answer to ${what} in time${tail}`))
-              return yield* Effect.fail(
-                startError(`the adapter closed the connection before it answered ${what}${tail}`),
+              if (e === TIMED_OUT) return yield* startError(`no answer to ${what} in time${tail}`)
+              return yield* startError(
+                `the adapter closed the connection before it answered ${what}${tail}`,
               )
             })
 

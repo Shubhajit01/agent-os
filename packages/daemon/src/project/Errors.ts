@@ -44,5 +44,5 @@ export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRem
  */
 export class ProjectAlreadyInitialized extends Schema.TaggedError<ProjectAlreadyInitialized>()(
   "ProjectAlreadyInitialized",
-  { project: Schema.String, name: Schema.String, forgeRepo: Schema.String },
+  { project: Schema.String, projectName: Schema.String, forgeRepo: Schema.String },
 ) {}

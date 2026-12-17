@@ -4,9 +4,7 @@ import { ConfigProvider, Effect, FileSystem, Layer } from "effect"
 import { Home } from "../Home.ts"
 import { HomeAt, HomeLive, resolveHomeRoot } from "./HomeLive.ts"
 
-const getHome = Effect.gen(function* () {
-  return yield* Home
-})
+const getHome = Effect.service(Home)
 
 const withEnv = (env: Record<string, string>) =>
   ConfigProvider.layer(ConfigProvider.fromEnv({ env }))

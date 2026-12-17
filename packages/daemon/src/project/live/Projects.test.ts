@@ -270,7 +270,7 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
     await init(wd)
     expect(errorOf(await init(wd, { name: "other" }))).toMatchObject({
       _tag: "ProjectAlreadyInitialized",
-      name: "my-app",
+      projectName: "my-app",
       forgeRepo: "agent-os/my-app",
     })
     expect(errorOf(await init(wd, { forgeRepo: "other" }))).toMatchObject({

@@ -4,7 +4,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 // Step 1-2: install, start
 export const DaemonStatus = Schema.Struct({
   version: Schema.String,
-  pid: Schema.Number,
+  pid: Schema.Int,
   startedAt: Schema.DateTimeUtcFromString,
   deviceId: Schema.String,
   deviceName: Schema.String,

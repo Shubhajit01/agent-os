@@ -101,7 +101,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
       const optional = (dir: string, args: ReadonlyArray<string>) =>
         Effect.flatMap(run(dir, args), (r) =>
           r.code === 0
-            ? Effect.succeed(Option.some(r.stdout.trim()))
+            ? Effect.succeedSome(r.stdout.trim())
             : r.code === 1
               ? Effect.succeed(Option.none<string>())
               : Effect.fail(fail(args, r)),
@@ -118,7 +118,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           const args = ["rev-parse", "--show-toplevel"]
           return Effect.flatMap(run(path, args), (r) =>
             r.code === 0 && r.stdout.trim() !== ""
-              ? Effect.succeed(Option.some(r.stdout.trim()))
+              ? Effect.succeedSome(r.stdout.trim())
               : r.code === 0 || NOT_A_REPO.test(r.stderr)
                 ? // exit 0 with no output: inside .git, not a work tree
                   Effect.succeed(Option.none<string>())
@@ -134,7 +134,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           const args = ["remote", "get-url", "--", name]
           return Effect.flatMap(run(repo, args), (r) =>
             r.code === 0
-              ? Effect.succeed(Option.some(r.stdout.trim()))
+              ? Effect.succeedSome(r.stdout.trim())
               : NO_SUCH_REMOTE.test(r.stderr)
                 ? Effect.succeed(Option.none<string>())
                 : Effect.fail(fail(args, r)),

@@ -58,14 +58,10 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 /** Health: reachable once the fake container is running. */
 const health = Layer.succeed(ForgeHealthCheck, {
   check: () =>
-    Effect.promise(() => readFile(join(dir, "state"), "utf8")).pipe(
-      Effect.flatMap((s) =>
-        Effect.map(DateTime.now, (checkedAt) => ({
-          reachable: s.trim() === "running",
-          authenticated: false,
-          checkedAt,
-        })),
-      ),
+    Effect.zipWith(
+      Effect.promise(() => readFile(join(dir, "state"), "utf8")),
+      DateTime.now,
+      (s, checkedAt) => ({ reachable: s.trim() === "running", authenticated: false, checkedAt }),
     ),
 })
 

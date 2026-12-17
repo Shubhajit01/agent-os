@@ -2,7 +2,7 @@ import { Context, type Effect, type Option, type Redacted, Schema } from "effect
 
 export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   command: Schema.String,
-  exitCode: Schema.Number,
+  exitCode: Schema.Int,
   stderr: Schema.String,
 }) {}
 

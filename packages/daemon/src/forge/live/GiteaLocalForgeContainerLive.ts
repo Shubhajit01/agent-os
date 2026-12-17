@@ -106,21 +106,19 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
           Effect.mapError(
             (e) => new DockerUnavailable({ reason: `cannot run ${docker}: ${e.message}` }),
           ),
-          Effect.flatMap((r) =>
-            r.code !== 0 && ENGINE_DOWN.test(r.stderr)
-              ? Effect.fail(new DockerUnavailable({ reason: r.stderr }))
-              : Effect.succeed(r),
+          Effect.filterOrFail(
+            (r) => !(r.code !== 0 && ENGINE_DOWN.test(r.stderr)),
+            (r) => new DockerUnavailable({ reason: r.stderr }),
           ),
         )
 
       /** Runs and fails with the step when the exit code is not 0. */
       const must = (step: LocalForgeContainerError["step"], args: ReadonlyArray<string>) =>
-        Effect.flatMap(run(args), (r) =>
-          r.code === 0
-            ? Effect.succeed(r)
-            : Effect.fail(
-                new LocalForgeContainerError({ step, reason: r.stderr || `exit ${r.code}` }),
-              ),
+        run(args).pipe(
+          Effect.filterOrFail(
+            (r) => r.code === 0,
+            (r) => new LocalForgeContainerError({ step, reason: r.stderr || `exit ${r.code}` }),
+          ),
         )
 
       const state = Effect.flatMap(

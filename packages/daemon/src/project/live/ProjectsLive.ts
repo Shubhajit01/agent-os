@@ -174,7 +174,7 @@ export const ProjectsLive = Layer.effect(
             if (differs) {
               return yield* new ProjectAlreadyInitialized({
                 project: record.id,
-                name: record.name,
+                projectName: record.name,
                 forgeRepo: `${record.forge.owner}/${record.forge.name}`,
               })
             }

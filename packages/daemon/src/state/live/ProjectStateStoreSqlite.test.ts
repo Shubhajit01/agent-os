@@ -72,7 +72,7 @@ const setUpHome = () =>
   Effect.gen(function* () {
     const guard = yield* DeviceGuard
     yield* guard.setup(
-      Schema.decodeUnknownSync(Consent)({
+      yield* Schema.decodeEffect(Consent)({
         via: "flag",
         at: new Date().toISOString(),
         adoptExisting: false,
