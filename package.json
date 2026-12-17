@@ -12,15 +12,17 @@
     "format": "biome check --write .",
     "typecheck": "bun check --no-script",
     "test": "bun test",
-    "hooks": "git config core.hooksPath .githooks"
+    "hooks": "git config core.hooksPath .githooks",
+    "effect-lint": "effect-tsgo tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/types": "21.3.0",
+    "@effect/tsgo": "0.78.0",
     "@types/bun": "latest",
     "fast-check": "4.11.0",
-    "typescript": "^5.9.0"
+    "typescript": "7.0.2"
   }
 }

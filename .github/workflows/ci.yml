@@ -24,6 +24,18 @@ jobs:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+  effect-lint:
+    runs-on: ubuntu-latest
+    # Trial: the Effect Language Service diagnostics (@effect/tsgo) report, but do not block,
+    # until the owner picks the rules.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run effect-lint
   test:
     name: test (${{ matrix.group }})
     runs-on: ubuntu-latest
