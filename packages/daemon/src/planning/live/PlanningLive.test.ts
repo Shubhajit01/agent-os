@@ -1,0 +1,256 @@
+import { describe, expect, test } from "bun:test"
+import {
+  type Agent,
+  type AgentId,
+  type AgentLaunch,
+  type AgentName,
+  type DeviceId,
+  InvalidPlan,
+  type PlanDraft,
+  type PlanTaskKey,
+  type ProjectId,
+  ProjectNotFound,
+  type Requirement,
+  type RequirementId,
+  type RequirementText,
+} from "@agent-os/domain"
+import { BunServices } from "@effect/platform-bun"
+import { DateTime, Effect, Layer } from "effect"
+import { AgentNotFound, Agents } from "../../agent/index.ts"
+import { DeviceIdentity } from "../../device/index.ts"
+import { IdGeneratorSeeded } from "../../ids/index.ts"
+import { Projects } from "../../project/index.ts"
+import {
+  makeStateDatabaseForTests,
+  ProjectStateStore,
+  ProjectStateStoreSqlite,
+} from "../../state/index.ts"
+import { Planner } from "../Planner.ts"
+import { Planning } from "../Planning.ts"
+import { PlanningLive } from "./PlanningLive.ts"
+
+const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
+const P = `prj_${ulid(1)}` as ProjectId
+const R = `req_${ulid(2)}` as RequirementId
+const DEVICE = `dmn_${ulid(9)}` as DeviceId
+const me = { kind: "daemon", id: DEVICE } as const
+const launch: AgentLaunch = { _tag: "Acp", command: "fake-agent", args: [] }
+const agent: Agent = {
+  id: `agt_${ulid(3)}` as AgentId,
+  name: "claude" as AgentName,
+  launch,
+  adapterName: "fake-agent",
+  adapterVersion: "1.0.0",
+  addedAt: DateTime.makeUnsafe(0),
+  isDefault: true,
+}
+const task = (key: string, dependsOn: ReadonlyArray<string> = []) => ({
+  key: key as PlanTaskKey,
+  title: `Task ${key}`,
+  instructions: `Do ${key}`,
+  acceptanceCriteria: [`${key} done`],
+  dependsOn: dependsOn as ReadonlyArray<PlanTaskKey>,
+})
+
+type Answer = PlanDraft | InvalidPlan
+
+const run = <A, E>(
+  answer: Answer,
+  body: Effect.Effect<A, E, Planning | ProjectStateStore>,
+  options: { readonly noAgent?: boolean } = {},
+) => {
+  const calls: Array<{ launch: AgentLaunch; repo: string; requirement: Requirement }> = []
+  return body.pipe(
+    Effect.provide(
+      PlanningLive.pipe(
+        Layer.provideMerge(ProjectStateStoreSqlite),
+        Layer.provide([
+          Layer.succeed(Planner, {
+            plan: (input) =>
+              Effect.suspend(() => {
+                calls.push(input)
+                return answer instanceof InvalidPlan ? Effect.fail(answer) : Effect.succeed(answer)
+              }),
+          }),
+          Layer.mock(Agents)({
+            default: options.noAgent
+              ? Effect.fail(new AgentNotFound({ agent: "default" }))
+              : Effect.succeed(agent),
+          }),
+          Layer.mock(Projects)({
+            get: (id) =>
+              id === P
+                ? Effect.succeed({
+                    id,
+                    name: "app",
+                    path: "/work/app",
+                    forge: undefined,
+                    status: "ok",
+                  })
+                : Effect.fail(new ProjectNotFound({ project: id })),
+          }),
+          IdGeneratorSeeded(1),
+          Layer.succeed(DeviceIdentity, {
+            deviceId: DEVICE,
+            name: "test",
+            createdAt: new Date(0),
+          }),
+        ]),
+        Layer.provide(makeStateDatabaseForTests()),
+        Layer.provide(BunServices.layer),
+      ),
+    ),
+    Effect.map((result) => ({ result, calls })),
+    Effect.runPromise,
+  )
+}
+
+/** Requirement R: created, and locked unless `lock` is false. */
+const requirement = (lock = true) =>
+  Effect.gen(function* () {
+    const s = yield* ProjectStateStore
+    yield* s.apply(
+      P,
+      {
+        type: "requirement.created",
+        payload: { requirement: R, text: "Login" as RequirementText },
+      },
+      me,
+    )
+    if (!lock) return
+    yield* s.apply(
+      P,
+      {
+        type: "requirement.shaped",
+        payload: {
+          requirement: R,
+          structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+        },
+      },
+      me,
+    )
+    yield* s.apply(P, { type: "requirement.locked", payload: { requirement: R } }, me)
+  })
+
+describe("PlanningLive", () => {
+  test("plan: the default agent plans in the repo; tasks and edges stored; requirement planned", async () => {
+    const draft = { tasks: [task("api"), task("ui", ["api"]), task("docs", ["api", "ui"])] }
+    const { result, calls } = await run(
+      draft,
+      Effect.gen(function* () {
+        yield* requirement()
+        const p = yield* Planning
+        const tasks = yield* p.plan(P, R)
+        const s = yield* ProjectStateStore
+        return {
+          tasks,
+          listed: yield* p.tasks(P),
+          status: (yield* s.requirement(P, R)).status,
+        }
+      }),
+    )
+    expect(calls.map((c) => [c.launch, c.repo, c.requirement.id])).toEqual([
+      [launch, "/work/app", R],
+    ])
+    const [api, ui, docs] = result.tasks
+    if (api === undefined || ui === undefined || docs === undefined) throw new Error("3 tasks")
+    expect(result.tasks.map((t) => [t.spec.title, t.status, t.requirementId])).toEqual([
+      ["Task api", "planned", R],
+      ["Task ui", "planned", R],
+      ["Task docs", "planned", R],
+    ])
+    expect(api.spec).toEqual({
+      title: "Task api",
+      instructions: "Do api",
+      acceptanceCriteria: ["api done"],
+    })
+    expect(api.dependsOn).toEqual([])
+    expect(ui.dependsOn).toEqual([api.id])
+    expect([...docs.dependsOn].sort()).toEqual([api.id, ui.id].sort())
+    expect(result.listed.map((t) => t.id).sort()).toEqual(result.tasks.map((t) => t.id).sort())
+    expect(result.status).toBe("planned")
+  })
+
+  test("only a locked requirement: a draft or a planned one is RequirementNotLocked", async () => {
+    const { result, calls } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        const p = yield* Planning
+        yield* requirement(false)
+        const draft = yield* Effect.flip(p.plan(P, R))
+        return { draft }
+      }),
+    )
+    expect(result.draft).toMatchObject({ _tag: "RequirementNotLocked", status: "draft" })
+    expect(calls).toEqual([])
+
+    const again = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        const p = yield* Planning
+        yield* requirement()
+        yield* p.plan(P, R)
+        return yield* Effect.flip(p.plan(P, R))
+      }),
+    )
+    expect(again.result).toMatchObject({ _tag: "RequirementNotLocked", status: "planned" })
+    expect(again.calls.length).toBe(1)
+  })
+
+  test("errors before any write: unknown project, unknown requirement, no agent, InvalidPlan", async () => {
+    const unknown = `prj_${ulid(7)}` as ProjectId
+    const cases = await Promise.all([
+      run(
+        { tasks: [task("t1")] },
+        Effect.gen(function* () {
+          return yield* Effect.flip((yield* Planning).plan(unknown, R))
+        }),
+      ),
+      run(
+        { tasks: [task("t1")] },
+        Effect.gen(function* () {
+          return yield* Effect.flip((yield* Planning).plan(P, R))
+        }),
+      ),
+      run(
+        { tasks: [task("t1")] },
+        Effect.gen(function* () {
+          yield* requirement()
+          return yield* Effect.flip((yield* Planning).plan(P, R))
+        }),
+        { noAgent: true },
+      ),
+      run(
+        new InvalidPlan({ reason: "cycle between t1, t2" }),
+        Effect.gen(function* () {
+          yield* requirement()
+          return yield* Effect.flip((yield* Planning).plan(P, R))
+        }),
+      ),
+    ])
+    expect(cases.map((c) => c.result._tag)).toEqual([
+      "ProjectNotFound",
+      "RequirementNotFound",
+      "AgentNotFound",
+      "InvalidPlan",
+    ])
+  })
+
+  test("a store failure rolls back the whole plan: no tasks, requirement stays locked", async () => {
+    // Two tasks with the same key are refused by Planner in production; here the second
+    // task.planned fails in the Store (the task exists), so the transaction rolls back.
+    const { result } = await run(
+      { tasks: [task("t1"), task("t2", ["t1"]), task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const p = yield* Planning
+        const s = yield* ProjectStateStore
+        const error = yield* Effect.flip(p.plan(P, R))
+        return { error, tasks: yield* p.tasks(P), status: (yield* s.requirement(P, R)).status }
+      }),
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "task.planned" })
+    expect(result.tasks).toEqual([])
+    expect(result.status).toBe("locked")
+  })
+})
