@@ -392,6 +392,9 @@ export const ProjectStateStoreSqlite = Layer.effect(
             if (version !== req.version) {
               return yield* invalid(`version ${version} is not current (${req.version})`)
             }
+            if (req.status !== "locked" && req.status !== "planned") {
+              return yield* invalid(`requirement ${requirement} is ${req.status}, not locked`)
+            }
             if ((yield* findTask(project, task)) !== undefined) {
               return yield* invalid(`task ${task} exists`)
             }

@@ -1,9 +1,9 @@
-import { ProjectId, Task, TaskId } from "@agent-os/domain"
+import { ProjectId, TaskId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Steps 8-9: plan, run, review
+// Slice 6b: run tasks. `task.list` is in PlanningRpcs (slice 6a).
 export const RunLogLine = Schema.Struct({
   at: Schema.DateTimeUtcFromString,
   kind: Schema.String,
@@ -11,7 +11,6 @@ export const RunLogLine = Schema.Struct({
 })
 
 export const TaskRpcs = RpcGroup.make(
-  Rpc.make("task.list", { payload: { project: ProjectId }, success: Schema.Array(Task) }),
   Rpc.make("task.logs", {
     payload: { project: ProjectId, task: TaskId },
     success: RunLogLine,

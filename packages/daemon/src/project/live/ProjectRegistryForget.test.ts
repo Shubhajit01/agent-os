@@ -69,6 +69,14 @@ const seed = Effect.gen(function* () {
       type: "requirement.created",
       payload: { requirement: R, text: "Login" as RequirementText },
     })
+    yield* apply({
+      type: "requirement.shaped",
+      payload: {
+        requirement: R,
+        structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+      },
+    })
+    yield* apply({ type: "requirement.locked", payload: { requirement: R } })
     for (const n of [1, 2]) {
       yield* apply({
         type: "task.planned",
@@ -105,7 +113,7 @@ const counts = Effect.gen(function* () {
   return { [P]: yield* of(P), [Q]: yield* of(Q) }
 })
 
-const full = { projects: 1, requirements: 1, tasks: 2, edges: 1, discussions: 1, history: 5 }
+const full = { projects: 1, requirements: 1, tasks: 2, edges: 1, discussions: 1, history: 7 }
 const none = { projects: 0, requirements: 0, tasks: 0, edges: 0, discussions: 0, history: 0 }
 
 describe("ProjectRegistrySqlite.forget: the record and its Core state, one transaction", () => {

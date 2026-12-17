@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { DeviceId, DiscussionId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
+import { RequirementStatus } from "./Requirement.ts"
 import { TaskStatus } from "./Task.ts"
 
 /** Domain errors. Each guard has its own error; there is no global bypass. */
@@ -22,6 +23,23 @@ export class RequirementLocked extends Schema.TaggedError<RequirementLocked>()(
 /** Lock needs a structured form: chat with the agent until it gives one. */
 export class NotStructured extends Schema.TaggedError<NotStructured>()("NotStructured", {
   requirement: RequirementId,
+}) {}
+
+/**
+ * Only a `locked` requirement is planned (slice 6a). A draft is still in refinement; a planned
+ * one has tasks already (a change is a new requirement).
+ */
+export class RequirementNotLocked extends Schema.TaggedError<RequirementNotLocked>()(
+  "RequirementNotLocked",
+  { requirement: RequirementId, status: RequirementStatus },
+) {}
+
+/**
+ * The planning agent's task DAG is not valid: a duplicate key, a dependency on an unknown key,
+ * a cycle, or no tasks or too many. Nothing is stored; the user plans again.
+ */
+export class InvalidPlan extends Schema.TaggedError<InvalidPlan>()("InvalidPlan", {
+  reason: Schema.String,
 }) {}
 
 export class DiscussionNotFound extends Schema.TaggedError<DiscussionNotFound>()(

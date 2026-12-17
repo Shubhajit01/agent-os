@@ -104,6 +104,20 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
         const req = yield* r.add(P, text("Login"))
         const other = yield* r.add(P, text("Other"))
         const v = 1 as RequirementVersion
+        for (const requirement of [req.id, other.id]) {
+          yield* state.apply(
+            P,
+            {
+              type: "requirement.shaped",
+              payload: {
+                requirement,
+                structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+              },
+            },
+            me,
+          )
+          yield* state.apply(P, { type: "requirement.locked", payload: { requirement } }, me)
+        }
         for (const [n, requirement] of [
           [1, req.id],
           [2, req.id],

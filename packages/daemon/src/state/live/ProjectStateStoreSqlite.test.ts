@@ -113,7 +113,20 @@ const run = <A, E>(
 const apply = (s: ProjectStateStore["Service"], change: Change, project = P) =>
   s.apply(project, change, me)
 
-/** A requirement, compiled, with tasks 1..n planned, and the edges given (`from` waits for `to`). */
+/** Shapes and locks requirement R: only a locked requirement is planned. */
+const lock = (s: ProjectStateStore["Service"]) =>
+  Effect.gen(function* () {
+    yield* apply(s, {
+      type: "requirement.shaped",
+      payload: {
+        requirement: R,
+        structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+      },
+    })
+    yield* apply(s, { type: "requirement.locked", payload: { requirement: R } })
+  })
+
+/** A requirement, locked, with tasks 1..n planned, and the edges given (`from` waits for `to`). */
 const plan = (
   s: ProjectStateStore["Service"],
   n: number,
@@ -124,6 +137,7 @@ const plan = (
       type: "requirement.created",
       payload: { requirement: R, text: "Login" as RequirementText },
     })
+    yield* lock(s)
     yield* s.transaction(
       Effect.gen(function* () {
         for (let i = 1; i <= n; i++) {
@@ -436,6 +450,7 @@ describe("ProjectStateStoreSqlite: guards", () => {
           type: "requirement.created",
           payload: { requirement: R, text: "Login" as RequirementText },
         })
+        yield* lock(s)
         const error = yield* failure(
           s.transaction(
             Effect.gen(function* () {
@@ -612,10 +627,36 @@ describe("ProjectStateStoreSqlite: discussions and history", () => {
       [T(1), "task.planned", me],
       [T(1), "task.claimed", me],
     ])
-    expect(history.requirement.map((h) => h.change.type)).toEqual(["requirement.created"])
+    expect(history.requirement.map((h) => h.change.type)).toEqual([
+      "requirement.created",
+      "requirement.shaped",
+      "requirement.locked",
+    ])
     const db = new Database(join(home, STATE_FILE))
     expect(() => db.run("UPDATE history SET subject = 'x'")).toThrow("append-only")
     expect(() => db.run("DELETE FROM history")).toThrow("append-only")
     db.close()
+  })
+})
+
+describe("ProjectStateStoreSqlite: plan only a locked requirement", () => {
+  test("task.planned on a draft is refused", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* apply(s, {
+          type: "requirement.created",
+          payload: { requirement: R, text: "Login" as RequirementText },
+        })
+        const error = yield* failure(
+          apply(s, {
+            type: "task.planned",
+            payload: { task: T(1), requirement: R, version: v(1), spec },
+          }),
+        )
+        return { error, tasks: yield* s.tasks(P) }
+      }),
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "task.planned" })
+    expect(result.tasks).toEqual([])
   })
 })
