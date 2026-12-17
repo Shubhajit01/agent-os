@@ -86,7 +86,7 @@ holds only the operations we call. To add one: put its `operationId` in `OPERATI
 
 ```sh
 bun install
-bun run check   # Biome (lint + format) and tsc
+bun run check   # Biome (lint + format) and bun check (types)
 bun test        # bun test + fast-check; tests use a temp AGENT_OS_HOME, never your real home
 bun run format  # Biome fixes
 ```

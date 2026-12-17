@@ -3,8 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
-# Lint, type check and tests do not depend on each other: each is its own job, so they run
-# at the same time.
+# Lint, type check and the test groups do not depend on each other: each is its own job, so
+# they run at the same time.
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -25,12 +25,31 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
   test:
+    name: test (${{ matrix.group }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Each CLI test file compiles the CLI and runs its journeys at the same time.
+          - group: cli setup
+            files: apps/cli/src/CliSetup.test.ts
+          - group: cli projects
+            files: apps/cli/src/CliProjects.test.ts
+          - group: cli agents
+            files: apps/cli/src/CliRefine.test.ts apps/cli/src/CliAgents.test.ts
+          # Starts a real Gitea container where Docker answers.
+          - group: docker
+            files: packages/daemon/src/forge/live/GiteaLocalForgeContainer.test.ts
+          # All other test files (new files land here), in two halves.
+          - group: rest 1
+            files: --shard=1/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='**/GiteaLocalForgeContainer.test.ts'
+          - group: rest 2
+            files: --shard=2/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='**/GiteaLocalForgeContainer.test.ts'
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      # Test files do not depend on each other: run them in parallel workers.
-      - run: bun test --parallel
+      - run: bun test ${{ matrix.files }}

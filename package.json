@@ -7,10 +7,10 @@
     "apps/*"
   ],
   "scripts": {
-    "check": "biome check --error-on-warnings . && tsc",
+    "check": "biome check --error-on-warnings . && bun check --no-script",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
-    "typecheck": "tsc",
+    "typecheck": "bun check --no-script",
     "test": "bun test",
     "hooks": "git config core.hooksPath .githooks"
   },
