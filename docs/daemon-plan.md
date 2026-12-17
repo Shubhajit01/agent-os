@@ -46,7 +46,7 @@ Each flow is one thing a user does. It shows the CLI command, the RPC it calls o
 | 2   | Add and refine a requirement  | `req add`, `req chat`, `req log`, `req lock`                 | `requirement.add`, `requirement.chat`, `requirement.messages`, `requirement.lock` |
 | 3   | List and check requirements   | `req list`, `req show <id>`                                  | `requirement.list`, `requirement.get`                                             |
 | 4   | Answer a question             | `discuss`, `discuss answer <id> "<text>"`                    | `discussion.list`, `discussion.answer`                                            |
-| 5   | Watch tasks run               | `tasks`, `logs <task>`                                       | `task.list`, `task.logs` (stream)                                                 |
+| 5   | Plan and watch tasks          | `req plan <id>`, `tasks`, `logs <task>`                      | `requirement.plan`, `task.list`, `task.logs` (stream)                             |
 | 6   | Review and merge a PR         | merge in the forge, then `req show <id>`                     | none (Reconciler), then `requirement.get`                                         |
 | 7   | Change a requirement          | `req add` (a new requirement)                                | `requirement.add`, then slice 8 cleans up                                         |
 | 8   | Daily start, or after a crash | `daemon start`, `status`                                     | `daemon.status`                                                                   |
@@ -811,9 +811,10 @@ PRs 1 to 3 do not depend on each other and can go in parallel.
 | agent       | `RunLog`                                  | infra (local only)           | 8        | 6     |
 | requirement | `Requirements`, `Discussions`             | use case                     | 6, 7     | 5     |
 | requirement | `RequirementRefinement`                   | use case (via agent)         | 6        | 5b    |
-| planning    | `Planner`                                 | domain service (via agent)   | 8        | 6     |
+| planning    | `Planning`                                | use case                     | 8        | 6a    |
+| planning    | `Planner`                                 | domain service (via agent)   | 8        | 6a    |
 | planning    | `ChangeManager`                           | use case                     | 10       | 8     |
-| execution   | `TaskRunner`, `Scheduler`                 | use case                     | 8        | 6     |
+| execution   | `TaskRunner`, `Scheduler`                 | use case                     | 8        | 6b    |
 | execution   | `Reconciler`                              | use case                     | 9, 11    | 7     |
 
 Rules:
@@ -852,8 +853,8 @@ Rules:
 5. Requirement and discussion. See [slice5-requirements.md](slice5-requirements.md).
    5b. Requirement refinement: a chat with an agent, then lock. See
    [requirement-refinement.md](requirement-refinement.md). It replaces the compile job.
-6. Plan and run (walking skeleton on fakes): `Planner` (from `locked` requirements), `Scheduler`,
-   `TaskRunner`, `RunLog`.
+6. Plan and run. 6a plan: `Planning`, `Planner` (from `locked` requirements), `req plan`, `tasks`.
+   6b run: `Scheduler`, `TaskRunner`, `RunLog`. See [slice6-planning.md](slice6-planning.md).
 7. Review and merge: `Reconciler`.
 8. Change: `ChangeManager`. A change is a new requirement: clean up and adjust the DAG.
 9. Crash and upgrade: start-up recovery, seeded simulation of all 9 invariants.

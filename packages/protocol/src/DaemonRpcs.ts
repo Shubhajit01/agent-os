@@ -1,6 +1,7 @@
 import { AgentRpcs } from "./AgentRpcs.ts"
 import { DaemonCoreRpcs } from "./DaemonCoreRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
+import { PlanningRpcs } from "./PlanningRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
 import { RequirementRefinementRpcs } from "./RequirementRefinementRpcs.ts"
 import { RequirementRpcs } from "./RequirementRpcs.ts"
@@ -28,5 +29,6 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   AgentRpcs,
   RequirementRpcs,
   RequirementRefinementRpcs,
+  PlanningRpcs,
   TaskRpcs,
 ) {}

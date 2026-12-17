@@ -1,10 +1,13 @@
 # planning
 
-Plans and changes to them.
+Task plans and changes to them.
 
-- `Planner`: task graph (through an agent).
-- `ChangeManager`: apply a changed requirement.
+- `Planning`: use case. `plan`, `tasks` (`agent-os req plan`, `agent-os tasks`): a locked
+  requirement becomes a task DAG.
+- `Planner`: domain service. A locked requirement to a `PlanDraft`, through an agent
+  (`read-only`). Writes nothing.
+- `ChangeManager`: apply a changed requirement (slice 8).
 
-- Slice: 6, 8. Plan: [docs/daemon-plan.md](../../../../docs/daemon-plan.md).
-- Writes to disk: Not yet (no live Layer).
+- Slice: 6a, 8. Plan: [docs/slice6-planning.md](../../../../docs/slice6-planning.md).
+- Writes to disk: Not yet (no live Layer). Later only through `ProjectStateStore.apply` (SQLite).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).
