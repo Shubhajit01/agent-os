@@ -3,6 +3,7 @@ import type {
   DeviceId,
   DiscussionId,
   ProjectId,
+  RepoPath,
   RequirementId,
   RequirementText,
   RequirementVersion,
@@ -27,7 +28,16 @@ const R = `req_${ulid(1)}` as RequirementId
 const T = (n: number) => `tsk_${ulid(n)}` as TaskId
 const D = `dsc_${ulid(1)}` as DiscussionId
 const DEVICE = `dmn_${ulid(9)}` as DeviceId
-const spec = { title: "Do it", instructions: "", acceptanceCriteria: [] }
+const spec = {
+  title: "Do it",
+  instructions: "",
+  acceptanceCriteria: [],
+  provides: [],
+  needs: [],
+  uses: [],
+  alters: [],
+  writes: ["README.md" as RepoPath],
+}
 
 /** `ProjectRegistrySqlite` and `ProjectStateStoreSqlite` (to seed rows) on one in-memory state database. */
 const run = <A, E>(

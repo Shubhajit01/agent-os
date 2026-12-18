@@ -4,13 +4,14 @@ import {
   type AgentId,
   type AgentLaunch,
   type AgentName,
+  type Contract,
   type DeviceId,
   InvalidPlan,
   type PlanDraft,
   type PlanTaskKey,
   type ProjectId,
   ProjectNotFound,
-  type Requirement,
+  type RepoPath,
   type RequirementId,
   type RequirementText,
   type RequirementVersion,
@@ -46,12 +47,20 @@ const agent: Agent = {
   addedAt: DateTime.makeUnsafe(0),
   isDefault: true,
 }
+/** Facts for a test task: it provides `rpc:<key>`, and needs `rpc:<dep>` for each dependency. */
+const facts = (key: string, dependsOn: ReadonlyArray<string> = []) => ({
+  provides: [`rpc:${key}` as Contract],
+  needs: dependsOn.map((d) => (d.includes(":") ? d : `rpc:${d}`) as Contract),
+  uses: [],
+  alters: [],
+  writes: [`${key}.ts` as RepoPath],
+})
 const task = (key: string, dependsOn: ReadonlyArray<string> = []) => ({
   key: key as PlanTaskKey,
   title: `Task ${key}`,
   instructions: `Do ${key}`,
   acceptanceCriteria: [`${key} done`],
-  dependsOn: dependsOn as ReadonlyArray<PlanTaskKey>,
+  ...facts(key, dependsOn),
 })
 
 type Answer = PlanDraft | InvalidPlan
@@ -70,7 +79,7 @@ const run = <A, E>(
   options: { readonly noAgent?: boolean; readonly hooks?: Hooks } = {},
 ) => {
   const answers = Array.isArray(answer) ? [...answer] : [answer as Answer]
-  const calls: Array<{ launch: AgentLaunch; repo: string; requirement: Requirement }> = []
+  const calls: Array<Parameters<Planner["Service"]["plan"]>[0]> = []
   return body.pipe(
     Effect.provide(
       PlanningLive.pipe(
@@ -119,15 +128,15 @@ const run = <A, E>(
   )
 }
 
-/** Requirement R: created, and locked unless `lock` is false. */
-const requirement = (lock = true) =>
+/** Requirement `id` (default R): created, and locked unless `lock` is false. */
+const requirement = (lock = true, id: RequirementId = R) =>
   Effect.gen(function* () {
     const s = yield* ProjectStateStore
     yield* s.apply(
       P,
       {
         type: "requirement.created",
-        payload: { requirement: R, text: "Login" as RequirementText },
+        payload: { requirement: id, text: "Login" as RequirementText },
       },
       me,
     )
@@ -137,13 +146,13 @@ const requirement = (lock = true) =>
       {
         type: "requirement.shaped",
         payload: {
-          requirement: R,
+          requirement: id,
           structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
         },
       },
       me,
     )
-    yield* s.apply(P, { type: "requirement.locked", payload: { requirement: R } }, me)
+    yield* s.apply(P, { type: "requirement.locked", payload: { requirement: id } }, me)
   })
 
 describe("PlanningLive", () => {
@@ -177,6 +186,7 @@ describe("PlanningLive", () => {
       title: "Task api",
       instructions: "Do api",
       acceptanceCriteria: ["api done"],
+      ...facts("api"),
     })
     expect(api.dependsOn).toEqual([])
     expect(ui.dependsOn).toEqual([api.id])
@@ -250,27 +260,51 @@ describe("PlanningLive", () => {
     ])
   })
 
-  test("a store failure rolls back the whole plan: no tasks, requirement stays locked", async () => {
-    // Two tasks with the same key are refused by Planner in production; here the second
-    // task.planned fails in the Store (the task exists), so the transaction rolls back.
-    const { result } = await run(
-      { tasks: [task("t1"), task("t2", ["t1"]), task("t1")] },
+  test("open work: needs met by another requirement's open task give a cross edge", async () => {
+    const R2 = `req_${ulid(4)}` as RequirementId
+    const R3 = `req_${ulid(5)}` as RequirementId
+    const O = `tsk_${ulid(8)}` as TaskId
+    const { result, calls } = await run(
+      { tasks: [task("ui", ["service:RunLog"])] },
       Effect.gen(function* () {
-        yield* requirement()
-        const p = yield* Planning
         const s = yield* ProjectStateStore
-        const error = yield* Effect.flip(p.plan(P, R))
-        return { error, tasks: yield* p.tasks(P), status: (yield* s.requirement(P, R)).status }
+        yield* requirement(true, R2)
+        yield* requirement(true, R3)
+        yield* s.apply(
+          P,
+          {
+            type: "task.planned",
+            payload: {
+              task: O,
+              requirement: R2,
+              version: 1 as RequirementVersion,
+              spec: {
+                title: "RunLog",
+                instructions: "",
+                acceptanceCriteria: [],
+                ...facts("runlog"),
+                provides: ["service:RunLog" as Contract],
+              },
+            },
+          },
+          me,
+        )
+        yield* requirement()
+        return yield* (yield* Planning).plan(P, R)
       }),
     )
-    expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "task.planned" })
-    expect(result.tasks).toEqual([])
-    expect(result.status).toBe("locked")
+    expect(result[0]?.dependsOn).toEqual([O])
+    expect(calls[0]?.openWork.tasks.map((t) => [t.key, [...t.spec.provides]] as const)).toEqual([
+      [O, ["service:RunLog" as Contract]],
+    ])
+    // R2 is planned now; R3 is locked and not planned: a hint.
+    expect(calls[0]?.openWork.requirements.map((r) => r.id)).toEqual([R3])
   })
 })
 
-describe("PlanningLive: one plan per requirement at a time", () => {
-  test("a second plan while the first runs: PlanInProgress at once; one DAG is stored", async () => {
+describe("PlanningLive: one plan per project at a time", () => {
+  test("a second plan in the project while one runs: PlanInProgress at once; one DAG", async () => {
+    const R2 = `req_${ulid(4)}` as RequirementId
     const hooks: Hooks = {}
     const { result, calls } = await run(
       { tasks: [task("t1"), task("t2", ["t1"])] },
@@ -286,15 +320,24 @@ describe("PlanningLive: one plan per requirement at a time", () => {
         const first = yield* Effect.forkChild(p.plan(P, R))
         yield* Deferred.await(started)
         const second = yield* Effect.flip(p.plan(P, R))
+        yield* requirement(true, R2)
+        const otherRequirement = yield* Effect.flip(p.plan(P, R2))
         yield* Deferred.succeed(finish, undefined)
         const planned = yield* Fiber.join(first)
         delete hooks.duringPlan
         const third = yield* Effect.flip(p.plan(P, R))
-        return { second, planned: planned.length, third, stored: (yield* p.tasks(P)).length }
+        return {
+          second,
+          otherRequirement,
+          planned: planned.length,
+          third,
+          stored: (yield* p.tasks(P)).length,
+        }
       }),
       { hooks },
     )
-    expect(result.second).toMatchObject({ _tag: "PlanInProgress", requirement: R })
+    expect(result.second).toMatchObject({ _tag: "PlanInProgress", project: P })
+    expect(result.otherRequirement).toMatchObject({ _tag: "PlanInProgress", project: P })
     expect(result.planned).toBe(2)
     expect(result.third).toMatchObject({ _tag: "RequirementNotLocked", status: "planned" })
     expect(result.stored).toBe(2)
@@ -353,7 +396,7 @@ describe("PlanningLive: one plan per requirement at a time", () => {
               task: other,
               requirement: R,
               version: 1 as RequirementVersion,
-              spec: { title: "Other", instructions: "", acceptanceCriteria: [] },
+              spec: { title: "Other", instructions: "", acceptanceCriteria: [], ...facts("other") },
             },
           },
           me,
@@ -365,5 +408,44 @@ describe("PlanningLive: one plan per requirement at a time", () => {
     )
     expect(result.error).toMatchObject({ _tag: "RequirementNotLocked", status: "planned" })
     expect(result.tasks).toEqual([result.other])
+  })
+
+  test("V1 again in the transaction: a provider added during the turn, nothing stored", async () => {
+    const R2 = `req_${ulid(4)}` as RequirementId
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1"), task("t2", ["t1"])] },
+      Effect.gen(function* () {
+        yield* requirement(true, R2)
+        yield* requirement()
+        const s = yield* ProjectStateStore
+        const other = `tsk_${ulid(8)}` as TaskId
+        hooks.duringPlan = s.apply(
+          P,
+          {
+            type: "task.planned",
+            payload: {
+              task: other,
+              requirement: R2,
+              version: 1 as RequirementVersion,
+              spec: { title: "Other", instructions: "", acceptanceCriteria: [], ...facts("t1") },
+            },
+          },
+          me,
+        )
+        const error = yield* Effect.flip((yield* Planning).plan(P, R))
+        return {
+          error,
+          tasks: (yield* s.tasks(P)).map((t) => t.id),
+          other,
+          status: (yield* s.requirement(P, R)).status,
+        }
+      }),
+      { hooks },
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidPlan" })
+    expect((result.error as { reason: string }).reason).toContain("rpc:t1 has two providers")
+    expect(result.tasks).toEqual([result.other])
+    expect(result.status).toBe("locked")
   })
 })

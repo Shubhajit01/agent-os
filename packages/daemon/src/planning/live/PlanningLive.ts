@@ -1,17 +1,20 @@
 import {
+  derive,
+  FinalTaskStatus,
+  type OpenNode,
   PlanInProgress,
   type ProjectId,
   type RequirementId,
   RequirementNotLocked,
   type TaskId,
 } from "@agent-os/domain"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Result } from "effect"
 import { Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import { Projects } from "../../project/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
-import { Planner } from "../Planner.ts"
+import { type OpenWork, Planner } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
 
 /**
@@ -20,6 +23,8 @@ import { Planning } from "../Planning.ts"
  * this daemon for the local user. Needs `Projects`, `Agents`, `Planner`, `IdGenerator`,
  * `ProjectStateStore` and `DeviceIdentity`.
  */
+const FINAL: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
+
 export const PlanningLive = Layer.effect(
   Planning,
   Effect.gen(function* () {
@@ -32,26 +37,24 @@ export const PlanningLive = Layer.effect(
     const actor = { kind: "daemon", id: device.deviceId } as const
 
     /**
-     * Requirements with a plan running in this daemon. One daemon per device (Lifecycle), so
-     * an in-memory lock is enough; the re-check in the transaction is the safety net.
+     * Projects with a plan running in this daemon: one plan per project at a time, because a
+     * plan reads the project's open work. One daemon per device (Lifecycle), so an in-memory
+     * lock is enough; the checks again in the transaction are the safety net.
      */
-    const running = new Set<string>()
+    const running = new Set<ProjectId>()
     const exclusive = <A, E, R>(
       project: ProjectId,
-      id: RequirementId,
       body: Effect.Effect<A, E, R>,
-    ): Effect.Effect<A, E | PlanInProgress, R> => {
-      const key = `${project}/${id}`
-      return Effect.acquireUseRelease(
+    ): Effect.Effect<A, E | PlanInProgress, R> =>
+      Effect.acquireUseRelease(
         Effect.suspend(() => {
-          if (running.has(key)) return Effect.fail(new PlanInProgress({ requirement: id }))
-          running.add(key)
+          if (running.has(project)) return Effect.fail(new PlanInProgress({ project }))
+          running.add(project)
           return Effect.void
         }),
         () => body,
-        () => Effect.sync(() => running.delete(key)),
+        () => Effect.sync(() => running.delete(project)),
       )
-    }
 
     /** The requirement, if it is `locked`. */
     const locked = (project: ProjectId, id: RequirementId) =>
@@ -63,63 +66,81 @@ export const PlanningLive = Layer.effect(
         return requirement
       })
 
+    /** Unfinished tasks of the other requirements of the project, as graph nodes. */
+    const openTasks = (project: ProjectId, id: RequirementId) =>
+      Effect.map(state.tasks(project), (tasks) =>
+        tasks
+          .filter((t) => t.requirementId !== id && !FINAL.has(t.status))
+          .map((t): OpenNode => ({ key: t.id, spec: t.spec, dependsOn: t.dependsOn })),
+      )
+
     return Planning.of({
       plan: (project, id) =>
-        Effect.gen(function* () {
-          const { path } = yield* projects.get(project)
-          const requirement = yield* locked(project, id)
-          const agent = yield* agents.default
-          const draft = yield* planner.plan({ launch: agent.launch, repo: path, requirement })
-          const taskIds = new Map<string, TaskId>()
-          for (const task of draft.tasks) {
-            taskIds.set(task.key, (yield* ids.make("task")) as TaskId)
-          }
-          const idOf = (key: string) => {
-            const taskId = taskIds.get(key)
-            // Planner checked that every dependency names a key of the draft.
-            if (taskId === undefined) throw new Error(`unknown plan key ${key}`)
-            return taskId
-          }
-          yield* state.transaction(
-            Effect.gen(function* () {
-              // Again inside the transaction: nothing planned it since the first check.
-              yield* locked(project, id)
-              for (const task of draft.tasks) {
-                yield* state.apply(
-                  project,
-                  {
-                    type: "task.planned",
-                    payload: {
-                      task: idOf(task.key),
-                      requirement: id,
-                      version: requirement.version,
-                      spec: {
-                        title: task.title,
-                        instructions: task.instructions,
-                        acceptanceCriteria: task.acceptanceCriteria,
-                      },
-                    },
-                  },
-                  actor,
-                )
-              }
-              for (const task of draft.tasks) {
-                for (const dep of task.dependsOn) {
+        exclusive(
+          project,
+          Effect.gen(function* () {
+            const { path } = yield* projects.get(project)
+            const requirement = yield* locked(project, id)
+            const openWork: OpenWork = {
+              tasks: yield* openTasks(project, id),
+              requirements: (yield* state.requirements(project)).filter(
+                (r) => r.status === "locked" && r.id !== id,
+              ),
+            }
+            const agent = yield* agents.default
+            const draft = yield* planner.plan({
+              launch: agent.launch,
+              repo: path,
+              requirement,
+              openWork,
+            })
+            const nodes = draft.tasks.map(({ key, ...spec }) => ({ key, spec }))
+            const taskIds = new Map<string, TaskId>()
+            for (const node of nodes) {
+              taskIds.set(node.key, (yield* ids.make("task")) as TaskId)
+            }
+            /** A key of the plan to its new task ID; an open task's key is its ID already. */
+            const idOf = (key: string) => taskIds.get(key) ?? (key as TaskId)
+            yield* state.transaction(
+              Effect.gen(function* () {
+                // Again inside the transaction, with the open work as it is now (V1).
+                yield* locked(project, id)
+                const graph = derive({ plan: nodes, open: yield* openTasks(project, id) })
+                if (Result.isFailure(graph)) return yield* graph.failure
+                for (const node of nodes) {
                   yield* state.apply(
                     project,
-                    { type: "task.edge.added", payload: { from: idOf(task.key), to: idOf(dep) } },
+                    {
+                      type: "task.planned",
+                      payload: {
+                        task: idOf(node.key),
+                        requirement: id,
+                        version: requirement.version,
+                        spec: node.spec,
+                      },
+                    },
                     actor,
                   )
                 }
-              }
-            }),
-          )
-          const planned = new Set(taskIds.values())
-          const byId = new Map(
-            (yield* state.tasks(project)).filter((t) => planned.has(t.id)).map((t) => [t.id, t]),
-          )
-          return draft.tasks.flatMap((t) => byId.get(idOf(t.key)) ?? [])
-        }).pipe((body) => exclusive(project, id, body)),
+                for (const edge of graph.success.edges) {
+                  yield* state.apply(
+                    project,
+                    {
+                      type: "task.edge.added",
+                      payload: { from: idOf(edge.from), to: idOf(edge.to) },
+                    },
+                    actor,
+                  )
+                }
+              }),
+            )
+            const planned = new Set(taskIds.values())
+            const byId = new Map(
+              (yield* state.tasks(project)).filter((t) => planned.has(t.id)).map((t) => [t.id, t]),
+            )
+            return nodes.flatMap((n) => byId.get(idOf(n.key)) ?? [])
+          }),
+        ),
 
       tasks: (project) => state.tasks(project),
     })

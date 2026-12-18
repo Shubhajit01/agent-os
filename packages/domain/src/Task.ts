@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { Contract, RepoPath } from "./Contract.ts"
 import { DeviceId, RequirementId, TaskId } from "./Ids.ts"
 import { RequirementVersion } from "./Requirement.ts"
 
@@ -29,11 +30,25 @@ export const FinalTaskStatus = TaskStatus.pick(["done", "failed", "discarded"])
 /** The statuses that hold a claim (invariant 1): `claimedBy` and `leaseUntil` are set. */
 export const ClaimedTaskStatus = TaskStatus.pick(["claimed", "running"])
 
-/** What the planner writes for one task (payload of `task.planned`). */
+/**
+ * What the planner writes for one task (payload of `task.planned`): the work, and the facts
+ * from which code derives the task graph (docs/task-graph.md). Edges are never written by the
+ * agent: `TaskGraph.derive` makes them from `provides` and `needs`.
+ */
 export const TaskSpec = Schema.Struct({
   title: Schema.NonEmptyString,
   instructions: Schema.String,
   acceptanceCriteria: Schema.Array(Schema.String),
+  /** New contracts that this task creates. At most one provider per contract (V1). */
+  provides: Schema.Array(Contract),
+  /** New contracts from other tasks that this task uses: each one gives an edge. */
+  needs: Schema.Array(Contract),
+  /** Contracts on `main` that this task uses. Not checked; only for conflicts. */
+  uses: Schema.Array(Contract),
+  /** Contracts on `main` that this task changes, renames or deletes. Only for conflicts. */
+  alters: Schema.Array(Contract),
+  /** The write footprint: paths the task creates, changes, renames (both paths) or deletes. */
+  writes: Schema.Array(RepoPath),
 })
 export type TaskSpec = typeof TaskSpec.Type
 
