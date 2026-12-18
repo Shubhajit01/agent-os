@@ -14,6 +14,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Exit, Layer } from "effect"
 import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
+import { ForgeNotConnected } from "../../forge/index.ts"
 import { GitError } from "../../git/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
@@ -27,7 +28,7 @@ import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 
 type AttemptError = Effect.Error<ReturnType<TaskRunner["Service"]["run"]>>
 
-import { finalChange, makeSchedulerLive } from "./SchedulerLive.ts"
+import { finalChange, makeSchedulerLive, reasonOf } from "./SchedulerLive.ts"
 
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const R = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
@@ -329,5 +330,16 @@ describe("SchedulerLive", () => {
       { parallel: 1, tasks: 1, loops: true },
     )
     expect(result).toEqual([T(1)])
+  })
+
+  test("reasonOf: the tag, and the text when there is one", () => {
+    expect(reasonOf(new ForgeNotConnected())).toBe("ForgeNotConnected")
+    expect(reasonOf(new AgentProtocolError({ reason: "broken pipe" }))).toBe(
+      "AgentProtocolError: broken pipe",
+    )
+    expect(reasonOf(new GitError({ command: "git fetch", exitCode: 128, stderr: "no repo" }))).toBe(
+      "GitError: no repo",
+    )
+    expect(reasonOf("boom")).toBe("boom")
   })
 })
