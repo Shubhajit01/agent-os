@@ -36,6 +36,16 @@ export const authEnv = (auth: GitHttpAuth): Record<string, string | Redacted.Red
 
 const NOT_A_REPO = /not a git repository|cannot change to/i
 const NO_SUCH_REMOTE = /no such remote/i
+const NOT_A_WORKTREE = /is not a working tree|is not a git repository|no such file/i
+
+/** The parts of `-z` output, without the empty last one. */
+const nulList = (out: string): ReadonlyArray<string> => out.split("\0").filter((p) => p !== "")
+
+/**
+ * The folder name under `refs/remotes/` for a remote name or URL. A URL gets `agent-os-fetch`, so
+ * a fetch by URL never moves the refs of a named remote.
+ */
+const remoteName = (remote: string) => (/^[\w.-]+$/.test(remote) ? remote : "agent-os-fetch")
 
 /** `!` lines of `git push --porcelain`: `!\t<from>:<to>\t[rejected] (reason)`. */
 export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
@@ -47,7 +57,8 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
 /**
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `addRemote` (repo
- * config) and `push` (the remote). Never a forced push.
+ * config), `push` (the remote), `fetch` (remote-tracking refs) and the work tree calls (`.git/worktrees`
+ * and the branch of the work tree). Never a forced push.
  */
 export const makeGitCli = (options: GitCliOptions = {}) =>
   Layer.effect(
@@ -95,6 +106,12 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
       const must = (dir: string, args: ReadonlyArray<string>) =>
         Effect.flatMap(run(dir, args), (r) =>
           r.code === 0 ? Effect.succeed(r.stdout.trim()) : Effect.fail(fail(args, r)),
+        )
+
+      /** Like `must`, but stdout as it is: `-z` output keeps a leading space of a path. */
+      const mustRaw = (dir: string, args: ReadonlyArray<string>) =>
+        Effect.flatMap(run(dir, args), (r) =>
+          r.code === 0 ? Effect.succeed(r.stdout) : Effect.fail(fail(args, r)),
         )
 
       /** Exit 0: the value. Exit 1 (git's "not found" for these queries): None. Else GitError. */
@@ -157,6 +174,64 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               return yield* new PushRejected({ remote, ref: rejected.join(", ") })
             }
             return yield* fail(["push", "--porcelain", "--", remote, ...refspecs], r)
+          }),
+
+        fetch: ({ repo, remote, branch, auth }) =>
+          Effect.gen(function* () {
+            const tracking = `refs/remotes/${remoteName(remote)}/${branch}`
+            const args = ["fetch", "--no-tags", "--", remote, `+refs/heads/${branch}:${tracking}`]
+            const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
+            if (r.code !== 0) return yield* fail(args, r)
+            return yield* must(repo, ["rev-parse", "--verify", `${tracking}^{commit}`])
+          }),
+
+        addWorktree: ({ repo, path, branch, from }) =>
+          Effect.asVoid(must(repo, ["worktree", "add", "-q", "-B", branch, path, from])),
+
+        removeWorktree: (repo, path) =>
+          Effect.gen(function* () {
+            const args = ["worktree", "remove", "--force", "--force", path]
+            const r = yield* run(repo, args)
+            if (r.code !== 0 && !NOT_A_WORKTREE.test(r.stderr)) return yield* fail(args, r)
+            yield* must(repo, ["worktree", "prune"])
+          }),
+
+        isClean: (worktree) =>
+          Effect.map(
+            must(worktree, ["status", "--porcelain", "--untracked-files=all"]),
+            (out) => out === "",
+          ),
+
+        diffNames: (worktree, base) =>
+          Effect.map(
+            mustRaw(worktree, ["diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"]),
+            nulList,
+          ),
+
+        log: (worktree, base) =>
+          Effect.map(
+            mustRaw(worktree, [
+              "log",
+              "-z",
+              "--reverse",
+              "--format=%H%x1f%s",
+              `${base}..HEAD`,
+              "--",
+            ]),
+            (out) =>
+              nulList(out).map((line) => {
+                const [sha = "", subject = ""] = line.split("\x1f")
+                return { sha, subject }
+              }),
+          ),
+
+        remoteHead: ({ repo, remote, branch, auth }) =>
+          Effect.gen(function* () {
+            const args = ["ls-remote", "--heads", "--", remote, `refs/heads/${branch}`]
+            const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
+            if (r.code !== 0) return yield* fail(args, r)
+            const sha = r.stdout.trim().split("\t")[0]
+            return sha === undefined || sha === "" ? Option.none() : Option.some(sha)
           }),
       })
     }),

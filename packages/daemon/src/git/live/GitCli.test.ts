@@ -185,6 +185,116 @@ describe("GitCli: push", () => {
   })
 })
 
+describe("GitCli: work trees for task attempts", () => {
+  /** A bare forge with `main`, and the user's clone of it. */
+  const setUp = async (name: string) => {
+    const seed = await newRepo(`${name}-seed`)
+    const base = await commit(seed, "a.txt")
+    const bare = join(dir, `${name}.git`)
+    sh(dir, "clone", "-q", "--bare", seed, bare)
+    const clone = join(dir, `${name}-clone`)
+    sh(dir, "clone", "-q", bare, clone)
+    return { base, bare, clone }
+  }
+
+  test("fetch, worktree, commits, diff, log, push, remote head, remove", async () => {
+    const { base, bare, clone } = await setUp("wt")
+    const wt = join(dir, "wt-work", "tsk_1")
+    const before = sh(clone, "status", "--porcelain")
+    const result = await withGit((g) =>
+      Effect.gen(function* () {
+        const fetched = yield* g.fetch({
+          repo: clone,
+          remote: bare,
+          branch: "main",
+          auth: undefined,
+        })
+        const none = yield* g.remoteHead({
+          repo: clone,
+          remote: bare,
+          branch: "agent-os/tsk_1",
+          auth: undefined,
+        })
+        yield* g.addWorktree({ repo: clone, path: wt, branch: "agent-os/tsk_1", from: fetched })
+        const cleanAtStart = yield* g.isClean(wt)
+        return { fetched, none, cleanAtStart }
+      }),
+    )
+    expect(result).toEqual({ fetched: base, none: Option.none(), cleanAtStart: true })
+
+    // The agent's work: a change, a rename, a new file with a space, two commits.
+    await writeFile(join(wt, "a.txt"), "changed")
+    await writeFile(join(wt, " b c.txt"), "new")
+    expect(await withGit((g) => g.isClean(wt))).toBe(false)
+    sh(wt, "add", "-A")
+    sh(wt, "commit", "-q", "-m", "feat(x): first")
+    sh(wt, "mv", "a.txt", "d.txt")
+    sh(wt, "commit", "-q", "-m", "fix(x): second")
+    sh(wt, "push", "-q", bare, "HEAD:refs/heads/agent-os/tsk_1")
+    const head = sh(wt, "rev-parse", "HEAD")
+
+    const after = await withGit((g) =>
+      Effect.gen(function* () {
+        return {
+          clean: yield* g.isClean(wt),
+          diff: [...(yield* g.diffNames(wt, base))].sort(),
+          log: (yield* g.log(wt, base)).map((c) => c.subject),
+          logShas: (yield* g.log(wt, base)).map((c) => c.sha),
+          remote: yield* g.remoteHead({
+            repo: clone,
+            remote: bare,
+            branch: "agent-os/tsk_1",
+            auth: undefined,
+          }),
+        }
+      }),
+    )
+    expect(after.clean).toBe(true)
+    expect(after.diff).toEqual([" b c.txt", "a.txt", "d.txt"])
+    expect(after.log).toEqual(["feat(x): first", "fix(x): second"])
+    expect(after.logShas.at(-1)).toBe(head)
+    expect(after.remote).toEqual(Option.some(head))
+
+    await withGit((g) =>
+      Effect.gen(function* () {
+        yield* g.removeWorktree(clone, wt)
+        yield* g.removeWorktree(clone, wt) // a second time: not an error
+      }),
+    )
+    expect(sh(clone, "worktree", "list")).not.toContain("tsk_1")
+    expect(sh(clone, "branch", "--list", "agent-os/tsk_1")).toContain("agent-os/tsk_1")
+    expect(sh(clone, "status", "--porcelain")).toBe(before)
+  })
+
+  test("addWorktree -B moves the branch to the new start; a dirty work tree is removed", async () => {
+    const { base, clone } = await setUp("again")
+    const wt = join(dir, "again-work", "tsk_2")
+    await withGit((g) =>
+      g.addWorktree({ repo: clone, path: wt, branch: "agent-os/tsk_2", from: base }),
+    )
+    await writeFile(join(wt, "half.txt"), "left by a crash")
+    sh(wt, "add", "half.txt")
+    sh(wt, "commit", "-q", "-m", "chore: half")
+    await writeFile(join(wt, "dirty.txt"), "x")
+    const head = await withGit((g) =>
+      Effect.gen(function* () {
+        yield* g.removeWorktree(clone, wt)
+        yield* g.addWorktree({ repo: clone, path: wt, branch: "agent-os/tsk_2", from: base })
+        return yield* g.log(wt, base)
+      }),
+    )
+    expect(head).toEqual([])
+  })
+
+  test("errors: a fetch of a missing branch is a GitError", async () => {
+    const { bare, clone } = await setUp("err")
+    const exit = await withGitExit((g) =>
+      g.fetch({ repo: clone, remote: bare, branch: "nope", auth: undefined }),
+    )
+    expect(Exit.isFailure(exit)).toBe(true)
+  })
+})
+
 describe("rejectedRefs", () => {
   test("reads the ! lines of git push --porcelain", () => {
     const out =
