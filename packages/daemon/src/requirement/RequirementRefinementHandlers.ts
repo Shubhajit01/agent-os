@@ -7,7 +7,7 @@ const toRefinementApiError = (e: TaggedFailure) => toApiError(e, "named")
 
 /**
  * Handlers for `requirement.chat`, `requirement.messages` and `requirement.lock`
- * (docs/requirement-refinement.md). Transport-free: every server Layer shares them.
+ * (docs/requirements.md). Transport-free: every server Layer shares them.
  */
 export const RequirementRefinementHandlersLive = RequirementRefinementRpcs.toLayer(
   Effect.gen(function* () {

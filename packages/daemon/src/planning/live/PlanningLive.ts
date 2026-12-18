@@ -18,7 +18,7 @@ import { type OpenWork, Planner } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
 
 /**
- * `Planning` on the Core state (docs/slice6-planning.md): the default agent plans a locked
+ * `Planning` on the Core state (docs/planning.md): the default agent plans a locked
  * requirement through `Planner`; the plan is stored in one transaction. Changes are made by
  * this daemon for the local user. Needs `Projects`, `Agents`, `Planner`, `IdGenerator`,
  * `ProjectStateStore` and `DeviceIdentity`.

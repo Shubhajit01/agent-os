@@ -51,7 +51,7 @@ const toProject = (repo: string, record: ProjectRecord): Project => ({
 })
 
 /**
- * `Projects`: `agent-os init`, the list, forget. Flows 3a to 3c in docs/daemon-plan.md.
+ * `Projects`: `agent-os init`, the list, forget. Flows in docs/projects.md.
  *
  * `init` saves its progress in the `projects` table after each step that changes
  * something (record, forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,

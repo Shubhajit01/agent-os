@@ -3,7 +3,7 @@ import { Context, type Effect } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
 
 /**
- * The pending work of the project that a plan must fit (docs/task-graph.md, section 4).
+ * The pending work of the project that a plan must fit (docs/planning.md, "Pending work").
  */
 export interface OpenWork {
   /** Unfinished tasks of other requirements, with their facts: their contracts meet needs. */
@@ -13,8 +13,8 @@ export interface OpenWork {
 }
 
 /**
- * A locked requirement to tasks with facts, through an agent (docs/slice6-planning.md,
- * docs/task-graph.md). A domain service: it writes nothing; `Planning` stores the plan.
+ * A locked requirement to tasks with facts, through an agent (docs/planning.md).
+ * A domain service: it writes nothing; `Planning` stores the plan.
  */
 export class Planner extends Context.Service<
   Planner,

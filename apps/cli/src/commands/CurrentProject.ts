@@ -4,7 +4,7 @@ import { userError } from "../output/Explain.ts"
 
 /**
  * The project of the working folder: from `project.list`, the one whose repo holds this
- * folder (docs/slice5-requirements.md, decision 4). None: a user error with the next step.
+ * folder (docs/requirements.md). None: a user error with the next step.
  */
 export const currentProject = Effect.gen(function* () {
   const path = yield* Path.Path

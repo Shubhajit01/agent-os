@@ -1,0 +1,171 @@
+# Core state
+
+The daemon owns all Core state. The forge (Gitea) holds code only: the repo, branches and PRs.
+Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not in the forge.
+
+## Model
+
+| Question            | Answer                                                                  |
+| ------------------- | ----------------------------------------------------------------------- |
+| Who owns Core state | The daemon.                                                             |
+| Event log or tables | Plain tables with a status column. No event log, no replay, no signing. |
+| Where               | One SQLite file for all projects: `~/.agent-os/agent-os.sqlite`.        |
+| Backup              | A copy of the file before each migration. No backup service.            |
+| Forge issues        | None. A task's result is one PR; the forge shows code and PRs only.     |
+
+## Where each piece of data lives
+
+| Data                                   | Gitea                                        | `~/.agent-os/agent-os.sqlite`                          |
+| -------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+| Code, branches                         | Repo, one branch per task: `agent-os/<task>` | `tasks.attempts` counts the attempts                   |
+| Task result                            | PR (review, merge)                           | `tasks.pr_number`, `tasks.pr_url`, `tasks.status`      |
+| Requirements and their structured form | None                                         | `requirements`, `requirement_messages` (the chat)      |
+| Task graph (DAG)                       | None                                         | `tasks.parent`, `edges`                                |
+| Claims, leases                         | None                                         | `tasks.claimed_by`, `tasks.lease_until`                |
+| Questions and answers                  | None                                         | `discussions`                                          |
+| Why a task ended                       | None                                         | `tasks.status` (done, failed, discarded), `tasks.note` |
+| Who changed what, and when             | None                                         | `history` (append-only)                                |
+| Live agent output, ACP traces          | None                                         | Files in `~/.agent-os/runs/<project>/`                 |
+
+Nothing is in the repo clone. Each row has a `project_id`. One file gives one migration path.
+
+## Device records
+
+The device's own records are tables of the same file. The file and its `-wal` and `-shm` files have
+mode 0600. `StateDatabaseSqlite` opens and migrates the file once. Each Layer that keeps state uses
+that `SqlClient` and defines its row schema from its domain model (`sql/` helpers).
+
+| Table                  | Holds                            | Layer                        |
+| ---------------------- | -------------------------------- | ---------------------------- |
+| `device` (one row)     | device ID and name               | `DeviceIdentitySqlite`       |
+| `projects`             | project records                  | `ProjectRegistrySqlite`      |
+| `forge` (one row)      | forge connection (no token)      | `ForgeConnectionStoreSqlite` |
+| `file_secrets_consent` | consent to keep secrets in files | `SecretBackendChoice`        |
+| `agents`               | connected agents                 | `AgentsSqlite`               |
+
+These stay files, on purpose:
+
+| File                         | Why                                                                            |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| `.agent-os-home`             | The consent marker. It is checked before the database may be opened.           |
+| `secrets/<key>`              | Token fallback (Linux without libsecret). Secrets never go in the database.    |
+| `daemon.pid`, `daemon.sock`  | Process lock and socket. They must work when the database is locked or bad.    |
+| `daemon.log`                 | The CLI shows it when the daemon does not start. The database can be why.      |
+| `forge/gitea/`               | Gitea's own data, mounted into the container.                                  |
+| `agent-os.sqlite.before-<n>` | The copy made before a migration.                                              |
+| `runs/<project>/`            | Agent run logs and ACP traces: large streamed text, deleted by age, not state. |
+
+## Tables
+
+`@effect/sql-sqlite-bun`, one file, `PRAGMA foreign_keys = ON`, WAL mode. Each table has one Effect
+Schema in `state/live/rows.ts` that maps a row to the domain model in both directions (snake_case
+columns derived from the field names, NULL to absent, JSON columns, millis to DateTime). `SqlSchema`
+decodes every query result straight to domain models. A task's `dependsOn` and `pr` come from
+computed columns (`TASK_COLUMNS`). The tables are plain DDL in `state/live/migrations.ts`, run by
+`SqliteMigrator`. A test checks that each table has exactly the columns of its schema.
+
+The code uses pure Effect, not Drizzle: `@effect/sql-drizzle` is Effect 3 only, and drizzle-kit would
+add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateStoreSqlite`.
+
+- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured` (JSON), `locked_at`.
+- `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`), `text`, `at`. The refinement chat.
+- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `note`.
+- `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.derive`.
+- `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`, `answer`.
+- `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers refuse UPDATE and DELETE. Only `ProjectRegistry.forget` deletes rows, for the whole project in one transaction. `history` is a record for people, not a source of state.
+- `projects`, `device`, `forge`, `file_secrets_consent`, `agents`: see above.
+
+One write path: `ProjectStateStore.apply(project, change, actor)` runs one transaction. It checks the
+change against the current rows, updates the tables, and appends one `history` row. A crash leaves
+all or nothing. `ProjectStateStore.transaction` groups several changes (a plan).
+
+```mermaid
+sequenceDiagram
+  participant U as Use case
+  participant S as ProjectStateStore
+  U->>S: apply(project, change, actor)
+  S->>S: BEGIN
+  S->>S: check rows (claim, cycle, final status)
+  S->>S: update tables
+  S->>S: insert history row
+  S->>S: COMMIT
+```
+
+Migrations run when the daemon starts. Before a migration, the store copies the file to
+`agent-os.sqlite.before-<version>`. That is the only backup. Restore is a manual file copy.
+
+## Changes (`domain/Changes.ts`)
+
+| Group       | Changes                                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| Requirement | `requirement.created`, `requirement.message`, `requirement.shaped`, `requirement.locked`                  |
+| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                       |
+| Planning    | `task.planned`, `task.edge.added`                                                                         |
+| Execution   | `task.claimed` (holder, lease; attempts + 1), `task.released` (back to planned, optional note)            |
+| Result      | `task.verified`, `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed` |
+| Change      | `task.discarded`                                                                                          |
+
+The execution, result and change groups are in the schema and the store. No use case applies them yet.
+
+## Task status
+
+```mermaid
+stateDiagram-v2
+  [*] --> planned: task.planned
+  planned --> claimed: task.claimed
+  claimed --> planned: task.released
+  claimed --> running: agent started
+  running --> planned: task.released
+  running --> verified: task.verified
+  verified --> in_review: pr.linked
+  running --> done: task.done (no change)
+  running --> failed: task.failed
+  in_review --> done: task.done (merged)
+  planned --> discarded: task.discarded
+  done --> [*]
+  failed --> [*]
+  discarded --> [*]
+```
+
+Any open status goes to `failed` or `discarded`. `done`, `failed` and `discarded` are final:
+`apply` refuses any change to them (`InvalidChange`). The status says why a task ended; there is no
+reason enum. `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
+done, and no open discussion names it.
+
+## Requirement status
+
+The store derives the status each time a change touches the requirement (`refreshRequirement`).
+
+| Status    | When                                                                  |
+| --------- | --------------------------------------------------------------------- |
+| `draft`   | Created; in refinement. The chat and the structured form can change   |
+| `blocked` | A discussion about it is open (nothing opens one now)                 |
+| `locked`  | The user locked it. The structured form is fixed. No tasks yet        |
+| `planned` | Has tasks, and at least one is not final                              |
+| `done`    | Every task is `done`                                                  |
+| `failed`  | A task failed. This happens at once, also while other tasks still run |
+
+## Interfaces
+
+`ProjectStateStore` is one service: `apply`, `transaction`, `claim`, `heartbeat`, `expireStale`, and
+reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`, `history`). Errors:
+`StateError`; `ChangeError` = `InvalidChange | CycleDetected | StateError`.
+
+## Forgetting a project
+
+`agent-os init` writes nothing in the repo clone. The project record (ID, repo path, forge repo,
+clone URL) is a row of `projects`. A command run in a repo finds its project by repo path, then by
+the `agent-os` remote URL if the clone moved. `agent-os projects forget` calls
+`ProjectRegistry.forget`: one transaction deletes the record and all rows of the project, history
+included. `init --forge-repo <name>` brings the project back with a new ID.
+
+## Product effects
+
+| Area                          | Behaviour                                                             |
+| ----------------------------- | --------------------------------------------------------------------- |
+| Where people see tasks        | Agent OS CLI now, local GUI later. The forge shows code and PRs only. |
+| Where people answer questions | `agent-os discuss`                                                    |
+| Where people review results   | The PR in the forge                                                   |
+| Offline use                   | Full, except opening PRs and seeing merges                            |
+| The repo clone                | Holds nothing of Agent OS but the `agent-os` remote                   |
+| Other forges                  | A small adapter: repo, push, PRs                                      |

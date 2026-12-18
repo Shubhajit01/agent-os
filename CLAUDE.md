@@ -5,7 +5,7 @@
 - Effect 4 is newer than most training data. Check `node_modules/effect/dist/*.d.ts` for the API.
   Example: `Schema.TaggedError`, `Schema.Literals([...])`, `Schema.DateTimeUtcFromString`, `Config.String`.
 - Workflow: domain first. Write service interfaces, get owner approval, then write Layers.
-  Do not write live Layers without approval. Read docs/daemon-plan.md first.
+  Do not write live Layers without approval. Read docs/overview.md first; plans are in docs/plans.
 - Layout: feature folders; interfaces at the feature root, live Layers in `live/`, tests next to
   the code, other features only through `index.ts`. Read docs/folder-layout.md before adding files.
 - Checks: `bun run check` and `bun test` must pass.

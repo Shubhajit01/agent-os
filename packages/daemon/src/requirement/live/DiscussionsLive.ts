@@ -5,7 +5,7 @@ import { ProjectStateStore } from "../../state/index.ts"
 import { Discussions } from "../Discussions.ts"
 
 /**
- * `Discussions` on the Core state. Flow 5c in docs/slice5-requirements.md.
+ * `Discussions` on the Core state. Flow in docs/requirements.md.
  * Needs `ProjectStateStore` and `DeviceIdentity`.
  */
 export const DiscussionsLive = Layer.effect(

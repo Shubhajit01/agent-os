@@ -8,7 +8,7 @@ Coding agents on this device and the one port to them: ACP when the agent speaks
 - `RunLog`: local run logs (slice 6).
 - `AgentHandlers.ts`: handlers for `agent.*` RPCs (errors to `ApiError`, with the install command).
 
-- Slice: 4 (`RunLog`: 6). Plans: [docs/slice4-agents.md](../../../../docs/slice4-agents.md), [docs/agent-drivers.md](../../../../docs/agent-drivers.md).
+- Docs: [docs/agents.md](../../../../docs/agents.md).
 - Live: `AgentRuntimeAcp`, `AgentsSqlite`, wired in `PlatformLive`; the Unix socket server serves `AgentRpcs`.
 - Writes to disk: `AgentsSqlite` writes the `agents` rows of `agent-os.sqlite` (migrations `3_agents`, `4_agent_drivers`). `AgentRuntimeAcp` writes nothing; the agent itself works in its `cwd`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

@@ -11,7 +11,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
 // Slice 5b: a draft requirement is shaped in a chat with an agent, then locked
-// (docs/requirement-refinement.md).
+// (docs/requirements.md).
 
 export const RequirementRefinementRpcs = RpcGroup.make(
   /**

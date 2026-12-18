@@ -44,7 +44,7 @@ export class PlanInProgress extends Schema.TaggedError<PlanInProgress>()("PlanIn
 
 /**
  * The planning agent's tasks break a rule of the task graph model (V1 to V7 in
- * docs/task-graph.md): two providers of a contract, a need nobody provides (with close names),
+ * docs/planning.md): two providers of a contract, a need nobody provides (with close names),
  * a cycle, an empty footprint, a bad path, or no tasks or too many. Nothing is stored.
  */
 export class InvalidPlan extends Schema.TaggedError<InvalidPlan>()("InvalidPlan", {

@@ -22,7 +22,7 @@ import type { StateError } from "./Errors.ts"
 
 /**
  * The Core state: plain tables in one SQLite file for all projects, `~/.agent-os/agent-os.sqlite`
- * (docs/core-state.md). Each row has a `project_id`. Tables: `requirements`,
+ * (docs/state.md). Each row has a `project_id`. Tables: `requirements`,
  * `requirement_messages` (the refinement chat), `tasks` (status,
  * claim, attempts, PR and note are columns), `edges`, `discussions`, and the append-only
  * `history`. One service with plain functions, not one service per table.

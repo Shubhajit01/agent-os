@@ -56,7 +56,7 @@ export const planningPrompt = (requirement: Requirement, openWork: OpenWork): st
 /**
  * The live `Planner`: one `read-only` agent session in the repo, one prompt with
  * `outputSchema` = `PlanAnswer`, then `TaskGraph.derive` with the open tasks and the folders
- * that exist in the repo (docs/task-graph.md). Needs `AgentRuntime` and `FileSystem`.
+ * that exist in the repo (docs/planning.md). Needs `AgentRuntime` and `FileSystem`.
  */
 export const PlannerAgent = Layer.effect(
   Planner,

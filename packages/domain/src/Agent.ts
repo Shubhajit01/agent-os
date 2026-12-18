@@ -5,7 +5,7 @@ import { AgentId } from "./Ids.ts"
  * Coding agents on this device (journey step 5, slice 4). Agent OS has one interface to every
  * agent (`AgentRuntime` in the daemon) and one driver per way to reach an agent. Rule (owner,
  * 2026-12-16): ACP when the agent speaks ACP itself; else the vendor's official SDK.
- * Plan: docs/agent-drivers.md.
+ * Docs: docs/agents.md.
  */
 
 /** The name the user gives an agent, such as `claude`: lower case, digits and `-`. */
@@ -60,7 +60,7 @@ export const AGENT_PRESETS: Readonly<
 
 /**
  * What an agent may do in its working folder during a session. Each driver maps it to the
- * agent's own controls (docs/agent-drivers.md, "Access"). No network for the agent's tools in
+ * agent's own controls (docs/agents.md, "The interface"). No network for the agent's tools in
  * either level.
  * - `read-only`: read and search files (the compile step).
  * - `workspace-write`: also edit files and run commands in the working folder (a task run).

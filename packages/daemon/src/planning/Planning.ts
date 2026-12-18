@@ -20,7 +20,7 @@ import type { ChangeError, StateError } from "../state/index.ts"
 /**
  * Plans a locked requirement into tasks (`agent-os req plan`, `agent-os tasks`). Use case
  * over `Projects`, `Agents`, `Planner`, `IdGenerator` and `ProjectStateStore`.
- * Flows: docs/slice6-planning.md.
+ * Flows: docs/planning.md.
  */
 export class Planning extends Context.Service<
   Planning,

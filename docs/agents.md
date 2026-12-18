@@ -1,0 +1,148 @@
+# Agents
+
+Agent OS has one interface to coding agents: `AgentRuntime` (daemon, `agent/`). Every use case
+calls only this interface. Behind it, one driver serves each way to reach an agent. Today the only
+driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor SDKs are planned:
+[plans/agent-sdk-drivers.md](plans/agent-sdk-drivers.md).
+
+## What the user does
+
+| Command                                     | RPC             | What happens                                                       |
+| ------------------------------------------- | --------------- | ------------------------------------------------------------------ |
+| `agent-os agent add claude`                 | `agent.add`     | Starts `claude-agent-acp`, ACP `initialize`, saves the agent       |
+| `agent-os agent add codex`                  | `agent.add`     | Same with `codex-acp`                                              |
+| `agent-os agent add <name> --command <cmd>` | `agent.add`     | Any ACP adapter; arguments after `--`                              |
+| `agent-os agent list`                       | `agent.list`    | Table: name, default, launch, adapter version                      |
+| `agent-os agent remove <name>`              | `agent.remove`  | Deletes the row; the oldest agent left becomes the default, if any |
+| `agent-os doctor`                           | `daemon.doctor` | Looks for `claude-agent-acp` and `codex-acp`                       |
+
+The user installs the adapter (`npm i -g @agentclientprotocol/claude-agent-acp`) and logs in with
+the agent's own tool. Agent OS does not install adapters and never holds the agent's login or API
+key. When the adapter is missing, the CLI prints the install command.
+
+Agents are device data, not project data: the same agents serve every project on the device.
+The first agent added is the default. When it is removed, the oldest one left becomes the default.
+
+## Where data lives
+
+| Data                  | Place                                               | Written by     |
+| --------------------- | --------------------------------------------------- | -------------- |
+| Agent rows            | `agents` table of `~/.agent-os/agent-os.sqlite`     | `AgentsSqlite` |
+| Agent login, API keys | The agent's own place (such as `~/.claude`), not us | The agent      |
+
+The `agents` table has `id`, `name` (unique), `launch` (JSON of `AgentLaunch`), `protocol_version`,
+`adapter_name`, `adapter_version`, `added_at`, `is_default`. The row schema is the domain `Agent`.
+Nothing is written in the repo clone.
+
+## The interface
+
+```ts
+AgentLaunch = Acp { command, args } | ClaudeAgentSdk {} | CodexSdk {}   // domain, tagged union
+AgentAccess = "read-only" | "workspace-write"                           // domain
+
+AgentRuntime.handshake(launch)                  -> AgentHandshake
+AgentRuntime.open({ launch, cwd, access })      -> AgentSession   (lives in a Scope)
+AgentSession.prompt(text, { outputSchema? })    -> Stream<AgentUpdate>, last = TurnEnded
+TurnEnded { stopReason, result? }   // result: the final answer; JSON text with outputSchema
+```
+
+`AgentUpdate` is a tagged union. The last update of a turn is `TurnEnded`. Because the interface is
+the same for every driver, use cases do not know which driver runs.
+
+| Use case                      | Calls                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| `agent add` (check the agent) | `handshake(launch)`                                                               |
+| Refine a requirement          | `open` with `read-only`; `prompt(text, { outputSchema })`; decode `result`        |
+| Plan a requirement            | The same, in the repo folder                                                      |
+| Stop a run                    | Interrupt the stream (cancel the turn); close the scope (stop the agent)          |
+| Not logged in                 | `AgentAuthRequired` from `open` or the first `prompt`; the CLI says how to log in |
+
+Access has two levels, and no network in either. `read-only` allows tool kinds `read`, `search` and
+`think`. `workspace-write` also allows `edit`, `delete`, `move` and `execute`. The kind `fetch` is
+always denied.
+
+Errors (`agent/Errors.ts`): `AgentNotFound`, `AgentAlreadyExists`, `AgentStartError` (with the npm
+package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`).
+
+## ACP driver rules (`AgentRuntimeAcp`)
+
+- The adapter is a child process (Effect `ChildProcessSpawner`), ndjson over stdio, through the SDK's `ndJsonStream` and client app. The SDK stays behind the `AgentRuntime` interface.
+- Agent OS speaks ACP 1 (`PROTOCOL_VERSION`). Another version in the answer gives `AgentProtocolError`.
+- No client capabilities (`fs`, `terminal`): the agent reads and writes files itself in `cwd`. Each tool call it wants to run is checked against the session's `access`. The answer is the agent's `allow_once` or `reject_once` option. Never `allow_always`.
+- The child gets the daemon's environment (the agent finds the user's login) and nothing from the `SecretStore`. Stderr goes to `daemon.log`. Its last lines go into `AgentStartError`.
+- Time limits: 30 s for `initialize` (a first `npx` run is slow), 30 s for `session/new`. A prompt turn has no limit here: the caller sets it.
+- ACP has no structured output. The driver asks for JSON only in the prompt, removes a code fence, and puts the text in `result`. The caller decodes it and fails on bad JSON.
+- Closing the scope of `open` sends `session/cancel` if a turn runs, then stops the process.
+- The handshake is `initialize` only. A missing login shows at first use as `AgentAuthRequired`, because `session/new` needs a folder and Agent OS writes nothing in a clone.
+
+## Flows
+
+### Add an agent
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant A as Agents
+  participant R as AgentRuntime
+  participant P as claude-agent-acp
+  participant S as agent-os.sqlite
+  U->>CLI: agent-os agent add claude
+  CLI->>D: agent.add name claude
+  D->>A: Agents.add
+  A->>S: name taken?
+  alt taken
+    A-->>D: AgentAlreadyExists
+  end
+  A->>A: no launch: AGENT_PRESETS.claude, else AgentStartError
+  A->>R: AgentRuntime.handshake launch
+  R->>P: spawn, ACP initialize protocolVersion 1, no client capabilities
+  alt not on PATH, exits, or 30 s pass
+    R-->>A: AgentStartError with install package
+  end
+  P-->>R: protocolVersion 1, agentInfo name and version
+  R->>P: stop the process
+  A->>S: IdGenerator.make agent, insert row, isDefault when it is the first
+  A-->>D: Agent
+  CLI-->>U: Added claude (claude-agent-acp 0.118.0, ACP 1), default agent
+```
+
+### List and remove agents
+
+`agent.list` selects the `agents` rows, oldest first. `agent.remove` runs one transaction: it deletes
+the row, and if that row was the default, the oldest agent left becomes the default. No such agent
+gives `AgentNotFound`.
+
+### Use an agent
+
+```mermaid
+sequenceDiagram
+  participant J as Use case (refinement, planning)
+  participant A as Agents
+  participant R as AgentRuntime
+  participant P as ACP adapter
+  J->>A: Agents.default
+  alt no agent
+    A-->>J: AgentNotFound: the user runs agent-os agent add claude
+  end
+  J->>R: AgentRuntime.open launch, cwd, access (in a scope)
+  R->>P: spawn, initialize, session/new cwd
+  alt not logged in
+    P-->>R: auth_required
+    R-->>J: AgentAuthRequired
+  end
+  J->>R: session.prompt text, outputSchema
+  loop each session/update
+    P-->>R: agent_message_chunk, tool_call, plan, ...
+    R-->>J: AgentUpdate
+    opt session/request_permission
+      P->>R: tool kind, title
+      R->>R: allowed by access?
+      R-->>P: allow_once or reject_once
+    end
+  end
+  P-->>R: prompt answer with stopReason
+  R-->>J: TurnEnded stopReason, result
+  J->>R: close the scope: cancel if a turn runs, stop the process
+```

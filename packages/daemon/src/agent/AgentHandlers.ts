@@ -15,7 +15,7 @@ export const toAgentApiError = (e: TaggedFailure) => {
 }
 
 /**
- * Handlers for `agent.*` (flows 4a and 4b in docs/slice4-agents.md). Transport-free: every
+ * Handlers for `agent.*` (docs/agents.md). Transport-free: every
  * server Layer shares them.
  */
 export const AgentHandlersLive = AgentRpcs.toLayer(

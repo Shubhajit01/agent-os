@@ -25,7 +25,7 @@ export interface AgentSession {
 }
 
 /**
- * The one port to coding agents. Each `AgentLaunch` case has a driver (docs/agent-drivers.md):
+ * The one port to coding agents. Each `AgentLaunch` case has a driver (docs/agents.md):
  * `Acp` (`AgentRuntimeAcp`, `@agentclientprotocol/sdk`), `ClaudeAgentSdk`
  * (`@anthropic-ai/claude-agent-sdk`) and `CodexSdk` (`@openai/codex-sdk`). The live Layer
  * `AgentRuntimeLive` sends each call to the driver of `launch._tag`. Rule: ACP when the agent

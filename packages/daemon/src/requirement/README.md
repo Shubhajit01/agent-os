@@ -10,8 +10,7 @@ Requirements, their refinement chat, and the questions about them.
 - `RequirementHandlers.ts`: handlers for `RequirementRpcs` (transport-free).
 - `RequirementRefinementHandlers.ts`: handlers for `RequirementRefinementRpcs` (transport-free).
 
-- Slice: 5 and 5b. Plans: [docs/slice5-requirements.md](../../../../docs/slice5-requirements.md),
-  [docs/requirement-refinement.md](../../../../docs/requirement-refinement.md).
+- Docs: [docs/requirements.md](../../../../docs/requirements.md).
 - Live: `RequirementsLive`, `DiscussionsLive` (`live/`), on `ProjectStateStore`, wired in
   `PlatformLive`; `RequirementRefinementLive` (one `read-only` agent session per turn); the Unix socket server serves `RequirementRpcs` and
   `RequirementRefinementRpcs`.

@@ -3,9 +3,9 @@
 Requirements in, software out. A local daemon compiles requirements into a task graph and
 runs coding agents (over ACP) on it. The daemon keeps Core state (tasks, questions, claims) in a
 one local SQLite file (`~/.agent-os/agent-os.sqlite`, plain tables); a forge (Phase 1: a local Gitea) keeps the code and the PRs. See
-[docs/core-state.md](docs/core-state.md).
+[docs/state.md](docs/state.md).
 
-Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md).
+Knowledge base (how it works), and plans (what is next): [docs/README.md](docs/README.md).
 
 ## Status
 
@@ -15,9 +15,10 @@ Plan, user journey, flows and slices: [docs/daemon-plan.md](docs/daemon-plan.md)
 | 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent     |
 | 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                              |
 | 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                           |
-| 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter). SDK drivers wait for approval        |
+| 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter). SDK drivers are planned              |
 | 5. Requirements     | Done: `req add/list/show`, `discuss`, `discuss answer`. 5b: `req add` chats with an agent, `req chat/log/lock` |
-| 6 to 9              | Interfaces only (see the plan)                                                                                 |
+| 6a. Planning        | Done: `req plan <id>`, `tasks`                                                                                 |
+| 6b to 9             | Interfaces only (see [docs/plans](docs/plans/README.md))                                                       |
 
 ## Use the CLI
 
@@ -46,7 +47,7 @@ bun apps/cli/src/main.ts daemon run      # foreground, for debugging
 gives `apps/cli/dist/agent-os`.
 
 Agent OS never writes to your home folder without consent: only `setup` makes `~/.agent-os`,
-and every write is checked by the device guard (see "Device guard" in the plan).
+and every write is checked by the device guard (see "Device guard" in [docs/overview.md](docs/overview.md)).
 
 ## Repository layout
 
@@ -60,7 +61,7 @@ Code is grouped by feature. Rules and the shape of a feature folder: [docs/folde
 | `packages/gitea-client` | Typed Gitea API client, generated from Gitea's OpenAPI file (see below).               |
 | `apps/cli`              | The `agent-os` command (`effect/cli`), one file per command in `commands/`.            |
 | `lint`                  | Biome GritQL rules from past lessons, with tests.                                      |
-| `docs/daemon-plan.md`   | User journey, use-case flows with the APIs they call, modules, slices.                 |
+| `docs`                  | Knowledge base: architecture, state, flows. `docs/plans` holds work not built yet.     |
 
 ### Gitea client
 

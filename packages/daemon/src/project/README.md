@@ -11,8 +11,7 @@ Projects on this device: `agent-os init`, the project list, forget.
 - `ProjectHandlers.ts`: handlers for `project.*` RPCs (transport-free).
 - `live/`: `ProjectsLive`, `ProjectRegistrySqlite`, and `ProjectLive` (wired on `GitCli`).
 
-- Slice: 3 part 1. The Core state adds no step to `init`. Plan:
-  [docs/daemon-plan.md](../../../../docs/daemon-plan.md), "Slice 3 part 1: init a project".
+- Docs: [docs/projects.md](../../../../docs/projects.md).
 - Writes to disk: only through SQLite: `ProjectRegistrySqlite` writes the `projects` table
   (`StateDatabaseSqlite` checks `DeviceGuard.allowWrite` when it opens the file).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

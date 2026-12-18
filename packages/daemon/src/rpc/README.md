@@ -5,6 +5,6 @@ Transports for the daemon's local API. Handlers are not here: they stay in their
 - `DaemonClient`: the client interface the CLI uses.
 - `DaemonClientUnixSocket`, `DaemonServerUnixSocket`: Unix socket (CLI). Later: `...WebSocket` (local GUI), `...WebRtc` (Phase 2).
 
-- Slice: 1. Plan: [docs/daemon-plan.md](../../../../docs/daemon-plan.md).
+- Docs: [docs/overview.md](../../../../docs/overview.md).
 - Writes to disk: No.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

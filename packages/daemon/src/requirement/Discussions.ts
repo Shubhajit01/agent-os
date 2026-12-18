@@ -13,7 +13,7 @@ import type { ChangeError, StateError } from "../state/index.ts"
  * Use case over `ProjectStateStore`. People answer in Agent OS (CLI, later the GUI), not in the
  * forge. Only the compile step opens a discussion (`discussion.opened`, a later part of
  * slice 5); people never open one. An open discussion blocks the tasks it names (invariant 8)
- * and keeps its requirement `blocked`. Flows: docs/slice5-requirements.md.
+ * and keeps its requirement `blocked`. Flows: docs/requirements.md.
  */
 export class Discussions extends Context.Service<
   Discussions,

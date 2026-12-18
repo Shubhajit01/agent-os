@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Step 5: agent (slice 4, docs/slice4-agents.md). Agents are device data: no project.
+// Step 5: agent (slice 4, docs/agents.md). Agents are device data: no project.
 export const AgentRpcs = RpcGroup.make(
   Rpc.make("agent.add", {
     /** No `launch`: the preset of the name (`claude`, `codex`). */
