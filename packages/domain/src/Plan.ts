@@ -10,19 +10,20 @@ export const PlanTaskKey = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-
 )
 export type PlanTaskKey = typeof PlanTaskKey.Type
 
-/** One task of a plan draft: the spec and the keys of the tasks it waits for. */
+/**
+ * One task of a plan draft: a key and the spec with its facts. No edges: code derives them
+ * from the facts (`TaskGraph.derive`).
+ */
 export const PlanDraftTask = Schema.Struct({
   key: PlanTaskKey,
   ...TaskSpec.fields,
-  dependsOn: Schema.Array(PlanTaskKey),
 })
 export type PlanDraftTask = typeof PlanDraftTask.Type
 
 /**
- * A task DAG for one locked requirement, from the planning agent. It is also the
- * `outputSchema` of the planning prompt. Flat: tasks and dependencies only, no parent tasks
- * (owner decision 3). The schema checks the size; `Planner` checks the keys and that there is
- * no cycle (`InvalidPlan`).
+ * The tasks of one locked requirement, from the planning agent, with their facts. Flat: no
+ * parent tasks. The schema checks the size; `TaskGraph.derive` checks the rest (V1 to V7) and
+ * makes the edges (`InvalidPlan`).
  */
 export const PlanDraft = Schema.Struct({
   tasks: Schema.Array(PlanDraftTask).check(

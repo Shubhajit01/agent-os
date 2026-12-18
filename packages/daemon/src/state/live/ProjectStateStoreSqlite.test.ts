@@ -9,6 +9,7 @@ import type {
   DeviceId,
   DiscussionId,
   ProjectId,
+  RepoPath,
   RequirementId,
   RequirementMessageText,
   RequirementText,
@@ -54,7 +55,16 @@ const D = `dsc_${ulid(1)}` as DiscussionId
 const DEVICE = `dmn_${ulid(9)}` as DeviceId
 const me: Actor = { kind: "daemon", id: DEVICE }
 const v = (n: number) => n as RequirementVersion
-const spec = { title: "Do it", instructions: "", acceptanceCriteria: [] }
+const spec = {
+  title: "Do it",
+  instructions: "",
+  acceptanceCriteria: [],
+  provides: [],
+  needs: [],
+  uses: [],
+  alters: [],
+  writes: ["README.md" as RepoPath],
+}
 
 const guardLayer = DeviceGuardLive.pipe(
   Layer.provide(

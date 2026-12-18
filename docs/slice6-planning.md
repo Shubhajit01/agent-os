@@ -1,6 +1,6 @@
 # Slice 6: plan and run tasks
 
-Status: 6a interfaces in review (2026-12-17). No live Layers yet. The owner decisions below are the recommended answers until the owner confirms them.
+Status: 6a decisions confirmed by the owner (2026-12-17). The task graph model v2 ([task-graph.md](task-graph.md)) is approved (2026-12-18): the agent gives facts per task, code derives the edges. No live Layers yet.
 
 Goal: a `locked` requirement becomes a task DAG (slice 6a), and the daemon runs the ready tasks
 with an agent (slice 6b). The `Reconciler` (PRs, merges) stays in slice 7.
@@ -19,13 +19,14 @@ gives 6a in full and 6b as an outline.
 
 ### 6a PRs (each on its own branch from `main`)
 
-| #   | PR                                                                                                           | Depends on |
-| --- | ------------------------------------------------------------------------------------------------------------ | ---------- |
-| 1   | Interfaces: domain schemas and errors, `Planner`, `Planning`, `PlanningRpcs` (not served), Store check, docs | none       |
-| 2   | `PlannerAgent`: the live `Planner` (prompt, decode, DAG checks), fake `AgentRuntime`                         | 1          |
-| 3   | `PlanningLive`: the use case, fake `Planner`                                                                 | 1          |
-| 4   | Handlers, serve `PlanningRpcs`, `DaemonClient` calls, e2e test                                               | 2, 3       |
-| 5   | CLI: `req plan <id>`, `tasks`                                                                                | 4          |
+| #   | PR                                                                                                                           | Depends on |
+| --- | ---------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1   | Interfaces: domain schemas and errors, `Planner`, `Planning`, `PlanningRpcs` (not served), Store check, docs (merged, PR 73) | none       |
+| 1.1 | Task graph model: `TaskSpec` facts, `Contract`, `RepoPath`, `TaskGraph`, `Planner` open work, `PlanInProgress`               | 1          |
+| 2   | `PlannerAgent`: the live `Planner` (prompt with facts and open work, `TaskGraph.derive`), fake `AgentRuntime`                | 1.1        |
+| 3   | `PlanningLive`: the use case (open work, derived edges, lock per project), fake `Planner`                                    | 1.1        |
+| 4   | Handlers, serve `PlanningRpcs`, `DaemonClient` calls, e2e test                                                               | 2, 3       |
+| 5   | CLI: `req plan <id>`, `tasks`                                                                                                | 4          |
 
 PRs 2 and 3 can go in parallel.
 
@@ -53,16 +54,18 @@ sequenceDiagram
   U->>CLI: req plan req_...
   CLI->>D: requirement.plan project, requirement
   D->>P: Planning.plan
+  P->>P: lock the project, else PlanInProgress
   P->>S: requirement: locked? else RequirementNotLocked
+  P->>S: open work: unfinished tasks, locked requirements not planned
   P->>A: Agents.default, else AgentNotFound
-  P->>PL: Planner.plan launch, repo, requirement text + structured form
+  P->>PL: Planner.plan launch, repo, requirement, open work
   PL->>R: open cwd = repo, access read-only
-  PL->>R: prompt: instructions + requirement, outputSchema = PlanDraft
+  PL->>R: prompt: instructions + requirement + open contracts, outputSchema = PlanDraft
   R-->>PL: TurnEnded.result JSON
-  PL->>PL: decode PlanDraft, check keys, deps, no cycle, 1..30 tasks, else InvalidPlan
+  PL->>PL: decode PlanDraft (facts per task), TaskGraph.derive: V1 to V7, else InvalidPlan
   PL-->>P: PlanDraft (local keys, no IDs)
   P->>I: make tsk id per key
-  P->>S: transaction: task.planned per task, task.edge.added per dependency
+  P->>S: transaction: locked again, TaskGraph.derive again (V1), task.planned per task, task.edge.added per derived edge
   Note over S: requirement status becomes planned
   P-->>D: tasks
   D-->>CLI: Array of Task
@@ -87,13 +90,13 @@ Schema is the single source of truth; every TS type comes from a Schema.
 
 ### Domain
 
-| Item                   | Change                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| `PlanDraftTask`        | New: `key` (local, such as `t1`), `title`, `instructions`, `acceptanceCriteria`, `dependsOn` (keys) |
-| `PlanDraft`            | New: `{ tasks: PlanDraftTask[] }`. The `outputSchema` of the planning turn                          |
-| `RequirementNotLocked` | New error: `{ requirement, status }`. Only a `locked` requirement is planned                        |
-| `InvalidPlan`          | New error: `{ reason }`. Duplicate key, unknown dependency, cycle, no tasks, too many tasks         |
-| `Task.parent`          | Stays in the schema; 6a does not set it (flat DAG, decision 3)                                      |
+| Item                   | Change                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| `PlanDraftTask`        | New: `key` (local, such as `t1`) and the `TaskSpec` with its facts (6a.1: no `dependsOn`)   |
+| `PlanDraft`            | New: `{ tasks: PlanDraftTask[] }`. The `outputSchema` of the planning turn                  |
+| `RequirementNotLocked` | New error: `{ requirement, status }`. Only a `locked` requirement is planned                |
+| `InvalidPlan`          | New error: `{ reason }`. Duplicate key, unknown dependency, cycle, no tasks, too many tasks |
+| `Task.parent`          | Stays in the schema; 6a does not set it (flat DAG, decision 3)                              |
 
 ### Store (`ProjectStateStore`)
 
@@ -120,14 +123,15 @@ No migration: the tables are there since slice 3.
 
 ## 6a decisions for the owner
 
-| #   | Question                                    | Recommended                                                                                      |
-| --- | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 1   | When is a requirement planned?              | The user runs `req plan <id>`. No automatic plan on lock. Simple, and the user controls the cost |
-| 2   | What does the planning agent get?           | The requirement text and the structured form, and read-only access to the repo. Not the chat     |
-| 3   | Flat DAG or parent tasks?                   | Flat: tasks and dependencies only. `parent` stays unused                                         |
-| 4   | Limit on tasks per plan                     | 1 to 30. More is `InvalidPlan`                                                                   |
-| 5   | Plan again (`req plan` on a `planned` one)? | Refused (`RequirementNotLocked`). A change is a new requirement; clean-up is slice 8             |
-| 6   | Show the plan before it is stored?          | No. Stored at once; tasks run only when 6b exists. A review step can come with the GUI           |
+| #   | Question                                    | Recommended                                                                                           |
+| --- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1   | When is a requirement planned?              | The user runs `req plan <id>`. No automatic plan on lock. Simple, and the user controls the cost      |
+| 2   | What does the planning agent get?           | The requirement text and the structured form, and read-only access to the repo. Not the chat          |
+| 3   | Flat DAG or parent tasks?                   | Flat: tasks and derived dependencies only. `parent` stays unused                                      |
+| 4   | Limit on tasks per plan                     | 1 to 30. More is `InvalidPlan`                                                                        |
+| 5   | Plan again (`req plan` on a `planned` one)? | Refused (`RequirementNotLocked`). A change is a new requirement; clean-up is slice 8                  |
+| 6   | Show the plan before it is stored?          | No. Stored at once; tasks run only when 6b exists. A review step can come with the GUI                |
+| 7   | Two plans at once?                          | No: one plan per project at a time (`PlanInProgress`); see [task-graph.md](task-graph.md), decision 3 |
 
 ## 6b outline (own plan later)
 
