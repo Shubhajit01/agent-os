@@ -12,6 +12,7 @@ import { Console, Effect, Schema } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
+import { taskLine } from "./Tasks.ts"
 
 const line = (r: Requirement) => `${r.id}  ${r.status}  v${r.version}  ${r.text}`
 
@@ -127,6 +128,25 @@ const lock = Command.make("lock", { id: Argument.String("id") }, ({ id }) =>
   ),
 ).pipe(Command.withDescription("Lock a draft requirement that has a structured form."))
 
+// agent-os req plan <id>
+const plan = Command.make("plan", { id: Argument.String("id") }, ({ id }) =>
+  withExplain(
+    Effect.gen(function* () {
+      const valid = yield* requirementId(id)
+      yield* Console.error("The agent is planning. This can take some minutes.")
+      const tasks = yield* (yield* DaemonClient).requirementPlan(yield* currentProject, valid)
+      yield* Console.log(
+        [
+          `Planned ${valid}: ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}.`,
+          ...tasks.map(taskLine),
+          "",
+          "See all tasks: agent-os tasks",
+        ].join("\n"),
+      )
+    }),
+  ),
+).pipe(Command.withDescription("Let the agent plan a locked requirement into tasks."))
+
 const list = Effect.gen(function* () {
   const project = yield* currentProject
   const all = yield* (yield* DaemonClient).requirementList(project)
@@ -175,6 +195,8 @@ const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
 
 // agent-os req: the list
 export const req = Command.make("req", {}, () => withExplain(list)).pipe(
-  Command.withDescription("Add, refine, lock, list and show the requirements of this project."),
-  Command.withSubcommands([add, chat, log, lock, listCommand, show]),
+  Command.withDescription(
+    "Add, refine, lock, plan, list and show the requirements of this project.",
+  ),
+  Command.withSubcommands([add, chat, log, lock, plan, listCommand, show]),
 )

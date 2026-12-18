@@ -68,6 +68,14 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return 'This requirement is locked: it never changes. For a change, add a new requirement: agent-os req add "<text>"'
     case "NotStructured":
       return 'The agent has not written the structured form yet. Chat more: agent-os req chat <id> "<text>"'
+    case "RequirementNotLocked":
+      return error.message.includes("status draft")
+        ? "This requirement is a draft. Refine it until it has a structured form, then lock it: agent-os req lock <id>"
+        : 'This requirement has tasks already. For a change, add a new requirement: agent-os req add "<text>"'
+    case "PlanInProgress":
+      return "A plan is running in this project. Wait for it to end, then try again."
+    case "InvalidPlan":
+      return `The agent's plan breaks a rule: ${error.message}\nNothing was saved. Run agent-os req plan <id> again.`
     case "DiscussionNotFound":
       return "No open question with this ID in this project. See: agent-os discuss"
     case "ProjectNotFound":
