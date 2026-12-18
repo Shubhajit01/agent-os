@@ -1,0 +1,98 @@
+import { CONTRACT_KINDS, derive, PlanDraftTask, type Requirement } from "@agent-os/domain"
+import { Effect, FileSystem, Layer, Path, Result, Schema } from "effect"
+import { AgentRuntime, agentJsonTurn } from "../../agent/index.ts"
+import { type OpenWork, Planner } from "../Planner.ts"
+
+/**
+ * The agent's answer: `PlanDraft` without its size check, so that no tasks or too many is an
+ * `InvalidPlan` from `TaskGraph.derive` (a plan problem), not an `AgentProtocolError`.
+ */
+export const PlanAnswer = Schema.Struct({ tasks: Schema.Array(PlanDraftTask) })
+
+/**
+ * The prompt of the planning turn: the instructions (facts per task, not edges), the locked
+ * requirement (text and structured form; not the chat) and the open work of the project.
+ */
+export const planningPrompt = (requirement: Requirement, openWork: OpenWork): string => {
+  const openContracts = [...new Set(openWork.tasks.flatMap((t) => t.spec.provides))].sort()
+  return [
+    "You plan the work for one software requirement in the repository in your working folder.",
+    "Read the code to plan well. Do not change any file.",
+    "Split the work into small tasks. Each task is done by a coding agent in one session and",
+    "gives one pull request. Use as few tasks as the work needs (at most 30).",
+    "Do not give dependencies between tasks: give facts. Code derives the order from them.",
+    `A contract is "kind:name". Kinds: ${CONTRACT_KINDS.join(", ")}. Example: service:RunLog.`,
+    "Answer as JSON with one field, tasks: an array. Each task has:",
+    '- "key": a short unique ID, such as "t1" (lowercase letters, digits, "-" or "_").',
+    '- "title": one line.',
+    '- "instructions": what to change, for the agent that does the task.',
+    '- "acceptanceCriteria": how to know the task is done.',
+    '- "provides": new contracts that this task creates. One task per contract.',
+    '- "needs": new contracts from other tasks (this plan or the open contracts below).',
+    '- "uses": contracts already on the main branch that this task uses.',
+    '- "alters": contracts already on the main branch that this task changes or deletes.',
+    '- "writes": repository paths the task creates, changes, renames (old and new) or deletes.',
+    '  Relative, such as "packages/domain/src/Task.ts". A folder ends with "/" and covers all',
+    "  under it; give a folder only when it is new, or at least 3 levels deep. A task with no",
+    '  file change must provide a "step:" contract.',
+    "",
+    `Requirement: ${requirement.text}`,
+    ...(requirement.structured === undefined
+      ? []
+      : [`Structured form: ${JSON.stringify(requirement.structured)}`]),
+    "",
+    openContracts.length === 0
+      ? "Open contracts from unfinished tasks: none."
+      : `Open contracts from unfinished tasks (you can need them): ${openContracts.join(", ")}`,
+    ...(openWork.requirements.length === 0
+      ? []
+      : [
+          "Other locked requirements, not planned yet (do not do their work):",
+          ...openWork.requirements.map((r) => `- ${r.text}`),
+        ]),
+  ].join("\n")
+}
+
+/**
+ * The live `Planner`: one `read-only` agent session in the repo, one prompt with
+ * `outputSchema` = `PlanAnswer`, then `TaskGraph.derive` with the open tasks and the folders
+ * that exist in the repo (docs/task-graph.md). Needs `AgentRuntime` and `FileSystem`.
+ */
+export const PlannerAgent = Layer.effect(
+  Planner,
+  Effect.gen(function* () {
+    const runtime = yield* AgentRuntime
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    return Planner.of({
+      plan: ({ launch, repo, requirement, openWork }) =>
+        Effect.gen(function* () {
+          const draft = yield* agentJsonTurn({
+            launch,
+            cwd: repo,
+            access: "read-only",
+            prompt: planningPrompt(requirement, openWork),
+            schema: PlanAnswer,
+            what: "a plan",
+          }).pipe(Effect.provideService(AgentRuntime, runtime))
+          const folders = [
+            ...new Set(draft.tasks.flatMap((t) => t.writes.filter((p) => p.endsWith("/")))),
+          ]
+          const existingFolders = new Set<string>()
+          for (const folder of folders) {
+            const there = yield* fs
+              .exists(path.join(repo, folder))
+              .pipe(Effect.orElseSucceed(() => false))
+            if (there) existingFolders.add(folder)
+          }
+          const graph = derive({
+            plan: draft.tasks.map(({ key, ...spec }) => ({ key, spec })),
+            open: openWork.tasks,
+            existingFolders,
+          })
+          if (Result.isFailure(graph)) return yield* graph.failure
+          return draft
+        }),
+    })
+  }),
+)
