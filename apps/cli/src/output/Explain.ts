@@ -76,6 +76,14 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return "A plan is running in this project. Wait for it to end, then try again."
     case "InvalidPlan":
       return `The agent's plan breaks a rule: ${error.message}\nNothing was saved. Run agent-os req plan <id> again.`
+    case "TaskNotFound":
+      return "No task with this ID in this project. See: agent-os tasks"
+    case "InvalidSetting":
+      return `Not a valid value: ${error.message}\nNothing was changed. See: agent-os config`
+    case "ClaimLost":
+      return "This device does not run this task now, so git gets no forge access for it."
+    case "NotTheForge":
+      return `${error.message}. Agent OS gives git access only to the project's own forge.`
     case "DiscussionNotFound":
       return "No open question with this ID in this project. See: agent-os discuss"
     case "ProjectNotFound":

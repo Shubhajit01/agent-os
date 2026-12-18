@@ -1,12 +1,16 @@
 import { Command } from "effect/cli"
 import { agent } from "./commands/Agents.ts"
+import { config } from "./commands/Config.ts"
 import { daemon } from "./commands/Daemon.ts"
 import { discuss } from "./commands/Discuss.ts"
 import { doctor } from "./commands/Doctor.ts"
 import { forge } from "./commands/Forge.ts"
+import { gitCredential } from "./commands/GitCredential.ts"
 import { init } from "./commands/Init.ts"
+import { logs } from "./commands/Logs.ts"
 import { projects } from "./commands/Projects.ts"
 import { req } from "./commands/Requirements.ts"
+import { run } from "./commands/Run.ts"
 import { setup } from "./commands/Setup.ts"
 import { status } from "./commands/Status.ts"
 import { tasks } from "./commands/Tasks.ts"
@@ -23,8 +27,12 @@ export const agentOs = Command.make("agent-os").pipe(
     agent,
     req,
     tasks,
+    run,
+    logs,
     discuss,
+    config,
     status,
     doctor,
+    gitCredential,
   ]),
 )
