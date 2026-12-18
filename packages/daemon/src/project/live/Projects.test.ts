@@ -65,6 +65,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     removeWorktree: () => Effect.die("unused"),
     isClean: () => Effect.die("unused"),
     diffNames: () => Effect.die("unused"),
+    mergeBase: () => Effect.die("unused"),
     log: () => Effect.die("unused"),
     remoteHead: () => Effect.die("unused"),
   })

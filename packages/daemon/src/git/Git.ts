@@ -91,6 +91,8 @@ export class Git extends Context.Service<
       worktree: string,
       base: string,
     ) => Effect.Effect<ReadonlyArray<string>, GitError>
+    /** The best common ancestor of two commits (`git merge-base`). */
+    readonly mergeBase: (repo: string, a: string, b: string) => Effect.Effect<string, GitError>
     /** The commits of `base..HEAD`, oldest first. */
     readonly log: (
       worktree: string,

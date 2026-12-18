@@ -208,6 +208,8 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
             nulList,
           ),
 
+        mergeBase: (repo, a, b) => must(repo, ["merge-base", a, b]),
+
         log: (worktree, base) =>
           Effect.map(
             mustRaw(worktree, [
