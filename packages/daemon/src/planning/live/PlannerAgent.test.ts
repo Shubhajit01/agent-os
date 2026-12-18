@@ -3,24 +3,24 @@ import type {
   AgentAccess,
   AgentLaunch,
   AgentUpdate,
-  PlanTaskKey,
+  OpenNode,
   Requirement,
   RequirementId,
   RequirementText,
   RequirementVersion,
   StopReason,
 } from "@agent-os/domain"
-import { Effect, Exit, Layer, Stream } from "effect"
-import fc from "fast-check"
+import { BunServices } from "@effect/platform-bun"
+import { Effect, Exit, FileSystem, Layer, Stream } from "effect"
 import { AgentRuntime, jsonSchemaOf } from "../../agent/index.ts"
-import { Planner } from "../Planner.ts"
-import { PlanAnswer, PlannerAgent, planDraftProblem } from "./PlannerAgent.ts"
+import { type OpenWork, Planner } from "../Planner.ts"
+import { PlanAnswer, PlannerAgent } from "./PlannerAgent.ts"
 
 const launch: AgentLaunch = { _tag: "Acp", command: "fake-agent", args: [] }
-const requirement: Requirement = {
-  id: `req_01JF${"0".repeat(21)}1` as RequirementId,
+const requirement = (n: number, text: string): Requirement => ({
+  id: `req_01JF${"0".repeat(21)}${n}` as RequirementId,
   version: 1 as RequirementVersion,
-  text: "Add login" as RequirementText,
+  text: text as RequirementText,
   status: "locked",
   structured: {
     goal: "Users log in with an email magic link",
@@ -28,14 +28,29 @@ const requirement: Requirement = {
     constraints: [],
     outOfScope: ["Passwords"],
   },
-}
-const task = (key: string, dependsOn: ReadonlyArray<string> = []) => ({
-  key: key as PlanTaskKey,
+})
+const R = requirement(1, "Add login")
+
+/** A task of the agent's answer. */
+const task = (
+  key: string,
+  facts: { provides?: string[]; needs?: string[]; writes?: string[] } = {},
+) => ({
+  key,
   title: `Task ${key}`,
   instructions: "Do it",
   acceptanceCriteria: ["Done"],
-  dependsOn: dependsOn as ReadonlyArray<PlanTaskKey>,
+  provides: facts.provides ?? [],
+  needs: facts.needs ?? [],
+  uses: [],
+  alters: [],
+  writes: facts.writes ?? [`${key}.ts`],
 })
+
+const { key: _key, ...openSpec } = task("o1", { provides: ["service:RunLog"] })
+/** An unfinished task of another requirement that provides `service:RunLog`. */
+const openTask = { key: "tsk_open", spec: openSpec, dependsOn: [] } as unknown as OpenNode
+const noWork: OpenWork = { tasks: [], requirements: [] }
 
 interface Seen {
   opens: Array<{ cwd: string; access: AgentAccess }>
@@ -43,8 +58,18 @@ interface Seen {
   closed: number
 }
 
-/** A fake agent whose one turn ends with `result` and `stopReason`. */
-const plan = (result: string | undefined, stopReason: StopReason = "end_turn") => {
+/**
+ * Plans with a fake agent whose one turn ends with `result`. The repo is a temp folder with
+ * the folders in `folders`.
+ */
+const plan = (
+  result: string | undefined,
+  options: {
+    readonly stopReason?: StopReason
+    readonly openWork?: OpenWork
+    readonly folders?: ReadonlyArray<string>
+  } = {},
+) => {
   const seen: Seen = { opens: [], prompts: [], closed: 0 }
   const runtime = Layer.succeed(AgentRuntime, {
     handshake: () => Effect.die("not used"),
@@ -58,11 +83,11 @@ const plan = (result: string | undefined, stopReason: StopReason = "end_turn") =
         )
         return {
           sessionId: "s1",
-          prompt: (text, options) => {
-            seen.prompts.push({ text, outputSchema: options?.outputSchema })
+          prompt: (text, promptOptions) => {
+            seen.prompts.push({ text, outputSchema: promptOptions?.outputSchema })
             const end: AgentUpdate = {
               _tag: "TurnEnded",
-              stopReason,
+              stopReason: options.stopReason ?? "end_turn",
               ...(result === undefined ? {} : { result }),
             }
             return Stream.make<ReadonlyArray<AgentUpdate>>({ _tag: "Message", text: "..." }, end)
@@ -71,98 +96,105 @@ const plan = (result: string | undefined, stopReason: StopReason = "end_turn") =
       }),
   })
   return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const repo = yield* fs.makeTempDirectoryScoped()
+    for (const folder of options.folders ?? []) {
+      yield* fs.makeDirectory(`${repo}/${folder}`, { recursive: true })
+    }
     const planner = yield* Planner
-    return yield* planner.plan({ launch, repo: "/work/app", requirement })
+    const exit = yield* Effect.exit(
+      planner.plan({ launch, repo, requirement: R, openWork: options.openWork ?? noWork }),
+    )
+    return { exit, seen, repo }
   }).pipe(
-    Effect.provide(PlannerAgent.pipe(Layer.provide(runtime))),
-    Effect.exit,
-    Effect.map((exit) => ({ exit, seen })),
+    Effect.scoped,
+    Effect.provide(
+      PlannerAgent.pipe(Layer.provide(runtime), Layer.provideMerge(BunServices.layer)),
+    ),
     Effect.runPromise,
   )
 }
 
 const failure = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined
+const answer = (...tasks: ReadonlyArray<ReturnType<typeof task>>) => JSON.stringify({ tasks })
 
 describe("PlannerAgent", () => {
-  test("one read-only session in the repo; the prompt has the locked requirement", async () => {
-    const tasks = [task("t1"), task("t2", ["t1"])]
-    const { exit, seen } = await plan(JSON.stringify({ tasks }))
-    expect(exit).toEqual(Exit.succeed({ tasks }))
-    expect(seen.opens).toEqual([{ cwd: "/work/app", access: "read-only" }])
+  test("one read-only session in the repo; the prompt has the requirement and the open work", async () => {
+    const tasks = [
+      task("t1", { provides: ["rpc:task.logs"], needs: ["service:RunLog"] }),
+      task("t2", { needs: ["rpc:task.logs"] }),
+    ]
+    const { exit, seen, repo } = await plan(answer(...tasks), {
+      openWork: { tasks: [openTask], requirements: [requirement(2, "Dark mode")] },
+    })
+    expect(exit).toEqual(Exit.succeed({ tasks }) as unknown as typeof exit)
+    expect(seen.opens).toEqual([{ cwd: repo, access: "read-only" }])
     expect(seen.closed).toBe(1)
     expect(seen.prompts[0]?.outputSchema).toEqual(jsonSchemaOf(PlanAnswer))
-    expect(seen.prompts[0]?.text).toContain("Requirement: Add login")
-    expect(seen.prompts[0]?.text).toContain("Users log in with an email magic link")
+    const text = seen.prompts[0]?.text ?? ""
+    expect(text).toContain("Requirement: Add login")
+    expect(text).toContain("Users log in with an email magic link")
+    expect(text).toContain(
+      "Open contracts from unfinished tasks (you can need them): service:RunLog",
+    )
+    expect(text).toContain("- Dark mode")
+    expect(text).toContain("Do not give dependencies between tasks: give facts.")
   })
 
-  test("a DAG problem is InvalidPlan", async () => {
-    const cases: Array<[unknown, string]> = [
-      [[], "no tasks"],
-      [Array.from({ length: 31 }, (_, i) => task(`t${i}`)), "31 tasks"],
-      [[task("t1"), task("t1")], "duplicate key t1"],
-      [[task("t1", ["t9"])], "unknown key t9"],
-      [[task("t1", ["t1"])], "t1 depends on itself"],
-      [[task("t1", ["t2"]), task("t2", ["t1"]), task("t3")], "cycle between t1, t2"],
+  test("TaskGraph rules give InvalidPlan, with the open work and the repo's folders", async () => {
+    const cases: Array<[string, Parameters<typeof plan>[1], string]> = [
+      [answer(), {}, "no tasks"],
+      [
+        answer(
+          task("t1", { provides: ["rpc:task.logs"] }),
+          task("t2", { needs: ["rpc:task.log"] }),
+        ),
+        {},
+        "did you mean rpc:task.logs?",
+      ],
+      [
+        answer(task("t1", { provides: ["service:RunLog"] })),
+        { openWork: { tasks: [openTask], requirements: [] } },
+        "service:RunLog has two providers: tsk_open and t1",
+      ],
+      [
+        answer(
+          task("t1", { provides: ["rpc:a"], needs: ["rpc:b"] }),
+          task("t2", { provides: ["rpc:b"], needs: ["rpc:a"] }),
+        ),
+        {},
+        "cycle between t1, t2",
+      ],
+      [answer(task("t1", { writes: ["src/"] })), { folders: ["src"] }, "at least 3 levels deep"],
     ]
-    for (const [tasks, reason] of cases) {
-      const { exit } = await plan(JSON.stringify({ tasks }))
+    for (const [result, options, reason] of cases) {
+      const { exit, seen } = await plan(result, options)
       expect(failure(exit)).toMatchObject({ _tag: "InvalidPlan" })
       expect((failure(exit) as { reason: string }).reason).toContain(reason)
+      expect(seen.closed).toBe(1)
     }
+    // A new folder is a valid footprint at any depth.
+    const { exit } = await plan(answer(task("t1", { writes: ["src/"] })))
+    expect(Exit.isSuccess(exit)).toBe(true)
   })
 
   test("a bad answer is AgentProtocolError, and the session still stops", async () => {
     for (const [result, stop, reason] of [
       ["not json", "end_turn", "the answer is not a plan"],
-      [JSON.stringify({ tasks: [{ key: "T 1" }] }), "end_turn", "the answer is not a plan"],
+      [JSON.stringify({ tasks: [{ ...task("t1"), writes: ["/abs"] }] }), "end_turn", "not a plan"],
+      [
+        JSON.stringify({ tasks: [{ ...task("t1"), provides: ["nokind"] }] }),
+        "end_turn",
+        "not a plan",
+      ],
       [undefined, "end_turn", "the turn has no answer"],
-      [JSON.stringify({ tasks: [task("t1")] }), "cancelled", "the turn stopped: cancelled"],
+      [answer(task("t1")), "cancelled", "the turn stopped: cancelled"],
     ] as const) {
-      const { exit, seen } = await plan(result, stop)
+      const { exit, seen } = await plan(result, { stopReason: stop })
       expect(failure(exit)).toMatchObject({ _tag: "AgentProtocolError" })
       expect((failure(exit) as { reason: string }).reason).toContain(reason)
       expect(seen.closed).toBe(1)
     }
-  })
-})
-
-describe("planDraftProblem", () => {
-  /** A DAG: each task depends only on tasks before it. */
-  const dag = fc
-    .array(fc.array(fc.nat(), { maxLength: 4 }), { minLength: 1, maxLength: 30 })
-    .map((deps) => ({
-      tasks: deps.map((d, i) =>
-        task(`t${i}`, i === 0 ? [] : [...new Set(d.map((n) => `t${n % i}`))]),
-      ),
-    }))
-
-  test("every DAG is valid, in any order", () => {
-    fc.assert(
-      fc.property(dag, fc.boolean(), (draft, reverse) => {
-        const tasks = reverse ? [...draft.tasks].reverse() : draft.tasks
-        expect(planDraftProblem({ tasks })).toBeUndefined()
-      }),
-    )
-  })
-
-  test("a back edge makes a cycle", () => {
-    fc.assert(
-      fc.property(
-        dag.filter((d) => d.tasks.length >= 2),
-        (draft) => {
-          const last = draft.tasks.length - 1
-          // t0 waits for the last task, which waits (through a path) for t0: add that path.
-          const tasks = draft.tasks.map((t, i) =>
-            i === 0
-              ? task("t0", [`t${last}`])
-              : i === last
-                ? task(t.key, [...new Set([...t.dependsOn, "t0"])])
-                : t,
-          )
-          expect(planDraftProblem({ tasks })).toContain("cycle")
-        },
-      ),
-    )
   })
 })
