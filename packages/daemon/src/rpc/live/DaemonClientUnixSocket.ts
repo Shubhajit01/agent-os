@@ -19,7 +19,7 @@ export interface DaemonClientUnixSocketOptions {
   readonly initTimeout?: Duration.Input
   /** Limit for `agent.add`: the daemon waits up to 30 s for the adapter's handshake. Default 1 minute. */
   readonly agentAddTimeout?: Duration.Input
-  /** Limit for `requirement.chat`: one agent turn, which reads the repo. Default 10 minutes. */
+  /** Limit for `requirement.chat` and `requirement.plan`: one agent turn, which reads the repo. Default 10 minutes. */
   readonly chatTimeout?: Duration.Input
 }
 
@@ -143,6 +143,9 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
           callApiOnly((c) => c["requirement.messages"]({ project, requirement })),
         requirementLock: (project, requirement) =>
           callApiOnly((c) => c["requirement.lock"]({ project, requirement })),
+        requirementPlan: (project, requirement) =>
+          callApiOnly((c) => c["requirement.plan"]({ project, requirement }), chatTimeout),
+        taskList: (project) => callApiOnly((c) => c["task.list"]({ project })),
         discussionList: (project) => callApiOnly((c) => c["discussion.list"]({ project })),
         discussionAnswer: (project, discussion, answer) =>
           callApiOnly((c) => c["discussion.answer"]({ project, discussion, answer })),

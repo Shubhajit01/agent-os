@@ -192,4 +192,51 @@ describe("DaemonServerUnixSocket", () => {
     expect(result.messages).toEqual([])
     expect(result.notStructured).toMatchObject({ _tag: "ApiError", code: "NotStructured" })
   })
+
+  test("serves the slice 6a planning RPCs end to end", async () => {
+    await setup(root)
+    const P = `prj_01JF${"0".repeat(21)}1` as ProjectId
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* start
+        const db = new Database(join(root, "agent-os.sqlite"))
+        db.run("INSERT INTO projects (id, repo, name, created_at, forge) VALUES (?, ?, ?, ?, ?)", [
+          P,
+          "/work/app",
+          "app",
+          new Date(0).toISOString(),
+          JSON.stringify({
+            provider: "gitea",
+            url: "http://forge",
+            owner: "me",
+            name: "app",
+            branch: "main",
+          }),
+        ])
+        const client = yield* DaemonClient
+        const draft = yield* client.requirementAdd(P, "Login" as RequirementText)
+        const locked = yield* client.requirementAdd(P, "Logout" as RequirementText)
+        // Lock the second one as req lock would after a refinement chat.
+        db.run(
+          "UPDATE requirements SET status = 'locked', structured = ?, locked_at = ? WHERE id = ?",
+          [
+            JSON.stringify({ goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] }),
+            new Date(0).toISOString(),
+            locked.id,
+          ],
+        )
+        db.close()
+        const notLocked = yield* Effect.flip(client.requirementPlan(P, draft.id))
+        // No agent yet: the plan fails before the agent turn, and nothing is stored.
+        const noAgent = yield* Effect.flip(client.requirementPlan(P, locked.id))
+        const tasks = yield* client.taskList(P)
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+        return { notLocked, noAgent, tasks }
+      }).pipe(Effect.provide(DaemonClientUnixSocket.pipe(Layer.provide(env(root))))),
+    )
+    expect(result.notLocked).toMatchObject({ _tag: "ApiError", code: "RequirementNotLocked" })
+    expect(result.noAgent).toMatchObject({ _tag: "ApiError", code: "AgentNotFound" })
+    expect(result.tasks).toEqual([])
+  })
 })
