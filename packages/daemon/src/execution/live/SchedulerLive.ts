@@ -7,6 +7,7 @@ import type {
   Task,
   TaskId,
 } from "@agent-os/domain"
+import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import {
   Cause,
   DateTime,
@@ -60,6 +61,14 @@ export const finalChange = (task: TaskId, outcome: AttemptOutcome): Change => {
  * never failed for it, and the user resumes after the fix.
  */
 const RETRIED = new Set(["AgentProtocolError", "AgentStartError"])
+
+/** An attempt's error in words, for the task's note and the pause reason: its tag and text. */
+export const reasonOf = (error: unknown): string => {
+  if (typeof error !== "object" || error === null || !("_tag" in error)) return String(error)
+  const tag = String(error._tag)
+  const text = describeError(error as TaggedFailure, "named")
+  return text === tag ? tag : `${tag}: ${text}`
+}
 
 export interface SchedulerOptions {
   /** A pass also runs this often with no wake. Default 30 s. */
@@ -161,11 +170,8 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             })
             return true
           }
-          const error = Cause.squash(exit.cause) as {
-            readonly _tag?: string
-            readonly message?: string
-          }
-          const reason = `${error?._tag ?? "Error"}: ${error?.message ?? String(error)}`
+          const error = Cause.squash(exit.cause) as { readonly _tag?: string }
+          const reason = reasonOf(error)
           if (error?._tag === "ClaimLost") return true
           const retried = RETRIED.has(error?._tag ?? "")
           if (!retried) {
