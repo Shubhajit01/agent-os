@@ -1,6 +1,7 @@
 // A fake ACP adapter for AgentRuntimeAcp tests, written with the ACP SDK's agent app.
 // Usage: bun fake-acp-agent.ts <mode>. Modes: ok, v2, auth, crash, silent, refine (answers a
-// refinement turn: a question first, then a reply with the structured form).
+// refinement turn: a question first, then a reply with the structured form; and a planning
+// turn: two tasks, the second needs the first's contract).
 import { Readable, Writable } from "node:stream"
 import { agent, ndJsonStream, RequestError, type SessionUpdate } from "@agentclientprotocol/sdk"
 
@@ -76,24 +77,52 @@ const app = agent()
       status: allowed ? "completed" : "failed",
     })
     // The final answer: JSON in a code fence when the prompt asks for a JSON Schema.
+    const plan = {
+      tasks: [
+        {
+          key: "api",
+          title: "Add the login API",
+          instructions: "Add the magic link endpoint.",
+          acceptanceCriteria: ["The endpoint sends a link"],
+          provides: ["rpc:auth.login"],
+          needs: [],
+          uses: [],
+          alters: [],
+          writes: ["src/auth/"],
+        },
+        {
+          key: "ui",
+          title: "Add the login form",
+          instructions: "Add the form that calls the endpoint.",
+          acceptanceCriteria: ["The form shows a sent message"],
+          provides: [],
+          needs: ["rpc:auth.login"],
+          uses: [],
+          alters: [],
+          writes: ["src/ui/Login.tsx"],
+        },
+      ],
+    }
     const final =
-      mode === "refine"
-        ? JSON.stringify(
-            text.includes("User: Magic link")
-              ? {
-                  reply: "Clear. I wrote the requirement.",
-                  structured: {
-                    goal: "Users log in with an email magic link",
-                    acceptanceCriteria: ["A link in the email logs the user in"],
-                    constraints: [],
-                    outOfScope: ["Passwords"],
-                  },
-                }
-              : { reply: "Password or magic link?" },
-          )
-        : text.includes("JSON Schema")
-          ? '```json\n{"ok":true}\n```'
-          : "done"
+      mode === "refine" && text.includes("You plan the work")
+        ? JSON.stringify(plan)
+        : mode === "refine"
+          ? JSON.stringify(
+              text.includes("User: Magic link")
+                ? {
+                    reply: "Clear. I wrote the requirement.",
+                    structured: {
+                      goal: "Users log in with an email magic link",
+                      acceptanceCriteria: ["A link in the email logs the user in"],
+                      constraints: [],
+                      outOfScope: ["Passwords"],
+                    },
+                  }
+                : { reply: "Password or magic link?" },
+            )
+          : text.includes("JSON Schema")
+            ? '```json\n{"ok":true}\n```'
+            : "done"
     await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: final } })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }
   })

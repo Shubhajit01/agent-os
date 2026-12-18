@@ -9,6 +9,7 @@ import { projects } from "./commands/Projects.ts"
 import { req } from "./commands/Requirements.ts"
 import { setup } from "./commands/Setup.ts"
 import { status } from "./commands/Status.ts"
+import { tasks } from "./commands/Tasks.ts"
 
 /** The `agent-os` command. Each command group has its own file in commands/. */
 export const agentOs = Command.make("agent-os").pipe(
@@ -21,6 +22,7 @@ export const agentOs = Command.make("agent-os").pipe(
     projects,
     agent,
     req,
+    tasks,
     discuss,
     status,
     doctor,

@@ -8,7 +8,7 @@ const { journey } = compiledCli()
 
 describe("agent-os CLI: req refinement", () => {
   journey(
-    "req refinement: add with the first turn, chat, log, lock, with a fake agent",
+    "req refinement and plan: add, chat, log, lock, plan, tasks, with a fake agent",
     async ({ dir, home, cli, cliAt }) => {
       expect((await cli("setup", "--yes", "--file-secrets")).code).toBe(0)
       expect((await cli("daemon", "start")).code).toBe(0)
@@ -64,6 +64,23 @@ describe("agent-os CLI: req refinement", () => {
       const again = await at("req", "chat", id, "One more thing")
       expect(again.code).toBe(1)
       expect(again.text).toContain("This requirement is locked")
+
+      // Slice 6a: plan the locked requirement, then list the tasks.
+      expect((await at("tasks")).text).toContain("No tasks. Plan a locked requirement")
+      const planned = await at("req", "plan", id)
+      expect(planned.code).toBe(0)
+      expect(planned.text).toContain(`Planned ${id}: 2 tasks.`)
+      const api = /(tsk_\w+) {2}planned {2}Add the login API/.exec(planned.text)?.[1] ?? "none"
+      expect(planned.text).toMatch(
+        new RegExp(`tsk_\\w+  planned  Add the login form  \\(after ${api}\\)`),
+      )
+      const listed = await at("tasks")
+      expect(listed.text).toContain(`${id}:`)
+      expect(listed.text).toContain(`  ${api}  planned  Add the login API`)
+      expect((await at("req", "show", id)).text).toContain(`${id} (planned, version 1)`)
+      const twice = await at("req", "plan", id)
+      expect(twice.code).toBe(1)
+      expect(twice.text).toContain("This requirement has tasks already")
     },
     60_000,
   )

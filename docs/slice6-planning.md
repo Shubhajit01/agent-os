@@ -25,7 +25,7 @@ gives 6a in full and 6b as an outline.
 | 1.1 | Task graph model: `TaskSpec` facts, `Contract`, `RepoPath`, `TaskGraph`, `Planner` open work, `PlanInProgress`                | 1          |
 | 2   | (merged, PR 74) `PlannerAgent`: the live `Planner` (prompt with facts and open work, `TaskGraph.derive`), fake `AgentRuntime` | 1.1        |
 | 3   | (merged, PR 75) `PlanningLive`: the use case (open work, derived edges, lock per project), fake `Planner`                     | 1.1        |
-| 4   | Handlers, serve `PlanningRpcs`, `DaemonClient` calls, e2e test                                                                | 2, 3       |
+| 4   | (merged, PR 77) Handlers, serve `PlanningRpcs`, `DaemonClient` calls, e2e test                                                | 2, 3       |
 | 5   | CLI: `req plan <id>`, `tasks`                                                                                                 | 4          |
 
 PRs 2 and 3 can go in parallel.
