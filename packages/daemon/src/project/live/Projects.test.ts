@@ -60,6 +60,13 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
             w.log.push(`push ${remote} ${refspecs.join(" ")} as ${auth?.username}`)
             w.pushes.push(refspecs.join(" "))
           }),
+    fetch: () => Effect.die("unused"),
+    addWorktree: () => Effect.die("unused"),
+    removeWorktree: () => Effect.die("unused"),
+    isClean: () => Effect.die("unused"),
+    diffNames: () => Effect.die("unused"),
+    log: () => Effect.die("unused"),
+    remoteHead: () => Effect.die("unused"),
   })
 
   const forge = Layer.succeed(ForgeApi, {
