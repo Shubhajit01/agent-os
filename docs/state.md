@@ -130,7 +130,10 @@ stateDiagram-v2
 Any open status goes to `failed` or `discarded`. `done`, `failed` and `discarded` are final:
 `apply` refuses any change to them (`InvalidChange`). The status says why a task ended; there is no
 reason enum. `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
-done, and no open discussion names it.
+done, no open discussion names it, no task in flight (`claimed` to `in_review`) conflicts with it
+(R4), and no older candidate conflicts with it (R5). R1 to R3 are SQL; R4 and R5 are
+`TaskGraph.admitReady` (conflicts as in [planning.md](planning.md)). An older candidate held by R4
+still holds younger ones, so a task with a large footprint is not passed over.
 
 ## Requirement status
 
