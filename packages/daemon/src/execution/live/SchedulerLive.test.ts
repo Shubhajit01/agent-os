@@ -14,6 +14,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Exit, Layer } from "effect"
 import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
+import { GitError } from "../../git/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import {
@@ -283,5 +284,50 @@ describe("SchedulerLive", () => {
     )
     expect(result.first).toEqual([T(1)])
     expect(result.next).toEqual([T(1), T(2)])
+  })
+
+  test("a device error (git) releases the task and pauses the project; it never fails the task", async () => {
+    const result = await run(
+      ({ scheduler, store, finish }) =>
+        Effect.gen(function* () {
+          const err = Exit.fail(
+            new GitError({ command: "git fetch", exitCode: 128, stderr: "no forge" }),
+          )
+          const seen = []
+          for (let i = 0; i < 4; i++) {
+            yield* scheduler.resume(P)
+            yield* scheduler.tick(P)
+            yield* finish(T(1), err)
+            seen.push(yield* statusOf(store, 1))
+          }
+          return { seen, status: yield* scheduler.status(P) }
+        }),
+      { tasks: 1 },
+    )
+    expect(result.seen.map((s) => [s.status, s.attempts])).toEqual([
+      ["planned", 1],
+      ["planned", 2],
+      ["planned", 3],
+      ["planned", 4],
+    ])
+    expect(result.status).toMatchObject({
+      paused: true,
+      reason: expect.stringContaining("GitError"),
+    })
+  })
+
+  test("the loop: after an agent error the retry waits for the interval", async () => {
+    const result = await run(
+      ({ scheduler, finish, started }) =>
+        Effect.gen(function* () {
+          yield* scheduler.wake(P)
+          yield* Effect.sleep("50 millis")
+          yield* finish(T(1), Exit.fail(new AgentProtocolError({ reason: "broken pipe" })))
+          yield* Effect.sleep("50 millis")
+          return [...started]
+        }),
+      { parallel: 1, tasks: 1, loops: true },
+    )
+    expect(result).toEqual([T(1)])
   })
 })
