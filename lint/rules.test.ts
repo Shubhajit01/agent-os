@@ -230,6 +230,7 @@ describe("lint rules", () => {
 const APPROVED: Record<string, ReadonlyArray<string>> = {
   "lint/plugin/fs-write-via-guard": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",
+    "packages/daemon/src/execution/live/WorkspacesLive.ts",
     "packages/daemon/src/forge/live/ForgeConnectionStoreSqlite.ts",
     "packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts",
     "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
