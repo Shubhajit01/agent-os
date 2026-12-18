@@ -1,5 +1,6 @@
 import type {
   InvalidPlan,
+  PlanInProgress,
   ProjectId,
   ProjectNotFound,
   RequirementId,
@@ -25,13 +26,19 @@ export class Planning extends Context.Service<
   Planning,
   {
     /**
+     * One plan per project at a time (owner, 2026-12-18): a second call while one runs fails
+     * at once with `PlanInProgress`. An in-memory lock in this daemon, released on success,
+     * error and interruption; a crash ends it with the process.
      * 1. Projects.get (else `ProjectNotFound`); ProjectStateStore.requirement (else
      *    `RequirementNotFound`). Status not `locked`: `RequirementNotLocked` (a draft, or
      *    planned already: a change is a new requirement).
-     * 2. Agents.default (none: `AgentNotFound`); Planner.plan in the project's repo.
-     * 3. IdGenerator.make task for each key of the draft.
-     * 4. One transaction: task.planned for each task (the requirement's version), then
-     *    task.edge.added for each dependency. The requirement becomes `planned`.
+     * 2. Open work: unfinished tasks of the project, and locked requirements not planned yet.
+     * 3. Agents.default (none: `AgentNotFound`); Planner.plan in the project's repo.
+     * 4. IdGenerator.make task for each key of the draft.
+     * 5. One transaction: check again that the requirement is `locked`, and `TaskGraph.derive`
+     *    again with the open tasks read now (V1); then task.planned for each task (the
+     *    requirement's version, the facts in its spec) and task.edge.added for each derived
+     *    edge. The requirement becomes `planned`.
      * On any failure nothing is stored. Returns the new tasks, in the order of the draft.
      */
     readonly plan: (
@@ -42,6 +49,7 @@ export class Planning extends Context.Service<
       | ProjectNotFound
       | RequirementNotFound
       | RequirementNotLocked
+      | PlanInProgress
       | AgentNotFound
       | AgentStartError
       | AgentProtocolError

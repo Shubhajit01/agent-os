@@ -831,7 +831,7 @@ Rules:
 | Invariant                   | Service                                                          |
 | --------------------------- | ---------------------------------------------------------------- |
 | 1 One live claim            | `ProjectStateStore.claim`                                        |
-| 2 Acyclic graph             | `Planner`, `ProjectStateStore.apply`                             |
+| 2 Acyclic graph             | `TaskGraph.derive` (edges from facts), `ProjectStateStore.apply` |
 | 3 Traceable tasks           | `task.planned` schema (requirement + version)                    |
 | 4 One task, one result      | `TaskRunner`, `Reconciler`                                       |
 | 5 History kept              | `history` (append-only triggers; `ProjectRegistry.forget` only)  |

@@ -5,6 +5,7 @@ import {
   type DiscussionId,
   type ProjectId,
   ProjectNotFound,
+  type RepoPath,
   type RequirementId,
   type RequirementText,
   type RequirementVersion,
@@ -33,7 +34,16 @@ const D = (n: number) => `dsc_${ulid(n)}` as DiscussionId
 const DEVICE = `dmn_${ulid(9)}` as DeviceId
 const me = { kind: "daemon", id: DEVICE } as const
 const text = (s: string) => s as RequirementText
-const spec = { title: "Do it", instructions: "", acceptanceCriteria: [] }
+const spec = {
+  title: "Do it",
+  instructions: "",
+  acceptanceCriteria: [],
+  provides: [],
+  needs: [],
+  uses: [],
+  alters: [],
+  writes: ["README.md" as RepoPath],
+}
 
 /** The use cases on the real Core state (in-memory SQLite); P is the only project. */
 const run = <A, E>(body: Effect.Effect<A, E, Requirements | Discussions | ProjectStateStore>) =>

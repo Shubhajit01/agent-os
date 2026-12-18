@@ -35,8 +35,17 @@ export class RequirementNotLocked extends Schema.TaggedError<RequirementNotLocke
 ) {}
 
 /**
- * The planning agent's task DAG is not valid: a duplicate key, a dependency on an unknown key,
- * a cycle, or no tasks or too many. Nothing is stored; the user plans again.
+ * A plan is already running in this project on this daemon (one plan per project at a time:
+ * a plan reads the project's open work). Wait for it to end, then plan again.
+ */
+export class PlanInProgress extends Schema.TaggedError<PlanInProgress>()("PlanInProgress", {
+  project: ProjectId,
+}) {}
+
+/**
+ * The planning agent's tasks break a rule of the task graph model (V1 to V7 in
+ * docs/task-graph.md): two providers of a contract, a need nobody provides (with close names),
+ * a cycle, an empty footprint, a bad path, or no tasks or too many. Nothing is stored.
  */
 export class InvalidPlan extends Schema.TaggedError<InvalidPlan>()("InvalidPlan", {
   reason: Schema.String,
