@@ -240,6 +240,7 @@ describe("GitCli: work trees for task attempts", () => {
           diff: [...(yield* g.diffNames(wt, base))].sort(),
           log: (yield* g.log(wt, base)).map((c) => c.subject),
           logShas: (yield* g.log(wt, base)).map((c) => c.sha),
+          forkPoint: yield* g.mergeBase(clone, base, head),
           remote: yield* g.remoteHead({
             repo: clone,
             remote: bare,
@@ -253,6 +254,7 @@ describe("GitCli: work trees for task attempts", () => {
     expect(after.diff).toEqual([" b c.txt", "a.txt", "d.txt"])
     expect(after.log).toEqual(["feat(x): first", "fix(x): second"])
     expect(after.logShas.at(-1)).toBe(head)
+    expect(after.forkPoint).toBe(base)
     expect(after.remote).toEqual(Option.some(head))
 
     await withGit((g) =>
