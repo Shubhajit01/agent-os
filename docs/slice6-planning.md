@@ -19,14 +19,14 @@ gives 6a in full and 6b as an outline.
 
 ### 6a PRs (each on its own branch from `main`)
 
-| #   | PR                                                                                                                           | Depends on |
-| --- | ---------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| 1   | Interfaces: domain schemas and errors, `Planner`, `Planning`, `PlanningRpcs` (not served), Store check, docs (merged, PR 73) | none       |
-| 1.1 | Task graph model: `TaskSpec` facts, `Contract`, `RepoPath`, `TaskGraph`, `Planner` open work, `PlanInProgress`               | 1          |
-| 2   | `PlannerAgent`: the live `Planner` (prompt with facts and open work, `TaskGraph.derive`), fake `AgentRuntime`                | 1.1        |
-| 3   | `PlanningLive`: the use case (open work, derived edges, lock per project), fake `Planner`                                    | 1.1        |
-| 4   | Handlers, serve `PlanningRpcs`, `DaemonClient` calls, e2e test                                                               | 2, 3       |
-| 5   | CLI: `req plan <id>`, `tasks`                                                                                                | 4          |
+| #   | PR                                                                                                                            | Depends on |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1   | Interfaces: domain schemas and errors, `Planner`, `Planning`, `PlanningRpcs` (not served), Store check, docs (merged, PR 73)  | none       |
+| 1.1 | Task graph model: `TaskSpec` facts, `Contract`, `RepoPath`, `TaskGraph`, `Planner` open work, `PlanInProgress`                | 1          |
+| 2   | (merged, PR 74) `PlannerAgent`: the live `Planner` (prompt with facts and open work, `TaskGraph.derive`), fake `AgentRuntime` | 1.1        |
+| 3   | (merged, PR 75) `PlanningLive`: the use case (open work, derived edges, lock per project), fake `Planner`                     | 1.1        |
+| 4   | Handlers, serve `PlanningRpcs`, `DaemonClient` calls, e2e test                                                                | 2, 3       |
+| 5   | CLI: `req plan <id>`, `tasks`                                                                                                 | 4          |
 
 PRs 2 and 3 can go in parallel.
 

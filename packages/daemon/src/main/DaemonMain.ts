@@ -12,6 +12,7 @@ import {
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
+import { PlannerAgent, PlanningLive } from "../planning/index.ts"
 import { ProjectLive } from "../project/index.ts"
 import {
   DiscussionsLive,
@@ -24,7 +25,8 @@ import { VERSION } from "../version.ts"
 
 /**
  * The platform services of slice 1, the forge services of slice 2, the project services of
- * slice 3, the agents of slice 4 and the requirement services of slices 5 and 5b, for a given
+ * slice 3, the agents of slice 4, the requirement services of slices 5 and 5b and the planning of
+ * slice 6a, for a given
  * Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
@@ -38,7 +40,12 @@ export const PlatformLive = Layer.unwrap(
       Layer.provideMerge(IdGeneratorLive),
       Layer.provideMerge(StateDatabaseSqlite),
     )
-    return Layer.mergeAll(RequirementsLive, DiscussionsLive, RequirementRefinementLive).pipe(
+    return Layer.mergeAll(
+      RequirementsLive,
+      DiscussionsLive,
+      RequirementRefinementLive,
+      PlanningLive.pipe(Layer.provide(PlannerAgent)),
+    ).pipe(
       Layer.provideMerge(AgentsSqlite),
       Layer.provideMerge(AgentRuntimeAcp),
       Layer.provideMerge(ProjectLive),

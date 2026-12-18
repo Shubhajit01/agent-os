@@ -14,6 +14,7 @@ import type {
   RequirementMessage,
   RequirementMessageText,
   RequirementText,
+  Task,
 } from "@agent-os/domain"
 import type {
   ApiError,
@@ -112,6 +113,15 @@ export class DaemonClient extends Context.Service<
       project: ProjectId,
       requirement: RequirementId,
     ) => Effect.Effect<Requirement, DaemonCallError | ApiError>
+    /** `agent-os req plan` (slice 6a): an agent plans a locked requirement into tasks. */
+    readonly requirementPlan: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<ReadonlyArray<Task>, DaemonCallError | ApiError>
+    /** `agent-os tasks`: every task of the project, oldest first. */
+    readonly taskList: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<Task>, DaemonCallError | ApiError>
     /** `agent-os discuss`: the open questions. */
     readonly discussionList: (
       project: ProjectId,
