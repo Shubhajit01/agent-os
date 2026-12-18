@@ -32,7 +32,7 @@ export const ClaimedTaskStatus = TaskStatus.pick(["claimed", "running"])
 
 /**
  * What the planner writes for one task (payload of `task.planned`): the work, and the facts
- * from which code derives the task graph (docs/task-graph.md). Edges are never written by the
+ * from which code derives the task graph (docs/planning.md). Edges are never written by the
  * agent: `TaskGraph.derive` makes them from `provides` and `needs`.
  */
 export const TaskSpec = Schema.Struct({

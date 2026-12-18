@@ -11,7 +11,7 @@ import type {
 /**
  * Coding agents on this device. Journey step 5 (`agent-os agent add claude`, `agent list`,
  * `agent remove`). Use case over `AgentRuntime`, `IdGenerator` and the `agents` table of
- * `~/.agent-os/agent-os.sqlite` (Layer: `AgentsSqlite`). Flows: docs/slice4-agents.md.
+ * `~/.agent-os/agent-os.sqlite` (Layer: `AgentsSqlite`). Flows: docs/agents.md.
  */
 export class Agents extends Context.Service<
   Agents,

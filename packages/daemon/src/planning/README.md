@@ -9,7 +9,7 @@ Task plans and changes to them.
 - `ChangeManager`: apply a changed requirement (slice 8).
 - `PlanningHandlers.ts`: handlers for `PlanningRpcs` (transport-free).
 
-- Slice: 6a, 8. Plan: [docs/slice6-planning.md](../../../../docs/slice6-planning.md).
+- Docs: [docs/planning.md](../../../../docs/planning.md).
 - Live: `PlannerAgent` (`live/`): one `read-only` agent session per plan, then `TaskGraph.derive`
   (rules V1 to V7). `PlanningLive`: open work, one plan per project at a time, derived edges in
   one transaction. Both wired in `PlatformLive`; the Unix socket server serves `PlanningRpcs`.

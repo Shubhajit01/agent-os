@@ -1,0 +1,159 @@
+# Overview
+
+Agent OS turns requirements into software. A local daemon holds the state of the work and runs
+coding agents on it. The user works through a CLI. A local GUI will call the same RPCs.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  CLI[agent-os CLI] -- Effect RPC, Unix socket --> D[Daemon]
+  D --> DB[(~/.agent-os/agent-os.sqlite)]
+  D -- ACP over stdio --> A[Coding agent]
+  D -- HTTP + git --> F[Forge: Gitea]
+```
+
+- The **daemon** owns all Core state: requirements, tasks, questions, agents, projects. See [state.md](state.md).
+- The **forge** (Gitea) holds code and PRs only. It runs in Docker (managed) or is the user's own. See [forge.md](forge.md).
+- The **CLI** is thin: it parses a command, calls one RPC, prints the answer and the next step.
+- A **coding agent** is any program that speaks ACP. See [agents.md](agents.md).
+
+## Packages
+
+| Package                  | Holds                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `@agent-os/domain`       | IDs, models, the change schemas, domain errors. Pure `effect/Schema`.               |
+| `@agent-os/protocol`     | `DaemonRpcs`: the local API (`effect/rpc`), grouped by feature.                     |
+| `@agent-os/daemon`       | One folder per feature (below). Layout rules: [folder-layout.md](folder-layout.md). |
+| `@agent-os/gitea-client` | Typed Gitea client, generated from Gitea's OpenAPI file.                            |
+| `apps/cli`               | The `agent-os` binary.                                                              |
+
+## User journey
+
+| #   | Step                 | Command                                            | Doc                                |
+| --- | -------------------- | -------------------------------------------------- | ---------------------------------- |
+| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`           | here                               |
+| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop` | here                               |
+| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)     | [forge.md](forge.md)               |
+| 4   | Init a project       | `agent-os init` in a git repo                      | [projects.md](projects.md)         |
+| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)        | [agents.md](agents.md)             |
+| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`         | [requirements.md](requirements.md) |
+| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`         | [planning.md](planning.md)         |
+
+Not built yet: running tasks, review and merge, changing a plan, recovery and upgrade. See
+[plans/](plans/README.md).
+
+## Modules and services
+
+One folder per module in `packages/daemon/src`. Each has a `README.md` with its purpose and
+disk writes.
+
+| Module      | Services                                  | Kind                                |
+| ----------- | ----------------------------------------- | ----------------------------------- |
+| device      | `Home`, `DeviceGuard`, `DeviceIdentity`   | infra                               |
+| ids         | `IdGenerator`                             | infra                               |
+| lifecycle   | `Lifecycle`, `DaemonProcess`, `ToolProbe` | infra                               |
+| rpc         | `DaemonClient` and its transports         | port (Unix socket; WebSocket later) |
+| secrets     | `SecretStore`                             | infra (device-only secrets)         |
+| forge       | `ForgeConnector`                          | use case                            |
+| forge       | `ForgeConnectionStore`                    | infra (`forge` row and token)       |
+| forge       | `ForgeHealthCheck`, `LocalForgeContainer` | ports (Gitea HTTP API, docker CLI)  |
+| forge       | `ForgeApi`                                | port (Gitea; a fake for tests)      |
+| git         | `Git`                                     | port (git CLI)                      |
+| state       | `ProjectStateStore`                       | infra (one SQLite file)             |
+| project     | `Projects`, `ProjectRegistry`             | use case, infra (`projects` table)  |
+| agent       | `Agents`                                  | use case                            |
+| agent       | `AgentRuntime`                            | port (ACP)                          |
+| requirement | `Requirements`, `Discussions`             | use case                            |
+| requirement | `RequirementRefinement`                   | use case (through an agent)         |
+| planning    | `Planning`                                | use case                            |
+| planning    | `Planner`                                 | domain service (through an agent)   |
+
+Rules:
+
+- Every state change goes through `ProjectStateStore.apply`: tables and `history` in one transaction.
+- A live Layer holds only what a use case calls today: no stubs for later work.
+- `Planner` writes nothing. The `Planning` use case stores its output.
+- A port has a fake Layer for tests.
+- Each guard has its own typed error. There is no global `--force`.
+- The RPC edge maps each error to `ApiError` with `code` = the error tag. The CLI prints the next step for each code.
+
+## RPC and CLI
+
+Every use case is one RPC in `DaemonRpcs`. A CLI command is one file in `apps/cli/src/commands`.
+
+| Area         | CLI                                                                  | RPC                                                               |
+| ------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Daemon       | `daemon start`, `daemon stop`, `status`, `doctor`                    | `daemon.status`, `daemon.shutdown`, `daemon.doctor`               |
+| Forge        | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                 |
+| Projects     | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`                  |
+| Agents       | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                         |
+| Requirements | `req add`, `req chat`, `req log`, `req lock`, `req list`, `req show` | `requirement.add`, `.chat`, `.messages`, `.lock`, `.list`, `.get` |
+| Questions    | `discuss`, `discuss answer`                                          | `discussion.list`, `discussion.answer`                            |
+| Planning     | `req plan <id>`, `tasks`                                             | `requirement.plan`, `task.list`                                   |
+
+`doctor` and `setup` run without the daemon: they check tools and make the home folder.
+
+## First-time setup
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CLI as agent-os CLI
+  participant D as Daemon RPC
+  participant S as Services
+  U->>CLI: agent-os doctor
+  CLI->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
+  U->>CLI: agent-os setup
+  CLI-->>U: Agent OS will create ~/.agent-os. Continue? y/N
+  CLI->>S: DeviceGuard.setup: folder mode 0700 and marker
+  U->>CLI: agent-os daemon start
+  CLI->>S: DaemonProcess.start: DeviceGuard.ensureReady, else HomeNotSetUp
+  Note over CLI,S: spawns agent-os daemon run detached, waits for the socket
+  S->>S: Lifecycle.acquire, Home, DeviceIdentity, RPC server
+  U->>CLI: agent-os forge setup
+  CLI->>D: forge.setup (see forge.md)
+  U->>CLI: agent-os init
+  CLI->>D: project.init (see projects.md)
+  U->>CLI: agent-os agent add claude
+  CLI->>D: agent.add (see agents.md)
+```
+
+## Daemon start and stop
+
+On `daemon start`, the daemon:
+
+1. Takes the process lock and removes a stale socket and pid file (`Lifecycle.acquire`).
+2. Opens `~/.agent-os/agent-os.sqlite`. If a migration is due, it first copies the file to `agent-os.sqlite.before-<version>`, then migrates.
+3. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.ensureOnStart`). A problem is logged and shown by `forge status`. The daemon keeps running.
+4. Serves RPC on `~/.agent-os/daemon.sock`.
+
+`daemon stop` calls `daemon.shutdown`. The daemon removes its pid file and socket and exits. A managed
+Gitea keeps running, so other tools can use it.
+
+## Device guard
+
+The daemon never changes the user's real home without consent. Interface: `DeviceGuard` in `device/`.
+
+1. `Home` only computes paths. It never creates or writes anything.
+2. Only `agent-os setup` makes the home folder, after a yes at a prompt or `--yes`. With no TTY and no `--yes`, it refuses.
+3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not ours: setup refuses unless the user confirms to adopt it.
+4. `daemon start` calls `DeviceGuard.ensureReady` first.
+5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes nothing in a repo clone. Git itself adds the `agent-os` remote.
+6. Tests never touch the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and setup refuses the real `$HOME/.agent-os` under `bun test`.
+
+## Invariants
+
+| #   | Invariant                 | Enforced by                                                             |
+| --- | ------------------------- | ----------------------------------------------------------------------- |
+| 1   | One live claim            | `ProjectStateStore.claim`                                               |
+| 2   | Acyclic graph             | `TaskGraph.derive`, `ProjectStateStore.apply`                           |
+| 3   | Traceable tasks           | `task.planned` names a requirement and version                          |
+| 4   | One task, one result      | one branch and one PR per task                                          |
+| 5   | History kept              | `history` table: append-only triggers                                   |
+| 6   | Deterministic             | `IdGenerator` and `Clock` are services; tests use seeds and `TestClock` |
+| 7   | Discarded means frozen    | final statuses refuse all changes                                       |
+| 8   | Open questions block      | `ProjectStateStore.readyTasks`                                          |
+| 9   | No duplicate side effects | look for a PR on the task branch before opening one                     |
+
+Invariants 1, 4, 8 and 9 apply to task runs, which are not built yet: see [plans/](plans/README.md).

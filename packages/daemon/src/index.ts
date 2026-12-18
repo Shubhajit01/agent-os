@@ -1,4 +1,4 @@
-// Public API of @agent-os/daemon: one line per feature (see docs/daemon-plan.md).
+// Public API of @agent-os/daemon: one line per feature (see docs/overview.md).
 export * from "./agent/index.ts"
 export * from "./device/index.ts"
 export * from "./execution/index.ts"

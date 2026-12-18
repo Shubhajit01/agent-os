@@ -55,9 +55,9 @@ export type InitError =
 /**
  * Projects on this device. Journey step 4 (`agent-os init`). Use case over `Git`,
  * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator` and `ProjectRegistry`.
- * Flows: docs/daemon-plan.md, "Slice 3 part 1: init a project".
+ * Flows: docs/projects.md.
  *
- * The Core state (docs/core-state.md) adds no step to `init`: it is one file in `~/.agent-os/`,
+ * The Core state (docs/state.md) adds no step to `init`: it is one file in `~/.agent-os/`,
  * made when the daemon starts.
  */
 export class Projects extends Context.Service<

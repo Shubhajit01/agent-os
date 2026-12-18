@@ -47,7 +47,7 @@ export const refinementPrompt = (
 
 /**
  * `RequirementRefinement` on the Core state and the default agent
- * (docs/requirement-refinement.md). One agent session per turn, `read-only`, in the project's
+ * (docs/requirements.md). One agent session per turn, `read-only`, in the project's
  * repo; it stops when the turn ends. Changes are made by this daemon for the local user.
  * Needs `Projects`, `Agents`, `AgentRuntime`, `ProjectStateStore` and `DeviceIdentity`.
  */

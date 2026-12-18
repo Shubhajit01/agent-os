@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 /**
- * The kinds of contract a task can provide, need, use or alter (docs/task-graph.md). A closed
+ * The kinds of contract a task can provide, need, use or alter (docs/planning.md). A closed
  * list: a new kind is a code change.
  */
 export const CONTRACT_KINDS = [

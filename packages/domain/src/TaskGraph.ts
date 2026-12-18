@@ -5,7 +5,7 @@ import { MAX_PLAN_TASKS } from "./Plan.ts"
 import type { TaskSpec } from "./Task.ts"
 
 /**
- * The task graph model (docs/task-graph.md): the agent states facts per task, code derives the
+ * The task graph model (docs/planning.md): the agent states facts per task, code derives the
  * graph. Pure functions; no I/O.
  */
 

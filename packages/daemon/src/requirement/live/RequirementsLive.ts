@@ -7,7 +7,7 @@ import { ProjectStateStore } from "../../state/index.ts"
 import { Requirements } from "../Requirements.ts"
 
 /**
- * `Requirements` on the Core state. Flows 5a and 5b in docs/slice5-requirements.md.
+ * `Requirements` on the Core state. Flows in docs/requirements.md.
  * Changes are made by this daemon for the local user (Phase 1 has no user accounts).
  * Needs `Projects`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
  */

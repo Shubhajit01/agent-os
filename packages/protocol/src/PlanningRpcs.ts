@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Slice 6a: a locked requirement becomes a task DAG (docs/slice6-planning.md).
+// Slice 6a: a locked requirement becomes a task DAG (docs/planning.md).
 
 export const PlanningRpcs = RpcGroup.make(
   /**

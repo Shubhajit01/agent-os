@@ -7,7 +7,7 @@ The Core state: plain SQLite tables in one file for all projects, `~/.agent-os/a
   `heartbeat`, `expireStale`, and the reads (ready tasks, history). Before a migration the
   live Layer copies the file; there is no backup service.
 
-- Slice: 3. Design: [docs/core-state.md](../../../../docs/core-state.md). Plan: [docs/daemon-plan.md](../../../../docs/daemon-plan.md).
+- Docs: [docs/state.md](../../../../docs/state.md)
 - Live: `StateDatabaseSqlite` opens the file once, turns on foreign keys and WAL, copies it
   before a migration and runs `live/migrations.ts` (`SqliteMigrator`). It gives the `SqlClient`
   that every `*Sqlite` Layer uses: `ProjectStateStoreSqlite` here, and the device, project, forge and secret

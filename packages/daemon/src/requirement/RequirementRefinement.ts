@@ -23,7 +23,7 @@ import type { ChangeError, StateError } from "../state/index.ts"
  * Refinement of a draft requirement: the user chats with an agent, and the agent turns the
  * chat into a structured requirement. Then the user locks it; a locked requirement never
  * changes (a change is a new requirement). Use case over `Projects`, `Agents`, `AgentRuntime`
- * and `ProjectStateStore`. Flows: docs/requirement-refinement.md.
+ * and `ProjectStateStore`. Flows: docs/requirements.md.
  *
  * Each turn opens a new agent session and closes it at the end: the stored messages give the
  * agent the context, so a draft resumes at any time, also after a daemon restart. Only the

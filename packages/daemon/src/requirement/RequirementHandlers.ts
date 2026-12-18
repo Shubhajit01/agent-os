@@ -8,7 +8,7 @@ const toRequirementApiError = (e: TaggedFailure) => toApiError(e, "named")
 
 /**
  * Handlers for `requirement.*` and `discussion.*` (flows 5a to 5c in
- * docs/slice5-requirements.md). Transport-free: every server Layer shares them.
+ * docs/requirements.md). Transport-free: every server Layer shares them.
  */
 export const RequirementHandlersLive = RequirementRpcs.toLayer(
   Effect.gen(function* () {

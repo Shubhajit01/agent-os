@@ -76,7 +76,7 @@ describe("RepoPath and append files", () => {
   })
 })
 
-describe("TaskGraph.derive: the worked example (docs/task-graph.md, section 5)", () => {
+describe("TaskGraph.derive: the worked example (docs/planning.md, Example)", () => {
   const D = "packages/daemon/src"
   const openWork = [
     open("a1", { provides: ["service:RunLog"], writes: [`${D}/runs/`, `${D}/index.ts`] }),

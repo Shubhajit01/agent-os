@@ -11,7 +11,7 @@ import {
 import { TaskSpec } from "./Task.ts"
 
 /**
- * The Core state is plain tables in `~/.agent-os/agent-os.sqlite` (docs/core-state.md). Every
+ * The Core state is plain tables in `~/.agent-os/agent-os.sqlite` (docs/state.md). Every
  * change to them is one `Change`: the closed set of things the Core can do. `ProjectStateStore.apply`
  * writes it to the tables and to `history` in one transaction.
  * Each change type has one schema: it gives the runtime check, the TS type and the JSON Schema.

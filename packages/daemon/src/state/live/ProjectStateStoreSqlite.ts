@@ -87,7 +87,7 @@ export const deleteProjectState = (project: ProjectId) =>
   })
 
 /**
- * `ProjectStateStore` on the state database (`StateDatabaseSqlite`, docs/core-state.md). The schemas of
+ * `ProjectStateStore` on the state database (`StateDatabaseSqlite`, docs/state.md). The schemas of
  * `rows.ts` map rows to domain models both ways: `SqlSchema` decodes every query result and
  * encodes every insert with them. Each write is one transaction. Needs `SqlClient` and
  * `DeviceIdentity` (the holder of claims).

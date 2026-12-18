@@ -15,7 +15,7 @@ const statements = (list: ReadonlyArray<string>) =>
  * the Core state); `ProjectStateStoreSqlite.test.ts` checks that they match.
  */
 export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.SqlClient>> = {
-  // The Core state tables (docs/core-state.md, "Tables").
+  // The Core state tables (docs/state.md, "Tables").
   "1_core_state": statements([
     `CREATE TABLE requirements (
       project_id TEXT NOT NULL,
@@ -81,7 +81,7 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       WHEN NOT EXISTS (SELECT 1 FROM forgetting WHERE project_id = OLD.project_id)
       BEGIN SELECT RAISE(ABORT, 'history is append-only'); END`,
   ]),
-  // This device's own records, once JSON files in ~/.agent-os (docs/core-state.md, "Local records").
+  // This device's own records, once JSON files in ~/.agent-os (docs/state.md, "Local records").
   "2_local_records": statements([
     `CREATE TABLE device (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -112,7 +112,7 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       at TEXT NOT NULL
     ) STRICT`,
   ]),
-  // Coding agents on this device (docs/slice4-agents.md). At most one default agent.
+  // Coding agents on this device (docs/agents.md). At most one default agent.
   "3_agents": statements([
     `CREATE TABLE agents (
       id TEXT PRIMARY KEY,
@@ -127,7 +127,7 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     ) STRICT`,
     `CREATE UNIQUE INDEX agents_one_default ON agents (is_default) WHERE is_default = 1`,
   ]),
-  // One agent interface, a driver per launch kind (docs/agent-drivers.md): `command` and `args`
+  // One agent interface, a driver per launch kind (docs/agents.md): `command` and `args`
   // become `launch` (JSON of `AgentLaunch`); `protocol_version` is ACP only. Old rows are ACP.
   "4_agent_drivers": statements([
     `CREATE TABLE agents_new (
@@ -148,7 +148,7 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     `ALTER TABLE agents_new RENAME TO agents`,
     `CREATE UNIQUE INDEX agents_one_default ON agents (is_default) WHERE is_default = 1`,
   ]),
-  // Requirement refinement (docs/requirement-refinement.md): a draft is shaped in a chat with an
+  // Requirement refinement (docs/requirements.md): a draft is shaped in a chat with an
   // agent, then locked. `compiled` becomes `structured`; no requirement was compiled before.
   "5_requirement_refinement": statements([
     `ALTER TABLE requirements RENAME COLUMN compiled TO structured`,

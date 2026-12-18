@@ -7,7 +7,7 @@ export type RequirementText = typeof RequirementText.Type
 
 /**
  * Always 1 now: a locked requirement never changes; a change is a new requirement
- * (docs/requirement-refinement.md). The column goes in a later cleanup with the task columns.
+ * (docs/requirements.md). The column goes in a later cleanup with the task columns.
  */
 export const RequirementVersion = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(
   Schema.brand("RequirementVersion"),

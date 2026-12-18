@@ -57,7 +57,7 @@ const READ_KINDS: ReadonlySet<string> = new Set(["read", "search", "think"])
 /** ACP tool kinds that `workspace-write` allows on top: work in the working folder. */
 const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "delete", "move", "execute"])
 
-/** Whether `access` allows a tool call of this ACP `ToolKind` (docs/agent-drivers.md, "Access"). */
+/** Whether `access` allows a tool call of this ACP `ToolKind` (docs/agents.md, "The interface"). */
 export const allows = (access: AgentAccess, toolKind: string | null | undefined): boolean => {
   const kind = toolKind ?? "other"
   return READ_KINDS.has(kind) || (access === "workspace-write" && WRITE_KINDS.has(kind))

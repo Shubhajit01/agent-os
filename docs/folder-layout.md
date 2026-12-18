@@ -16,7 +16,7 @@ below (see [lint/README.md](../lint/README.md)).
 
 ## Daemon features
 
-`packages/daemon/src/<feature>/`, one per module of [daemon-plan.md](daemon-plan.md):
+`packages/daemon/src/<feature>/`, one per module of [overview.md](overview.md):
 
 | Feature                                                                    | Holds                                                                       |
 | -------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
@@ -28,7 +28,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `rpc`                                                                      | `DaemonClient` and the transports (`...UnixSocket`, later `...WebSocket`)   |
 | `main`                                                                     | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                |
 | `forge`                                                                    | `ForgeConnector` and its ports, forge RPC handlers                          |
-| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution` | Interfaces for later slices                                                 |
+| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution` | Interfaces; no live Layer yet for some                                      |
 
 `src/index.ts` re-exports each feature's `index.ts`. `src/version.ts` is shared.
 

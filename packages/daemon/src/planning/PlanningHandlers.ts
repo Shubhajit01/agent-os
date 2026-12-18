@@ -6,7 +6,7 @@ import { Planning } from "./Planning.ts"
 const toPlanningApiError = (e: TaggedFailure) => toApiError(e, "named")
 
 /**
- * Handlers for `requirement.plan` and `task.list` (docs/slice6-planning.md). Transport-free:
+ * Handlers for `requirement.plan` and `task.list` (docs/planning.md). Transport-free:
  * every server Layer shares them.
  */
 export const PlanningHandlersLive = PlanningRpcs.toLayer(
