@@ -149,9 +149,9 @@ sequenceDiagram
 | Diff writes a path that conflicts with a task in flight | `task.failed` (note: the paths)       | D11                                      |
 | Diff writes extra paths with no conflict                | `task.footprint.grown`, then as above | D11                                      |
 | Agent start or protocol error, lost lease, `run pause`  | `task.released`                       | Ready again; `task.failed` after 3 (D7)  |
-| `AgentAuthRequired`                                     | `task.released`, scheduler pauses     | `run status` shows the reason            |
+| `AgentAuthRequired`, no agent, any other device error   | `task.released`, scheduler pauses     | `run status` shows the reason; no fail   |
 | Not pushed, dirty tree, or a bad commit message         | `task.failed` (note: what failed)     | D4                                       |
-| Git error (fetch, worktree)                             | `task.released`                       | `task.failed` after 3 (D7)               |
+| Git error (fetch, worktree), forge down, disk           | `task.released`, scheduler pauses     | A retry fails the same way: no fail      |
 
 ### Diff check
 

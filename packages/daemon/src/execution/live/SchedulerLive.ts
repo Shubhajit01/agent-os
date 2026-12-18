@@ -52,8 +52,14 @@ export const finalChange = (task: TaskId, outcome: AttemptOutcome): Change => {
   }
 }
 
-/** Errors that no retry fixes: the user must act. The project pauses with the reason. */
-const PAUSES = new Set(["AgentAuthRequired", "AgentNotFound"])
+/**
+ * Errors where the agent failed during the attempt: another attempt may work, so the task is
+ * released and counts toward `MAX_ATTEMPTS`. Any other error is of the device, not of the task
+ * (no agent or sign-in, forge down, git, disk, a defect): a retry fails the same way and would
+ * fail a good task in a second. So the project pauses with the reason, the task is released and
+ * never failed for it, and the user resumes after the fix.
+ */
+const RETRIED = new Set(["AgentProtocolError", "AgentStartError"])
 
 export interface SchedulerOptions {
   /** A pass also runs this often with no wake. Default 30 s. */
@@ -71,7 +77,7 @@ interface ProjectRun {
 interface InFlight {
   readonly project: ProjectId
   readonly attempt: RunAttempt
-  fiber: Fiber.Fiber<void> | undefined
+  fiber: Fiber.Fiber<unknown> | undefined
 }
 
 /**
@@ -80,9 +86,10 @@ interface InFlight {
  * runs a pass on start, on `wake`, and every `interval`. A pass (one at a time over all
  * projects): `expireStale`, then `readyTasks` (R1 to R5) and `claim` while fewer than
  * `execution.parallel` attempts run on this device. Each claim forks a `TaskRunner` attempt in the
- * Layer's scope. When it ends, the scheduler applies the final change (`finalChange`), or after
- * an error releases the task (fails it at attempt `MAX_ATTEMPTS`); `AgentAuthRequired` and
- * `AgentNotFound` also pause the project. An interrupted attempt (pause, daemon stop) is
+ * Layer's scope. When it ends, the scheduler applies the final change (`finalChange`) and runs
+ * the next pass. After an agent error (`RETRIED`) it releases the task (fails it at attempt
+ * `MAX_ATTEMPTS`); after any other error it releases the task and pauses the project. After an
+ * error the next pass waits for the interval. An interrupted attempt (pause, daemon stop) is
  * released at once. Pause state is in memory: a daemon restart resumes.
  */
 export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
@@ -136,36 +143,46 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           } satisfies RunStatus
         })
 
-      /** The end of an attempt: the final change, or release or fail after an error. */
+      /**
+       * The end of an attempt: the final change, or release or fail after an error.
+       * Gives `true` when the next pass can start at once; after an error it waits for the
+       * interval, so a retry is not at once.
+       */
       const settle = (project: ProjectId, task: Task, exit: Exit.Exit<AttemptOutcome, unknown>) =>
         Effect.gen(function* () {
-          if (Exit.isSuccess(exit)) return yield* apply(project, finalChange(task.id, exit.value))
+          if (Exit.isSuccess(exit)) {
+            yield* apply(project, finalChange(task.id, exit.value))
+            return true
+          }
           if (Cause.hasInterruptsOnly(exit.cause)) {
-            return yield* apply(project, {
+            yield* apply(project, {
               type: "task.released",
               payload: { task: task.id, note: "stopped" },
             })
+            return true
           }
           const error = Cause.squash(exit.cause) as {
             readonly _tag?: string
             readonly message?: string
           }
           const reason = `${error?._tag ?? "Error"}: ${error?.message ?? String(error)}`
-          if (error?._tag === "ClaimLost") return
-          if (error?._tag !== undefined && PAUSES.has(error._tag)) {
+          if (error?._tag === "ClaimLost") return true
+          const retried = RETRIED.has(error?._tag ?? "")
+          if (!retried) {
             const run = yield* runOf(project)
             run.paused = true
             run.reason = reason
           }
           yield* apply(
             project,
-            task.attempts >= MAX_ATTEMPTS && !PAUSES.has(error?._tag ?? "")
+            retried && task.attempts >= MAX_ATTEMPTS
               ? {
                   type: "task.failed",
                   payload: { task: task.id, note: `attempt ${task.attempts}: ${reason}` },
                 }
               : { type: "task.released", payload: { task: task.id, note: reason } },
           )
+          return false
         })
 
       const startAttempt = (project: ProjectId, task: Task) =>
@@ -181,10 +198,10 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           entry.fiber = yield* Effect.forkIn(
             Effect.exit(Effect.interruptible(runner.run(project, task))).pipe(
               Effect.flatMap((exit) => settle(project, task, exit)),
-              Effect.ensuring(
+              Effect.onExit((exit) =>
                 Effect.suspend(() => {
                   inFlight.delete(task.id)
-                  return wake(project)
+                  return Exit.isSuccess(exit) && exit.value ? wake(project) : Effect.void
                 }),
               ),
             ),
