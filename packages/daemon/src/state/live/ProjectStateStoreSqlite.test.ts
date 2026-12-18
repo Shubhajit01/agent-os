@@ -32,6 +32,7 @@ import {
 import { ForgeRow } from "../../forge/index.ts"
 import { ProjectRow } from "../../project/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
+import { SettingRow } from "../../settings/index.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
 import { MIGRATIONS } from "./migrations.ts"
 import { ProjectStateStoreSqlite } from "./ProjectStateStoreSqlite.ts"
@@ -176,6 +177,7 @@ const ALL_TABLES = {
   forge: { row: ForgeRow, generated: [] },
   file_secrets_consent: { row: FileSecretsConsentRow, generated: [] },
   agents: { row: AgentRow, generated: [] },
+  settings: { row: SettingRow, generated: [] },
 }
 
 const migrationIds = () => {

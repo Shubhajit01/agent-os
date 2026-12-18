@@ -42,6 +42,7 @@ that `SqlClient` and defines its row schema from its domain model (`sql/` helper
 | `forge` (one row)      | forge connection (no token)      | `ForgeConnectionStoreSqlite` |
 | `file_secrets_consent` | consent to keep secrets in files | `SecretBackendChoice`        |
 | `agents`               | connected agents                 | `AgentsSqlite`               |
+| `settings`             | device settings the user set     | `SettingsSqlite`             |
 
 These stay files, on purpose:
 
@@ -73,7 +74,7 @@ add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateS
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.derive`.
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`, `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers refuse UPDATE and DELETE. Only `ProjectRegistry.forget` deletes rows, for the whole project in one transaction. `history` is a record for people, not a source of state.
-- `projects`, `device`, `forge`, `file_secrets_consent`, `agents`: see above.
+- `projects`, `device`, `forge`, `file_secrets_consent`, `agents`, `settings`: see above.
 
 One write path: `ProjectStateStore.apply(project, change, actor)` runs one transaction. It checks the
 change against the current rows, updates the tables, and appends one `history` row. A crash leaves
