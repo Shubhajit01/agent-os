@@ -9,10 +9,11 @@ import type {
   ProjectId,
   RequirementMessageText,
   RequirementText,
+  TaskId,
 } from "@agent-os/domain"
 import { DaemonCoreRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { Effect, Exit, Fiber, Layer, Schema } from "effect"
+import { Effect, Exit, Fiber, Layer, Schema, Stream } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
 import { socketAnswers } from "../../lifecycle/index.ts"
@@ -238,5 +239,54 @@ describe("DaemonServerUnixSocket", () => {
     expect(result.notLocked).toMatchObject({ _tag: "ApiError", code: "RequirementNotLocked" })
     expect(result.noAgent).toMatchObject({ _tag: "ApiError", code: "AgentNotFound" })
     expect(result.tasks).toEqual([])
+  })
+
+  test("serves the slice 6b run, config and log RPCs end to end", async () => {
+    await setup(root)
+    const P = `prj_01JF${"0".repeat(21)}1` as ProjectId
+    const T = `tsk_01JF${"0".repeat(21)}1` as TaskId
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* start
+        const db = new Database(join(root, "agent-os.sqlite"))
+        db.run("INSERT INTO projects (id, repo, name, created_at, forge) VALUES (?, ?, ?, ?, ?)", [
+          P,
+          "/work/app",
+          "app",
+          new Date(0).toISOString(),
+          JSON.stringify({
+            provider: "gitea",
+            url: "http://forge",
+            owner: "me",
+            name: "app",
+            branch: "main",
+          }),
+        ])
+        db.close()
+        const client = yield* DaemonClient
+        const first = yield* client.runStatus(P)
+        const paused = yield* client.runPause(P)
+        const resumed = yield* client.runResume(P)
+        const set = yield* client.configSet("execution.parallel", "3")
+        const got = yield* client.configGet
+        const invalid = yield* Effect.flip(client.configSet("execution.parallel", "0"))
+        const after = yield* client.runStatus(P)
+        // No claim on an unknown task: no forge access.
+        const noClaim = yield* Effect.flip(client.gitCredential(P, T, "forge"))
+        const logs = yield* Stream.runCollect(client.taskLogs(P, T, undefined))
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+        return { first, paused, resumed, set, got, invalid, after, noClaim, logs }
+      }).pipe(Effect.provide(DaemonClientUnixSocket.pipe(Layer.provide(env(root))))),
+    )
+    expect(result.first).toEqual({ paused: false, parallel: 2, inFlight: [] })
+    expect(result.paused).toMatchObject({ paused: true, reason: "paused by the user" })
+    expect(result.resumed.paused).toBe(false)
+    expect(result.set["execution.parallel"]).toBe(3)
+    expect(result.got).toEqual(result.set)
+    expect(result.invalid).toMatchObject({ _tag: "ApiError", code: "InvalidSetting" })
+    expect(result.after.parallel).toBe(3)
+    expect(result.noClaim).toMatchObject({ _tag: "ApiError" })
+    expect(result.logs).toEqual([])
   })
 })
