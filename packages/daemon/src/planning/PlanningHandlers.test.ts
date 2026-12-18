@@ -12,6 +12,7 @@ import {
 import { PlanningRpcs } from "@agent-os/protocol"
 import { Effect, Layer } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
+import { Scheduler } from "../execution/index.ts"
 import { Planning } from "./Planning.ts"
 import { PlanningHandlersLive } from "./PlanningHandlers.ts"
 
@@ -41,6 +42,9 @@ const task: Task = {
   attempts: 0,
 }
 
+/** The projects that the handlers woke the scheduler for. */
+const woken: Array<ProjectId> = []
+
 /** The handlers over a fake use case: R plans; the other ids fail. */
 const withClient = <A, E>(
   f: (c: RpcClient.FromGroup<typeof PlanningRpcs>) => Effect.Effect<A, E>,
@@ -65,6 +69,15 @@ const withClient = <A, E>(
               tasks: () => Effect.succeed([task]),
             }),
           ),
+          Layer.provide(
+            Layer.succeed(Scheduler, {
+              wake: (project) => Effect.sync(() => void woken.push(project)),
+              pause: () => Effect.die("unused"),
+              resume: () => Effect.die("unused"),
+              status: () => Effect.die("unused"),
+              tick: () => Effect.die("unused"),
+            }),
+          ),
         ),
       ),
     ),
@@ -80,6 +93,7 @@ describe("PlanningHandlersLive", () => {
     )
     expect(result.planned).toEqual([task])
     expect(result.listed).toEqual([task])
+    expect(woken).toEqual([P])
   })
 
   test("errors are ApiError with code = tag", async () => {

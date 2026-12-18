@@ -5,7 +5,10 @@ import { ProjectsLive } from "./ProjectsLive.ts"
 
 /**
  * The project services of slice 3 part 1, wired: `Projects` on the git CLI and the `projects`
- * table. Needs `ForgeApi` and `ForgeConnectionStore` (from `ForgeLive`), `IdGenerator`,
- * `SqlClient` (`StateDatabaseSqlite`), and the platform (FileSystem, Path, ChildProcessSpawner).
+ * table. It also gives `Git` and `ProjectRegistry` to the Layers built on it (task runs).
+ * Needs `ForgeApi` and `ForgeConnectionStore` (from `ForgeLive`), `IdGenerator`, `SqlClient`
+ * (`StateDatabaseSqlite`), and the platform (FileSystem, Path, ChildProcessSpawner).
  */
-export const ProjectLive = ProjectsLive.pipe(Layer.provide([GitCli, ProjectRegistrySqlite]))
+export const ProjectLive = ProjectsLive.pipe(
+  Layer.provideMerge(Layer.mergeAll(GitCli, ProjectRegistrySqlite)),
+)

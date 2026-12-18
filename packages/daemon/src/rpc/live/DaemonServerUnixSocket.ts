@@ -4,6 +4,7 @@ import { Effect, Layer } from "effect"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { AgentHandlersLive } from "../../agent/index.ts"
 import { Home } from "../../device/index.ts"
+import { RunHandlersLive, TaskLogHandlersLive } from "../../execution/index.ts"
 import { ForgeHandlersLive } from "../../forge/index.ts"
 import { DaemonHandlersLive, Lifecycle } from "../../lifecycle/index.ts"
 import { PlanningHandlersLive } from "../../planning/index.ts"
@@ -30,7 +31,8 @@ const SocketLive = Layer.unwrap(
  * The daemon's local API over the Unix socket `<home>/daemon.sock`: Effect RPC, NDJSON frames.
  * Only the transport lives here. The handlers (`DaemonHandlersLive`, `ForgeHandlersLive`,
  * `ProjectHandlersLive`, `AgentHandlersLive`, `RequirementHandlersLive`,
- * `RequirementRefinementHandlersLive`, `PlanningHandlersLive`) are
+ * `RequirementRefinementHandlersLive`, `PlanningHandlersLive`, `RunHandlersLive`,
+ * `TaskLogHandlersLive`) are
  * shared, so later server Layers
  * (`DaemonServerWebSocket` for the local GUI, `DaemonServerWebRtc` in Phase 2) reuse it.
  */
@@ -43,6 +45,8 @@ export const DaemonServerUnixSocket = RpcServer.layer(DaemonServedRpcs).pipe(
     RequirementHandlersLive,
     RequirementRefinementHandlersLive,
     PlanningHandlersLive,
+    RunHandlersLive,
+    TaskLogHandlersLive,
   ]),
   Layer.provide(RpcServer.layerProtocolSocketServer),
   Layer.provide(RpcSerialization.layerNdjson),

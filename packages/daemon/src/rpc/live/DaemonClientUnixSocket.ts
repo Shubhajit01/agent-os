@@ -1,6 +1,6 @@
 import { ApiError, DaemonServedRpcs, ForgeRepoNameTaken } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { Cause, type Duration, Effect, Layer, Option } from "effect"
+import { Cause, type Duration, Effect, Layer, Option, Stream } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Home } from "../../device/index.ts"
 import { socketAnswers } from "../../lifecycle/index.ts"
@@ -105,6 +105,42 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
           Effect.catchTag("ApiError", (e) => Effect.fail(unreachable(e.message))),
         )
 
+      /** One call's failure cause, as the caller sees it (see `callApi`). */
+      const fromCause = (cause: Cause.Cause<unknown>): ApiError | DaemonUnreachable =>
+        Option.match(Cause.findErrorOption(cause), {
+          onSome: (e): ApiError | DaemonUnreachable =>
+            e instanceof ApiError ? e : unreachable(errorMessage(e)),
+          onNone: () => unreachable("the connection closed before the end of the stream"),
+        })
+
+      /**
+       * A streamed call. No time limit: the stream is live until its end (an attempt can run for
+       * long). The connection closes when the stream ends or the caller stops reading.
+       */
+      const streamApi = <A>(
+        use: (client: Client) => Stream.Stream<A, RpcClientError.RpcClientError | ApiError>,
+      ): Stream.Stream<A, DaemonNotRunning | DaemonUnreachable | ApiError> =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            if (!(yield* socketAnswers(socketPath)))
+              return yield* new DaemonNotRunning({ socketPath })
+            const client = yield* RpcClient.make(DaemonServedRpcs)
+            return use(client)
+          }),
+        ).pipe(
+          Stream.provide(protocol),
+          // `ApiError` is the daemon's answer and `DaemonNotRunning` our own check: pass both on.
+          // Anything else means the same as in `callApi`.
+          Stream.catchCause((cause) => {
+            const error = Cause.findErrorOption(cause)
+            return Stream.fail<DaemonNotRunning | DaemonUnreachable | ApiError>(
+              Option.isSome(error) && error.value instanceof DaemonNotRunning
+                ? error.value
+                : fromCause(cause),
+            )
+          }),
+        )
+
       const waitUntilStopped = Effect.gen(function* () {
         while (yield* socketAnswers(socketPath)) yield* Effect.sleep("25 millis")
       }).pipe(
@@ -146,6 +182,17 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         requirementPlan: (project, requirement) =>
           callApiOnly((c) => c["requirement.plan"]({ project, requirement }), chatTimeout),
         taskList: (project) => callApiOnly((c) => c["task.list"]({ project })),
+        runStatus: (project) => callApiOnly((c) => c["run.status"]({ project })),
+        runPause: (project) => callApiOnly((c) => c["run.pause"]({ project })),
+        runResume: (project) => callApiOnly((c) => c["run.resume"]({ project })),
+        gitCredential: (project, task, host) =>
+          callApiOnly((c) => c["run.gitCredential"]({ project, task, host })),
+        configGet: callApiOnly((c) => c["config.get"]({})),
+        configSet: (key, value) => callApiOnly((c) => c["config.set"]({ key, value })),
+        taskLogs: (project, task, attempt) =>
+          streamApi((c) =>
+            c["task.logs"]({ project, task, ...(attempt === undefined ? {} : { attempt }) }),
+          ),
         discussionList: (project) => callApiOnly((c) => c["discussion.list"]({ project })),
         discussionAnswer: (project, discussion, answer) =>
           callApiOnly((c) => c["discussion.answer"]({ project, discussion, answer })),
