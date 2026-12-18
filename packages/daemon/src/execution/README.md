@@ -4,7 +4,9 @@ Run tasks and keep the world in step.
 
 - `Scheduler`: runs ready tasks with no command from the user; `wake`, `pause`, `resume`, `status`.
 - `TaskRunner`: one attempt of a claimed task (claims are columns of the task, via
-  `ProjectStateStore.claim`).
+  `ProjectStateStore.claim`). Live: `TaskRunnerLive` (`live/`): work tree, the default agent
+  (`workspace-write`), heartbeat raced with the turn, run log, then the checks (answer, criteria,
+  clean tree, Conventional Commits, branch pushed at `HEAD`, diff against `writes`).
 - `Workspaces`: a git worktree of the project's repo per task, on branch `agent-os/<task>`.
   Live: `WorkspacesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
   the agent's git gets a credential helper scoped to the forge URL, never a token.

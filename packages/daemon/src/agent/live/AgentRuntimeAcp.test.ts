@@ -111,6 +111,25 @@ describe.concurrent("AgentRuntimeAcp", () => {
     ])
   })
 
+  test("open: env is added to the agent process's environment", async () => {
+    const exit = await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* AgentRuntime
+          const session = yield* runtime.open({
+            launch: fake("ok"),
+            cwd: import.meta.dir,
+            access: "read-only",
+            env: { AGENT_OS_TEST_ENV: "from-daemon" },
+          })
+          return yield* Stream.runCollect(session.prompt("env"))
+        }),
+      ),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value).toContainEqual({ _tag: "Message", text: "env: from-daemon" })
+  })
+
   test("prompt: read-only denies an edit; the agent's tool call fails", async () => {
     const exit = await run(promptOnce("read-only"))
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))

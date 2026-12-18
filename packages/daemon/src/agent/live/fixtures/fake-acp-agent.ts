@@ -41,6 +41,13 @@ const app = agent()
     const first = params.prompt[0]
     const text = first?.type === "text" ? first.text : ""
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u })
+    if (text === "env") {
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: `env: ${process.env.AGENT_OS_TEST_ENV ?? "unset"}` },
+      })
+      return { stopReason: "end_turn" as const }
+    }
     if (text === "wait") {
       await new Promise<void>((resolve) => waiters.set(sessionId, resolve))
       return { stopReason: "cancelled" as const }

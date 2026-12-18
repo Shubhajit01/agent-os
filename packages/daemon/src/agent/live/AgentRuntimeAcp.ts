@@ -109,6 +109,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       const connect = (
         launch: AcpLaunch,
         access: AgentAccess,
+        env: Readonly<Record<string, string>> = {},
       ): Effect.Effect<Connection, AgentStartError, Scope.Scope> =>
         Effect.gen(function* () {
           const startError = (reason: string) =>
@@ -118,6 +119,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             .spawn(
               ChildProcess.make(launch.command, [...launch.args], {
                 stdin: Stream.fromQueue(input),
+                env,
                 extendEnv: true,
               }),
             )
@@ -252,7 +254,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
         Effect.gen(function* () {
           const launch = yield* acpLaunch(input.launch)
           const { cwd, access } = input
-          const c = yield* connect(launch, access)
+          const c = yield* connect(launch, access, input.env)
           const init = yield* initialize(c)
           const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
           const { sessionId } = yield* c
