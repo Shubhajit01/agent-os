@@ -84,6 +84,14 @@ flowchart TD
 
 Nothing is stored when the agent fails or the plan is not valid: the user runs `req plan` again.
 
+One plan per project at a time (owner, 2026-12-18; a plan reads the project's open work, so two
+plans at once could give two providers of one contract). `Planning` holds an in-memory lock from
+the `locked` check to the store; a second `req plan` fails at once with `PlanInProgress` (no agent
+turn spent). The lock ends on success, on any error and on interruption; on a crash it goes with
+the process. SQLite is not needed: one daemon per device (`Lifecycle`). As a safety net the
+transaction checks `locked` and `TaskGraph.derive` (V1) again before it writes. Phase 2 (more devices) needs a lock in the
+shared state.
+
 ## 6a interface changes
 
 Schema is the single source of truth; every TS type comes from a Schema.
