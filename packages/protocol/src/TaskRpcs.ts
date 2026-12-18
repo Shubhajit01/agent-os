@@ -12,7 +12,8 @@ export const RunLogLine = Schema.Struct({
 
 export const TaskRpcs = RpcGroup.make(
   Rpc.make("task.logs", {
-    payload: { project: ProjectId, task: TaskId },
+    /** No `attempt`: the last one. The stream ends when the attempt ends. */
+    payload: { project: ProjectId, task: TaskId, attempt: Schema.optionalKey(Schema.Int) },
     success: RunLogLine,
     error: ApiError,
     stream: true,

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
 import fc from "fast-check"
-import { Change, HistoryEntry, TaskId } from "./index.ts"
+import { Change, DEFAULT_SETTINGS, DeviceSettings, HistoryEntry, TaskId } from "./index.ts"
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 const ulid = fc
@@ -55,5 +55,14 @@ describe("changes", () => {
   test("an unknown change type is refused (closed set)", () => {
     const bad = { type: "task.deleted", payload: { task: sample.payload.task } }
     expect(Schema.is(Change)(bad)).toBe(false)
+  })
+})
+
+describe("settings", () => {
+  const isSettings = Schema.is(DeviceSettings)
+  test("the defaults are valid; a parallel limit below 1 is refused", () => {
+    expect(isSettings(DEFAULT_SETTINGS)).toBe(true)
+    expect(isSettings({ ...DEFAULT_SETTINGS, "execution.parallel": 0 })).toBe(false)
+    expect(isSettings({ ...DEFAULT_SETTINGS, "execution.parallel": 1.5 })).toBe(false)
   })
 })

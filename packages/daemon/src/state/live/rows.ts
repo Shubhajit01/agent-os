@@ -60,12 +60,15 @@ export const RequirementMessageRow = row({
 
 // tasks
 
+/** A task's `spec` column. */
+export const SpecColumn = json(TaskSpec)
+
 /** `dependsOn` and `pr` are not columns of `tasks`: see `TaskFromRow`. */
 const { dependsOn, pr, ...taskFields } = Task.fields
 const taskColumns = {
   ...taskFields,
   parent: nullable(TaskId),
-  spec: json(TaskSpec),
+  spec: SpecColumn,
   claimedBy: nullable(taskFields.claimedBy.schema),
   leaseUntil: nullable(LeaseColumn),
   note: nullable(taskFields.note.schema),

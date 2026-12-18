@@ -96,14 +96,14 @@ Migrations run when the daemon starts. Before a migration, the store copies the 
 
 ## Changes (`domain/Changes.ts`)
 
-| Group       | Changes                                                                                                   |
-| ----------- | --------------------------------------------------------------------------------------------------------- |
-| Requirement | `requirement.created`, `requirement.message`, `requirement.shaped`, `requirement.locked`                  |
-| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                       |
-| Planning    | `task.planned`, `task.edge.added`                                                                         |
-| Execution   | `task.claimed` (holder, lease; attempts + 1), `task.released` (back to planned, optional note)            |
-| Result      | `task.verified`, `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed` |
-| Change      | `task.discarded`                                                                                          |
+| Group       | Changes                                                                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requirement | `requirement.created`, `requirement.message`, `requirement.shaped`, `requirement.locked`                                                                                   |
+| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                                                                                        |
+| Planning    | `task.planned`, `task.edge.added`                                                                                                                                          |
+| Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note) |
+| Result      | `task.verified`, `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`                                                                  |
+| Change      | `task.discarded`                                                                                                                                                           |
 
 The execution, result and change groups are in the schema and the store. No use case applies them yet.
 
@@ -114,7 +114,7 @@ stateDiagram-v2
   [*] --> planned: task.planned
   planned --> claimed: task.claimed
   claimed --> planned: task.released
-  claimed --> running: agent started
+  claimed --> running: task.started
   running --> planned: task.released
   running --> verified: task.verified
   verified --> in_review: pr.linked

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Actor } from "./Actor.ts"
+import { RepoPath } from "./Contract.ts"
 import { DeviceId, DiscussionId, RequirementId, TaskId } from "./Ids.ts"
 import {
   RequirementMessageRole,
@@ -60,6 +61,13 @@ export const Change = Schema.Union([
     holder: DeviceId,
     leaseUntil: Schema.DateTimeUtcFromString,
   }),
+  /** The agent session of this attempt is open: `claimed` -> `running`. */
+  def("task.started", { task: TaskId, attempt: Schema.Int }),
+  /**
+   * The diff wrote paths outside `spec.writes` that no task in flight writes or alters
+   * (docs/plans/task-execution.md, D11). Adds them to `spec.writes`; only while `running`.
+   */
+  def("task.footprint.grown", { task: TaskId, paths: Schema.NonEmptyArray(RepoPath) }),
   /** Back to `planned` and the claim cleared: the lease expired, or the attempt gave up. */
   def("task.released", { task: TaskId, note: Schema.optionalKey(Schema.String) }),
   // Result

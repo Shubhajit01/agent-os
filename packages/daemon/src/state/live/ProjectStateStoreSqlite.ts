@@ -37,6 +37,7 @@ import {
   RequirementMessageFromRow,
   RequirementMessageRow,
   RequirementRow,
+  SpecColumn,
   StructuredColumn,
   TASK_COLUMNS,
   TaskFromRow,
@@ -439,6 +440,25 @@ export const ProjectStateStoreSqlite = Layer.effect(
             if (ready.length === 0) return yield* invalid(`task ${task} is not ready`)
             yield* run(sql`UPDATE tasks SET status = 'claimed', claimed_by = ${holder},
                 lease_until = ${yield* millis(leaseUntil)}, attempts = attempts + 1
+              WHERE project_id = ${project} AND id = ${task}`)
+            return
+          }
+          case "task.started": {
+            const { task, attempt } = change.payload
+            const t = yield* openTask(task, ["claimed"])
+            if (attempt !== t.attempts) {
+              return yield* invalid(`attempt ${attempt} is not the current one (${t.attempts})`)
+            }
+            yield* run(sql`UPDATE tasks SET status = 'running'
+              WHERE project_id = ${project} AND id = ${task}`)
+            return
+          }
+          case "task.footprint.grown": {
+            const { task, paths } = change.payload
+            const t = yield* openTask(task, ["running"])
+            const writes = [...new Set([...t.spec.writes, ...paths])]
+            const json = yield* run(Schema.encodeEffect(SpecColumn)({ ...t.spec, writes }))
+            yield* run(sql`UPDATE tasks SET spec = ${json}
               WHERE project_id = ${project} AND id = ${task}`)
             return
           }

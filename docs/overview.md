@@ -55,6 +55,7 @@ disk writes.
 | lifecycle   | `Lifecycle`, `DaemonProcess`, `ToolProbe` | infra                               |
 | rpc         | `DaemonClient` and its transports         | port (Unix socket; WebSocket later) |
 | secrets     | `SecretStore`                             | infra (device-only secrets)         |
+| settings    | `Settings`                                | infra (device settings)             |
 | forge       | `ForgeConnector`                          | use case                            |
 | forge       | `ForgeConnectionStore`                    | infra (`forge` row and token)       |
 | forge       | `ForgeHealthCheck`, `LocalForgeContainer` | ports (Gitea HTTP API, docker CLI)  |
@@ -68,6 +69,9 @@ disk writes.
 | requirement | `RequirementRefinement`                   | use case (through an agent)         |
 | planning    | `Planning`                                | use case                            |
 | planning    | `Planner`                                 | domain service (through an agent)   |
+| execution   | `Scheduler`, `TaskRunner`                 | use case                            |
+| execution   | `Workspaces`                              | infra (git worktrees)               |
+| agent       | `RunLog`                                  | infra (JSONL run logs)              |
 
 Rules:
 

@@ -32,7 +32,9 @@ export interface AgentSession {
  * speaks ACP itself; else the vendor's official SDK.
  *
  * Every driver: the agent gets the daemon's environment (it uses the user's own login) and no
- * secret from Agent OS. It works on files itself, in `cwd`, inside `access`.
+ * secret from Agent OS. It works on files itself, in `cwd`, inside `access`. A task attempt adds
+ * `env`: git config that names a credential helper for the forge, never a token
+ * (docs/plans/task-execution.md, D4).
  */
 export class AgentRuntime extends Context.Service<
   AgentRuntime,
@@ -53,6 +55,8 @@ export class AgentRuntime extends Context.Service<
       readonly launch: AgentLaunch
       readonly cwd: string
       readonly access: AgentAccess
+      /** Added to the daemon's environment for the agent process. */
+      readonly env?: Readonly<Record<string, string>>
     }) => Effect.Effect<
       AgentSession,
       AgentStartError | AgentProtocolError | AgentAuthRequired,

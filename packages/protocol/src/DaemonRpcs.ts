@@ -5,6 +5,7 @@ import { PlanningRpcs } from "./PlanningRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
 import { RequirementRefinementRpcs } from "./RequirementRefinementRpcs.ts"
 import { RequirementRpcs } from "./RequirementRpcs.ts"
+import { RunRpcs } from "./RunRpcs.ts"
 import { TaskRpcs } from "./TaskRpcs.ts"
 
 /**
@@ -32,4 +33,5 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   RequirementRefinementRpcs,
   PlanningRpcs,
   TaskRpcs,
+  RunRpcs,
 ) {}
