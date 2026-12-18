@@ -1,17 +1,40 @@
-import type { AgentUpdate, TaskId } from "@agent-os/domain"
-import { Context, type Effect, type Stream } from "effect"
+import { AgentUpdate, type ProjectId, type TaskId } from "@agent-os/domain"
+import { Context, type Duration, type Effect, Schema, type Stream } from "effect"
 
-export interface RunLogEntry {
-  readonly at: Date
-  readonly update: AgentUpdate
-}
+/** One line of a run log file: an agent update of the attempt. */
+export const RunLogEntry = Schema.Struct({
+  at: Schema.DateTimeUtcFromString,
+  update: AgentUpdate,
+})
+export type RunLogEntry = typeof RunLogEntry.Type
 
-/** Slice 6, not part of slice 4. Live logs and ACP traces per attempt (`~/.agent-os/runs/<project>/`). Local only (ADR-8). */
+/**
+ * Live logs per attempt: JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`
+ * (docs/plans/task-execution.md, D8). Local only. Never holds a secret.
+ */
 export class RunLog extends Context.Service<
   RunLog,
   {
-    readonly write: (task: TaskId, attempt: number, update: AgentUpdate) => Effect.Effect<void>
-    /** Past lines, then live lines until the attempt ends (`agent-os logs`). */
-    readonly follow: (task: TaskId, attempt: number) => Stream.Stream<RunLogEntry>
+    readonly write: (
+      project: ProjectId,
+      task: TaskId,
+      attempt: number,
+      update: AgentUpdate,
+    ) => Effect.Effect<void>
+    /** The attempt ended: `follow` streams of it end after their last line. */
+    readonly finish: (project: ProjectId, task: TaskId, attempt: number) => Effect.Effect<void>
+    /**
+     * Past lines, then live lines until the attempt ends (`agent-os logs`). An attempt with no
+     * file gives an empty stream.
+     */
+    readonly follow: (
+      project: ProjectId,
+      task: TaskId,
+      attempt: number,
+    ) => Stream.Stream<RunLogEntry>
+    /** The attempts of a task that have a log, in order. */
+    readonly attempts: (project: ProjectId, task: TaskId) => Effect.Effect<ReadonlyArray<number>>
+    /** Deletes logs older than `maxAge` (14 days by default). Returns how many files went. */
+    readonly prune: (maxAge: Duration.Input) => Effect.Effect<number>
   }
 >()("@agent-os/daemon/agent/RunLog") {}

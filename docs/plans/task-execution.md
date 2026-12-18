@@ -38,8 +38,11 @@ provider is `done` (merged), so before the `Reconciler` exists only the tasks wi
 | D10 | `claimed` to `running`               | A new change `task.started {task, attempt}` when the agent session opens.                                                                                                                    |
 | D11 | Footprint growth                     | A new change `task.footprint.grown {task, paths}` when the diff writes outside `writes` and no task in flight has a conflict. Else the attempt fails with the extra paths.                   |
 
-Git auth for the agent's push: a credential helper that the daemon sets in the worktree config. The
-token is not in the URL, the environment, the prompt or the logs.
+Git auth for the agent's push: the agent process gets git config in its environment
+(`GIT_CONFIG_COUNT`) that names a credential helper, `agent-os git-credential`. The helper asks the
+daemon (`run.gitCredential`), which answers only while this device holds the claim of the task.
+The token is not in the URL, the environment, the prompt or the logs, but the agent can ask the
+helper for it while it runs. The forge's branch protection on `main` stops a push there.
 
 ## Services
 
@@ -176,18 +179,18 @@ sequenceDiagram
 
 Each PR is on its own branch from `main`, after the one above it merges.
 
-| #   | PR                                                                                                                                                                                                                           | Live code |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| 1   | Interfaces: `RunOutcome`, `task.started`, `task.footprint.grown`, `Settings`, `Git`, `Workspaces` and `RunLog` methods, `RunRpcs` (`run.status`, `run.pause`, `run.resume`), `config.get`, `config.set`, `task.logs` attempt | no        |
-| 2   | Store: `readyTasks` with R4 and R5, `claim` checks R4, the two new changes                                                                                                                                                   | yes       |
-| 3   | `SettingsLive` (table, migration)                                                                                                                                                                                            | yes       |
-| 4   | `GitLive`: fetch, worktree, diff, log, remote head                                                                                                                                                                           | yes       |
-| 5   | `RunLogFile`: JSONL write, follow, prune                                                                                                                                                                                     | yes       |
-| 6   | `WorkspacesLive` (worktree and credential helper)                                                                                                                                                                            | yes       |
-| 7   | `TaskRunnerLive` with the fake ACP agent (`run` mode)                                                                                                                                                                        | yes       |
-| 8   | `SchedulerLive` (TestClock for the lease and the tick), started with the daemon, woken by `req plan`                                                                                                                         | yes       |
-| 9   | Handlers, serve `RunRpcs`, `config` and `task.logs`, `DaemonClient`, e2e                                                                                                                                                     | yes       |
-| 10  | CLI: `run status`, `run pause`, `run resume`, `config`, `logs`, attempts in `tasks`                                                                                                                                          | yes       |
+| #   | PR                                                                                                                                                                                                                                                                                                               | Live code |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 1   | Interfaces: `RunOutcome`, `RunStatus`, `DeviceSettings`, `task.started` and `task.footprint.grown` (with the Store), `Settings`, `Workspaces`, `TaskRunner`, `Scheduler` and `RunLog`, `RunRpcs` (`run.status`, `run.pause`, `run.resume`, `run.gitCredential`, `config.get`, `config.set`), `task.logs` attempt | no        |
+| 2   | Store: `readyTasks` with R4 and R5, `claim` checks R4                                                                                                                                                                                                                                                            | yes       |
+| 3   | `SettingsLive` (table, migration)                                                                                                                                                                                                                                                                                | yes       |
+| 4   | `Git`: fetch, worktree, clean, diff, log, remote head (interface and `GitCli` in one PR: no stubs)                                                                                                                                                                                                               | yes       |
+| 5   | `RunLogFile`: JSONL write, follow, prune                                                                                                                                                                                                                                                                         | yes       |
+| 6   | `WorkspacesLive` (worktree and credential helper)                                                                                                                                                                                                                                                                | yes       |
+| 7   | `TaskRunnerLive` with the fake ACP agent (`run` mode)                                                                                                                                                                                                                                                            | yes       |
+| 8   | `SchedulerLive` (TestClock for the lease and the tick), started with the daemon, woken by `req plan`                                                                                                                                                                                                             | yes       |
+| 9   | Handlers, serve `RunRpcs`, `config` and `task.logs`, `DaemonClient`, e2e                                                                                                                                                                                                                                         | yes       |
+| 10  | CLI: `run status`, `run pause`, `run resume`, `config`, `logs`, attempts in `tasks`                                                                                                                                                                                                                              | yes       |
 
 PRs 2 to 6 do not depend on each other and can be open at the same time. When all are built, this
 plan becomes `docs/execution.md`.

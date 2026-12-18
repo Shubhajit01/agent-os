@@ -2,3 +2,4 @@
 export * from "./Reconciler.ts"
 export * from "./Scheduler.ts"
 export * from "./TaskRunner.ts"
+export * from "./Workspaces.ts"

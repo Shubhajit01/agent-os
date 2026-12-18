@@ -4,10 +4,11 @@ import { DeviceId, RequirementId, TaskId } from "./Ids.ts"
 import { RequirementVersion } from "./Requirement.ts"
 
 /**
- * Task lifecycle: the `status` column of the `tasks` table. Each move is one `Change`, except
- * `claimed` -> `running`: the agent started, which only the local run log knows.
+ * Task lifecycle: the `status` column of the `tasks` table. Each move is one `Change`
+ * (`claimed` -> `running` is `task.started`).
  * `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
- * `done`, and no open discussion names it (invariant 8).
+ * `done`, no open discussion names it (invariant 8), and no task in flight or older ready task
+ * conflicts with it (R4, R5 in docs/plans/task-execution.md).
  * The status says why a task ended, so there is no separate reason enum:
  * `done`, `failed` and `discarded` are final, and no change applies to them again (invariant 7).
  * A `failed` task is planned again only as a new task, in a new subtree.

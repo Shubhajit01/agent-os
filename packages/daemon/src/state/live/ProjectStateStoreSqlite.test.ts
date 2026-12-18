@@ -421,6 +421,43 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result.ready).toEqual([T(1)])
     expect(result.lost).toMatchObject({ _tag: "ClaimLost", task: T(1) })
   })
+
+  test("task.started: claimed to running for the current attempt; footprint grows while running", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        const notClaimed = yield* failure(
+          apply(s, { type: "task.started", payload: { task: T(1), attempt: 1 } }),
+        )
+        yield* s.claim(P, T(1), "1 minute")
+        const early = yield* failure(
+          apply(s, {
+            type: "task.footprint.grown",
+            payload: { task: T(1), paths: ["src/extra.ts" as RepoPath] },
+          }),
+        )
+        const oldAttempt = yield* failure(
+          apply(s, { type: "task.started", payload: { task: T(1), attempt: 0 } }),
+        )
+        yield* apply(s, { type: "task.started", payload: { task: T(1), attempt: 1 } })
+        const running = yield* s.task(P, T(1))
+        yield* apply(s, {
+          type: "task.footprint.grown",
+          payload: { task: T(1), paths: ["src/extra.ts" as RepoPath, "src/extra.ts" as RepoPath] },
+        })
+        const grown = yield* s.task(P, T(1))
+        yield* s.heartbeat(P, T(1), "1 minute")
+        yield* apply(s, { type: "task.verified", payload: { task: T(1) } })
+        return { notClaimed, early, oldAttempt, running, grown, end: yield* s.task(P, T(1)) }
+      }),
+    )
+    expect(result.notClaimed).toMatchObject({ _tag: "InvalidChange" })
+    expect(result.early).toMatchObject({ _tag: "InvalidChange" })
+    expect(result.oldAttempt).toMatchObject({ _tag: "InvalidChange" })
+    expect(result.running).toMatchObject({ status: "running", attempts: 1, claimedBy: DEVICE })
+    expect(result.grown.spec.writes).toEqual([...spec.writes, "src/extra.ts" as RepoPath])
+    expect(result.end.status).toBe("verified")
+  })
 })
 
 describe("ProjectStateStoreSqlite: guards", () => {

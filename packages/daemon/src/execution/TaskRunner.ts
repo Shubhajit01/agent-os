@@ -1,18 +1,27 @@
-import type { ProjectId, Task } from "@agent-os/domain"
+import type { ClaimLost, ProjectId, RepoPath, Task } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
 import type { GitError } from "../git/index.ts"
 import type { ChangeError } from "../state/index.ts"
 
+/** How one attempt ended. The `Scheduler` applies the final change for it. */
 export type AttemptOutcome =
-  | { readonly _tag: "Verified"; readonly branch: string }
+  /** Criteria met, checks passed, branch pushed: `task.verified`. */
+  | { readonly _tag: "Verified"; readonly branch: string; readonly head: string }
+  /** Criteria met with an empty diff: `task.done` (no change). */
   | { readonly _tag: "NoChange"; readonly reason: string }
+  /** `outcome: failed`, a criterion not met, or a check failed: `task.failed`. */
   | { readonly _tag: "Failed"; readonly reason: string }
+  /** The diff writes paths that conflict with a task in flight (D11): `task.failed`. */
+  | { readonly _tag: "Conflict"; readonly paths: ReadonlyArray<RepoPath> }
 
 /**
- * Journey step 8. Runs one attempt of a claimed task on its branch `agent-os/<task>`: worktree,
- * agent session, live log,
- * then applies `task.verified`; the `Reconciler` opens the PR (one task, one PR: invariant 4).
+ * Runs one attempt of a claimed task (docs/plans/task-execution.md, "One attempt"): work tree,
+ * agent session with `workspace-write` access, heartbeat, run log. The agent commits and pushes
+ * `agent-os/<task>` (D4); the runner then checks the result: clean tree, the forge branch is
+ * `HEAD`, commit messages, and the diff against `spec.writes`. It applies `task.started` and
+ * `task.footprint.grown`, never a final change. An error means the attempt did not run to its
+ * end: the `Scheduler` releases the task (D7).
  */
 export class TaskRunner extends Context.Service<
   TaskRunner,
@@ -23,7 +32,7 @@ export class TaskRunner extends Context.Service<
       task: Task,
     ) => Effect.Effect<
       AttemptOutcome,
-      GitError | AgentStartError | AgentProtocolError | AgentAuthRequired | ChangeError
+      GitError | AgentStartError | AgentProtocolError | AgentAuthRequired | ClaimLost | ChangeError
     >
   }
 >()("@agent-os/daemon/execution/TaskRunner") {}
