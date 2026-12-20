@@ -74,3 +74,16 @@ Good:
 const baseCommit = yield* determineBaseCommit(baseBranch)
 const worktreeFolder = yield* createFreshFolder(worktreePath)
 ```
+
+### How to test a name
+
+- **Domain words, not code words.** Use words that a user of Agent OS knows. Good:
+  `StartingReadyTasks`, `claimAndStartReadyTasks`. Bad: `Passing`, `runPass`, `turn`.
+- **Say the result.** A function name tells what it gives or what it does. Good:
+  `determineBaseCommitAndBaseBranch`. Bad: a vague noun such as `startPoint` or `resumeOrFresh`.
+- **One job for each name.** If you need "or" or "and then" to describe a function, split it.
+- **State names.** A state name tells what the system does or waits for now. Good:
+  `WaitingForWork`, `StartingReadyTasks`. Use a state, not a boolean flag that changes what a
+  state means. Bad: `Passing` with a `wokenDuringPass` flag.
+- **Self-check.** Before you push, read only the names in the changed code. If a reader cannot
+  guess what a name does without its body, rename it.
