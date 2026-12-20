@@ -32,6 +32,7 @@ import {
 import { ForgeRow } from "../../forge/index.ts"
 import { ProjectRow } from "../../project/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
+import { SettingRow } from "../../settings/index.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
 import { MIGRATIONS } from "./migrations.ts"
 import { ProjectStateStoreSqlite } from "./ProjectStateStoreSqlite.ts"
@@ -136,6 +137,12 @@ const lock = (s: ProjectStateStore["Service"]) =>
     yield* apply(s, { type: "requirement.locked", payload: { requirement: R } })
   })
 
+/** Task `i` writes its own file, so no two tasks conflict unless a test says so. */
+const specOf = (i: number, writes: ReadonlyArray<string> = [`src/t${i}.ts`]) => ({
+  ...spec,
+  writes: writes.map((w) => w as RepoPath),
+})
+
 /** A requirement, locked, with tasks 1..n planned, and the edges given (`from` waits for `to`). */
 const plan = (
   s: ProjectStateStore["Service"],
@@ -153,7 +160,7 @@ const plan = (
         for (let i = 1; i <= n; i++) {
           yield* apply(s, {
             type: "task.planned",
-            payload: { task: T(i), requirement: R, version: v(1), spec },
+            payload: { task: T(i), requirement: R, version: v(1), spec: specOf(i) },
           })
         }
         for (const [from, to] of edges) {
@@ -176,6 +183,7 @@ const ALL_TABLES = {
   forge: { row: ForgeRow, generated: [] },
   file_secrets_consent: { row: FileSecretsConsentRow, generated: [] },
   agents: { row: AgentRow, generated: [] },
+  settings: { row: SettingRow, generated: [] },
 }
 
 const migrationIds = () => {
@@ -422,6 +430,43 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result.lost).toMatchObject({ _tag: "ClaimLost", task: T(1) })
   })
 
+  test("R4, R5: a conflicting task waits for the one in flight until it is done", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 0)
+        yield* s.transaction(
+          Effect.forEach([1, 2, 3], (i) =>
+            apply(s, {
+              type: "task.planned",
+              payload: {
+                task: T(i),
+                requirement: R,
+                version: v(1),
+                spec: specOf(i, i === 3 ? ["src/c.ts"] : ["src/a/", `src/a/t${i}.ts`]),
+              },
+            }),
+          ),
+        )
+        const first = (yield* s.readyTasks(P)).map((t) => t.id)
+        yield* s.claim(P, T(1), "10 minutes")
+        const held = yield* failure(s.claim(P, T(2), "10 minutes"))
+        yield* apply(s, { type: "task.verified", payload: { task: T(1) } })
+        yield* apply(s, { type: "pr.linked", payload: { task: T(1), pr: 1, url: "u" } })
+        const inReview = (yield* s.readyTasks(P)).map((t) => t.id)
+        yield* apply(s, {
+          type: "task.done",
+          payload: { task: T(1), result: { kind: "merged", commit: "abc" } },
+        })
+        const after = (yield* s.readyTasks(P)).map((t) => t.id)
+        return { first, held, inReview, after }
+      }),
+    )
+    expect(result.first).toEqual([T(1), T(3)])
+    expect(result.held).toMatchObject({ _tag: "TaskNotClaimable", task: T(2) })
+    expect(result.inReview).toEqual([T(3)])
+    expect(result.after).toEqual([T(2), T(3)])
+  })
+
   test("task.started: claimed to running for the current attempt; footprint grows while running", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
@@ -455,7 +500,7 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result.early).toMatchObject({ _tag: "InvalidChange" })
     expect(result.oldAttempt).toMatchObject({ _tag: "InvalidChange" })
     expect(result.running).toMatchObject({ status: "running", attempts: 1, claimedBy: DEVICE })
-    expect(result.grown.spec.writes).toEqual([...spec.writes, "src/extra.ts" as RepoPath])
+    expect(result.grown.spec.writes).toEqual([...specOf(1).writes, "src/extra.ts" as RepoPath])
     expect(result.end.status).toBe("verified")
   })
 })

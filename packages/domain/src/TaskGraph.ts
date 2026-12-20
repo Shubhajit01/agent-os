@@ -209,3 +209,21 @@ export const waves = (
   }
   return out
 }
+
+/**
+ * The ready rule's conflict part (docs/plans/task-execution.md, R4 and R5). `candidates` pass
+ * R1 to R3, oldest first (task ids are ULIDs: id order is age order). A candidate is ready when
+ * no task in flight (`claimed` to `in_review`) conflicts with it (R4) and no older candidate
+ * conflicts with it (R5). An older candidate held by R4 still holds younger ones that conflict
+ * with it, so a task with a large footprint is not passed over forever.
+ * No deadlock: a task in flight waits for nothing in the graph (its ancestors are `done`).
+ */
+export const admitReady = <T extends { readonly spec: TaskSpec }>(
+  candidates: ReadonlyArray<T>,
+  inFlight: ReadonlyArray<{ readonly spec: TaskSpec }>,
+): ReadonlyArray<T> =>
+  candidates.filter(
+    (t, i) =>
+      inFlight.every((f) => conflictOf(f.spec, t.spec) === undefined) &&
+      candidates.slice(0, i).every((o) => conflictOf(o.spec, t.spec) === undefined),
+  )

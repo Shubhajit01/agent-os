@@ -52,7 +52,7 @@ export class ProjectStateStore extends Context.Service<
     readonly transaction: <A, E, R>(
       body: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | StateError, R>
-    /** Applies `task.claimed` for this device if the task is ready (invariant 1). */
+    /** Applies `task.claimed` for this device if the task is ready (invariant 1, R1 to R5). */
     readonly claim: (
       project: ProjectId,
       task: TaskId,
@@ -85,8 +85,9 @@ export class ProjectStateStore extends Context.Service<
     ) => Effect.Effect<Task, TaskNotFound | StateError>
     readonly tasks: (project: ProjectId) => Effect.Effect<ReadonlyArray<Task>, StateError>
     /**
-     * The one query the scheduler reads: planned tasks whose dependencies are done
-     * and that no open discussion blocks (invariant 8).
+     * The one query the scheduler reads, oldest first: planned tasks whose dependencies are
+     * done, that no open discussion blocks (invariant 8), that conflict with no task in flight
+     * (R4) and with no older candidate (R5). `task.claimed` checks the same rule.
      */
     readonly readyTasks: (project: ProjectId) => Effect.Effect<ReadonlyArray<Task>, StateError>
     /** The refinement chat of one requirement, oldest first. Unknown requirement: none. */
