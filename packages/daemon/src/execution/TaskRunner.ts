@@ -1,8 +1,27 @@
 import type { ClaimLost, ProjectId, RepoPath, Task } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
+import type {
+  AgentAuthRequired,
+  AgentNotFound,
+  AgentProtocolError,
+  AgentStartError,
+} from "../agent/index.ts"
+import type { ForgeAccessError } from "../forge/index.ts"
 import type { GitError } from "../git/index.ts"
 import type { ChangeError } from "../state/index.ts"
+import type { WorkspaceError } from "./Workspaces.ts"
+
+/** Why an attempt did not run to its end. The `Scheduler` releases the task (D7). */
+export type AttemptError =
+  | WorkspaceError
+  | ForgeAccessError
+  | GitError
+  | AgentNotFound
+  | AgentStartError
+  | AgentProtocolError
+  | AgentAuthRequired
+  | ClaimLost
+  | ChangeError
 
 /** How one attempt ended. The `Scheduler` applies the final change for it. */
 export type AttemptOutcome =
@@ -30,9 +49,6 @@ export class TaskRunner extends Context.Service<
       project: ProjectId,
       /** A task claimed by this device. */
       task: Task,
-    ) => Effect.Effect<
-      AttemptOutcome,
-      GitError | AgentStartError | AgentProtocolError | AgentAuthRequired | ClaimLost | ChangeError
-    >
+    ) => Effect.Effect<AttemptOutcome, AttemptError>
   }
 >()("@agent-os/daemon/execution/TaskRunner") {}

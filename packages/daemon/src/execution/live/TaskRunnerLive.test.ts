@@ -1,0 +1,413 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { execFileSync } from "node:child_process"
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import {
+  type Actor,
+  type AgentUpdate,
+  DEFAULT_SETTINGS,
+  type DeviceId,
+  type ProjectId,
+  type RepoPath,
+  type RequirementId,
+  type RequirementText,
+  type RequirementVersion,
+  type RunOutcome,
+  type TaskId,
+} from "@agent-os/domain"
+import { BunServices } from "@effect/platform-bun"
+import { DateTime, Effect, Exit, Fiber, Layer, Redacted, Stream } from "effect"
+import { AgentRuntime, Agents, RunLog } from "../../agent/index.ts"
+import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../device/index.ts"
+import { ForgeApi } from "../../forge/index.ts"
+import { GitCli } from "../../git/index.ts"
+import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
+import { Settings } from "../../settings/index.ts"
+import {
+  makeStateDatabaseForTests,
+  ProjectStateStore,
+  ProjectStateStoreSqlite,
+} from "../../state/index.ts"
+import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
+import {
+  attemptPrompt,
+  isConventional,
+  outsideFootprint,
+  TaskRunnerLive,
+} from "./TaskRunnerLive.ts"
+import { makeWorkspacesLive } from "./WorkspacesLive.ts"
+
+const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
+const R = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
+const T = (n: number) => `tsk_01ARZ3NDEKTSV4RRFFQ69G5FA${n}` as TaskId
+const DEVICE = "dmn_01ARZ3NDEKTSV4RRFFQ69G5FAV" as DeviceId
+const me: Actor = { kind: "daemon", id: DEVICE }
+
+let dir: string
+let home: string
+let bare: string
+let clone: string
+
+const gitEnv = {
+  ...process.env,
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@t",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@t",
+}
+const sh = (cwd: string, ...args: Array<string>) =>
+  execFileSync("git", args, { cwd, env: gitEnv }).toString().trim()
+
+beforeEach(async () => {
+  dir = await realpath(await mkdtemp(join(tmpdir(), "runner-")))
+  home = join(dir, "home")
+  await mkdir(home)
+  const seed = join(dir, "seed")
+  await mkdir(seed)
+  sh(seed, "init", "-q", "-b", "main")
+  await writeFile(join(seed, "README.md"), "app")
+  sh(seed, "add", "README.md")
+  sh(seed, "commit", "-q", "-m", "chore: start")
+  bare = join(dir, "forge.git")
+  sh(dir, "clone", "-q", "--bare", seed, bare)
+  clone = join(dir, "clone")
+  sh(dir, "clone", "-q", seed, clone)
+  sh(clone, "remote", "add", FORGE_REMOTE, bare)
+})
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+/** What the fake agent does in its work tree for one turn: its git work, then its answer. */
+type Behaviour = (cwd: string) => Effect.Effect<RunOutcome>
+
+const met = (outcome: RunOutcome["outcome"] = "changed"): RunOutcome => ({
+  outcome,
+  summary: "did it",
+  criteria: [{ text: "works", met: true, evidence: "tested" }],
+})
+
+/** Write files, commit with `message`, and push unless `push` is false. */
+const work =
+  (files: ReadonlyArray<string>, opts: { message?: string; push?: boolean } = {}): Behaviour =>
+  (cwd) =>
+    Effect.sync(() => {
+      for (const f of files) {
+        execFileSync("mkdir", ["-p", join(cwd, f, "..")])
+        execFileSync("sh", ["-c", `echo x > '${join(cwd, f)}'`])
+      }
+      sh(cwd, "add", "-A")
+      sh(cwd, "commit", "-q", "-m", opts.message ?? "feat(app): add it")
+      if (opts.push !== false) {
+        sh(
+          cwd,
+          "push",
+          "-q",
+          FORGE_REMOTE,
+          `HEAD:refs/heads/${sh(cwd, "branch", "--show-current")}`,
+        )
+      }
+      return met()
+    })
+
+const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds = 60) =>
+  TaskRunnerLive.pipe(
+    Layer.provide(
+      makeWorkspacesLive({ credentialHelper: () => ["true"] }).pipe(
+        Layer.provide(
+          Layer.succeed(ProjectRegistry, {
+            save: () => Effect.die("unused"),
+            forget: () => Effect.die("unused"),
+            list: Effect.sync(() => [
+              {
+                _tag: "Ok" as const,
+                record: {
+                  id: P,
+                  repo: clone,
+                  name: "app",
+                  createdAt: DateTime.makeUnsafe(0),
+                  forge: {
+                    provider: "gitea" as const,
+                    url: "http://127.0.0.1:1",
+                    owner: "o",
+                    name: "app",
+                    branch: "main",
+                  },
+                },
+              },
+            ]),
+          }),
+        ),
+        Layer.provide(
+          Layer.succeed(DeviceGuard, {
+            state: Effect.succeed("ready" as const),
+            setup: () => Effect.void,
+            ensureReady: Effect.void,
+            allowWrite: (path) =>
+              path.startsWith(`${home}/`)
+                ? Effect.void
+                : Effect.fail(new WriteOutsideAllowed({ path })),
+          }),
+        ),
+      ),
+    ),
+    Layer.provideMerge(ProjectStateStoreSqlite),
+    Layer.provide([
+      GitCli,
+      Layer.succeed(ForgeApi, {
+        provider: "gitea",
+        getRepo: () => Effect.die("unused"),
+        createRepo: () => Effect.die("unused"),
+        gitAuth: Effect.succeed({ username: "agent-os", password: Redacted.make("t") }),
+      }),
+      Layer.succeed(Agents, {
+        add: () => Effect.die("unused"),
+        list: Effect.die("unused"),
+        get: () => Effect.die("unused"),
+        remove: () => Effect.die("unused"),
+        default: Effect.succeed({
+          id: "agt_1",
+          name: "fake",
+          launch: { _tag: "Acp", command: "fake", args: [] },
+          addedAt: DateTime.makeUnsafe(0),
+          isDefault: true,
+        } as never),
+      }),
+      Layer.succeed(AgentRuntime, {
+        handshake: () => Effect.die("unused"),
+        open: (input) =>
+          Effect.succeed({
+            sessionId: "s",
+            prompt: () =>
+              Stream.unwrap(
+                Effect.map(behaviour(input.cwd), (answer) =>
+                  Stream.fromIterable<AgentUpdate>([
+                    { _tag: "Message", text: "working" },
+                    { _tag: "TurnEnded", stopReason: "end_turn", result: JSON.stringify(answer) },
+                  ]),
+                ),
+              ),
+          }),
+      }),
+      Layer.succeed(RunLog, {
+        write: (_p, _t, _a, u) => Effect.sync(() => void log.push(u)),
+        finish: () => Effect.void,
+        follow: () => Stream.empty,
+        attempts: () => Effect.succeed([]),
+        prune: () => Effect.succeed(0),
+      }),
+      Layer.succeed(Settings, {
+        get: Effect.succeed({
+          ...DEFAULT_SETTINGS,
+          "execution.heartbeatSeconds": heartbeatSeconds,
+        }),
+        set: () => Effect.die("unused"),
+      }),
+      Layer.succeed(DeviceIdentity, { deviceId: DEVICE, name: "test", createdAt: new Date(0) }),
+      Layer.succeed(Home, {
+        root: home,
+        socketPath: join(home, "daemon.sock"),
+        pidPath: join(home, "daemon.pid"),
+        logPath: join(home, "daemon.log"),
+      }),
+      makeStateDatabaseForTests(),
+    ]),
+    Layer.provide(BunServices.layer),
+  )
+
+const spec = (writes: ReadonlyArray<string>) => ({
+  title: "Add it",
+  instructions: "Add the thing.",
+  acceptanceCriteria: ["works"],
+  provides: [],
+  needs: [],
+  uses: [],
+  alters: [],
+  writes: writes as ReadonlyArray<RepoPath>,
+})
+
+/** Tasks 1..n planned with these footprints; task 1 claimed; then `body`. */
+const run = <A, E>(
+  behaviour: Behaviour,
+  footprints: ReadonlyArray<ReadonlyArray<string>>,
+  body: (runner: TaskRunner["Service"], store: ProjectStateStore["Service"]) => Effect.Effect<A, E>,
+  heartbeatSeconds?: number,
+) => {
+  const log: Array<AgentUpdate> = []
+  return Effect.runPromiseExit(
+    Effect.gen(function* () {
+      const store = yield* ProjectStateStore
+      const apply = (c: Parameters<typeof store.apply>[1]) => store.apply(P, c, me)
+      yield* apply({
+        type: "requirement.created",
+        payload: { requirement: R, text: "x" as RequirementText },
+      })
+      yield* apply({
+        type: "requirement.shaped",
+        payload: {
+          requirement: R,
+          structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+        },
+      })
+      yield* apply({ type: "requirement.locked", payload: { requirement: R } })
+      for (const [i, w] of footprints.entries()) {
+        yield* apply({
+          type: "task.planned",
+          payload: {
+            task: T(i + 1),
+            requirement: R,
+            version: 1 as RequirementVersion,
+            spec: spec(w),
+          },
+        })
+      }
+      yield* store.claim(P, T(1), "10 minutes")
+      return { value: yield* body(yield* TaskRunner, store), log }
+    }).pipe(Effect.provide(setUp(behaviour, log, heartbeatSeconds))),
+  )
+}
+
+const outcomeOf = async (behaviour: Behaviour, footprints = [["src/"]]) => {
+  const exit = await run(behaviour, footprints, (runner, store) =>
+    Effect.flatMap(store.task(P, T(1)), (t) => runner.run(P, t)),
+  )
+  if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+  return exit.value.value as AttemptOutcome
+}
+
+describe("TaskRunnerLive", () => {
+  test("committed, pushed, in the footprint: Verified at the forge's head; the run logs; the work tree goes", async () => {
+    const exit = await run(work(["src/a.ts"]), [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+        return { outcome, task: yield* store.task(P, T(1)) }
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    const { outcome, task } = exit.value.value
+    expect(outcome).toEqual({
+      _tag: "Verified",
+      branch: `agent-os/${T(1)}`,
+      head: sh(bare, "rev-parse", `agent-os/${T(1)}`),
+    })
+    expect(task.status).toBe("running")
+    expect(exit.value.log.map((u) => u._tag)).toEqual(["Message", "TurnEnded"])
+    expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
+  })
+
+  test("the checks: not pushed, not committed, a bad message, a criterion not met, a give-up", async () => {
+    expect(await outcomeOf(work(["src/a.ts"], { push: false }))).toMatchObject({
+      _tag: "Failed",
+      reason: expect.stringContaining("on the forge is missing"),
+    })
+    const dirty: Behaviour = (cwd) =>
+      Effect.tap(work(["src/a.ts"])(cwd), () =>
+        Effect.promise(() => writeFile(join(cwd, "src/b.ts"), "x")),
+      )
+    expect(await outcomeOf(dirty)).toMatchObject({
+      reason: expect.stringContaining("not committed"),
+    })
+    // The forge keeps the branch of the call before: this attempt resumes it.
+    expect(await outcomeOf(work(["src/c.ts"], { message: "added stuff" }))).toMatchObject({
+      reason: expect.stringContaining("not Conventional Commits: added stuff"),
+    })
+    const unmet: Behaviour = (cwd) =>
+      Effect.map(work(["src/d.ts"])(cwd), (a) => ({
+        ...a,
+        criteria: [{ text: "works", met: false, evidence: "test fails" }],
+      }))
+    expect(await outcomeOf(unmet)).toMatchObject({
+      reason: expect.stringContaining("criteria not met: works (test fails)"),
+    })
+    const giveUp: Behaviour = () => Effect.succeed({ ...met("failed"), summary: "too hard" })
+    expect(await outcomeOf(giveUp)).toMatchObject({ reason: "the agent gave up: too hard" })
+  })
+
+  test("no-change: NoChange with an empty diff; Failed when files changed", async () => {
+    expect(await outcomeOf(() => Effect.succeed(met("no-change")))).toEqual({
+      _tag: "NoChange",
+      reason: "did it",
+    })
+    const lies: Behaviour = (cwd) => Effect.map(work(["src/a.ts"])(cwd), () => met("no-change"))
+    expect(await outcomeOf(lies)).toMatchObject({ reason: expect.stringContaining("no change") })
+  })
+
+  test("an extra path that no task in flight holds grows the footprint (D11)", async () => {
+    const exit = await run(
+      work(["src/a.ts", "docs/a.md", "package.json"]),
+      [["src/"]],
+      (runner, store) =>
+        Effect.gen(function* () {
+          const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+          return { outcome, writes: (yield* store.task(P, T(1))).spec.writes }
+        }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.value.outcome._tag).toBe("Verified")
+    expect(exit.value.value.writes).toEqual(["src/" as RepoPath, "docs/a.md" as RepoPath])
+  })
+
+  test("an extra path that a task in flight writes: Conflict; the footprint stays", async () => {
+    const exit = await run(
+      work(["src/a.ts", "docs/a.md"]),
+      [["src/"], ["docs/"]],
+      (runner, store) =>
+        Effect.gen(function* () {
+          yield* store.claim(P, T(2), "10 minutes")
+          const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+          return { outcome, writes: (yield* store.task(P, T(1))).spec.writes }
+        }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.value).toEqual({
+      outcome: { _tag: "Conflict", paths: ["docs/a.md" as RepoPath] },
+      writes: ["src/" as RepoPath],
+    })
+  })
+
+  test("a lost claim stops the turn with ClaimLost; the work tree still goes", async () => {
+    const slow: Behaviour = () => Effect.andThen(Effect.sleep("5 seconds"), Effect.succeed(met()))
+    const started = Date.now()
+    const exit = await run(
+      slow,
+      [["src/"]],
+      (runner, store) =>
+        Effect.gen(function* () {
+          const fiber = yield* Effect.forkChild(runner.run(P, yield* store.task(P, T(1))))
+          yield* Effect.sleep("150 millis")
+          const running = (yield* store.task(P, T(1))).status
+          yield* store.apply(P, { type: "task.released", payload: { task: T(1), note: "x" } }, me)
+          return { running, end: yield* Effect.exit(Fiber.join(fiber)) }
+        }),
+      0.05,
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.value.running).toBe("running")
+    expect(String(exit.value.value.end)).toContain("ClaimLost")
+    expect(Date.now() - started).toBeLessThan(3000)
+    expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
+  })
+})
+
+describe("TaskRunnerLive helpers", () => {
+  test("isConventional", () => {
+    expect(isConventional("feat(api): add login")).toBe(true)
+    expect(isConventional("fix!: drop v1")).toBe(true)
+    expect(isConventional("Added login")).toBe(false)
+    expect(isConventional("feat:no space")).toBe(false)
+  })
+
+  test("outsideFootprint: folders hold their files; append files never count", () => {
+    expect(
+      outsideFootprint(
+        ["src/a/", "b.ts"],
+        ["src/a/x.ts", "b.ts", "c.ts", "src/index.ts", "bun.lock"],
+      ),
+    ).toEqual(["c.ts"])
+  })
+
+  test("the prompt names the branch, the footprint and the push command", () => {
+    const text = attemptPrompt({ id: T(1), spec: spec(["src/"]) } as never, `agent-os/${T(1)}`)
+    expect(text).toContain("Write only these paths: src/.")
+    expect(text).toContain(`git push agent-os HEAD:refs/heads/agent-os/${T(1)}`)
+  })
+})
