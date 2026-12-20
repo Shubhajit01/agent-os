@@ -65,6 +65,11 @@ export const PlatformLive = Layer.unwrap(
 ).pipe(Layer.provideMerge(DeviceGuardLive))
 
 /** Runs the server until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
+/** D8: run logs older than 14 days go, at start and then each day. */
+const pruneOldRunLogsEachDay = Effect.flatMap(RunLog, (runLog) =>
+  runLog.prune("14 days").pipe(Effect.repeat(Schedule.spaced("1 day"))),
+)
+
 export const serveDaemon = Effect.gen(function* () {
   const home = yield* Home
   const device = yield* DeviceIdentity
@@ -75,9 +80,7 @@ export const serveDaemon = Effect.gen(function* () {
   )
   // Start the managed forge container in the background: the daemon never waits for it.
   yield* Effect.forkScoped(forge.ensureOnStart)
-  // Run logs older than 14 days go (D8): at start, then each day.
-  const runLog = yield* RunLog
-  yield* Effect.forkScoped(runLog.prune("14 days").pipe(Effect.repeat(Schedule.spaced("1 day"))))
+  yield* Effect.forkScoped(pruneOldRunLogsEachDay)
   yield* lifecycle.awaitShutdown
   yield* Effect.logInfo("agent-os daemon stopping")
 }).pipe(
