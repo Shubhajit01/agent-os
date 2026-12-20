@@ -99,7 +99,7 @@ export interface ProjectRunOptions {
    * Claim ready tasks in `StartingReadyTasks` by itself. Tests of single rounds turn it off and
    * call `claimAndStartReadyTasks`.
    */
-  readonly claimsByItself: boolean
+  readonly claimsOnItsOwn: boolean
 }
 
 /** Starts an attempt machine as a child of the project run actor; gives the child's actor. */
@@ -210,7 +210,7 @@ export const makeProjectRunMachine = (options: ProjectRunOptions) => {
       ProjectRunEvent.Pause,
       ({ event }) =>
         Effect.as(
-          options.attemptsInFlight.stopAll(options.project),
+          options.attemptsInFlight.sendStopToAttemptsOf(options.project),
           ProjectRunState.Paused({ reason: event.reason }),
         ),
     )
@@ -220,7 +220,7 @@ export const makeProjectRunMachine = (options: ProjectRunOptions) => {
       ({ event }) => ProjectRunState.Paused({ reason: event.reason }),
     )
     .on(ProjectRunState.Paused, ProjectRunEvent.Resume, () => ProjectRunState.StartingReadyTasks)
-  if (!options.claimsByItself) return transitions
+  if (!options.claimsOnItsOwn) return transitions
   return transitions
     .task(
       ProjectRunState.StartingReadyTasks,
@@ -294,24 +294,34 @@ export class AttemptsInFlight {
     this.entries.delete(task)
   }
 
-  /** Stops the attempts of a project, or of all projects, and waits until each is released. */
-  stopAll(project?: ProjectId): Effect.Effect<void> {
+  /** Sends a stop to each attempt of the project; the attempts release their tasks soon after. */
+  sendStopToAttemptsOf(project: ProjectId): Effect.Effect<void> {
     return Effect.suspend(() =>
       Effect.forEach(
-        [...this.entries.values()].filter(
-          (entry) => project === undefined || entry.project === project,
-        ),
-        (entry) =>
-          entry.actor === undefined
-            ? Effect.void
-            : Effect.ignore(
-                project === undefined
-                  ? entry.actor.call(AttemptEvent.Stop)
-                  : entry.actor.send(AttemptEvent.Stop),
-              ),
+        this.actorsWhere((entry) => entry.project === project),
+        (actor) => actor.send(AttemptEvent.Stop),
         { discard: true },
       ),
     )
+  }
+
+  /** Stops every attempt and waits until each has released its task (a daemon stop). */
+  stopEveryAttemptAndWait(): Effect.Effect<void> {
+    return Effect.suspend(() =>
+      Effect.forEach(
+        this.actorsWhere(() => true),
+        (actor) => Effect.ignore(actor.call(AttemptEvent.Stop)),
+        { discard: true },
+      ),
+    )
+  }
+
+  private actorsWhere(
+    isWanted: (entry: { readonly project: ProjectId }) => boolean,
+  ): ReadonlyArray<AttemptActor> {
+    return [...this.entries.values()]
+      .filter(isWanted)
+      .flatMap((entry) => (entry.actor === undefined ? [] : [entry.actor]))
   }
 }
 
@@ -340,11 +350,14 @@ export const makeAttemptMachine = (
       options.attemptsInFlight.remove(task)
       return options.sendToProject(ProjectRunEvent.AttemptEnded({ startReadyTasksNow }))
     })
-  const end = (change: Change | undefined, startReadyTasksNow: boolean) =>
+  const finishAttempt = (change: Change | undefined, startReadyTasksNow: boolean) =>
     (change === undefined ? Effect.void : options.attemptSteps.applyChange(change)).pipe(
       Effect.andThen(tellParentTheAttemptEnded(startReadyTasksNow)),
     )
-  const released = (note: string): Change => ({ type: "task.released", payload: { task, note } })
+  const releaseChange = (note: string): Change => ({
+    type: "task.released",
+    payload: { task, note },
+  })
 
   return Machine.make({
     state: AttemptState,
@@ -363,7 +376,7 @@ export const makeAttemptMachine = (
       },
     )
     .on(AttemptState.Running, AttemptEvent.TurnFinished, ({ event }) =>
-      Effect.as(end(event.change, true), AttemptState.Ended),
+      Effect.as(finishAttempt(event.change, true), AttemptState.Ended),
     )
     .when(
       AttemptState.Running,
@@ -373,7 +386,7 @@ export const makeAttemptMachine = (
       },
       ({ state, event }) =>
         Effect.as(
-          end(
+          finishAttempt(
             {
               type: "task.failed",
               payload: { task, note: `attempt ${state.attempt}: ${event.note}` },
@@ -384,21 +397,21 @@ export const makeAttemptMachine = (
         ),
     )
     .on(AttemptState.Running, AttemptEvent.AgentFailed, ({ event }) =>
-      Effect.as(end(released(event.note), false), AttemptState.RetryLater),
+      Effect.as(finishAttempt(releaseChange(event.note), false), AttemptState.RetryLater),
     )
     .on(AttemptState.Running, AttemptEvent.DeviceFailed, ({ event }) =>
       options
         .sendToProject(ProjectRunEvent.DeviceProblem({ reason: event.note }))
         .pipe(
-          Effect.andThen(end(released(event.note), false)),
+          Effect.andThen(finishAttempt(releaseChange(event.note), false)),
           Effect.as(AttemptState.DeviceProblem),
         ),
     )
     .on(AttemptState.Running, AttemptEvent.ClaimLost, () =>
-      Effect.as(end(undefined, true), AttemptState.ClaimLost),
+      Effect.as(finishAttempt(undefined, true), AttemptState.ClaimLost),
     )
     .on(AttemptState.Running, AttemptEvent.Stop, () =>
-      Effect.as(end(released("stopped"), true), AttemptState.Stopped),
+      Effect.as(finishAttempt(releaseChange("stopped"), true), AttemptState.Stopped),
     )
     .final(AttemptState.Ended)
     .final(AttemptState.Stopped)

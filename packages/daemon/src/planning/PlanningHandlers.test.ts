@@ -75,7 +75,7 @@ const withClient = <A, E>(
               pause: () => Effect.die("unused"),
               resume: () => Effect.die("unused"),
               status: () => Effect.die("unused"),
-              tick: () => Effect.die("unused"),
+              claimAndStartReadyTasks: () => Effect.die("unused"),
             }),
           ),
         ),

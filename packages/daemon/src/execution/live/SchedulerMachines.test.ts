@@ -60,7 +60,7 @@ describe("project run machine", () => {
   })
   const optionsWith = (
     expireStaleClaims: Effect.Effect<void>,
-    claimsByItself: boolean,
+    claimsOnItsOwn: boolean,
   ): ProjectRunOptions => ({
     project: PROJECT,
     attemptsInFlight,
@@ -74,7 +74,7 @@ describe("project run machine", () => {
     sendToProject: () => Effect.void,
     oneClaimRoundAtATime: <A>(claimRound: Effect.Effect<A>) => claimRound,
     interval: "1 hour",
-    claimsByItself,
+    claimsOnItsOwn,
   })
   const machine = makeProjectRunMachine(optionsWith(Effect.void, false))
   const path = (events: ReadonlyArray<typeof ProjectRunEvent.Type>, states: Array<string>) =>
@@ -147,9 +147,9 @@ describe("project run machine", () => {
 
 describe("attempt machine", () => {
   test("a turn that ends applies its final change and starts the next pass now", async () => {
-    const end = await runToEnd(1, Effect.succeed({ _tag: "Verified", branch: "b", head: "h" }))
-    expect(end.applied).toEqual([{ type: "task.verified", payload: { task: TASK } }])
-    expect(end.toParent).toEqual(["AttemptEnded(startReadyTasksNow: true)"])
+    const ended = await runToEnd(1, Effect.succeed({ _tag: "Verified", branch: "b", head: "h" }))
+    expect(ended.applied).toEqual([{ type: "task.verified", payload: { task: TASK } }])
+    expect(ended.toParent).toEqual(["AttemptEnded(startReadyTasksNow: true)"])
   })
 
   test("an agent error releases the task before the last attempt and fails it at the last", async () => {
