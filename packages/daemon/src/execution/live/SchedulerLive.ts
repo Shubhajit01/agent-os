@@ -9,18 +9,18 @@ import { Scheduler } from "../Scheduler.ts"
 import { TaskRunner } from "../TaskRunner.ts"
 import {
   AttemptsInFlight,
+  claimAndStartReadyTasks,
   makeProjectRunMachine,
   ProjectRunEvent,
   type ProjectRunOptions,
-  runPass,
 } from "./SchedulerMachines.ts"
 
 export { finalChange, MAX_ATTEMPTS, reasonOf } from "./SchedulerMachines.ts"
 
 export interface SchedulerOptions {
-  /** A pass also runs this often with no wake. Default 30 s. */
+  /** Ready tasks are also claimed this often with no wake. Default 30 s. */
   readonly interval?: Duration.Input
-  /** Run passes by themselves. Default true; tests of single passes (`tick`) turn them off. */
+  /** Claim ready tasks by itself. Default true; tests of single rounds (`tick`) turn it off. */
   readonly loops?: boolean
 }
 
@@ -50,14 +50,14 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       // Added after `actorsScope`, so it runs first at a daemon stop: the actors still run and
       // release their tasks.
       yield* Effect.addFinalizer(() => attemptsInFlight.stopAll())
-      const onePassAtATime = yield* Semaphore.make(1)
+      const oneClaimRoundAtATime = yield* Semaphore.make(1)
       const oneNewProjectAtATime = yield* Semaphore.make(1)
       const projectRunActors = new Map<ProjectId, ProjectRunActor>()
 
       const runOptionsOf = (project: ProjectId): ProjectRunOptions => ({
         project,
         attemptsInFlight,
-        passSteps: {
+        claimSteps: {
           expireStaleClaims: store.expireStale(project),
           readyTasks: store.readyTasks(project),
           parallelAttempts: Effect.map(settings.get, (current) => current["execution.parallel"]),
@@ -80,9 +80,9 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
               ),
         },
         sendToProject: (event) => sendToProject(project, event),
-        oneAtATime: onePassAtATime.withPermits(1),
+        oneClaimRoundAtATime: oneClaimRoundAtATime.withPermits(1),
         interval: options.interval ?? Duration.seconds(30),
-        passesRunByThemselves: options.loops !== false,
+        claimsByItself: options.loops !== false,
       })
 
       const projectRunActorOf = (project: ProjectId) =>
@@ -123,7 +123,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         Effect.gen(function* () {
           const projectRunActor = yield* projectRunActorOf(project)
           if ((yield* projectRunActor.snapshot)._tag === "Paused") return 0
-          return yield* runPass(runOptionsOf(project), (id, machine) =>
+          return yield* claimAndStartReadyTasks(runOptionsOf(project), (id, machine) =>
             projectRunActor.system.spawn(id, machine),
           )
         })
@@ -147,5 +147,5 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
     }),
   )
 
-/** `Scheduler` with a pass every 30 s. */
+/** `Scheduler` that claims ready tasks at least every 30 s. */
 export const SchedulerLive = makeSchedulerLive()
