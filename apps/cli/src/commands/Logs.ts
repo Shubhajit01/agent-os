@@ -27,14 +27,15 @@ export const logs = Command.make(
         if (Option.isSome(attempt) && attempt.value < 1)
           return yield* userError("The attempt is 1 or more.")
         const project = yield* currentProject
-        let lines = 0
+        let printedLineCount = 0
         yield* (yield* DaemonClient).taskLogs(project, task, Option.getOrUndefined(attempt)).pipe(
           Stream.runForEach((line) => {
-            lines += 1
+            printedLineCount += 1
             return Console.log(logText(line))
           }),
         )
-        if (lines === 0) yield* Console.log("No run log for this task yet. See: agent-os tasks")
+        if (printedLineCount === 0)
+          yield* Console.log("No run log for this task yet. See: agent-os tasks")
       }),
     ),
 ).pipe(

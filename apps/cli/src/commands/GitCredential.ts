@@ -36,7 +36,6 @@ export const gitCredential = Command.make(
         const host = request.get("host")
         if (host === undefined) return yield* userError("git gave no host.")
         const auth = yield* (yield* DaemonClient).gitCredential(project, task, host)
-        // The answer goes only to git, on stdout.
         yield* Console.log(`username=${auth.username}\npassword=${Redacted.value(auth.password)}\n`)
       }),
     ),

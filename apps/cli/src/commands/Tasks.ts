@@ -9,10 +9,12 @@ import { currentProject } from "./CurrentProject.ts"
  * One task: id, status, title, and the tasks it waits for. After the first attempt also the
  * attempt number and the last note (why it ended or went back to ready).
  */
-export const taskLine = (t: Task) =>
-  `${t.id}  ${t.status}  ${t.spec.title}` +
-  (t.dependsOn.length === 0 ? "" : `  (after ${t.dependsOn.join(", ")})`) +
-  (t.attempts === 0 ? "" : `  [attempt ${t.attempts}${t.note === undefined ? "" : `: ${t.note}`}]`)
+export const taskLine = (task: Task) =>
+  `${task.id}  ${task.status}  ${task.spec.title}` +
+  (task.dependsOn.length === 0 ? "" : `  (after ${task.dependsOn.join(", ")})`) +
+  (task.attempts === 0
+    ? ""
+    : `  [attempt ${task.attempts}${task.note === undefined ? "" : `: ${task.note}`}]`)
 
 // agent-os tasks
 export const tasks = Command.make("tasks", {}, () =>

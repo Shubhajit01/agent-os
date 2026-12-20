@@ -5,10 +5,10 @@ import { Argument, Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 
 /** One `key = value` line per setting. */
-export const settingsText = (s: DeviceSettings) =>
-  SettingKey.literals.map((key) => `${key} = ${s[key]}`).join("\n")
+export const settingsText = (settings: DeviceSettings) =>
+  SettingKey.literals.map((key) => `${key} = ${settings[key]}`).join("\n")
 
-const show = withExplain(
+const showSettings = withExplain(
   Effect.gen(function* () {
     yield* Console.log(settingsText(yield* (yield* DaemonClient).configGet))
   }),
@@ -28,7 +28,7 @@ const set = Command.make(
 ).pipe(Command.withDescription("Change a setting of this device, such as execution.parallel."))
 
 // agent-os config: the settings
-export const config = Command.make("config", {}, () => show).pipe(
+export const config = Command.make("config", {}, () => showSettings).pipe(
   Command.withDescription("Show the settings of this device."),
   Command.withSubcommands([set]),
 )
