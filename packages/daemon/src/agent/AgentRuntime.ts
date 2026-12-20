@@ -34,7 +34,7 @@ export interface AgentSession {
  * Every driver: the agent gets the daemon's environment (it uses the user's own login) and no
  * secret from Agent OS. It works on files itself, in `cwd`, inside `access`. A task attempt adds
  * `env`: git config that names a credential helper for the forge, never a token
- * (docs/plans/task-execution.md, D4).
+ * (docs/execution.md, D4).
  */
 export class AgentRuntime extends Context.Service<
   AgentRuntime,

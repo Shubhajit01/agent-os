@@ -13,6 +13,7 @@ How Agent OS works today. Each page describes what the code does. Work that is n
 | [agents.md](agents.md)               | Connect coding agents, the `AgentRuntime` interface, the ACP driver       |
 | [requirements.md](requirements.md)   | Make a requirement in a chat, lock it, questions                          |
 | [planning.md](planning.md)           | `req plan`: the task graph model, facts, edges, conflicts                 |
+| [execution.md](execution.md)         | Tasks run on their own: scheduler, state machines, attempts, logs         |
 | [plans/](plans/README.md)            | What is planned and not built                                             |
 
 Rules for these pages:

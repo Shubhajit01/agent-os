@@ -71,7 +71,7 @@ const decodeOutcome = Schema.decodeEffect(Schema.fromJsonString(RunOutcome))
 const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
 
 /**
- * `TaskRunner` (docs/plans/task-execution.md, "One attempt"). Per attempt: `Workspaces.prepare`,
+ * `TaskRunner` (docs/execution.md, "One attempt"). Per attempt: `Workspaces.prepare`,
  * the default agent with `workspace-write` access in the work tree and the work tree's git env,
  * `task.started`, then one turn with `RunOutcome` as `outputSchema`, raced with a heartbeat: a
  * lost claim stops the turn (`ClaimLost`). Each update goes to the `RunLog`. Then the checks, in

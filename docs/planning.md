@@ -2,7 +2,7 @@
 
 A `locked` requirement becomes a task graph (a DAG). An agent reads the repo and the requirement
 and gives **facts** about each task. Code derives the edges from the facts, with rules that tests
-check. Running the tasks is not built yet: see [plans/task-execution.md](plans/task-execution.md).
+check. The tasks then run on their own: see [execution.md](execution.md).
 
 ## What the user does
 

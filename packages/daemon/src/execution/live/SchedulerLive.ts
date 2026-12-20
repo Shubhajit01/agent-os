@@ -30,7 +30,7 @@ const spawnProjectRunActor = (machine: ReturnType<typeof makeProjectRunMachine>)
 type ProjectRunActor = Effect.Success<ReturnType<typeof spawnProjectRunActor>>
 
 /**
- * `Scheduler` (docs/plans/task-execution.md, D1, D6, D7): a thin wrapper around the project run
+ * `Scheduler` (docs/execution.md, D1, D6, D7): a thin wrapper around the project run
  * machine of `SchedulerMachines.ts`, which holds the logic and owns the attempt machines as
  * children. It starts one project run actor per project (each project of `ProjectRegistry`, and
  * a new one at its first `wake`), sends it `Wake`, `Pause` and `Resume`, and gives it the device:

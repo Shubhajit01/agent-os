@@ -2,7 +2,7 @@ import type { ProjectId, SchedulerStatus } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 
 /**
- * Runs ready tasks with no command from the user (docs/plans/task-execution.md, D1). The live
+ * Runs ready tasks with no command from the user (docs/execution.md, D1). The live
  * Layer starts one project run machine per project with the daemon. To start ready tasks it runs
  * `expireStale`, `readyTasks` (R1 to R5), and `claim` while fewer than `execution.parallel`
  * attempts run on this device, then a `TaskRunner` attempt per claim. After an attempt it applies

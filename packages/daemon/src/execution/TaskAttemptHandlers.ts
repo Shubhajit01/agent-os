@@ -38,7 +38,7 @@ const textOfAgentUpdate = (update: AgentUpdate): string => {
 }
 
 /**
- * Handlers for `TaskRpcs`, the attempts of a task (docs/plans/task-execution.md). Transport-free.
+ * Handlers for `TaskRpcs`, the attempts of a task (docs/execution.md). Transport-free.
  * `task.logs` gives the attempt's run log (the last attempt by default), live until it ends.
  * `task.gitCredential` answers only for a task that this device holds a claim on, and only for
  * the host of the project's forge: the helper of a work tree gets the forge token for one git
