@@ -1,0 +1,66 @@
+import { DaemonClient } from "@agent-os/daemon"
+import type { ProjectId, SchedulerStatus } from "@agent-os/domain"
+import { Console, DateTime, Effect } from "effect"
+import { Command } from "effect/cli"
+import { withExplain } from "../output/Explain.ts"
+import { currentProject } from "./CurrentProject.ts"
+
+/** What `agent-os scheduler status` shows: paused or not, the limit, the attempts in flight. */
+export const schedulerStatusText = (status: SchedulerStatus) =>
+  [
+    status.paused
+      ? `Paused: ${status.reason ?? "no reason given"}. To go on: agent-os scheduler resume`
+      : "Not paused: ready tasks start on their own.",
+    `Limit: ${status.parallel} ${status.parallel === 1 ? "attempt" : "attempts"} at a time on this device.`,
+    ...(status.inFlight.length === 0
+      ? ["No attempt runs now."]
+      : status.inFlight.map(
+          (attempt) =>
+            `  ${attempt.task}  attempt ${attempt.attempt}  since ${DateTime.formatIso(attempt.since)}`,
+        )),
+  ].join("\n")
+
+/** Shows the scheduler status that a scheduler call for the project of this folder gives. */
+const showSchedulerStatusAfter = (
+  call: (
+    client: DaemonClient["Service"],
+    project: ProjectId,
+  ) => ReturnType<DaemonClient["Service"]["schedulerStatus"]>,
+) =>
+  withExplain(
+    Effect.gen(function* () {
+      const status = yield* call(yield* DaemonClient, yield* currentProject)
+      yield* Console.log(schedulerStatusText(status))
+    }),
+  )
+
+const showSchedulerStatus = showSchedulerStatusAfter((client, project) =>
+  client.schedulerStatus(project),
+)
+
+// agent-os scheduler status
+const statusCommand = Command.make("status", {}, () => showSchedulerStatus).pipe(
+  Command.withDescription("Show if tasks run, the limit, and the attempts in flight."),
+)
+
+// agent-os scheduler pause
+const pause = Command.make("pause", {}, () =>
+  showSchedulerStatusAfter((client, project) => client.schedulerPause(project)),
+).pipe(
+  Command.withDescription(
+    "A safety stop: no task starts, and the attempts in flight stop and go back to ready.",
+  ),
+)
+
+// agent-os scheduler resume
+const resume = Command.make("resume", {}, () =>
+  showSchedulerStatusAfter((client, project) => client.schedulerResume(project)),
+).pipe(Command.withDescription("Start ready tasks again after a pause."))
+
+// agent-os scheduler: the status
+export const scheduler = Command.make("scheduler", {}, () => showSchedulerStatus).pipe(
+  Command.withDescription(
+    "The scheduler of the project of this folder. Ready tasks start on their own; this shows, pauses and resumes it.",
+  ),
+  Command.withSubcommands([statusCommand, pause, resume]),
+)

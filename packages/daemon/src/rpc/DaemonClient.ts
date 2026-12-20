@@ -148,9 +148,9 @@ export class DaemonClient extends Context.Service<
       { readonly username: string; readonly password: Redacted.Redacted<string> },
       DaemonCallError | ApiError
     >
-    /** `agent-os config`. */
+    /** `agent-os settings`. */
     readonly settingsGet: Effect.Effect<DeviceSettings, DaemonCallError | ApiError>
-    /** `agent-os config set <key> <value>`. */
+    /** `agent-os settings set <key> <value>`. */
     readonly settingsSet: (
       key: SettingKey,
       value: string,

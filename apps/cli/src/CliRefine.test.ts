@@ -9,7 +9,7 @@ const { journey } = compiledCli()
 describe("agent-os CLI: req refinement", () => {
   journey(
     "req refinement and plan: add, chat, log, lock, plan, tasks, with a fake agent",
-    async ({ dir, home, cli, cliAt }) => {
+    async ({ dir, home, cli, cliAt, cliWithInput }) => {
       expect((await cli("setup", "--yes", "--file-secrets")).code).toBe(0)
       expect((await cli("daemon", "start")).code).toBe(0)
       const repo = await realpath(dir)
@@ -96,6 +96,36 @@ describe("agent-os CLI: req refinement", () => {
       const twice = await at("req", "plan", id)
       expect(twice.code).toBe(1)
       expect(twice.text).toContain("This requirement has tasks already")
+
+      // Slice 6b: the run commands. The attempt above ended with a device error (no forge is
+      // connected), so the project is paused with the reason, and the task shows its attempt.
+      expect(listed.text).toContain(`  ${api}  planned  Add the login API  [attempt 1: `)
+      const paused = await at("scheduler")
+      expect(paused.text).toContain("Paused: ")
+      expect(paused.text).toContain("To go on: agent-os scheduler resume")
+      expect(paused.text).toContain("Limit: 2 attempts at a time on this device.")
+      expect((await at("scheduler", "pause")).text).toContain("Paused: paused by the user.")
+      // Nothing logged: the attempt ended before the agent started.
+      const noLog = await at("logs", api)
+      expect(noLog.code).toBe(0)
+      expect(noLog.text).toContain("No run log for this task yet.")
+      expect((await at("logs", "nope")).text).toContain("Not a task ID: nope")
+
+      expect((await cli("settings")).text).toContain("execution.parallel = 2")
+      expect((await cli("settings", "set", "execution.parallel", "1")).text).toContain(
+        "Set execution.parallel = 1.",
+      )
+      const invalid = await cli("settings", "set", "execution.parallel", "0")
+      expect(invalid.code).toBe(1)
+      expect(invalid.text).toContain("Not a valid value: ")
+      expect((await at("scheduler", "status")).text).toContain("Limit: 1 attempt at a time")
+
+      // The git helper of a work tree: no claim, no forge access. Store and erase do nothing.
+      const helper = ["git-credential", "--project", `prj_01JF${"0".repeat(21)}1`, "--task", api]
+      const refused = await cliWithInput("protocol=http\nhost=f\n\n", ...helper, "get")
+      expect(refused.code).toBe(1)
+      expect(refused.text).toContain("This device does not run this task now")
+      expect((await cliWithInput("host=f\n", ...helper, "store")).code).toBe(0)
     },
     60_000,
   )

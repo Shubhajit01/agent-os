@@ -3,7 +3,7 @@ import { Context, type Effect } from "effect"
 import type { StateError } from "../state/index.ts"
 
 /**
- * Device settings (`agent-os config`), rows in the Core state. A key that is not set has its
+ * Device settings (`agent-os settings`), rows in the Core state. A key that is not set has its
  * value from `DEFAULT_SETTINGS`. Read at each use, so a change applies to the next attempt.
  */
 export class Settings extends Context.Service<

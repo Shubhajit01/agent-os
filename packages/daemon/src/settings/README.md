@@ -1,6 +1,6 @@
 # settings
 
-Device settings that the user can change (`agent-os config`).
+Device settings that the user can change (`agent-os settings`).
 
 - `Settings`: `get`, `set` of `DeviceSettings` keys, each with its own schema and default.
 - `SettingsHandlers.ts`: handlers for `SettingsRpcs` (`settings.get`, `settings.set`), transport-free.

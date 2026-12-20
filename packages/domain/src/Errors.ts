@@ -90,7 +90,7 @@ export class InvalidChange extends Schema.TaggedError<InvalidChange>()("InvalidC
   reason: Schema.String,
 }) {}
 
-/** `agent-os config set`: the value does not decode with the key's schema (`DeviceSettings`). */
+/** `agent-os settings set`: the value does not decode with the key's schema (`DeviceSettings`). */
 export class InvalidSetting extends Schema.TaggedError<InvalidSetting>()("InvalidSetting", {
   key: Schema.String,
   reason: Schema.String,

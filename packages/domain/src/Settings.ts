@@ -2,7 +2,7 @@ import { Schema } from "effect"
 
 /**
  * Device settings (docs/plans/task-execution.md, D6). Each key has its own schema with a lower
- * bound; `agent-os config set <key> <value>` decodes the value with it. A key that is not set
+ * bound; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
  * has its default.
  */
 export const DeviceSettings = Schema.Struct({
