@@ -117,7 +117,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
        * A streamed call. No time limit: the stream is live until its end (an attempt can run for
        * long). The connection closes when the stream ends or the caller stops reading.
        */
-      const streamCall = <A>(
+      const callWithStreamedAnswer = <A>(
         use: (client: Client) => Stream.Stream<A, RpcClientError.RpcClientError | ApiError>,
       ): Stream.Stream<A, DaemonNotRunning | DaemonUnreachable | ApiError> =>
         Stream.unwrap(
@@ -190,7 +190,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         configGet: callApiOnly((c) => c["config.get"]({})),
         configSet: (key, value) => callApiOnly((c) => c["config.set"]({ key, value })),
         taskLogs: (project, task, attempt) =>
-          streamCall((c) =>
+          callWithStreamedAnswer((c) =>
             c["task.logs"]({ project, task, ...(attempt === undefined ? {} : { attempt }) }),
           ),
         discussionList: (project) => callApiOnly((c) => c["discussion.list"]({ project })),

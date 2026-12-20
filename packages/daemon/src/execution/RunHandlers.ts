@@ -18,26 +18,26 @@ import { Scheduler } from "./Scheduler.ts"
 
 const toRunApiError = (error: TaggedFailure) => toApiError(error, "named")
 
-const isClaimed = Schema.is(ClaimedTaskStatus)
+const isClaimedStatus = Schema.is(ClaimedTaskStatus)
 
 /** One run log entry as a line for `agent-os logs`: its kind and its text. */
-export const logLine = (entry: RunLogEntry) => ({
+export const runLogLineOf = (entry: RunLogEntry) => ({
   at: entry.at,
   kind: entry.update._tag,
-  text: updateText(entry.update),
+  text: textOfAgentUpdate(entry.update),
 })
 
-const updateText = (u: AgentUpdate): string => {
-  switch (u._tag) {
+const textOfAgentUpdate = (update: AgentUpdate): string => {
+  switch (update._tag) {
     case "Message":
     case "Thought":
-      return u.text
+      return update.text
     case "ToolCall":
-      return `${u.status} ${u.kind}: ${u.title}`
+      return `${update.status} ${update.kind}: ${update.title}`
     case "Plan":
-      return u.entries.join("; ")
+      return update.entries.join("; ")
     case "TurnEnded":
-      return u.stopReason
+      return update.stopReason
   }
 }
 
@@ -59,7 +59,7 @@ export const RunHandlersLive = RunRpcs.toLayer(
     const ensureThisDeviceRunsTask = (project: ProjectId, taskId: TaskId) =>
       Effect.gen(function* () {
         const task = yield* store.task(project, taskId)
-        if (task.claimedBy !== device || !isClaimed(task.status)) {
+        if (task.claimedBy !== device || !isClaimedStatus(task.status)) {
           return yield* new ClaimLost({ task: taskId })
         }
       })
@@ -107,7 +107,7 @@ export const TaskLogHandlersLive = TaskRpcs.toLayer(
             const attemptToShow = attempt ?? (yield* runLog.attempts(project, task)).at(-1)
             return attemptToShow === undefined
               ? Stream.empty
-              : runLog.follow(project, task, attemptToShow).pipe(Stream.map(logLine))
+              : runLog.follow(project, task, attemptToShow).pipe(Stream.map(runLogLineOf))
           }),
         ),
     }

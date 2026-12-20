@@ -20,8 +20,8 @@ export { finalChange, MAX_ATTEMPTS, reasonOf } from "./SchedulerMachines.ts"
 export interface SchedulerOptions {
   /** Ready tasks are also claimed this often with no wake. Default 30 s. */
   readonly interval?: Duration.Input
-  /** Claim ready tasks by itself. Default true; tests of single rounds (`tick`) turn it off. */
-  readonly loops?: boolean
+  /** Claim ready tasks by itself. Default true; tests of single rounds (`claimAndStartReadyTasks`) turn it off. */
+  readonly claimsOnItsOwn?: boolean
 }
 
 const spawnProjectRunActor = (machine: ReturnType<typeof makeProjectRunMachine>) =>
@@ -49,12 +49,12 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       const attemptsInFlight = new AttemptsInFlight()
       // Added after `actorsScope`, so it runs first at a daemon stop: the actors still run and
       // release their tasks.
-      yield* Effect.addFinalizer(() => attemptsInFlight.stopAll())
+      yield* Effect.addFinalizer(() => attemptsInFlight.stopEveryAttemptAndWait())
       const oneClaimRoundAtATime = yield* Semaphore.make(1)
       const oneNewProjectAtATime = yield* Semaphore.make(1)
       const projectRunActors = new Map<ProjectId, ProjectRunActor>()
 
-      const runOptionsOf = (project: ProjectId): ProjectRunOptions => ({
+      const projectRunOptionsOf = (project: ProjectId): ProjectRunOptions => ({
         project,
         attemptsInFlight,
         claimSteps: {
@@ -82,7 +82,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         sendToProject: (event) => sendToProject(project, event),
         oneClaimRoundAtATime: oneClaimRoundAtATime.withPermits(1),
         interval: options.interval ?? Duration.seconds(30),
-        claimsByItself: options.loops !== false,
+        claimsOnItsOwn: options.claimsOnItsOwn !== false,
       })
 
       const projectRunActorOf = (project: ProjectId) =>
@@ -91,7 +91,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             const known = projectRunActors.get(project)
             if (known !== undefined) return known
             const projectRunActor = yield* spawnProjectRunActor(
-              makeProjectRunMachine(runOptionsOf(project)),
+              makeProjectRunMachine(projectRunOptionsOf(project)),
             ).pipe(Effect.provideService(ActorScope, actorsScope))
             projectRunActors.set(project, projectRunActor)
             yield* projectRunActor.start
@@ -119,11 +119,11 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           } satisfies RunStatus
         })
 
-      const tick = (project: ProjectId) =>
+      const claimAndStartReadyTasksOf = (project: ProjectId) =>
         Effect.gen(function* () {
           const projectRunActor = yield* projectRunActorOf(project)
           if ((yield* projectRunActor.snapshot)._tag === "Paused") return 0
-          return yield* claimAndStartReadyTasks(runOptionsOf(project), (id, machine) =>
+          return yield* claimAndStartReadyTasks(projectRunOptionsOf(project), (id, machine) =>
             projectRunActor.system.spawn(id, machine),
           )
         })
@@ -142,7 +142,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         resume: (project) =>
           Effect.andThen(sendToProject(project, ProjectRunEvent.Resume), status(project)),
         status,
-        tick,
+        claimAndStartReadyTasks: claimAndStartReadyTasksOf,
       })
     }),
   )
