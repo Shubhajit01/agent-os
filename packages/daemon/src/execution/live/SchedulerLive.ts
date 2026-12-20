@@ -1,13 +1,5 @@
-import type {
-  Actor,
-  Change,
-  ProjectId,
-  RunAttempt,
-  RunStatus,
-  Task,
-  TaskId,
-} from "@agent-os/domain"
-import { DateTime, Duration, Effect, Exit, Layer, Scope, Semaphore } from "effect"
+import type { Actor, Change, ProjectId, RunStatus } from "@agent-os/domain"
+import { Duration, Effect, Layer, Scope, Semaphore } from "effect"
 import { ActorScope, Machine } from "effect-machine"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
@@ -16,10 +8,10 @@ import { ProjectStateStore } from "../../state/index.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { TaskRunner } from "../TaskRunner.ts"
 import {
-  AttemptEvent,
-  makeAttemptMachine,
+  AttemptsInFlight,
   makeProjectRunMachine,
   ProjectRunEvent,
+  type ProjectRunOptions,
   runPass,
 } from "./SchedulerMachines.ts"
 
@@ -34,24 +26,15 @@ export interface SchedulerOptions {
 
 const spawnProjectRunActor = (machine: ReturnType<typeof makeProjectRunMachine>) =>
   Machine.spawn(machine)
-const spawnAttemptActor = (machine: ReturnType<typeof makeAttemptMachine>) => Machine.spawn(machine)
 
 type ProjectRunActor = Effect.Success<ReturnType<typeof spawnProjectRunActor>>
-type AttemptActor = Effect.Success<ReturnType<typeof spawnAttemptActor>>
-
-interface InFlight {
-  readonly project: ProjectId
-  readonly attempt: RunAttempt
-  readonly actor: AttemptActor
-}
 
 /**
- * `Scheduler` (docs/plans/task-execution.md, D1, D6, D7): a thin wrapper around the state
- * machines of `SchedulerMachines.ts`, which hold the logic. It keeps one project run actor per
- * project (each project of `ProjectRegistry`, and a new one at its first `wake`) and one attempt
- * actor per attempt in flight, sends them events, and gives them the device: the store, the
- * settings and `TaskRunner`. Passes run one at a time over all projects. Pause state is in
- * memory: a daemon restart resumes.
+ * `Scheduler` (docs/plans/task-execution.md, D1, D6, D7): a thin wrapper around the project run
+ * machine of `SchedulerMachines.ts`, which holds the logic and owns the attempt machines as
+ * children. It starts one project run actor per project (each project of `ProjectRegistry`, and
+ * a new one at its first `wake`), sends it `Wake`, `Pause` and `Resume`, and gives it the device:
+ * the store, the settings and `TaskRunner`. Pause state is in memory: a daemon restart resumes.
  */
 export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
   Layer.effect(
@@ -62,24 +45,45 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       const settings = yield* Settings
       const registry = yield* ProjectRegistry
       const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
-      const scope = yield* Scope.Scope
-      const interval = options.interval ?? Duration.seconds(30)
+      const actorsScope = yield* Scope.fork(yield* Scope.Scope)
+      const attemptsInFlight = new AttemptsInFlight()
+      // Added after `actorsScope`, so it runs first at a daemon stop: the actors still run and
+      // release their tasks.
+      yield* Effect.addFinalizer(() => attemptsInFlight.stopAll())
       const onePassAtATime = yield* Semaphore.make(1)
       const oneNewProjectAtATime = yield* Semaphore.make(1)
       const projectRunActors = new Map<ProjectId, ProjectRunActor>()
-      const inFlight = new Map<TaskId, InFlight>()
 
-      const applyChange = (project: ProjectId) => (change: Change) =>
-        store
-          .apply(project, change, actor)
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logWarning(`scheduler: ${change.type} not applied`, error),
+      const runOptionsOf = (project: ProjectId): ProjectRunOptions => ({
+        project,
+        attemptsInFlight,
+        passSteps: {
+          expireStaleClaims: store.expireStale(project),
+          readyTasks: store.readyTasks(project),
+          parallelAttempts: Effect.map(settings.get, (current) => current["execution.parallel"]),
+          claim: (task) =>
+            Effect.flatMap(settings.get, (current) =>
+              Effect.option(
+                store.claim(project, task.id, Duration.seconds(current["execution.leaseSeconds"])),
+              ),
             ),
-          )
-
-      const inFlightOf = (project: ProjectId) =>
-        [...inFlight.values()].filter((entry) => entry.project === project)
+        },
+        attemptSteps: {
+          runAttempt: (task) => runner.run(project, task),
+          applyChange: (change: Change) =>
+            store
+              .apply(project, change, actor)
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning(`scheduler: ${change.type} not applied`, error),
+                ),
+              ),
+        },
+        sendToProject: (event) => sendToProject(project, event),
+        oneAtATime: onePassAtATime.withPermits(1),
+        interval: options.interval ?? Duration.seconds(30),
+        passesRunByThemselves: options.loops !== false,
+      })
 
       const projectRunActorOf = (project: ProjectId) =>
         oneNewProjectAtATime.withPermits(1)(
@@ -87,13 +91,8 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             const known = projectRunActors.get(project)
             if (known !== undefined) return known
             const projectRunActor = yield* spawnProjectRunActor(
-              makeProjectRunMachine({
-                runPass: tick(project),
-                interval,
-                stopAttempts: stopAttempts(project),
-                passesRunByThemselves: options.loops !== false,
-              }),
-            ).pipe(Effect.provideService(ActorScope, scope))
+              makeProjectRunMachine(runOptionsOf(project)),
+            ).pipe(Effect.provideService(ActorScope, actorsScope))
             projectRunActors.set(project, projectRunActor)
             yield* projectRunActor.start
             return projectRunActor
@@ -105,19 +104,9 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           Effect.asVoid(projectRunActor.call(event)),
         )
 
-      const projectRunState = (project: ProjectId) =>
-        Effect.flatMap(projectRunActorOf(project), (projectRunActor) => projectRunActor.snapshot)
-
-      const stopAttempts = (project: ProjectId) =>
-        Effect.suspend(() =>
-          Effect.forEach(inFlightOf(project), (entry) => entry.actor.send(AttemptEvent.Stop), {
-            discard: true,
-          }),
-        )
-
       const status = (project: ProjectId) =>
         Effect.gen(function* () {
-          const state = yield* projectRunState(project)
+          const state = yield* (yield* projectRunActorOf(project)).snapshot
           const parallel = yield* Effect.orElseSucceed(
             Effect.map(settings.get, (current) => current["execution.parallel"]),
             () => 0,
@@ -126,74 +115,18 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             paused: state._tag === "Paused",
             ...(state._tag === "Paused" ? { reason: state.reason } : {}),
             parallel,
-            inFlight: inFlightOf(project).map((entry) => entry.attempt),
+            inFlight: attemptsInFlight.of(project),
           } satisfies RunStatus
         })
 
-      /** Its output; a daemon stop (interrupt) sends it a stop first, so the task is released. */
-      const waitForAttemptOutput = (attemptActor: AttemptActor) =>
+      const tick = (project: ProjectId) =>
         Effect.gen(function* () {
-          const exit = yield* Effect.exit(Effect.interruptible(attemptActor.awaitOutput))
-          if (Exit.isSuccess(exit)) return exit.value
-          yield* attemptActor.call(AttemptEvent.Stop)
-          return yield* Effect.orElseSucceed(attemptActor.awaitOutput, () => true)
-        })
-
-      const startAttempt = (project: ProjectId, task: Task) =>
-        Effect.gen(function* () {
-          const attemptActor = yield* spawnAttemptActor(
-            makeAttemptMachine({
-              task,
-              runAttempt: runner.run(project, task),
-              applyChange: applyChange(project),
-              pauseProject: (reason) =>
-                sendToProject(project, ProjectRunEvent.DeviceProblem({ reason })),
-            }),
-          ).pipe(Effect.provideService(ActorScope, scope))
-          inFlight.set(task.id, {
-            project,
-            attempt: { task: task.id, attempt: task.attempts, since: yield* DateTime.now },
-            actor: attemptActor,
-          })
-          yield* attemptActor.start
-          // Forked uninterruptible, so a daemon stop still releases the task.
-          yield* Effect.forkIn(
-            waitForAttemptOutput(attemptActor).pipe(
-              Effect.flatMap((startNextPassNow) =>
-                Effect.suspend(() => {
-                  inFlight.delete(task.id)
-                  return sendToProject(project, ProjectRunEvent.AttemptEnded({ startNextPassNow }))
-                }),
-              ),
-            ),
-            scope,
-            { uninterruptible: true },
+          const projectRunActor = yield* projectRunActorOf(project)
+          if ((yield* projectRunActor.snapshot)._tag === "Paused") return 0
+          return yield* runPass(runOptionsOf(project), (id, machine) =>
+            projectRunActor.system.spawn(id, machine),
           )
         })
-
-      const tick = (project: ProjectId): Effect.Effect<number> =>
-        onePassAtATime.withPermits(1)(
-          Effect.gen(function* () {
-            if ((yield* projectRunState(project))._tag === "Paused") return 0
-            const settingsNow = yield* Effect.orDie(settings.get)
-            return yield* runPass({
-              expireStaleClaims: store.expireStale(project),
-              readyTasks: store.readyTasks(project),
-              freeAttemptSlots: Effect.sync(
-                () => settingsNow["execution.parallel"] - inFlight.size,
-              ),
-              claim: (task) =>
-                Effect.option(
-                  store.claim(
-                    project,
-                    task.id,
-                    Duration.seconds(settingsNow["execution.leaseSeconds"]),
-                  ),
-                ),
-              startAttempt: (task) => startAttempt(project, task),
-            })
-          }),
-        )
 
       for (const known of yield* Effect.orElseSucceed(registry.list, () => [])) {
         yield* projectRunActorOf(known.record.id)
