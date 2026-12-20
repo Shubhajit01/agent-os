@@ -1,6 +1,7 @@
 // Public API of the execution feature.
 
 export * from "./live/SchedulerLive.ts"
+export * from "./live/WorkspacesLive.ts"
 export * from "./Reconciler.ts"
 export * from "./Scheduler.ts"
 export * from "./TaskRunner.ts"

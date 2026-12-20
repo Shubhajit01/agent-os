@@ -12,3 +12,6 @@
 - Lint rules from past lessons: see lint/README.md. Allow an exception only with a `biome-ignore` reason.
 - Commits and PR titles: Conventional Commits, `type(scope): subject`. CI checks them.
   Types, scopes and examples: CONTRIBUTING.md (source: commitlint.config.ts).
+- Readable code: names say what things are, in easy words (long is fine). No comments that explain
+  the code. Comments only as JSDoc or for a decision. Split big `Effect.gen` bodies into named steps.
+  Details: CONTRIBUTING.md.

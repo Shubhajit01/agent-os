@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Result, Schema } from "effect"
 import fc from "fast-check"
 import {
+  admitReady,
   type Contract,
   conflictOf,
   derive,
@@ -302,6 +303,55 @@ describe("TaskGraph: properties", () => {
         expect(conflictOf(spec(a), spec(b)) === undefined).toBe(
           conflictOf(spec(b), spec(a)) === undefined,
         )
+      }),
+    )
+  })
+})
+
+describe("TaskGraph.admitReady (R4, R5)", () => {
+  const a = { id: "a", spec: spec({ writes: ["src/a/"] }) }
+  const b = { id: "b", spec: spec({ writes: ["src/a/x.ts"] }) }
+  const c = { id: "c", spec: spec({ writes: ["src/c.ts"] }) }
+  const d = { id: "d", spec: spec({ writes: ["src/index.ts"] }) }
+
+  test("R4: a task in flight holds the tasks that conflict with it", () => {
+    expect(admitReady([b, c], [a]).map((t) => t.id)).toEqual(["c"])
+  })
+
+  test("R5: the older of two conflicting candidates goes first", () => {
+    expect(admitReady([a, b, c], []).map((t) => t.id)).toEqual(["a", "c"])
+  })
+
+  test("R5: an older candidate held by R4 still holds a younger one", () => {
+    const flight = { spec: spec({ writes: ["src/a/y.ts"] }) }
+    expect(admitReady([a, b, c], [flight]).map((t) => t.id)).toEqual(["c"])
+  })
+
+  test("append files and contracts: alters holds a user, append files hold nothing", () => {
+    const user = { id: "u", spec: spec({ uses: ["service:Git"], writes: ["src/u.ts"] }) }
+    const alter = { spec: spec({ alters: ["service:Git"], writes: ["src/g.ts", "src/index.ts"] }) }
+    expect(admitReady([user, d], [alter]).map((t) => t.id)).toEqual(["d"])
+  })
+
+  const path = fc.constantFrom("a.ts", "b.ts", "c/", "c/d.ts", "src/index.ts", "e/f/")
+  const task = fc
+    .record({
+      writes: fc.uniqueArray(path, { minLength: 1, maxLength: 3 }),
+      alters: fc.uniqueArray(fc.constantFrom("rpc:x", "rpc:y"), { maxLength: 1 }),
+      uses: fc.uniqueArray(fc.constantFrom("rpc:x", "rpc:y"), { maxLength: 1 }),
+    })
+    .map((f) => ({ spec: spec(f) }))
+
+  test("properties: no two admitted tasks conflict, none conflicts in flight, the first free one runs", () => {
+    fc.assert(
+      fc.property(fc.array(task, { maxLength: 8 }), fc.array(task, { maxLength: 3 }), (cs, fl) => {
+        const out = admitReady(cs, fl)
+        for (const [i, t] of out.entries()) {
+          for (const f of fl) expect(conflictOf(f.spec, t.spec)).toBeUndefined()
+          for (const o of out.slice(i + 1)) expect(conflictOf(o.spec, t.spec)).toBeUndefined()
+        }
+        const first = cs.find((t) => fl.every((f) => conflictOf(f.spec, t.spec) === undefined))
+        if (first === cs[0] && first !== undefined) expect(out[0]).toBe(first)
       }),
     )
   })

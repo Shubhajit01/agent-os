@@ -22,6 +22,12 @@ export interface GitHttpAuth {
   readonly password: Redacted.Redacted<string>
 }
 
+/** One commit of `base..HEAD`. */
+export interface GitCommit {
+  readonly sha: string
+  readonly subject: string
+}
+
 /** Port for local git work. Adapter: the git CLI (through Effect `ChildProcessSpawner`). */
 export class Git extends Context.Service<
   Git,
@@ -53,5 +59,51 @@ export class Git extends Context.Service<
       readonly refspecs: ReadonlyArray<string>
       readonly auth: GitHttpAuth | undefined
     }) => Effect.Effect<void, GitError | PushRejected>
+    /**
+     * Fetches one branch into `refs/remotes/<remote>/<branch>` (no tags) and returns its commit.
+     * `remote` is a remote name or URL.
+     */
+    readonly fetch: (input: {
+      readonly repo: string
+      readonly remote: string
+      readonly branch: string
+      readonly auth: GitHttpAuth | undefined
+    }) => Effect.Effect<string, GitError>
+    /**
+     * `git worktree add -B <branch> <path> <from>`: a work tree of `repo` at `path` on `branch`,
+     * which is created or moved to the commit `from`. The user's own work tree is not touched.
+     */
+    readonly addWorktree: (input: {
+      readonly repo: string
+      readonly path: string
+      readonly branch: string
+      readonly from: string
+    }) => Effect.Effect<void, GitError>
+    /**
+     * Removes the work tree at `path` with its changes, then prunes stale entries. The branch
+     * stays. A path that is not a work tree of `repo` is not an error.
+     */
+    readonly removeWorktree: (repo: string, path: string) => Effect.Effect<void, GitError>
+    /** No change, staged or not, and no file that git does not track or ignore. */
+    readonly isClean: (worktree: string) => Effect.Effect<boolean, GitError>
+    /** The paths that `HEAD` adds, changes or deletes against `base`; a rename gives both paths. */
+    readonly diffNames: (
+      worktree: string,
+      base: string,
+    ) => Effect.Effect<ReadonlyArray<string>, GitError>
+    /** The best common ancestor of two commits (`git merge-base`). */
+    readonly mergeBase: (repo: string, a: string, b: string) => Effect.Effect<string, GitError>
+    /** The commits of `base..HEAD`, oldest first. */
+    readonly log: (
+      worktree: string,
+      base: string,
+    ) => Effect.Effect<ReadonlyArray<GitCommit>, GitError>
+    /** The commit of a branch on a remote (`git ls-remote`). `None` when the branch is not there. */
+    readonly remoteHead: (input: {
+      readonly repo: string
+      readonly remote: string
+      readonly branch: string
+      readonly auth: GitHttpAuth | undefined
+    }) => Effect.Effect<Option.Option<string>, GitError>
   }
 >()("@agent-os/daemon/git/Git") {}

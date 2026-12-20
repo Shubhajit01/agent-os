@@ -10,8 +10,11 @@ Run tasks and keep the world in step.
 - `TaskRunner`: one attempt of a claimed task (claims are columns of the task, via
   `ProjectStateStore.claim`).
 - `Workspaces`: a git worktree of the project's repo per task, on branch `agent-os/<task>`.
+  Live: `WorkspacesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
+  the agent's git gets a credential helper scoped to the forge URL, never a token.
 - `Reconciler`: repair after a crash.
 
 - Docs: [docs/plans/task-execution.md](../../../../docs/plans/task-execution.md), [docs/plans/review-and-merge.md](../../../../docs/plans/review-and-merge.md).
-- Writes to disk: Not yet (no live Layer). Later: work trees in `~/.agent-os/work/`.
+- Writes to disk: `WorkspacesLive`: work trees in `~/.agent-os/work/<project>/<task>/` (through git;
+  folders after `DeviceGuard.allowWrite`), and `.git/worktrees` of the user's repo.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

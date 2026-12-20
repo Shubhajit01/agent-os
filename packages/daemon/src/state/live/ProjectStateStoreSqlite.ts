@@ -1,5 +1,6 @@
 import {
   type Actor,
+  admitReady,
   type Change,
   ClaimedTaskStatus,
   ClaimLost,
@@ -206,7 +207,16 @@ export const ProjectStateStoreSqlite = Layer.effect(
       AND NOT EXISTS (SELECT 1 FROM discussions q, json_each(q.blocks) b
         WHERE q.project_id = t.project_id AND q.status = 'open' AND b.value = t.id)`
 
-    const readyTasks = (project: ProjectId) => taskRows(project, READY, [])
+    /** Holds a footprint (R4): from the claim until the PR merges or the task ends. */
+    const IN_FLIGHT = `AND t.status IN ('claimed', 'running', 'verified', 'in_review')`
+
+    /** R1 to R3 in SQL (`READY`), then R4 and R5 with `admitReady` (docs/plans/task-execution.md). */
+    const readyTasks = (project: ProjectId) =>
+      Effect.gen(function* () {
+        const candidates = yield* taskRows(project, READY, [])
+        if (candidates.length === 0) return candidates
+        return admitReady(candidates, yield* taskRows(project, IN_FLIGHT, []))
+      })
 
     // Writes
 
@@ -436,8 +446,9 @@ export const ProjectStateStoreSqlite = Layer.effect(
           case "task.claimed": {
             const { task, holder, leaseUntil } = change.payload
             yield* openTask(task, ["planned"])
-            const ready = yield* taskRows(project, `AND t.id = ? ${READY}`, [task])
-            if (ready.length === 0) return yield* invalid(`task ${task} is not ready`)
+            const ready = yield* readyTasks(project)
+            if (!ready.some((t) => t.id === task))
+              return yield* invalid(`task ${task} is not ready`)
             yield* run(sql`UPDATE tasks SET status = 'claimed', claimed_by = ${holder},
                 lease_until = ${yield* millis(leaseUntil)}, attempts = attempts + 1
               WHERE project_id = ${project} AND id = ${task}`)
