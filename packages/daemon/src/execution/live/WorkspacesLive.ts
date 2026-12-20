@@ -99,13 +99,21 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
             const branch = taskBranch(task.id)
             const auth = yield* forge.gitAuth
             const fetch = (b: string) => git.fetch({ repo, remote: FORGE_REMOTE, branch: b, auth })
+
+            // Fetch the forge's base branch: a new task starts from its tip.
             const main = yield* fetch(rec.forge.branch)
+
+            // Resume: a branch that an earlier attempt pushed is the start, and its base is
+            // where it left main (merge-base). Else start and base are the tip of main.
             const pushed = yield* git.remoteHead({ repo, remote: FORGE_REMOTE, branch, auth })
             const [from, base] = Option.isSome(pushed)
               ? yield* Effect.flatMap(fetch(branch), (tip) =>
                   Effect.map(git.mergeBase(repo, main, tip), (b) => [tip, b] as const),
                 )
               : ([main, main] as const)
+
+            // Crash cleanup: remove a work tree that an earlier attempt left, then make the
+            // parent folder (after the device guard).
             const dir = path.join(root, project, task.id)
             yield* clear(repo, dir)
             yield* folder(dir, guard.allowWrite(dir))
@@ -114,7 +122,11 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
               // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
               fs.makeDirectory(path.dirname(dir), { recursive: true, mode: 0o700 }),
             )
+
+            // The work tree, on the task branch.
             yield* git.addWorktree({ repo, path: dir, branch, from })
+
+            // The agent's git gets a credential helper scoped to the forge URL, never a token.
             return {
               path: dir,
               branch,
