@@ -7,7 +7,7 @@ Local git work. Port to the git CLI.
   `agent-os/<task>`), and in a work tree: clean or not, changed paths, commits since a base.
 - `GitHttpAuth`: forge credentials for one git call, passed in the environment only.
 
-- Docs: [docs/projects.md](../../../../docs/projects.md). Worktrees: [docs/plans/task-execution.md](../../../../docs/plans/task-execution.md).
+- Docs: [docs/projects.md](../../../../docs/projects.md). Worktrees: [docs/execution.md](../../../../docs/execution.md).
 - Writes to disk: `GitCli` writes only through git itself, in the user's repo (remote, remote-tracking
   refs, `.git/worktrees`, branches `agent-os/<task>`) and in the work trees it adds.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

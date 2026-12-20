@@ -210,7 +210,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
     /** Holds a footprint (R4): from the claim until the PR merges or the task ends. */
     const IN_FLIGHT = `AND t.status IN ('claimed', 'running', 'verified', 'in_review')`
 
-    /** R1 to R3 in SQL (`READY`), then R4 and R5 with `admitReady` (docs/plans/task-execution.md). */
+    /** R1 to R3 in SQL (`READY`), then R4 and R5 with `admitReady` (docs/execution.md). */
     const readyTasks = (project: ProjectId) =>
       Effect.gen(function* () {
         const candidates = yield* taskRows(project, READY, [])

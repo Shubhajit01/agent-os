@@ -2,7 +2,7 @@ import { SchedulerRpcs } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { Scheduler } from "./Scheduler.ts"
 
-/** Handlers for `SchedulerRpcs` (docs/plans/task-execution.md). Transport-free. */
+/** Handlers for `SchedulerRpcs` (docs/execution.md). Transport-free. */
 export const SchedulerHandlersLive = SchedulerRpcs.toLayer(
   Effect.gen(function* () {
     const scheduler = yield* Scheduler

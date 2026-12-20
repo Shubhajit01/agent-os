@@ -35,7 +35,7 @@ export const Workspace = Schema.Struct({
 export type Workspace = typeof Workspace.Type
 
 /**
- * Work trees for task attempts (docs/plans/task-execution.md, D2). No second clone: each task has
+ * Work trees for task attempts (docs/execution.md, D2). No second clone: each task has
  * a git worktree of the project's repo, on branch `agent-os/<task>`: from the forge's base
  * branch, or from the forge's `agent-os/<task>` when an earlier attempt pushed it (a released
  * attempt resumes; a push never needs force).

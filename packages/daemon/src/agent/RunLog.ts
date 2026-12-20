@@ -10,7 +10,7 @@ export type RunLogEntry = typeof RunLogEntry.Type
 
 /**
  * Live logs per attempt: JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`
- * (docs/plans/task-execution.md, D8). Local only. Never holds a secret.
+ * (docs/execution.md, D8). Local only. Never holds a secret.
  */
 export class RunLog extends Context.Service<
   RunLog,

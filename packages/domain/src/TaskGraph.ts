@@ -211,7 +211,7 @@ export const waves = (
 }
 
 /**
- * The ready rule's conflict part (docs/plans/task-execution.md, R4 and R5). `candidates` pass
+ * The ready rule's conflict part (docs/execution.md, R4 and R5). `candidates` pass
  * R1 to R3, oldest first (task ids are ULIDs: id order is age order). A candidate is ready when
  * no task in flight (`claimed` to `in_review`) conflicts with it (R4) and no older candidate
  * conflicts with it (R5). An older candidate held by R4 still holds younger ones that conflict

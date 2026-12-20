@@ -48,7 +48,7 @@ sequenceDiagram
 
 - `ForgeApi`: `findPullRequestByBranch`, `openPullRequest`, `getPullRequest`.
 - `Git`: `fetch`, `isAncestor`.
-- The mergeable checks M1 to M6 ([task-execution.md](task-execution.md)).
+- The mergeable checks M1 to M6.
 
 ## Crash windows
 

@@ -65,7 +65,7 @@ export const Change = Schema.Union([
   def("task.started", { task: TaskId, attempt: Schema.Int }),
   /**
    * The diff wrote paths outside `spec.writes` that no task in flight writes or alters
-   * (docs/plans/task-execution.md, D11). Adds them to `spec.writes`; only while `running`.
+   * (docs/execution.md, D11). Adds them to `spec.writes`; only while `running`.
    */
   def("task.footprint.grown", { task: TaskId, paths: Schema.NonEmptyArray(RepoPath) }),
   /** Back to `planned` and the claim cleared: the lease expired, or the attempt gave up. */

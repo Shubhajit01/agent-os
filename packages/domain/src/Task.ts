@@ -8,7 +8,7 @@ import { RequirementVersion } from "./Requirement.ts"
  * (`claimed` -> `running` is `task.started`).
  * `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
  * `done`, no open discussion names it (invariant 8), and no task in flight or older ready task
- * conflicts with it (R4, R5 in docs/plans/task-execution.md).
+ * conflicts with it (R4, R5 in docs/execution.md).
  * The status says why a task ended, so there is no separate reason enum:
  * `done`, `failed` and `discarded` are final, and no change applies to them again (invariant 7).
  * A `failed` task is planned again only as a new task, in a new subtree.

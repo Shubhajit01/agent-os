@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { TaskId } from "./Ids.ts"
 
 /**
- * The agent's final answer for one attempt (docs/plans/task-execution.md, D5). The runner asks
+ * The agent's final answer for one attempt (docs/execution.md, D5). The runner asks
  * for it with `outputSchema` and decodes it. The diff check runs after it.
  */
 export const RunOutcome = Schema.Struct({

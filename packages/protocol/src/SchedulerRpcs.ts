@@ -2,7 +2,7 @@ import { ProjectId, SchedulerStatus } from "@agent-os/domain"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Slice 6b: the scheduler (docs/plans/task-execution.md). Ready tasks start with no command from
+// Slice 6b: the scheduler (docs/execution.md). Ready tasks start with no command from
 // the user; these RPCs only show, pause and resume the scheduler of a project.
 
 export const SchedulerRpcs = RpcGroup.make(

@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 /**
- * Device settings (docs/plans/task-execution.md, D6). Each key has its own schema with a lower
+ * Device settings (docs/execution.md, D6). Each key has its own schema with a lower
  * bound; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
  * has its default.
  */
