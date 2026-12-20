@@ -51,30 +51,30 @@ export const finalChange = (task: TaskId, outcome: AttemptOutcome): Change => {
 }
 
 export const ProjectRunState = State({
-  Idle: {},
-  Passing: { wokenDuringPass: Schema.Boolean },
+  WaitingForWork: {},
+  StartingReadyTasks: {},
   Paused: { reason: Schema.String },
 })
 
 export const ProjectRunEvent = Event({
   Wake: {},
   IntervalElapsed: {},
-  PassEnded: {},
-  AttemptEnded: { startNextPassNow: Schema.Boolean },
+  ReadyTasksStarted: {},
+  AttemptEnded: { startReadyTasksNow: Schema.Boolean },
   /** The user pauses: attempts in flight stop. */
   Pause: { reason: Schema.String },
-  /** An attempt hit an error of the device: no new pass; other attempts run on. */
+  /** An attempt hit an error of the device: no new claims; other attempts run on. */
   DeviceProblem: { reason: Schema.String },
   Resume: {},
 })
 
-/** What a pass needs from the device. */
-export interface PassSteps {
+/** What claiming ready tasks needs from the device. */
+export interface ClaimSteps {
   readonly expireStaleClaims: Effect.Effect<void, unknown>
   readonly readyTasks: Effect.Effect<ReadonlyArray<Task>, unknown>
   /** `execution.parallel`: how many attempts this device runs at most. */
   readonly parallelAttempts: Effect.Effect<number, unknown>
-  /** The claimed task, or none when another device or pass was first. */
+  /** The claimed task, or none when another device or claim was first. */
   readonly claim: (task: Task) => Effect.Effect<Option.Option<Task>, unknown>
 }
 
@@ -87,16 +87,19 @@ export interface AttemptSteps {
 export interface ProjectRunOptions {
   readonly project: ProjectId
   readonly attemptsInFlight: AttemptsInFlight
-  readonly passSteps: PassSteps
+  readonly claimSteps: ClaimSteps
   readonly attemptSteps: AttemptSteps
   /** Sends an event to this project's own run actor and waits until it is processed. */
   readonly sendToProject: (event: typeof ProjectRunEvent.Type) => Effect.Effect<void>
-  /** Keeps passes one at a time over all projects. */
-  readonly oneAtATime: <A>(pass: Effect.Effect<A>) => Effect.Effect<A>
-  /** A pass also runs this long after the last one with no wake. */
+  /** Keeps `claimAndStartReadyTasks` one at a time over all projects. */
+  readonly oneClaimRoundAtATime: <A>(claimRound: Effect.Effect<A>) => Effect.Effect<A>
+  /** Ready tasks are also claimed this long after the last time with no wake. */
   readonly interval: Duration.Input
-  /** Run passes by themselves. Tests of single passes turn it off and call `runPass`. */
-  readonly passesRunByThemselves: boolean
+  /**
+   * Claim ready tasks in `StartingReadyTasks` by itself. Tests of single rounds turn it off and
+   * call `claimAndStartReadyTasks`.
+   */
+  readonly claimsByItself: boolean
 }
 
 /** Starts an attempt machine as a child of the project run actor; gives the child's actor. */
@@ -106,14 +109,14 @@ export type SpawnChild = (
 ) => Effect.Effect<AttemptActor, unknown>
 
 /**
- * One pass of a project: `expireStale`, then claim ready tasks (R1 to R5) and start an attempt
- * machine as a child for each, while fewer than `execution.parallel` attempts run on this
- * device. Gives the count of attempts it started.
+ * `expireStale`, then claim ready tasks (R1 to R5) and start an attempt machine as a child for
+ * each, while fewer than `execution.parallel` attempts run on this device. Gives the count of
+ * attempts it started.
  */
-export const runPass = (options: ProjectRunOptions, spawnChild: SpawnChild) =>
-  options.oneAtATime(
+export const claimAndStartReadyTasks = (options: ProjectRunOptions, spawnChild: SpawnChild) =>
+  options.oneClaimRoundAtATime(
     Effect.gen(function* () {
-      const steps = options.passSteps
+      const steps = options.claimSteps
       yield* steps.expireStaleClaims
       const parallelAttempts = yield* steps.parallelAttempts
       let startedCount = 0
@@ -126,8 +129,10 @@ export const runPass = (options: ProjectRunOptions, spawnChild: SpawnChild) =>
       }
       return startedCount
     }).pipe(
-      Effect.catch((error) => Effect.as(Effect.logWarning("scheduler: a pass failed", error), 0)),
-      // A pause during a pass must not leave a claimed task with no attempt.
+      Effect.catch((error) =>
+        Effect.as(Effect.logWarning("scheduler: claiming ready tasks failed", error), 0),
+      ),
+      // A pause while claiming must not leave a claimed task with no attempt.
       Effect.uninterruptible,
     ),
   )
@@ -146,49 +151,62 @@ const startAttempt = (options: ProjectRunOptions, task: Task, spawnChild: SpawnC
     options.attemptsInFlight.attachActor(task.id, child)
   })
 
-function startNextPassNow({ event }: { readonly event: { readonly startNextPassNow: boolean } }) {
-  return event.startNextPassNow
+function startReadyTasksNow({
+  event,
+}: {
+  readonly event: { readonly startReadyTasksNow: boolean }
+}) {
+  return event.startReadyTasksNow
 }
 
 /**
- * The project run machine, the parent: it runs the passes of a project and owns their attempt
- * machines as children. A pass runs on start, on a wake, after a child that ran to its end or
- * was stopped, and after the interval with no wake. A wake during a pass runs one more pass
- * after it. The user's pause stops the children; a device problem from a child pauses the
- * project and lets the other children run on. A paused project runs no pass until it resumes.
+ * The project run machine, the parent: it claims the ready tasks of a project and owns their
+ * attempt machines as children. It goes to `StartingReadyTasks` on start, on a wake, after a child
+ * that ran to its end or was stopped, and after the interval with no wake. A wake while it starts
+ * ready tasks re-enters the state: the round in progress ends, then one more starts, so no wake
+ * is lost. The user's pause stops the children; a device problem from a child pauses the project
+ * and lets the other children run on. A paused project claims nothing until it resumes.
  */
 export const makeProjectRunMachine = (options: ProjectRunOptions) => {
   const transitions = Machine.make({
     state: ProjectRunState,
     event: ProjectRunEvent,
-    initial: ProjectRunState.Passing({ wokenDuringPass: false }),
+    initial: ProjectRunState.StartingReadyTasks,
   })
-    .on(ProjectRunState.Idle, ProjectRunEvent.Wake, () =>
-      ProjectRunState.Passing({ wokenDuringPass: false }),
+    .on(
+      ProjectRunState.WaitingForWork,
+      ProjectRunEvent.Wake,
+      () => ProjectRunState.StartingReadyTasks,
     )
-    .on(ProjectRunState.Idle, ProjectRunEvent.IntervalElapsed, () =>
-      ProjectRunState.Passing({ wokenDuringPass: false }),
+    .on(
+      ProjectRunState.WaitingForWork,
+      ProjectRunEvent.IntervalElapsed,
+      () => ProjectRunState.StartingReadyTasks,
     )
-    .when(ProjectRunState.Idle, ProjectRunEvent.AttemptEnded, startNextPassNow, () =>
-      ProjectRunState.Passing({ wokenDuringPass: false }),
+    .when(
+      ProjectRunState.WaitingForWork,
+      ProjectRunEvent.AttemptEnded,
+      startReadyTasksNow,
+      () => ProjectRunState.StartingReadyTasks,
     )
-    .on(ProjectRunState.Passing, ProjectRunEvent.Wake, () =>
-      ProjectRunState.Passing({ wokenDuringPass: true }),
-    )
-    .when(ProjectRunState.Passing, ProjectRunEvent.AttemptEnded, startNextPassNow, () =>
-      ProjectRunState.Passing({ wokenDuringPass: true }),
+    .reenter(
+      ProjectRunState.StartingReadyTasks,
+      ProjectRunEvent.Wake,
+      () => ProjectRunState.StartingReadyTasks,
     )
     .reenterWhen(
-      ProjectRunState.Passing,
-      ProjectRunEvent.PassEnded,
-      function wokenDuringPass({ state }) {
-        return state.wokenDuringPass
-      },
-      () => ProjectRunState.Passing({ wokenDuringPass: false }),
+      ProjectRunState.StartingReadyTasks,
+      ProjectRunEvent.AttemptEnded,
+      startReadyTasksNow,
+      () => ProjectRunState.StartingReadyTasks,
     )
-    .on(ProjectRunState.Passing, ProjectRunEvent.PassEnded, () => ProjectRunState.Idle)
     .on(
-      [ProjectRunState.Idle, ProjectRunState.Passing, ProjectRunState.Paused],
+      ProjectRunState.StartingReadyTasks,
+      ProjectRunEvent.ReadyTasksStarted,
+      () => ProjectRunState.WaitingForWork,
+    )
+    .on(
+      [ProjectRunState.WaitingForWork, ProjectRunState.StartingReadyTasks, ProjectRunState.Paused],
       ProjectRunEvent.Pause,
       ({ event }) =>
         Effect.as(
@@ -197,21 +215,20 @@ export const makeProjectRunMachine = (options: ProjectRunOptions) => {
         ),
     )
     .on(
-      [ProjectRunState.Idle, ProjectRunState.Passing, ProjectRunState.Paused],
+      [ProjectRunState.WaitingForWork, ProjectRunState.StartingReadyTasks, ProjectRunState.Paused],
       ProjectRunEvent.DeviceProblem,
       ({ event }) => ProjectRunState.Paused({ reason: event.reason }),
     )
-    .on(ProjectRunState.Paused, ProjectRunEvent.Resume, () =>
-      ProjectRunState.Passing({ wokenDuringPass: false }),
-    )
-  if (!options.passesRunByThemselves) return transitions
+    .on(ProjectRunState.Paused, ProjectRunEvent.Resume, () => ProjectRunState.StartingReadyTasks)
+  if (!options.claimsByItself) return transitions
   return transitions
     .task(
-      ProjectRunState.Passing,
-      ({ self }) => runPass(options, (id, machine) => Effect.orDie(self.spawn(id, machine))),
-      { onSuccess: () => ProjectRunEvent.PassEnded },
+      ProjectRunState.StartingReadyTasks,
+      ({ self }) =>
+        claimAndStartReadyTasks(options, (id, machine) => Effect.orDie(self.spawn(id, machine))),
+      { onSuccess: () => ProjectRunEvent.ReadyTasksStarted },
     )
-    .timeout(ProjectRunState.Idle, {
+    .timeout(ProjectRunState.WaitingForWork, {
       duration: options.interval,
       event: ProjectRunEvent.IntervalElapsed,
     })
@@ -309,7 +326,7 @@ const eventForAttemptError = (error: unknown) => {
 /**
  * The attempt machine, a child of the project run machine: one attempt of a claimed task. It
  * runs the attempt, applies the change for how it ended, and tells its parent: `AttemptEnded`
- * (start the next pass now, or after the interval after an error), and `DeviceProblem` first
+ * (start ready tasks now, or after the interval after an error), and `DeviceProblem` first
  * for an error of the device.
  */
 export const makeAttemptMachine = (
@@ -318,14 +335,14 @@ export const makeAttemptMachine = (
   },
 ) => {
   const task = options.task.id
-  const tellParentTheAttemptEnded = (startNextPassNow: boolean) =>
+  const tellParentTheAttemptEnded = (startReadyTasksNow: boolean) =>
     Effect.suspend(() => {
       options.attemptsInFlight.remove(task)
-      return options.sendToProject(ProjectRunEvent.AttemptEnded({ startNextPassNow }))
+      return options.sendToProject(ProjectRunEvent.AttemptEnded({ startReadyTasksNow }))
     })
-  const end = (change: Change | undefined, startNextPassNow: boolean) =>
+  const end = (change: Change | undefined, startReadyTasksNow: boolean) =>
     (change === undefined ? Effect.void : options.attemptSteps.applyChange(change)).pipe(
-      Effect.andThen(tellParentTheAttemptEnded(startNextPassNow)),
+      Effect.andThen(tellParentTheAttemptEnded(startReadyTasksNow)),
     )
   const released = (note: string): Change => ({ type: "task.released", payload: { task, note } })
 
