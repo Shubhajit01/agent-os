@@ -16,6 +16,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Option,
   Queue,
   Scope,
   Semaphore,
@@ -62,6 +63,9 @@ export const finalChange = (task: TaskId, outcome: AttemptOutcome): Change => {
  */
 const RETRIED = new Set(["AgentProtocolError", "AgentStartError"])
 
+const tagOf = (error: unknown): string =>
+  typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : ""
+
 /** An attempt's error in words, for the task's note and the pause reason: its tag and text. */
 export const reasonOf = (error: unknown): string => {
   if (typeof error !== "object" || error === null || !("_tag" in error)) return String(error)
@@ -77,7 +81,7 @@ export interface SchedulerOptions {
   readonly loops?: boolean
 }
 
-interface ProjectRun {
+interface ProjectRunState {
   paused: boolean
   reason: string | undefined
   readonly wake: Queue.Queue<void>
@@ -112,82 +116,100 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
       const scope = yield* Scope.Scope
       const interval = options.interval ?? Duration.seconds(30)
-      const pass = yield* Semaphore.make(1)
-      const runs = new Map<ProjectId, ProjectRun>()
+      const onePassAtATime = yield* Semaphore.make(1)
+      const runStates = new Map<ProjectId, ProjectRunState>()
       const inFlight = new Map<TaskId, InFlight>()
 
-      const apply = (project: ProjectId, change: Change) =>
+      const applyChange = (project: ProjectId, change: Change) =>
         store
           .apply(project, change, actor)
-          .pipe(Effect.catch((e) => Effect.logWarning(`scheduler: ${change.type} not applied`, e)))
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning(`scheduler: ${change.type} not applied`, error),
+            ),
+          )
 
-      const runOf = (project: ProjectId) =>
+      const inFlightOf = (project: ProjectId) =>
+        [...inFlight.values()].filter((entry) => entry.project === project)
+
+      const runStateOf = (project: ProjectId) =>
         Effect.gen(function* () {
-          const known = runs.get(project)
+          const known = runStates.get(project)
           if (known !== undefined) return known
-          const run: ProjectRun = {
+          const runState: ProjectRunState = {
             paused: false,
             reason: undefined,
             wake: yield* Queue.sliding<void>(1),
           }
-          runs.set(project, run)
-          if (options.loops !== false) yield* Effect.forkIn(loop(project, run), scope)
-          return run
+          runStates.set(project, runState)
+          if (options.loops !== false)
+            yield* Effect.forkIn(runPassesForever(project, runState), scope)
+          return runState
+        })
+
+      const pauseProject = (project: ProjectId, reason: string) =>
+        Effect.gen(function* () {
+          const runState = yield* runStateOf(project)
+          runState.paused = true
+          runState.reason = reason
         })
 
       const status = (project: ProjectId) =>
         Effect.gen(function* () {
-          const run = runs.get(project)
+          const runState = runStates.get(project)
           const parallel = yield* Effect.orElseSucceed(
-            Effect.map(settings.get, (s) => s["execution.parallel"]),
+            Effect.map(settings.get, (current) => current["execution.parallel"]),
             () => 0,
           )
           return {
-            paused: run?.paused ?? false,
-            ...(run?.reason === undefined ? {} : { reason: run.reason }),
+            paused: runState?.paused ?? false,
+            ...(runState?.reason === undefined ? {} : { reason: runState.reason }),
             parallel,
-            inFlight: [...inFlight.values()]
-              .filter((f) => f.project === project)
-              .map((f) => f.attempt),
+            inFlight: inFlightOf(project).map((entry) => entry.attempt),
           } satisfies RunStatus
         })
 
-      /**
-       * The end of an attempt: the final change, or release or fail after an error.
-       * Gives `true` when the next pass can start at once; after an error it waits for the
-       * interval, so a retry is not at once.
-       */
-      const settle = (project: ProjectId, task: Task, exit: Exit.Exit<AttemptOutcome, unknown>) =>
+      /** After an attempt error: release the task, or fail it; a device error pauses the project. */
+      const releaseOrFailAfterError = (project: ProjectId, task: Task, error: unknown) =>
         Effect.gen(function* () {
-          if (Exit.isSuccess(exit)) {
-            yield* apply(project, finalChange(task.id, exit.value))
-            return true
-          }
-          if (Cause.hasInterruptsOnly(exit.cause)) {
-            yield* apply(project, {
-              type: "task.released",
-              payload: { task: task.id, note: "stopped" },
-            })
-            return true
-          }
-          const error = Cause.squash(exit.cause) as { readonly _tag?: string }
           const reason = reasonOf(error)
-          if (error?._tag === "ClaimLost") return true
-          const retried = RETRIED.has(error?._tag ?? "")
-          if (!retried) {
-            const run = yield* runOf(project)
-            run.paused = true
-            run.reason = reason
-          }
-          yield* apply(
+          const isAgentError = RETRIED.has(tagOf(error))
+          if (!isAgentError) yield* pauseProject(project, reason)
+          yield* applyChange(
             project,
-            retried && task.attempts >= MAX_ATTEMPTS
+            isAgentError && task.attempts >= MAX_ATTEMPTS
               ? {
                   type: "task.failed",
                   payload: { task: task.id, note: `attempt ${task.attempts}: ${reason}` },
                 }
               : { type: "task.released", payload: { task: task.id, note: reason } },
           )
+        })
+
+      /**
+       * The end of an attempt. Gives `true` when the next pass can start at once; after an
+       * error it waits for the interval, so a retry is not at once.
+       */
+      const settleAttempt = (
+        project: ProjectId,
+        task: Task,
+        exit: Exit.Exit<AttemptOutcome, unknown>,
+      ) =>
+        Effect.gen(function* () {
+          if (Exit.isSuccess(exit)) {
+            yield* applyChange(project, finalChange(task.id, exit.value))
+            return true
+          }
+          if (Cause.hasInterruptsOnly(exit.cause)) {
+            yield* applyChange(project, {
+              type: "task.released",
+              payload: { task: task.id, note: "stopped" },
+            })
+            return true
+          }
+          const error = Cause.squash(exit.cause)
+          if (tagOf(error) === "ClaimLost") return true
+          yield* releaseOrFailAfterError(project, task, error)
           return false
         })
 
@@ -203,11 +225,12 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           // task; only the run itself is interruptible.
           entry.fiber = yield* Effect.forkIn(
             Effect.exit(Effect.interruptible(runner.run(project, task))).pipe(
-              Effect.flatMap((exit) => settle(project, task, exit)),
+              Effect.flatMap((exit) => settleAttempt(project, task, exit)),
               Effect.onExit((exit) =>
                 Effect.suspend(() => {
                   inFlight.delete(task.id)
-                  return Exit.isSuccess(exit) && exit.value ? wake(project) : Effect.void
+                  const startNextPassNow = Exit.isSuccess(exit) && exit.value
+                  return startNextPassNow ? wake(project) : Effect.void
                 }),
               ),
             ),
@@ -216,58 +239,69 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           )
         })
 
+      const claimAndStartReadyTasks = (project: ProjectId) =>
+        Effect.gen(function* () {
+          const settingsNow = yield* settings.get
+          const lease = Duration.seconds(settingsNow["execution.leaseSeconds"])
+          let startedCount = 0
+          for (const task of yield* store.readyTasks(project)) {
+            if (inFlight.size >= settingsNow["execution.parallel"]) break
+            const claimed = yield* Effect.option(store.claim(project, task.id, lease))
+            if (Option.isNone(claimed)) continue
+            yield* startAttempt(project, claimed.value)
+            startedCount += 1
+          }
+          return startedCount
+        })
+
       const tick = (project: ProjectId) =>
-        pass
+        onePassAtATime
           .withPermits(1)(
             Effect.gen(function* () {
-              const run = yield* runOf(project)
-              if (run.paused) return 0
+              if ((yield* runStateOf(project)).paused) return 0
               yield* store.expireStale(project)
-              const config = yield* settings.get
-              const lease = Duration.seconds(config["execution.leaseSeconds"])
-              let started = 0
-              for (const task of yield* store.readyTasks(project)) {
-                if (inFlight.size >= config["execution.parallel"]) break
-                const claimed = yield* Effect.option(store.claim(project, task.id, lease))
-                if (claimed._tag === "None") continue
-                yield* startAttempt(project, claimed.value)
-                started += 1
-              }
-              return started
+              return yield* claimAndStartReadyTasks(project)
             }),
           )
-          .pipe(Effect.catch((e) => Effect.as(Effect.logWarning("scheduler: a pass failed", e), 0)))
+          .pipe(
+            Effect.catch((error) =>
+              Effect.as(Effect.logWarning("scheduler: a pass failed", error), 0),
+            ),
+          )
 
-      const loop = (project: ProjectId, run: ProjectRun): Effect.Effect<never> =>
+      const runPassesForever = (
+        project: ProjectId,
+        runState: ProjectRunState,
+      ): Effect.Effect<never> =>
         Effect.forever(
-          Effect.andThen(tick(project), Effect.timeoutOption(Queue.take(run.wake), interval)),
+          Effect.andThen(tick(project), Effect.timeoutOption(Queue.take(runState.wake), interval)),
         )
 
       const wake = (project: ProjectId) =>
-        Effect.flatMap(runOf(project), (run) => Effect.asVoid(Queue.offer(run.wake, undefined)))
+        Effect.flatMap(runStateOf(project), (runState) =>
+          Effect.asVoid(Queue.offer(runState.wake, undefined)),
+        )
 
-      for (const p of yield* Effect.orElseSucceed(registry.list, () => [])) {
-        yield* runOf(p.record.id)
+      for (const known of yield* Effect.orElseSucceed(registry.list, () => [])) {
+        yield* runStateOf(known.record.id)
       }
 
       return Scheduler.of({
         wake,
         pause: (project, reason) =>
           Effect.gen(function* () {
-            const run = yield* runOf(project)
-            run.paused = true
-            run.reason = reason
-            const fibers = [...inFlight.values()]
-              .filter((f) => f.project === project)
-              .flatMap((f) => (f.fiber === undefined ? [] : [f.fiber]))
-            yield* Effect.forEach(fibers, Fiber.interrupt, { discard: true })
+            yield* pauseProject(project, reason)
+            const attemptFibers = inFlightOf(project).flatMap((entry) =>
+              entry.fiber === undefined ? [] : [entry.fiber],
+            )
+            yield* Effect.forEach(attemptFibers, Fiber.interrupt, { discard: true })
             return yield* status(project)
           }),
         resume: (project) =>
           Effect.gen(function* () {
-            const run = yield* runOf(project)
-            run.paused = false
-            run.reason = undefined
+            const runState = yield* runStateOf(project)
+            runState.paused = false
+            runState.reason = undefined
             yield* wake(project)
             return yield* status(project)
           }),
