@@ -79,6 +79,9 @@ describe("DaemonClientUnixSocket", () => {
         expect(yield* client.isRunning).toBe(false)
         yield* Fiber.await(fiber)
       }),
+      // doctor starts a process per tool, and the daemon starts the forge container and the
+      // scheduler at the same time: on a 2-core CI runner one call can pass 2 seconds.
+      "10 seconds",
     )
     expect(Exit.isSuccess(exit)).toBe(true)
   })
