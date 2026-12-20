@@ -85,7 +85,11 @@ const run = <A, E>(
     readonly finish: (task: TaskId, result: Result) => Effect.Effect<void>
     readonly started: ReadonlyArray<TaskId>
   }) => Effect.Effect<A, E>,
-  options: { readonly tasks?: number; readonly parallel?: number; readonly loops?: boolean } = {},
+  options: {
+    readonly tasks?: number
+    readonly parallel?: number
+    readonly claimsOnItsOwn?: boolean
+  } = {},
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -96,7 +100,10 @@ const run = <A, E>(
         ),
         Layer.provideMerge(makeStateDatabaseForTests()),
       )
-      const layer = makeSchedulerLive({ loops: options.loops ?? false, interval: "1 hour" }).pipe(
+      const layer = makeSchedulerLive({
+        claimsOnItsOwn: options.claimsOnItsOwn ?? false,
+        interval: "1 hour",
+      }).pipe(
         Layer.provide([
           runner.layer,
           Layer.succeed(Settings, {
@@ -167,11 +174,11 @@ const statusOf = (store: ProjectStateStore["Service"], n: number) =>
   Effect.map(store.task(P, T(n)), (t) => ({ status: t.status, note: t.note, attempts: t.attempts }))
 
 describe("SchedulerLive", () => {
-  test("a pass claims ready tasks up to execution.parallel; status shows them", async () => {
+  test("claiming takes ready tasks up to execution.parallel; status shows them", async () => {
     const result = await run(({ scheduler }) =>
       Effect.gen(function* () {
-        const first = yield* scheduler.tick(P)
-        const second = yield* scheduler.tick(P)
+        const first = yield* scheduler.claimAndStartReadyTasks(P)
+        const second = yield* scheduler.claimAndStartReadyTasks(P)
         return { first, second, status: yield* scheduler.status(P) }
       }),
     )
@@ -185,7 +192,7 @@ describe("SchedulerLive", () => {
     const result = await run(
       ({ scheduler, store, finish }) =>
         Effect.gen(function* () {
-          yield* scheduler.tick(P)
+          yield* scheduler.claimAndStartReadyTasks(P)
           yield* finish(T(1), Exit.succeed({ _tag: "Verified", branch: "b", head: "h" }))
           yield* finish(T(2), Exit.succeed({ _tag: "NoChange", reason: "already there" }))
           yield* finish(T(3), Exit.succeed({ _tag: "Failed", reason: "tests fail" }))
@@ -211,7 +218,7 @@ describe("SchedulerLive", () => {
           const err = Exit.fail(new AgentProtocolError({ reason: "broken pipe" }))
           const seen = []
           for (let i = 0; i < 3; i++) {
-            yield* scheduler.tick(P)
+            yield* scheduler.claimAndStartReadyTasks(P)
             yield* finish(T(1), err)
             seen.push(yield* statusOf(store, 1))
           }
@@ -231,13 +238,13 @@ describe("SchedulerLive", () => {
     const result = await run(
       ({ scheduler, store, finish }) =>
         Effect.gen(function* () {
-          yield* scheduler.tick(P)
+          yield* scheduler.claimAndStartReadyTasks(P)
           yield* finish(T(1), Exit.fail(new AgentAuthRequired({ command: "claude", methods: [] })))
           const paused = yield* scheduler.status(P)
-          const none = yield* scheduler.tick(P)
+          const none = yield* scheduler.claimAndStartReadyTasks(P)
           const task = yield* statusOf(store, 1)
           yield* scheduler.resume(P)
-          const again = yield* scheduler.tick(P)
+          const again = yield* scheduler.claimAndStartReadyTasks(P)
           return { paused, none, task, again, after: yield* statusOf(store, 1) }
         }),
       { tasks: 1 },
@@ -255,7 +262,7 @@ describe("SchedulerLive", () => {
   test("pause stops attempts in flight and releases their tasks", async () => {
     const result = await run(({ scheduler, store }) =>
       Effect.gen(function* () {
-        yield* scheduler.tick(P)
+        yield* scheduler.claimAndStartReadyTasks(P)
         const status = yield* scheduler.pause(P, "the user")
         yield* Effect.sleep("20 millis")
         return {
@@ -270,7 +277,7 @@ describe("SchedulerLive", () => {
     expect(result.after.inFlight).toEqual([])
   })
 
-  test("the loop: a wake starts ready tasks; an ended attempt starts the next", async () => {
+  test("on its own: a wake starts ready tasks; an ended attempt starts the next", async () => {
     const result = await run(
       ({ scheduler, finish, started }) =>
         Effect.gen(function* () {
@@ -281,7 +288,7 @@ describe("SchedulerLive", () => {
           yield* Effect.sleep("50 millis")
           return { first, next: [...started] }
         }),
-      { parallel: 1, tasks: 2, loops: true },
+      { parallel: 1, tasks: 2, claimsOnItsOwn: true },
     )
     expect(result.first).toEqual([T(1)])
     expect(result.next).toEqual([T(1), T(2)])
@@ -297,7 +304,7 @@ describe("SchedulerLive", () => {
           const seen = []
           for (let i = 0; i < 4; i++) {
             yield* scheduler.resume(P)
-            yield* scheduler.tick(P)
+            yield* scheduler.claimAndStartReadyTasks(P)
             yield* finish(T(1), err)
             seen.push(yield* statusOf(store, 1))
           }
@@ -317,7 +324,7 @@ describe("SchedulerLive", () => {
     })
   })
 
-  test("the loop: after an agent error the retry waits for the interval", async () => {
+  test("on its own: after an agent error the retry waits for the interval", async () => {
     const result = await run(
       ({ scheduler, finish, started }) =>
         Effect.gen(function* () {
@@ -327,7 +334,7 @@ describe("SchedulerLive", () => {
           yield* Effect.sleep("50 millis")
           return [...started]
         }),
-      { parallel: 1, tasks: 1, loops: true },
+      { parallel: 1, tasks: 1, claimsOnItsOwn: true },
     )
     expect(result).toEqual([T(1)])
   })
