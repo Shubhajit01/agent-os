@@ -1,6 +1,8 @@
 import {
   type Actor,
+  type AgentUpdate,
   conflictOf,
+  type DeviceSettings,
   isAppendFile,
   type ProjectId,
   pathsOverlap,
@@ -19,12 +21,12 @@ import {
 } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
-import { Git } from "../../git/index.ts"
+import { Git, type GitCommit } from "../../git/index.ts"
 import { FORGE_REMOTE } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
-import { Workspaces } from "../Workspaces.ts"
+import { type Workspace, Workspaces } from "../Workspaces.ts"
 
 /** The statuses that hold a footprint (R4). */
 const IN_FLIGHT: ReadonlyArray<Task["status"]> = ["claimed", "running", "verified", "in_review"]
@@ -39,21 +41,24 @@ export const outsideFootprint = (
   writes: ReadonlyArray<string>,
   changed: ReadonlyArray<string>,
 ): ReadonlyArray<string> =>
-  changed.filter((p) => !isAppendFile(p) && !writes.some((w) => pathsOverlap(w, p)))
+  changed.filter(
+    (path) => !isAppendFile(path) && !writes.some((written) => pathsOverlap(written, path)),
+  )
 
 /** The prompt of one attempt: the task, its footprint, and the rules for git. */
 export const attemptPrompt = (task: Task, branch: string): string => {
-  const s = task.spec
-  const list = (xs: ReadonlyArray<string>) => (xs.length === 0 ? "none" : xs.join(", "))
+  const spec = task.spec
+  const listOrNone = (items: ReadonlyArray<string>) =>
+    items.length === 0 ? "none" : items.join(", ")
   return [
     `You do one task in this git work tree (branch ${branch}).`,
-    `Task: ${s.title}`,
-    s.instructions,
+    `Task: ${spec.title}`,
+    spec.instructions,
     "Acceptance criteria (check each one):",
-    ...s.acceptanceCriteria.map((c, i) => `${i + 1}. ${c}`),
-    `Write only these paths: ${list(s.writes)}. Ask before you need another path.`,
-    `Contracts you create: ${list(s.provides)}. Contracts from other tasks you use: ${list(s.needs)}.`,
-    `Contracts on main you change: ${list(s.alters)}.`,
+    ...spec.acceptanceCriteria.map((criterion, index) => `${index + 1}. ${criterion}`),
+    `Write only these paths: ${listOrNone(spec.writes)}. Ask before you need another path.`,
+    `Contracts you create: ${listOrNone(spec.provides)}. Contracts from other tasks you use: ${listOrNone(spec.needs)}.`,
+    `Contracts on main you change: ${listOrNone(spec.alters)}.`,
     "Commit your work with Conventional Commits messages (type(scope): subject).",
     `Then push it: git push ${FORGE_REMOTE} HEAD:refs/heads/${branch}. Never force-push. Push no other branch.`,
     "Leave no change that is not committed.",
@@ -92,22 +97,31 @@ export const TaskRunnerLive = Layer.effect(
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
     /** D11: grow the footprint when no task in flight holds an extra path; else the paths. */
-    const growFootprint = (project: ProjectId, task: Task, extra: ReadonlyArray<RepoPath>) =>
+    const growFootprint = (project: ProjectId, task: Task, extraPaths: ReadonlyArray<RepoPath>) =>
       store.transaction(
         Effect.gen(function* () {
-          const probe: TaskSpec = { ...task.spec, writes: extra, alters: [] }
-          const others = (yield* store.tasks(project)).filter(
-            (t) => t.id !== task.id && IN_FLIGHT.includes(t.status),
+          const otherTasksInFlight = (yield* store.tasks(project)).filter(
+            (other) => other.id !== task.id && IN_FLIGHT.includes(other.status),
           )
-          const held = extra.filter((p) =>
-            others.some((o) => conflictOf(o.spec, { ...probe, writes: [p] }) !== undefined),
+          const specWithOnly = (path: RepoPath): TaskSpec => ({
+            ...task.spec,
+            writes: [path],
+            alters: [],
+          })
+          const heldPaths = extraPaths.filter((path) =>
+            otherTasksInFlight.some(
+              (other) => conflictOf(other.spec, specWithOnly(path)) !== undefined,
+            ),
           )
-          if (held.length > 0) return Option.some(held)
+          if (heldPaths.length > 0) return Option.some(heldPaths)
           yield* store.apply(
             project,
             {
               type: "task.footprint.grown",
-              payload: { task: task.id, paths: [extra[0] as RepoPath, ...extra.slice(1)] },
+              payload: {
+                task: task.id,
+                paths: [extraPaths[0] as RepoPath, ...extraPaths.slice(1)],
+              },
             },
             actor,
           )
@@ -115,122 +129,163 @@ export const TaskRunnerLive = Layer.effect(
         }),
       )
 
+    const failed = (reason: string): AttemptOutcome => ({ _tag: "Failed", reason })
+
+    /** Why the agent's answer fails the task, if it does. */
+    const problemInAnswer = (task: Task, answer: RunOutcome): string | undefined => {
+      if (answer.outcome === "failed") return `the agent gave up: ${answer.summary}`
+      const criteriaCount = task.spec.acceptanceCriteria.length
+      if (answer.criteria.length !== criteriaCount) {
+        return `the answer has ${answer.criteria.length} criteria lines, the task has ${criteriaCount}`
+      }
+      const unmetCriteria = answer.criteria.filter((criterion) => !criterion.met)
+      if (unmetCriteria.length === 0) return undefined
+      return `criteria not met: ${unmetCriteria.map((criterion) => `${criterion.text} (${criterion.evidence})`).join("; ")}`
+    }
+
+    /** Why the commit messages fail the task, if they do. */
+    const problemInCommitMessages = (commits: ReadonlyArray<GitCommit>): string | undefined => {
+      const badMessages = commits.filter((commit) => !isConventional(commit.subject))
+      if (badMessages.length === 0) return undefined
+      return `not Conventional Commits: ${badMessages.map((commit) => commit.subject).join("; ")}`
+    }
+
+    /** Why the branch on the forge fails the task, if it does: it must be at `headSha`. */
+    const problemInPushedBranch = (workspace: Workspace, headSha: string) =>
+      Effect.gen(function* () {
+        const pushedSha = yield* git.remoteHead({
+          repo: workspace.path,
+          remote: FORGE_REMOTE,
+          branch: workspace.branch,
+          auth: yield* forge.gitAuth,
+        })
+        if (Option.getOrUndefined(pushedSha) === headSha) return undefined
+        return `${workspace.branch} on the forge is ${Option.getOrElse(pushedSha, () => "missing")}, not ${headSha}`
+      })
+
+    /**
+     * The changed paths that the footprint does not hold. They grow the footprint (D11), or,
+     * when a task in flight holds one, give a `Conflict`.
+     */
+    const checkFootprint = (project: ProjectId, task: Task, changedPaths: ReadonlyArray<string>) =>
+      Effect.gen(function* () {
+        const extraPaths = outsideFootprint(task.spec.writes, changedPaths)
+        if (extraPaths.length === 0) return undefined
+        const repoPaths = yield* Effect.option(decodePaths(extraPaths))
+        if (Option.isNone(repoPaths)) {
+          return failed(`paths that are not repo paths: ${extraPaths.join(", ")}`)
+        }
+        const heldPaths = yield* growFootprint(project, task, repoPaths.value)
+        return Option.isSome(heldPaths)
+          ? ({ _tag: "Conflict", paths: heldPaths.value } as const)
+          : undefined
+      })
+
     /** The checks after the turn. A failed check is a `Failed` outcome, not an error. */
-    const check = (
+    const checkAttempt = (
       project: ProjectId,
       task: Task,
-      ws: { readonly path: string; readonly branch: string; readonly base: string },
+      workspace: Workspace,
       answer: RunOutcome,
     ) =>
       Effect.gen(function* () {
-        const failed = (reason: string): AttemptOutcome => ({ _tag: "Failed", reason })
-        if (answer.outcome === "failed") return failed(`the agent gave up: ${answer.summary}`)
-        const wanted = task.spec.acceptanceCriteria
-        if (answer.criteria.length !== wanted.length) {
-          return failed(
-            `the answer has ${answer.criteria.length} criteria lines, the task has ${wanted.length}`,
-          )
-        }
-        const unmet = answer.criteria.filter((c) => !c.met)
-        if (unmet.length > 0) {
-          return failed(
-            `criteria not met: ${unmet.map((c) => `${c.text} (${c.evidence})`).join("; ")}`,
-          )
-        }
-        if (!(yield* git.isClean(ws.path)))
+        const answerProblem = problemInAnswer(task, answer)
+        if (answerProblem !== undefined) return failed(answerProblem)
+        if (!(yield* git.isClean(workspace.path))) {
           return failed("the work tree has changes that are not committed")
-        const commits = yield* git.log(ws.path, ws.base)
-        const changed = yield* git.diffNames(ws.path, ws.base)
+        }
+        const commits = yield* git.log(workspace.path, workspace.base)
+        const changedPaths = yield* git.diffNames(workspace.path, workspace.base)
         if (answer.outcome === "no-change") {
-          return changed.length === 0
+          return changedPaths.length === 0
             ? ({ _tag: "NoChange", reason: answer.summary } as const)
-            : failed(`the answer says no change, but ${changed.length} paths changed`)
+            : failed(`the answer says no change, but ${changedPaths.length} paths changed`)
         }
-        const head = commits.at(-1)
-        if (head === undefined || changed.length === 0) return failed("the agent made no commit")
-        const bad = commits.filter((c) => !isConventional(c.subject))
-        if (bad.length > 0) {
-          return failed(`not Conventional Commits: ${bad.map((c) => c.subject).join("; ")}`)
+        const headCommit = commits.at(-1)
+        if (headCommit === undefined || changedPaths.length === 0) {
+          return failed("the agent made no commit")
         }
-        const pushed = yield* git.remoteHead({
-          repo: ws.path,
-          remote: FORGE_REMOTE,
-          branch: ws.branch,
-          auth: yield* forge.gitAuth,
+        const commitProblem = problemInCommitMessages(commits)
+        if (commitProblem !== undefined) return failed(commitProblem)
+        const pushProblem = yield* problemInPushedBranch(workspace, headCommit.sha)
+        if (pushProblem !== undefined) return failed(pushProblem)
+        const footprintOutcome = yield* checkFootprint(project, task, changedPaths)
+        if (footprintOutcome !== undefined) return footprintOutcome
+        return { _tag: "Verified", branch: workspace.branch, head: headCommit.sha } as const
+      })
+
+    /** Renews the claim on each heartbeat; never ends. `ClaimLost` when the claim is gone. */
+    const keepClaimAlive = (project: ProjectId, task: Task, settingsNow: DeviceSettings) =>
+      store
+        .heartbeat(project, task.id, Duration.seconds(settingsNow["execution.leaseSeconds"]))
+        .pipe(
+          Effect.repeat(
+            Schedule.spaced(Duration.seconds(settingsNow["execution.heartbeatSeconds"])),
+          ),
+          Effect.andThen(Effect.never),
+        )
+
+    /** The `RunOutcome` in the result of the turn's end. */
+    const readRunOutcome = (updates: ReadonlyArray<AgentUpdate>) =>
+      Effect.gen(function* () {
+        const turnEnd = updates.filter((update) => update._tag === "TurnEnded").at(-1)
+        if (turnEnd?._tag !== "TurnEnded" || turnEnd.stopReason !== "end_turn") {
+          return yield* new AgentProtocolError({
+            reason: `the turn did not end: ${turnEnd?._tag === "TurnEnded" ? turnEnd.stopReason : "no end"}`,
+          })
+        }
+        return yield* decodeOutcome(turnEnd.result ?? "").pipe(
+          Effect.mapError(
+            (error) =>
+              new AgentProtocolError({
+                reason: `the answer is not a run outcome: ${error.message}`,
+              }),
+          ),
+        )
+      })
+
+    /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
+    const runAgentTurn = (project: ProjectId, task: Task, workspace: Workspace) =>
+      Effect.gen(function* () {
+        const settingsNow = yield* settings.get
+        const agent = yield* agents.default
+        const session = yield* openSession({
+          launch: agent.launch,
+          cwd: workspace.path,
+          access: "workspace-write",
+          env: workspace.env,
         })
-        if (Option.getOrUndefined(pushed) !== head.sha) {
-          return failed(
-            `${ws.branch} on the forge is ${Option.getOrElse(pushed, () => "missing")}, not ${head.sha}`,
-          )
-        }
-        const extra = outsideFootprint(task.spec.writes, changed)
-        if (extra.length > 0) {
-          const paths = yield* Effect.option(decodePaths(extra))
-          if (Option.isNone(paths))
-            return failed(`paths that are not repo paths: ${extra.join(", ")}`)
-          const held = yield* growFootprint(project, task, paths.value)
-          if (Option.isSome(held)) return { _tag: "Conflict", paths: held.value } as const
-        }
-        return { _tag: "Verified", branch: ws.branch, head: head.sha } as const
+        yield* store.apply(
+          project,
+          { type: "task.started", payload: { task: task.id, attempt: task.attempts } },
+          actor,
+        )
+        const updates = session
+          .prompt(attemptPrompt(task, workspace.branch), {
+            outputSchema: jsonSchemaOf(RunOutcome),
+          })
+          .pipe(Stream.tap((update) => runLog.write(project, task.id, task.attempts, update)))
+        const allUpdates = yield* Effect.raceFirst(
+          Stream.runCollect(updates),
+          keepClaimAlive(project, task, settingsNow),
+        )
+        return yield* readRunOutcome(allUpdates)
       })
 
     return TaskRunner.of({
       run: (project, task) =>
         Effect.gen(function* () {
-          const config = yield* settings.get
-          const lease = Duration.seconds(config["execution.leaseSeconds"])
-          const ws = yield* prepare(project, task)
-          const attempt = task.attempts
-          return yield* Effect.gen(function* () {
-            const agent = yield* agents.default
-            const session = yield* openSession({
-              launch: agent.launch,
-              cwd: ws.path,
-              access: "workspace-write",
-              env: ws.env,
-            })
-            yield* store.apply(
-              project,
-              { type: "task.started", payload: { task: task.id, attempt } },
-              actor,
-            )
-            const updates = session
-              .prompt(attemptPrompt(task, ws.branch), { outputSchema: jsonSchemaOf(RunOutcome) })
-              .pipe(Stream.tap((u) => runLog.write(project, task.id, attempt, u)))
-            const heartbeat = store
-              .heartbeat(project, task.id, lease)
-              .pipe(
-                Effect.repeat(
-                  Schedule.spaced(Duration.seconds(config["execution.heartbeatSeconds"])),
-                ),
-                Effect.andThen(Effect.never),
-              )
-            const all = yield* Effect.raceFirst(Stream.runCollect(updates), heartbeat)
-            const end = all.filter((u) => u._tag === "TurnEnded").at(-1)
-            if (end === undefined || end._tag !== "TurnEnded" || end.stopReason !== "end_turn") {
-              return yield* new AgentProtocolError({
-                reason: `the turn did not end: ${end?._tag === "TurnEnded" ? end.stopReason : "no end"}`,
-              })
-            }
-            const answer = yield* decodeOutcome(end.result ?? "").pipe(
-              Effect.mapError(
-                (e) =>
-                  new AgentProtocolError({
-                    reason: `the answer is not a run outcome: ${e.message}`,
-                  }),
-              ),
-            )
-            return yield* check(project, task, ws, answer)
-          }).pipe(
-            Effect.scoped,
-            Effect.ensuring(
-              Effect.all([
-                runLog.finish(project, task.id, attempt),
-                removeWorkspace(project, ws).pipe(
-                  Effect.catch((e) => Effect.logWarning("work tree not removed", e)),
-                ),
-              ]),
+          const workspace = yield* prepare(project, task)
+          const finishRunLogAndRemoveWorkspace = Effect.all([
+            runLog.finish(project, task.id, task.attempts),
+            removeWorkspace(project, workspace).pipe(
+              Effect.catch((error) => Effect.logWarning("work tree not removed", error)),
             ),
+          ])
+          return yield* runAgentTurn(project, task, workspace).pipe(
+            Effect.flatMap((answer) => checkAttempt(project, task, workspace, answer)),
+            Effect.scoped,
+            Effect.ensuring(finishRunLogAndRemoveWorkspace),
           )
         }),
     })

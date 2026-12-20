@@ -106,10 +106,10 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         )
 
       /** One call's failure cause, as the caller sees it (see `callApi`). */
-      const fromCause = (cause: Cause.Cause<unknown>): ApiError | DaemonUnreachable =>
+      const callErrorFromCause = (cause: Cause.Cause<unknown>): ApiError | DaemonUnreachable =>
         Option.match(Cause.findErrorOption(cause), {
-          onSome: (e): ApiError | DaemonUnreachable =>
-            e instanceof ApiError ? e : unreachable(errorMessage(e)),
+          onSome: (error): ApiError | DaemonUnreachable =>
+            error instanceof ApiError ? error : unreachable(errorMessage(error)),
           onNone: () => unreachable("the connection closed before the end of the stream"),
         })
 
@@ -117,7 +117,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
        * A streamed call. No time limit: the stream is live until its end (an attempt can run for
        * long). The connection closes when the stream ends or the caller stops reading.
        */
-      const streamApi = <A>(
+      const streamCall = <A>(
         use: (client: Client) => Stream.Stream<A, RpcClientError.RpcClientError | ApiError>,
       ): Stream.Stream<A, DaemonNotRunning | DaemonUnreachable | ApiError> =>
         Stream.unwrap(
@@ -136,7 +136,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
             return Stream.fail<DaemonNotRunning | DaemonUnreachable | ApiError>(
               Option.isSome(error) && error.value instanceof DaemonNotRunning
                 ? error.value
-                : fromCause(cause),
+                : callErrorFromCause(cause),
             )
           }),
         )
@@ -190,7 +190,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         configGet: callApiOnly((c) => c["config.get"]({})),
         configSet: (key, value) => callApiOnly((c) => c["config.set"]({ key, value })),
         taskLogs: (project, task, attempt) =>
-          streamApi((c) =>
+          streamCall((c) =>
             c["task.logs"]({ project, task, ...(attempt === undefined ? {} : { attempt }) }),
           ),
         discussionList: (project) => callApiOnly((c) => c["discussion.list"]({ project })),
