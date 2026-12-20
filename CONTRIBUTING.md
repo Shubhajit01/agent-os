@@ -47,3 +47,30 @@ No Node needed.
 Code is grouped by feature. See [docs/folder-layout.md](docs/folder-layout.md): one folder per
 feature, interfaces at its root, live Layers in `live/`, tests next to the code. Lint checks the
 rules.
+
+## Readable code
+
+Code must read on its own. Do not write comments to explain it.
+
+- Every name (function, variable, method, class) says what it is or does, in easy words. A long
+  name is fine, but not too long.
+- Split a big `Effect.gen` body into small named step functions. The main body then reads as a
+  list of steps.
+- Write a comment only as JSDoc, or for what the code cannot show, such as a decision or a
+  non-obvious reason.
+
+Bad:
+
+```ts
+// get the base commit
+const c = yield* git.rev(b)
+// make a folder for the worktree
+const f = yield* fs.mk(p)
+```
+
+Good:
+
+```ts
+const baseCommit = yield* determineBaseCommit(baseBranch)
+const worktreeFolder = yield* createFreshFolder(worktreePath)
+```
