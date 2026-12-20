@@ -14,21 +14,21 @@ const showSettings = withExplain(
   }),
 )
 
-// agent-os config set <key> <value>
+// agent-os settings set <key> <value>
 const set = Command.make(
   "set",
   { key: Argument.Literals("key", SettingKey.literals), value: Argument.String("value") },
   ({ key, value }) =>
     withExplain(
       Effect.gen(function* () {
-        const settings = yield* (yield* DaemonClient).settingsSet(key, value)
-        yield* Console.log(`Set ${key} = ${settings[key]}.`)
+        const changedSettings = yield* (yield* DaemonClient).settingsSet(key, value)
+        yield* Console.log(`Set ${key} = ${changedSettings[key]}.`)
       }),
     ),
 ).pipe(Command.withDescription("Change a setting of this device, such as execution.parallel."))
 
-// agent-os config: the settings
-export const config = Command.make("config", {}, () => showSettings).pipe(
+// agent-os settings: the settings
+export const settings = Command.make("settings", {}, () => showSettings).pipe(
   Command.withDescription("Show the settings of this device."),
   Command.withSubcommands([set]),
 )

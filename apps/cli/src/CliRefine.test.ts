@@ -111,11 +111,11 @@ describe("agent-os CLI: req refinement", () => {
       expect(noLog.text).toContain("No run log for this task yet.")
       expect((await at("logs", "nope")).text).toContain("Not a task ID: nope")
 
-      expect((await cli("config")).text).toContain("execution.parallel = 2")
-      expect((await cli("config", "set", "execution.parallel", "1")).text).toContain(
+      expect((await cli("settings")).text).toContain("execution.parallel = 2")
+      expect((await cli("settings", "set", "execution.parallel", "1")).text).toContain(
         "Set execution.parallel = 1.",
       )
-      const invalid = await cli("config", "set", "execution.parallel", "0")
+      const invalid = await cli("settings", "set", "execution.parallel", "0")
       expect(invalid.code).toBe(1)
       expect(invalid.text).toContain("Not a valid value: ")
       expect((await at("scheduler", "status")).text).toContain("Limit: 1 attempt at a time")

@@ -79,7 +79,7 @@ export const explainApiError = (error: ApiError, root: string): string => {
     case "TaskNotFound":
       return "No task with this ID in this project. See: agent-os tasks"
     case "InvalidSetting":
-      return `Not a valid value: ${error.message}\nNothing was changed. See: agent-os config`
+      return `Not a valid value: ${error.message}\nNothing was changed. See: agent-os settings`
     case "ClaimLost":
       return "This device does not run this task now, so git gets no forge access for it."
     case "NotTheForge":

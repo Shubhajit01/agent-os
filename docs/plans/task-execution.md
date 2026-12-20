@@ -17,7 +17,7 @@ provider is `done` (merged), so before the `Reconciler` exists only the tasks wi
 | none                                 |                    | Ready tasks start on their own after `req plan`               |
 | `agent-os scheduler status`          | `scheduler.status` | Paused or not, the limit, and the attempts in flight          |
 | `agent-os scheduler pause`, `resume` | `scheduler.pause`  | A safety stop: no new claims; attempts in flight are released |
-| `agent-os config set <key> <v>`      | `settings.set`     | Change a setting, such as `execution.parallel`                |
+| `agent-os settings set <key> <v>`    | `settings.set`     | Change a setting, such as `execution.parallel`                |
 | `agent-os tasks`                     | `task.list`        | Today. Adds the attempt number and the last note              |
 | `agent-os logs <task>`               | `task.logs`        | Past lines of the last attempt, then live lines until it ends |
 | `agent-os logs <task> -a2`           | `task.logs`        | The same for attempt 2                                        |
@@ -31,7 +31,7 @@ provider is `done` (merged), so before the `Reconciler` exists only the tasks wi
 | D3  | When is a dependency met?            | When the provider is `done` (its PR merged). The dependent task starts from `main`. No stacked branches.                                                                                     |
 | D4  | Who commits?                         | The agent commits and pushes, with Conventional Commits messages. The runner checks the result: clean tree, the branch on the forge is the worktree `HEAD`, commit messages pass commitlint. |
 | D5  | How are acceptance criteria checked? | The agent's final answer has a schema: `outcome` (`changed`, `no-change`, `failed`) and one line per criterion (`met`, `evidence`). Then a diff check against `writes` (below).              |
-| D6  | Parallel limit and lease             | Settings with defaults: `execution.parallel` 2 per device (minimum 1), `execution.lease` 5 min, `execution.heartbeat` 1 min. The user changes them with `agent-os config set`.               |
+| D6  | Parallel limit and lease             | Settings with defaults: `execution.parallel` 2 per device (minimum 1), `execution.lease` 5 min, `execution.heartbeat` 1 min. The user changes them with `agent-os settings set`.             |
 | D7  | Retries                              | Agent start or protocol error, or lost lease: `task.released`, and the task is ready again. After 3 attempts: `task.failed`. Criteria not met or `outcome: failed`: `task.failed` at once.   |
 | D8  | Where are run logs?                  | JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`. Deleted after 14 days.                                                                                                      |
 | D9  | Where do R4 and R5 run?              | In TypeScript with `TaskGraph.conflictOf`. The Store returns R1 to R3 candidates and the tasks in flight. `claim` checks R4 again in its transaction.                                        |
