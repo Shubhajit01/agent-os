@@ -4,7 +4,7 @@ import { DeviceGuard, Home } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { selfCommand } from "../../lifecycle/index.ts"
-import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
+import { FORGE_REMOTE, type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { WorkspaceFolderError, Workspaces } from "../Workspaces.ts"
 
 /** The folder of the work trees, under the home folder. */
@@ -91,42 +91,52 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
           }
         })
 
+      /**
+       * Where the task branch starts, and its base for the diff. A branch that an earlier
+       * attempt pushed resumes: it starts at its tip, and its base is where it left the forge's
+       * base branch (merge-base). Else both are the tip of the base branch.
+       */
+      const startPoint = (rec: ProjectRecord, branch: string) =>
+        Effect.gen(function* () {
+          const auth = yield* forge.gitAuth
+          const fetch = (b: string) =>
+            git.fetch({ repo: rec.repo, remote: FORGE_REMOTE, branch: b, auth })
+          const main = yield* fetch(rec.forge.branch)
+          const pushed = yield* git.remoteHead({
+            repo: rec.repo,
+            remote: FORGE_REMOTE,
+            branch,
+            auth,
+          })
+          if (Option.isNone(pushed)) return { from: main, base: main }
+          const tip = yield* fetch(branch)
+          return { from: tip, base: yield* git.mergeBase(rec.repo, main, tip) }
+        })
+
+      /**
+       * An empty place for the work tree at `dir`: what an earlier attempt left (after a crash)
+       * goes, and the parent folder is made (after the device guard).
+       */
+      const freshFolder = (repo: string, dir: string) =>
+        Effect.gen(function* () {
+          yield* clear(repo, dir)
+          yield* folder(dir, guard.allowWrite(dir))
+          yield* folder(
+            dir,
+            // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
+            fs.makeDirectory(path.dirname(dir), { recursive: true, mode: 0o700 }),
+          )
+        })
+
       return Workspaces.of({
         prepare: (project, task) =>
           Effect.gen(function* () {
             const rec = yield* record(project)
-            const repo = rec.repo
             const branch = taskBranch(task.id)
-            const auth = yield* forge.gitAuth
-            const fetch = (b: string) => git.fetch({ repo, remote: FORGE_REMOTE, branch: b, auth })
-
-            // Fetch the forge's base branch: a new task starts from its tip.
-            const main = yield* fetch(rec.forge.branch)
-
-            // Resume: a branch that an earlier attempt pushed is the start, and its base is
-            // where it left main (merge-base). Else start and base are the tip of main.
-            const pushed = yield* git.remoteHead({ repo, remote: FORGE_REMOTE, branch, auth })
-            const [from, base] = Option.isSome(pushed)
-              ? yield* Effect.flatMap(fetch(branch), (tip) =>
-                  Effect.map(git.mergeBase(repo, main, tip), (b) => [tip, b] as const),
-                )
-              : ([main, main] as const)
-
-            // Crash cleanup: remove a work tree that an earlier attempt left, then make the
-            // parent folder (after the device guard).
             const dir = path.join(root, project, task.id)
-            yield* clear(repo, dir)
-            yield* folder(dir, guard.allowWrite(dir))
-            yield* folder(
-              dir,
-              // biome-ignore lint/plugin/fs-write-via-guard: guard.allowWrite checked the target above
-              fs.makeDirectory(path.dirname(dir), { recursive: true, mode: 0o700 }),
-            )
-
-            // The work tree, on the task branch.
-            yield* git.addWorktree({ repo, path: dir, branch, from })
-
-            // The agent's git gets a credential helper scoped to the forge URL, never a token.
+            const { from, base } = yield* startPoint(rec, branch)
+            yield* freshFolder(rec.repo, dir)
+            yield* git.addWorktree({ repo: rec.repo, path: dir, branch, from })
             return {
               path: dir,
               branch,
