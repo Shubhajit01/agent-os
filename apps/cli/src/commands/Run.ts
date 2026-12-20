@@ -20,8 +20,8 @@ export const runStatusText = (status: RunStatus) =>
         )),
   ].join("\n")
 
-/** One run call for the project of this folder, then its status. */
-const callAndShowRunStatus = (
+/** Shows the run status that a run call for the project of this folder gives. */
+const showRunStatusAfter = (
   call: (
     client: DaemonClient["Service"],
     project: ProjectId,
@@ -34,7 +34,7 @@ const callAndShowRunStatus = (
     }),
   )
 
-const showRunStatus = callAndShowRunStatus((client, project) => client.runStatus(project))
+const showRunStatus = showRunStatusAfter((client, project) => client.runStatus(project))
 
 // agent-os run status
 const statusCommand = Command.make("status", {}, () => showRunStatus).pipe(
@@ -43,7 +43,7 @@ const statusCommand = Command.make("status", {}, () => showRunStatus).pipe(
 
 // agent-os run pause
 const pause = Command.make("pause", {}, () =>
-  callAndShowRunStatus((client, project) => client.runPause(project)),
+  showRunStatusAfter((client, project) => client.runPause(project)),
 ).pipe(
   Command.withDescription(
     "A safety stop: no task starts, and the attempts in flight stop and go back to ready.",
@@ -52,7 +52,7 @@ const pause = Command.make("pause", {}, () =>
 
 // agent-os run resume
 const resume = Command.make("resume", {}, () =>
-  callAndShowRunStatus((client, project) => client.runResume(project)),
+  showRunStatusAfter((client, project) => client.runResume(project)),
 ).pipe(Command.withDescription("Start ready tasks again after a pause."))
 
 // agent-os run: the status

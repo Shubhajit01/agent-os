@@ -7,7 +7,7 @@ import { userError, withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
 
 /** One log line: the time, the kind of update, its text. */
-export const logText = (line: typeof RunLogLine.Type) =>
+export const logLineText = (line: typeof RunLogLine.Type) =>
   `${DateTime.formatIso(line.at).slice(11, 19)}  ${line.kind}  ${line.text}`
 
 const attempt = Flag.Int("attempt").pipe(
@@ -31,7 +31,7 @@ export const logs = Command.make(
         yield* (yield* DaemonClient).taskLogs(project, task, Option.getOrUndefined(attempt)).pipe(
           Stream.runForEach((line) => {
             printedLineCount += 1
-            return Console.log(logText(line))
+            return Console.log(logLineText(line))
           }),
         )
         if (printedLineCount === 0)

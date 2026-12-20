@@ -5,7 +5,7 @@ import { Argument, Command, Flag } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 
 /** The `key=value` lines that git writes to a credential helper's stdin. */
-export const credentialRequest = (text: string): ReadonlyMap<string, string> =>
+export const parseCredentialRequest = (text: string): ReadonlyMap<string, string> =>
   new Map(
     text
       .split("\n")
@@ -30,7 +30,7 @@ export const gitCredential = Command.make(
         // Git also calls `store` and `erase`. The daemon keeps the token: nothing to do.
         if (operation !== "get") return
         const stdio = yield* Stdio.Stdio
-        const request = credentialRequest(
+        const request = parseCredentialRequest(
           yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString),
         )
         const host = request.get("host")
