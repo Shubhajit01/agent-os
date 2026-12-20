@@ -14,4 +14,8 @@
   Types, scopes and examples: CONTRIBUTING.md (source: commitlint.config.ts).
 - Readable code: names say what things are, in easy words (long is fine). No comments that explain
   the code. Comments only as JSDoc or for a decision. Split big `Effect.gen` bodies into named steps.
-  Details: CONTRIBUTING.md.
+  Test each name: domain words, not code words (`StartingReadyTasks`, not `Passing`); the name says
+  the result (`determineBaseCommitAndBaseBranch`, not `startPoint`); one job for each name (split if
+  it needs "or" or "and then"); a state says what the system does or waits for (`WaitingForWork`),
+  and a state is better than a boolean flag. Before you push, read only the names: if one does not
+  say what it does without its body, rename it. Details: CONTRIBUTING.md.
