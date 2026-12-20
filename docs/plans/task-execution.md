@@ -46,16 +46,16 @@ helper for it while it runs. The forge's branch protection on `main` stops a pus
 
 ## Services
 
-| Service             | Feature     | Status today   | Change                                                                                            |
-| ------------------- | ----------- | -------------- | ------------------------------------------------------------------------------------------------- |
-| `Scheduler`         | `execution` | interface      | `wake`, `pause`, `resume`, `status`, `tick`. A fiber per project, started with the daemon (D1)    |
-| `TaskRunner`        | `execution` | interface      | `run(project, task)` returns `AttemptOutcome`. It applies no final change; the `Scheduler` does   |
-| `Workspaces`        | `execution` | new            | `prepare(project, task)` returns a worktree path on `agent-os/<task>` from `main`. `remove(path)` |
-| `RunLog`            | `agent`     | interface      | `write`, `follow`, `attempts(task)`, `prune(age)`                                                 |
-| `Settings`          | `settings`  | new            | `get`, `set` of typed keys (a Schema per key, with a minimum). Rows in the Core state             |
-| `Git`               | `git`       | live (partial) | Adds `fetch`, `addWorktree`, `removeWorktree`, `diffNames`, `log`, `remoteHead`                   |
-| `ProjectStateStore` | `state`     | live           | `readyTasks` gives R1 to R5 (D9). `claim` checks R4. `task.started`, `task.footprint.grown`       |
-| `AgentRuntime`      | `agent`     | live           | No change. `workspace-write` access in the worktree, `outputSchema` for the final answer          |
+| Service             | Feature     | Status today   | Change                                                                                                            |
+| ------------------- | ----------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `Scheduler`         | `execution` | interface      | `wake`, `pause`, `resume`, `status`, `claimAndStartReadyTasks`. A fiber per project, started with the daemon (D1) |
+| `TaskRunner`        | `execution` | interface      | `run(project, task)` returns `AttemptOutcome`. It applies no final change; the `Scheduler` does                   |
+| `Workspaces`        | `execution` | new            | `prepare(project, task)` returns a worktree path on `agent-os/<task>` from `main`. `remove(path)`                 |
+| `RunLog`            | `agent`     | interface      | `write`, `follow`, `attempts(task)`, `prune(age)`                                                                 |
+| `Settings`          | `settings`  | new            | `get`, `set` of typed keys (a Schema per key, with a minimum). Rows in the Core state                             |
+| `Git`               | `git`       | live (partial) | Adds `fetch`, `addWorktree`, `removeWorktree`, `diffNames`, `log`, `remoteHead`                                   |
+| `ProjectStateStore` | `state`     | live           | `readyTasks` gives R1 to R5 (D9). `claim` checks R4. `task.started`, `task.footprint.grown`                       |
+| `AgentRuntime`      | `agent`     | live           | No change. `workspace-write` access in the worktree, `outputSchema` for the final answer                          |
 
 `RunOutcome` (domain, a Schema): `outcome`, `summary`, `criteria: [{text, met, evidence}]`. The
 agent's final answer is decoded with it, as in `agentJsonTurn`.
@@ -149,9 +149,9 @@ sequenceDiagram
 | Diff writes a path that conflicts with a task in flight | `task.failed` (note: the paths)       | D11                                      |
 | Diff writes extra paths with no conflict                | `task.footprint.grown`, then as above | D11                                      |
 | Agent start or protocol error, lost lease, `run pause`  | `task.released`                       | Ready again; `task.failed` after 3 (D7)  |
-| `AgentAuthRequired`                                     | `task.released`, scheduler pauses     | `run status` shows the reason            |
+| `AgentAuthRequired`, no agent, any other device error   | `task.released`, scheduler pauses     | `run status` shows the reason; no fail   |
 | Not pushed, dirty tree, or a bad commit message         | `task.failed` (note: what failed)     | D4                                       |
-| Git error (fetch, worktree)                             | `task.released`                       | `task.failed` after 3 (D7)               |
+| Git error (fetch, worktree), forge down, disk           | `task.released`, scheduler pauses     | A retry fails the same way: no fail      |
 
 ### Diff check
 

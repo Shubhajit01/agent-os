@@ -3,6 +3,15 @@
 Run tasks and keep the world in step.
 
 - `Scheduler`: runs ready tasks with no command from the user; `wake`, `pause`, `resume`, `status`.
+  Live: `SchedulerLive` (`live/`), a thin wrapper that starts one project run machine per project
+  and sends it Wake, Pause and Resume. The logic is in `live/SchedulerMachines.ts`
+  (`effect-machine`, pinned). The project run machine (WaitingForWork, StartingReadyTasks,
+  Paused) is the parent: it starts ready tasks on start, on wake, after an attempt and every 30 s.
+  It claims up to `execution.parallel` and starts an attempt machine as a child for each claim.
+  The child applies the change for how it ended and tells the parent: the final change; released
+  (stopped, or an agent error before attempt 3); failed (agent error at attempt 3); released and
+  the project paused (any other error: the device, not the task). The user's pause stops the
+  children.
 - `TaskRunner`: one attempt of a claimed task (claims are columns of the task, via
   `ProjectStateStore.claim`). Live: `TaskRunnerLive` (`live/`): work tree, the default agent
   (`workspace-write`), heartbeat raced with the turn, run log, then the checks (answer, criteria,
