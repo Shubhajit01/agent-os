@@ -2,7 +2,7 @@ import { type ProjectId, ProjectNotFound, type TaskId } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Option, Path } from "effect"
 import { DeviceGuard, Home } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
-import { Git } from "../../git/index.ts"
+import { Git, type GitHttpAuth } from "../../git/index.ts"
 import { selfCommand } from "../../lifecycle/index.ts"
 import { FORGE_REMOTE, type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { WorkspaceFolderError, Workspaces } from "../Workspaces.ts"
@@ -91,26 +91,26 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
           }
         })
 
+      /** Fetches the forge's base branch (such as `main`) into the repo; gives its tip. */
+      const fetchBase = (rec: ProjectRecord, auth: GitHttpAuth) =>
+        git.fetch({ repo: rec.repo, remote: FORGE_REMOTE, branch: rec.forge.branch, auth })
+
       /**
-       * Where the task branch starts, and its base for the diff. A branch that an earlier
-       * attempt pushed resumes: it starts at its tip, and its base is where it left the forge's
-       * base branch (merge-base). Else both are the tip of the base branch.
+       * Where the task branch starts (`from`) and its base for the diff. A branch that an
+       * earlier attempt pushed resumes: `from` is its tip, and `base` is where it left the base
+       * branch (merge-base). Else both are the tip of the base branch.
        */
-      const startPoint = (rec: ProjectRecord, branch: string) =>
+      const resumeOrFresh = (
+        rec: ProjectRecord,
+        branch: string,
+        baseTip: string,
+        auth: GitHttpAuth,
+      ) =>
         Effect.gen(function* () {
-          const auth = yield* forge.gitAuth
-          const fetch = (b: string) =>
-            git.fetch({ repo: rec.repo, remote: FORGE_REMOTE, branch: b, auth })
-          const main = yield* fetch(rec.forge.branch)
-          const pushed = yield* git.remoteHead({
-            repo: rec.repo,
-            remote: FORGE_REMOTE,
-            branch,
-            auth,
-          })
-          if (Option.isNone(pushed)) return { from: main, base: main }
-          const tip = yield* fetch(branch)
-          return { from: tip, base: yield* git.mergeBase(rec.repo, main, tip) }
+          const target = { repo: rec.repo, remote: FORGE_REMOTE, branch, auth }
+          if (Option.isNone(yield* git.remoteHead(target))) return { from: baseTip, base: baseTip }
+          const tip = yield* git.fetch(target)
+          return { from: tip, base: yield* git.mergeBase(rec.repo, baseTip, tip) }
         })
 
       /**
@@ -134,7 +134,9 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
             const rec = yield* record(project)
             const branch = taskBranch(task.id)
             const dir = path.join(root, project, task.id)
-            const { from, base } = yield* startPoint(rec, branch)
+            const auth = yield* forge.gitAuth
+            const baseTip = yield* fetchBase(rec, auth)
+            const { from, base } = yield* resumeOrFresh(rec, branch, baseTip, auth)
             yield* freshFolder(rec.repo, dir)
             yield* git.addWorktree({ repo: rec.repo, path: dir, branch, from })
             return {
