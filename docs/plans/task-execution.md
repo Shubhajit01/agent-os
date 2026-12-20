@@ -12,15 +12,15 @@ provider is `done` (merged), so before the `Reconciler` exists only the tasks wi
 
 ## What the user gets
 
-| Command                         | RPC          | What happens                                                  |
-| ------------------------------- | ------------ | ------------------------------------------------------------- |
-| none                            |              | Ready tasks start on their own after `req plan`               |
-| `agent-os run status`           | `run.status` | Paused or not, the limit, and the attempts in flight          |
-| `agent-os run pause`, `resume`  | `run.pause`  | A safety stop: no new claims; attempts in flight are released |
-| `agent-os config set <key> <v>` | `config.set` | Change a setting, such as `execution.parallel`                |
-| `agent-os tasks`                | `task.list`  | Today. Adds the attempt number and the last note              |
-| `agent-os logs <task>`          | `task.logs`  | Past lines of the last attempt, then live lines until it ends |
-| `agent-os logs <task> -a2`      | `task.logs`  | The same for attempt 2                                        |
+| Command                              | RPC                | What happens                                                  |
+| ------------------------------------ | ------------------ | ------------------------------------------------------------- |
+| none                                 |                    | Ready tasks start on their own after `req plan`               |
+| `agent-os scheduler status`          | `scheduler.status` | Paused or not, the limit, and the attempts in flight          |
+| `agent-os scheduler pause`, `resume` | `scheduler.pause`  | A safety stop: no new claims; attempts in flight are released |
+| `agent-os config set <key> <v>`      | `settings.set`     | Change a setting, such as `execution.parallel`                |
+| `agent-os tasks`                     | `task.list`        | Today. Adds the attempt number and the last note              |
+| `agent-os logs <task>`               | `task.logs`        | Past lines of the last attempt, then live lines until it ends |
+| `agent-os logs <task> -a2`           | `task.logs`        | The same for attempt 2                                        |
 
 ## Decisions
 
@@ -40,7 +40,7 @@ provider is `done` (merged), so before the `Reconciler` exists only the tasks wi
 
 Git auth for the agent's push: the agent process gets git config in its environment
 (`GIT_CONFIG_COUNT`) that names a credential helper, `agent-os git-credential`. The helper asks the
-daemon (`run.gitCredential`), which answers only while this device holds the claim of the task.
+daemon (`task.gitCredential`), which answers only while this device holds the claim of the task.
 The token is not in the URL, the environment, the prompt or the logs, but the agent can ask the
 helper for it while it runs. The forge's branch protection on `main` stops a push there.
 
@@ -103,8 +103,8 @@ sequenceDiagram
     SC->>S: claim(task, lease) while running < execution.parallel
     SC->>SC: fork TaskRunner.run(project, task)
   end
-  U->>CLI: agent-os run pause (optional)
-  CLI->>D: run.pause {project}
+  U->>CLI: agent-os scheduler pause (optional)
+  CLI->>D: scheduler.pause {project}
   D->>SC: pause(project): no new claims, interrupt attempts
   SC->>S: apply task.released (note "paused")
 ```

@@ -20,9 +20,10 @@ Run tasks and keep the world in step.
   Live: `WorkspacesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
   the agent's git gets a credential helper scoped to the forge URL, never a token.
 - `Reconciler`: repair after a crash.
-- `RunHandlers.ts`: handlers for `RunRpcs` (`run.*`, `config.*`) and for `task.logs` of
-  `TaskRpcs` (transport-free). `run.gitCredential` answers only while this device holds the claim,
-  and only for the host of the project's forge.
+- `SchedulerHandlers.ts`: handlers for `SchedulerRpcs` (`scheduler.status`, `pause`, `resume`).
+- `TaskAttemptHandlers.ts`: handlers for `TaskRpcs` (`task.logs`, `task.gitCredential`).
+  `task.gitCredential` answers only while this device holds the claim, and only for the host of
+  the project's forge. Both handler files are transport-free.
 
 - Docs: [docs/plans/task-execution.md](../../../../docs/plans/task-execution.md), [docs/plans/review-and-merge.md](../../../../docs/plans/review-and-merge.md).
 - Writes to disk: `WorkspacesLive`: work trees in `~/.agent-os/work/<project>/<task>/` (through git;

@@ -17,20 +17,20 @@ export const RunOutcome = Schema.Struct({
 export type RunOutcome = typeof RunOutcome.Type
 
 /** One attempt in flight on this device. */
-export const RunAttempt = Schema.Struct({
+export const AttemptInFlight = Schema.Struct({
   task: TaskId,
   attempt: Schema.Int,
   since: Schema.DateTimeUtcFromString,
 })
-export type RunAttempt = typeof RunAttempt.Type
+export type AttemptInFlight = typeof AttemptInFlight.Type
 
-/** What `agent-os run status` shows for one project. */
-export const RunStatus = Schema.Struct({
+/** What `agent-os scheduler status` shows for one project. */
+export const SchedulerStatus = Schema.Struct({
   paused: Schema.Boolean,
   /** Why the scheduler paused: the user, or an error such as `AgentAuthRequired`. */
   reason: Schema.optionalKey(Schema.String),
   /** The `execution.parallel` setting: attempts per device, over all projects. */
   parallel: Schema.Int,
-  inFlight: Schema.Array(RunAttempt),
+  inFlight: Schema.Array(AttemptInFlight),
 })
-export type RunStatus = typeof RunStatus.Type
+export type SchedulerStatus = typeof SchedulerStatus.Type

@@ -264,13 +264,13 @@ describe("DaemonServerUnixSocket", () => {
         ])
         db.close()
         const client = yield* DaemonClient
-        const first = yield* client.runStatus(P)
-        const paused = yield* client.runPause(P)
-        const resumed = yield* client.runResume(P)
-        const set = yield* client.configSet("execution.parallel", "3")
-        const got = yield* client.configGet
-        const invalid = yield* Effect.flip(client.configSet("execution.parallel", "0"))
-        const after = yield* client.runStatus(P)
+        const first = yield* client.schedulerStatus(P)
+        const paused = yield* client.schedulerPause(P)
+        const resumed = yield* client.schedulerResume(P)
+        const set = yield* client.settingsSet("execution.parallel", "3")
+        const got = yield* client.settingsGet
+        const invalid = yield* Effect.flip(client.settingsSet("execution.parallel", "0"))
+        const after = yield* client.schedulerStatus(P)
         // No claim on an unknown task: no forge access.
         const noClaim = yield* Effect.flip(client.gitCredential(P, T, "forge"))
         const logs = yield* Stream.runCollect(client.taskLogs(P, T, undefined))

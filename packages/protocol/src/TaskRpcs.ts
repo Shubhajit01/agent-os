@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Slice 6b: run tasks. `task.list` is in PlanningRpcs (slice 6a).
+// Slice 6b: the attempts of a task. `task.list` is in PlanningRpcs (slice 6a).
 export const RunLogLine = Schema.Struct({
   at: Schema.DateTimeUtcFromString,
   kind: Schema.String,
@@ -17,5 +17,18 @@ export const TaskRpcs = RpcGroup.make(
     success: RunLogLine,
     error: ApiError,
     stream: true,
+  }),
+  /**
+   * For `agent-os git-credential`, the git credential helper of a task's work tree. Answers only
+   * while this device holds the claim of the task (`ClaimLost` after). The token is the forge's
+   * and goes only to git's stdin.
+   */
+  Rpc.make("task.gitCredential", {
+    payload: { project: ProjectId, task: TaskId, host: Schema.String },
+    success: Schema.Struct({
+      username: Schema.String,
+      password: Schema.RedactedFromValue(Schema.String),
+    }),
+    error: ApiError,
   }),
 )

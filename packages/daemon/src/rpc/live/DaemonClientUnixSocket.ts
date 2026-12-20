@@ -182,13 +182,13 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         requirementPlan: (project, requirement) =>
           callApiOnly((c) => c["requirement.plan"]({ project, requirement }), chatTimeout),
         taskList: (project) => callApiOnly((c) => c["task.list"]({ project })),
-        runStatus: (project) => callApiOnly((c) => c["run.status"]({ project })),
-        runPause: (project) => callApiOnly((c) => c["run.pause"]({ project })),
-        runResume: (project) => callApiOnly((c) => c["run.resume"]({ project })),
+        schedulerStatus: (project) => callApiOnly((c) => c["scheduler.status"]({ project })),
+        schedulerPause: (project) => callApiOnly((c) => c["scheduler.pause"]({ project })),
+        schedulerResume: (project) => callApiOnly((c) => c["scheduler.resume"]({ project })),
         gitCredential: (project, task, host) =>
-          callApiOnly((c) => c["run.gitCredential"]({ project, task, host })),
-        configGet: callApiOnly((c) => c["config.get"]({})),
-        configSet: (key, value) => callApiOnly((c) => c["config.set"]({ key, value })),
+          callApiOnly((c) => c["task.gitCredential"]({ project, task, host })),
+        settingsGet: callApiOnly((c) => c["settings.get"]({})),
+        settingsSet: (key, value) => callApiOnly((c) => c["settings.set"]({ key, value })),
         taskLogs: (project, task, attempt) =>
           callWithStreamedAnswer((c) =>
             c["task.logs"]({ project, task, ...(attempt === undefined ? {} : { attempt }) }),
