@@ -3,6 +3,7 @@
 Device settings that the user can change (`agent-os config`).
 
 - `Settings`: `get`, `set` of `DeviceSettings` keys, each with its own schema and default.
+- `SettingsHandlers.ts`: handlers for `SettingsRpcs` (`settings.get`, `settings.set`), transport-free.
 
 - Docs: [docs/plans/task-execution.md](../../../../docs/plans/task-execution.md) (D6).
 - Live: `SettingsSqlite` (`live/`): the `settings` table of the state database; defaults for keys

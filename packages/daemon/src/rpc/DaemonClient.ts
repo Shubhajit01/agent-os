@@ -15,7 +15,7 @@ import type {
   RequirementMessage,
   RequirementMessageText,
   RequirementText,
-  RunStatus,
+  SchedulerStatus,
   SettingKey,
   Task,
   TaskId,
@@ -127,12 +127,18 @@ export class DaemonClient extends Context.Service<
     readonly taskList: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Task>, DaemonCallError | ApiError>
-    /** `agent-os run status` (slice 6b). */
-    readonly runStatus: (project: ProjectId) => Effect.Effect<RunStatus, DaemonCallError | ApiError>
-    /** `agent-os run pause`: a safety stop; attempts in flight are released. */
-    readonly runPause: (project: ProjectId) => Effect.Effect<RunStatus, DaemonCallError | ApiError>
-    /** `agent-os run resume`. */
-    readonly runResume: (project: ProjectId) => Effect.Effect<RunStatus, DaemonCallError | ApiError>
+    /** `agent-os scheduler status` (slice 6b). */
+    readonly schedulerStatus: (
+      project: ProjectId,
+    ) => Effect.Effect<SchedulerStatus, DaemonCallError | ApiError>
+    /** `agent-os scheduler pause`: a safety stop; attempts in flight are released. */
+    readonly schedulerPause: (
+      project: ProjectId,
+    ) => Effect.Effect<SchedulerStatus, DaemonCallError | ApiError>
+    /** `agent-os scheduler resume`. */
+    readonly schedulerResume: (
+      project: ProjectId,
+    ) => Effect.Effect<SchedulerStatus, DaemonCallError | ApiError>
     /** `agent-os git-credential`: forge access for one git call of a task's work tree. */
     readonly gitCredential: (
       project: ProjectId,
@@ -143,9 +149,9 @@ export class DaemonClient extends Context.Service<
       DaemonCallError | ApiError
     >
     /** `agent-os config`. */
-    readonly configGet: Effect.Effect<DeviceSettings, DaemonCallError | ApiError>
+    readonly settingsGet: Effect.Effect<DeviceSettings, DaemonCallError | ApiError>
     /** `agent-os config set <key> <value>`. */
-    readonly configSet: (
+    readonly settingsSet: (
       key: SettingKey,
       value: string,
     ) => Effect.Effect<DeviceSettings, DaemonCallError | ApiError>

@@ -6,17 +6,13 @@ import {
   ProjectNotFound,
   type TaskId,
 } from "@agent-os/domain"
-import { ApiError, RunRpcs, type TaggedFailure, TaskRpcs, toApiError } from "@agent-os/protocol"
+import { ApiError, TaskRpcs, toApiError } from "@agent-os/protocol"
 import { Effect, Schema, Stream } from "effect"
 import { RunLog, type RunLogEntry } from "../agent/index.ts"
 import { DeviceIdentity } from "../device/index.ts"
 import { ForgeApi } from "../forge/index.ts"
 import { ProjectRegistry } from "../project/index.ts"
-import { Settings } from "../settings/index.ts"
 import { ProjectStateStore } from "../state/index.ts"
-import { Scheduler } from "./Scheduler.ts"
-
-const toRunApiError = (error: TaggedFailure) => toApiError(error, "named")
 
 const isClaimedStatus = Schema.is(ClaimedTaskStatus)
 
@@ -42,15 +38,15 @@ const textOfAgentUpdate = (update: AgentUpdate): string => {
 }
 
 /**
- * Handlers for `RunRpcs` (docs/plans/task-execution.md). Transport-free.
- * `run.gitCredential` answers only for a task that this device holds a claim on, and only for
+ * Handlers for `TaskRpcs`, the attempts of a task (docs/plans/task-execution.md). Transport-free.
+ * `task.logs` gives the attempt's run log (the last attempt by default), live until it ends.
+ * `task.gitCredential` answers only for a task that this device holds a claim on, and only for
  * the host of the project's forge: the helper of a work tree gets the forge token for one git
  * call while the attempt runs, and never after.
  */
-export const RunHandlersLive = RunRpcs.toLayer(
+export const TaskAttemptHandlersLive = TaskRpcs.toLayer(
   Effect.gen(function* () {
-    const scheduler = yield* Scheduler
-    const settings = yield* Settings
+    const runLog = yield* RunLog
     const store = yield* ProjectStateStore
     const forge = yield* ForgeApi
     const registry = yield* ProjectRegistry
@@ -77,30 +73,6 @@ export const RunHandlersLive = RunRpcs.toLayer(
       })
 
     return {
-      "run.status": ({ project }) => scheduler.status(project),
-      "run.pause": ({ project }) => scheduler.pause(project, "paused by the user"),
-      "run.resume": ({ project }) => scheduler.resume(project),
-      "run.gitCredential": ({ project, task, host }) =>
-        Effect.gen(function* () {
-          yield* ensureThisDeviceRunsTask(project, task)
-          yield* ensureHostIsProjectForge(project, host)
-          const auth = yield* forge.gitAuth
-          return { username: auth.username, password: auth.password }
-        }).pipe(
-          Effect.mapError((error) => (error instanceof ApiError ? error : toRunApiError(error))),
-        ),
-      "config.get": () => settings.get.pipe(Effect.mapError(toRunApiError)),
-      "config.set": ({ key, value }) =>
-        settings.set(key, value).pipe(Effect.mapError(toRunApiError)),
-    }
-  }),
-)
-
-/** `task.logs`: the attempt's run log (the last attempt by default), live until it ends. */
-export const TaskLogHandlersLive = TaskRpcs.toLayer(
-  Effect.gen(function* () {
-    const runLog = yield* RunLog
-    return {
       "task.logs": ({ project, task, attempt }) =>
         Stream.unwrap(
           Effect.gen(function* () {
@@ -109,6 +81,17 @@ export const TaskLogHandlersLive = TaskRpcs.toLayer(
               ? Stream.empty
               : runLog.follow(project, task, attemptToShow).pipe(Stream.map(runLogLineOf))
           }),
+        ),
+      "task.gitCredential": ({ project, task, host }) =>
+        Effect.gen(function* () {
+          yield* ensureThisDeviceRunsTask(project, task)
+          yield* ensureHostIsProjectForge(project, host)
+          const auth = yield* forge.gitAuth
+          return { username: auth.username, password: auth.password }
+        }).pipe(
+          Effect.mapError((error) =>
+            error instanceof ApiError ? error : toApiError(error, "named"),
+          ),
         ),
     }
   }),
