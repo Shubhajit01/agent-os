@@ -165,4 +165,12 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       FOREIGN KEY (project_id, requirement_id) REFERENCES requirements (project_id, id)
     ) STRICT`,
   ]),
+  // Device settings (`agent-os config`): one row per key that the user set. A key with no row
+  // has its default. `value` is JSON.
+  "6_settings": statements([
+    `CREATE TABLE settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    ) STRICT`,
+  ]),
 }

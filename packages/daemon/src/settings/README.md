@@ -5,5 +5,7 @@ Device settings that the user can change (`agent-os config`).
 - `Settings`: `get`, `set` of `DeviceSettings` keys, each with its own schema and default.
 
 - Docs: [docs/plans/task-execution.md](../../../../docs/plans/task-execution.md) (D6).
-- Writes to disk: Not yet (no live Layer). Later: a table in the Core state (SQLite).
+- Live: `SettingsSqlite` (`live/`): the `settings` table of the state database; defaults for keys
+  with no row.
+- Writes to disk: the `settings` table (SQLite), through `SqlClient`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).
