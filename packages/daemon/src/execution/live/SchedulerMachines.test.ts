@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Change, ProjectId, Task, TaskId } from "@agent-os/domain"
 import { DateTime, Effect } from "effect"
-import { assertPath, Machine, simulate } from "effect-machine"
+import { assertPath, Machine } from "effect-machine"
 import { AgentProtocolError } from "../../agent/index.ts"
 import { GitError } from "../../git/index.ts"
 import type { AttemptOutcome } from "../TaskRunner.ts"
@@ -11,6 +11,8 @@ import {
   makeAttemptMachine,
   makeProjectRunMachine,
   ProjectRunEvent,
+  type ProjectRunOptions,
+  ProjectRunState,
 } from "./SchedulerMachines.ts"
 
 const PROJECT = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
@@ -43,7 +45,7 @@ const runToEnd = async (attempts: number, runAttempt: Effect.Effect<AttemptOutco
 
 const eventInWords = (event: typeof ProjectRunEvent.Type) =>
   event._tag === "AttemptEnded"
-    ? `AttemptEnded(startNextPassNow: ${event.startNextPassNow})`
+    ? `AttemptEnded(startReadyTasksNow: ${event.startReadyTasksNow})`
     : event._tag === "DeviceProblem"
       ? `DeviceProblem(${event.reason})`
       : event._tag
@@ -56,63 +58,76 @@ describe("project run machine", () => {
     send: () => Effect.sync(() => void stopped.push(TASK)),
     call: () => Effect.die("unused"),
   })
-  const machine = makeProjectRunMachine({
+  const optionsWith = (
+    expireStaleClaims: Effect.Effect<void>,
+    claimsByItself: boolean,
+  ): ProjectRunOptions => ({
     project: PROJECT,
     attemptsInFlight,
-    passSteps: {
-      expireStaleClaims: Effect.void,
+    claimSteps: {
+      expireStaleClaims,
       readyTasks: Effect.succeed([]),
       parallelAttempts: Effect.succeed(1),
       claim: () => Effect.succeedNone,
     },
     attemptSteps: { runAttempt: () => Effect.never, applyChange: () => Effect.void },
     sendToProject: () => Effect.void,
-    oneAtATime: (pass) => pass,
+    oneClaimRoundAtATime: <A>(claimRound: Effect.Effect<A>) => claimRound,
     interval: "1 hour",
-    passesRunByThemselves: false,
+    claimsByItself,
   })
+  const machine = makeProjectRunMachine(optionsWith(Effect.void, false))
   const path = (events: ReadonlyArray<typeof ProjectRunEvent.Type>, states: Array<string>) =>
     Effect.runPromise(assertPath(machine, events, states))
 
-  test("a pass runs on start; a wake after it runs the next", async () => {
+  test("it starts ready tasks on start, then waits for work until a wake", async () => {
     await path(
-      [ProjectRunEvent.PassEnded, ProjectRunEvent.Wake, ProjectRunEvent.PassEnded],
-      ["Passing", "Idle", "Passing", "Idle"],
+      [ProjectRunEvent.ReadyTasksStarted, ProjectRunEvent.Wake, ProjectRunEvent.ReadyTasksStarted],
+      ["StartingReadyTasks", "WaitingForWork", "StartingReadyTasks", "WaitingForWork"],
     )
   })
 
-  test("a wake during a pass runs one more pass after it", async () => {
-    const { states } = await Effect.runPromise(
-      simulate(machine, [
-        ProjectRunEvent.Wake,
-        ProjectRunEvent.PassEnded,
-        ProjectRunEvent.PassEnded,
-      ]),
+  test("a wake while it starts ready tasks runs one more round after it", async () => {
+    let rounds = 0
+    const slowRound = Effect.andThen(
+      Effect.sync(() => {
+        rounds += 1
+      }),
+      Effect.sleep("30 millis"),
     )
-    expect(states.map((state) => state._tag === "Passing" && state.wokenDuringPass)).toEqual([
-      false,
-      true,
-      false,
-      false,
-    ])
-    expect(states.at(-1)?._tag).toBe("Idle")
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Machine.scoped(
+          Effect.gen(function* () {
+            const actor = yield* Machine.spawn(makeProjectRunMachine(optionsWith(slowRound, true)))
+            yield* actor.start
+            yield* Effect.sleep("10 millis")
+            yield* actor.send(ProjectRunEvent.Wake)
+            yield* actor.waitFor(ProjectRunState.WaitingForWork)
+            yield* Effect.sleep("50 millis")
+            return { rounds, state: (yield* actor.snapshot)._tag }
+          }),
+        ),
+      ),
+    )
+    expect(result).toEqual({ rounds: 2, state: "WaitingForWork" })
   })
 
-  test("an attempt that ended starts a pass only when it says so", async () => {
+  test("an attempt that ended starts ready tasks only when it says so", async () => {
     await path(
       [
-        ProjectRunEvent.PassEnded,
-        ProjectRunEvent.AttemptEnded({ startNextPassNow: false }),
-        ProjectRunEvent.AttemptEnded({ startNextPassNow: true }),
+        ProjectRunEvent.ReadyTasksStarted,
+        ProjectRunEvent.AttemptEnded({ startReadyTasksNow: false }),
+        ProjectRunEvent.AttemptEnded({ startReadyTasksNow: true }),
       ],
-      ["Passing", "Idle", "Passing"],
+      ["StartingReadyTasks", "WaitingForWork", "StartingReadyTasks"],
     )
   })
 
   test("the user's pause stops the children; a device problem does not", async () => {
-    await path([ProjectRunEvent.DeviceProblem({ reason: "git" })], ["Passing", "Paused"])
+    await path([ProjectRunEvent.DeviceProblem({ reason: "git" })], ["StartingReadyTasks", "Paused"])
     expect(stopped).toEqual([])
-    await path([ProjectRunEvent.Pause({ reason: "the user" })], ["Passing", "Paused"])
+    await path([ProjectRunEvent.Pause({ reason: "the user" })], ["StartingReadyTasks", "Paused"])
     expect(stopped).toEqual([TASK])
   })
 
@@ -122,10 +137,10 @@ describe("project run machine", () => {
         ProjectRunEvent.Pause({ reason: "auth" }),
         ProjectRunEvent.Wake,
         ProjectRunEvent.IntervalElapsed,
-        ProjectRunEvent.AttemptEnded({ startNextPassNow: true }),
+        ProjectRunEvent.AttemptEnded({ startReadyTasksNow: true }),
         ProjectRunEvent.Resume,
       ],
-      ["Passing", "Paused", "Passing"],
+      ["StartingReadyTasks", "Paused", "StartingReadyTasks"],
     )
   })
 })
@@ -134,7 +149,7 @@ describe("attempt machine", () => {
   test("a turn that ends applies its final change and starts the next pass now", async () => {
     const end = await runToEnd(1, Effect.succeed({ _tag: "Verified", branch: "b", head: "h" }))
     expect(end.applied).toEqual([{ type: "task.verified", payload: { task: TASK } }])
-    expect(end.toParent).toEqual(["AttemptEnded(startNextPassNow: true)"])
+    expect(end.toParent).toEqual(["AttemptEnded(startReadyTasksNow: true)"])
   })
 
   test("an agent error releases the task before the last attempt and fails it at the last", async () => {
@@ -143,7 +158,7 @@ describe("attempt machine", () => {
     expect(early.applied).toEqual([
       { type: "task.released", payload: { task: TASK, note: "AgentProtocolError: broken pipe" } },
     ])
-    expect(early.toParent).toEqual(["AttemptEnded(startNextPassNow: false)"])
+    expect(early.toParent).toEqual(["AttemptEnded(startReadyTasksNow: false)"])
     const last = await runToEnd(3, agentError)
     expect(last.applied).toEqual([
       {
@@ -159,7 +174,7 @@ describe("attempt machine", () => {
     expect(device.applied.map((change) => change.type)).toEqual(["task.released"])
     expect(device.toParent).toEqual([
       "DeviceProblem(GitError: x)",
-      "AttemptEnded(startNextPassNow: false)",
+      "AttemptEnded(startReadyTasksNow: false)",
     ])
     const defect = await runToEnd(1, Effect.die("boom"))
     expect(defect.toParent[0]).toBe("DeviceProblem(boom)")
@@ -173,6 +188,6 @@ describe("attempt machine", () => {
     expect(recorded.applied).toEqual([
       { type: "task.released", payload: { task: TASK, note: "stopped" } },
     ])
-    expect(recorded.toParent.map(eventInWords)).toEqual(["AttemptEnded(startNextPassNow: true)"])
+    expect(recorded.toParent.map(eventInWords)).toEqual(["AttemptEnded(startReadyTasksNow: true)"])
   })
 })
