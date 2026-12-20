@@ -100,7 +100,7 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
        * earlier attempt pushed resumes: `from` is its tip, and `base` is where it left the base
        * branch (merge-base). Else both are the tip of the base branch.
        */
-      const resumeOrFresh = (
+      const determineTipCommitAndBaseBranch = (
         rec: ProjectRecord,
         branch: string,
         baseTip: string,
@@ -136,7 +136,12 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
             const dir = path.join(root, project, task.id)
             const auth = yield* forge.gitAuth
             const baseTip = yield* fetchBase(rec, auth)
-            const { from, base } = yield* resumeOrFresh(rec, branch, baseTip, auth)
+            const { from, base } = yield* determineTipCommitAndBaseBranch(
+              rec,
+              branch,
+              baseTip,
+              auth,
+            )
             yield* freshFolder(rec.repo, dir)
             yield* git.addWorktree({ repo: rec.repo, path: dir, branch, from })
             return {
