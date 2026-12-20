@@ -95,12 +95,7 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
       const fetchBase = (rec: ProjectRecord, auth: GitHttpAuth) =>
         git.fetch({ repo: rec.repo, remote: FORGE_REMOTE, branch: rec.forge.branch, auth })
 
-      /**
-       * Where the task branch starts (`from`) and its base for the diff. A branch that an
-       * earlier attempt pushed resumes: `from` is its tip, and `base` is where it left the base
-       * branch (merge-base). Else both are the tip of the base branch.
-       */
-      const determineTipCommitAndBaseBranch = (
+      const determineBaseCommitAndBaseBranch = (
         rec: ProjectRecord,
         branch: string,
         baseTip: string,
@@ -136,7 +131,7 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
             const dir = path.join(root, project, task.id)
             const auth = yield* forge.gitAuth
             const baseTip = yield* fetchBase(rec, auth)
-            const { from, base } = yield* determineTipCommitAndBaseBranch(
+            const { from, base } = yield* determineBaseCommitAndBaseBranch(
               rec,
               branch,
               baseTip,
