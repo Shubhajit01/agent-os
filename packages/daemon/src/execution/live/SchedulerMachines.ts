@@ -1,4 +1,10 @@
-import { Change, type ProjectId, type RunAttempt, type Task, type TaskId } from "@agent-os/domain"
+import {
+  type AttemptInFlight,
+  Change,
+  type ProjectId,
+  type Task,
+  type TaskId,
+} from "@agent-os/domain"
 import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import { DateTime, type Duration, Effect, Option, Schema } from "effect"
 import { type ActorRef, Event, Machine, State } from "effect-machine"
@@ -267,20 +273,20 @@ type AttemptActor = Pick<
 export class AttemptsInFlight {
   private readonly entries = new Map<
     TaskId,
-    { readonly project: ProjectId; readonly attempt: RunAttempt; actor?: AttemptActor }
+    { readonly project: ProjectId; readonly attempt: AttemptInFlight; actor?: AttemptActor }
   >()
 
   get count(): number {
     return this.entries.size
   }
 
-  of(project: ProjectId): ReadonlyArray<RunAttempt> {
+  of(project: ProjectId): ReadonlyArray<AttemptInFlight> {
     return [...this.entries.values()]
       .filter((entry) => entry.project === project)
       .map((entry) => entry.attempt)
   }
 
-  add(project: ProjectId, attempt: RunAttempt): void {
+  add(project: ProjectId, attempt: AttemptInFlight): void {
     this.entries.set(attempt.task, { project, attempt })
   }
 

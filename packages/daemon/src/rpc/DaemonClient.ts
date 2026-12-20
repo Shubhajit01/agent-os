@@ -2,6 +2,7 @@ import type {
   Agent,
   AgentLaunch,
   AgentName,
+  DeviceSettings,
   Discussion,
   DiscussionAnswer,
   DiscussionId,
@@ -14,7 +15,10 @@ import type {
   RequirementMessage,
   RequirementMessageText,
   RequirementText,
+  SchedulerStatus,
+  SettingKey,
   Task,
+  TaskId,
 } from "@agent-os/domain"
 import type {
   ApiError,
@@ -22,9 +26,10 @@ import type {
   ForgeRepoNameTaken,
   ForgeTarget,
   ProjectSummary,
+  RunLogLine,
   ToolCheck,
 } from "@agent-os/protocol"
-import { Context, type Effect, Schema } from "effect"
+import { Context, type Effect, type Redacted, Schema, type Stream } from "effect"
 
 /** No daemon answers on the socket. `agent-os daemon start` fixes it. */
 export class DaemonNotRunning extends Schema.TaggedError<DaemonNotRunning>()("DaemonNotRunning", {
@@ -122,6 +127,40 @@ export class DaemonClient extends Context.Service<
     readonly taskList: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Task>, DaemonCallError | ApiError>
+    /** `agent-os scheduler status` (slice 6b). */
+    readonly schedulerStatus: (
+      project: ProjectId,
+    ) => Effect.Effect<SchedulerStatus, DaemonCallError | ApiError>
+    /** `agent-os scheduler pause`: a safety stop; attempts in flight are released. */
+    readonly schedulerPause: (
+      project: ProjectId,
+    ) => Effect.Effect<SchedulerStatus, DaemonCallError | ApiError>
+    /** `agent-os scheduler resume`. */
+    readonly schedulerResume: (
+      project: ProjectId,
+    ) => Effect.Effect<SchedulerStatus, DaemonCallError | ApiError>
+    /** `agent-os git-credential`: forge access for one git call of a task's work tree. */
+    readonly gitCredential: (
+      project: ProjectId,
+      task: TaskId,
+      host: string,
+    ) => Effect.Effect<
+      { readonly username: string; readonly password: Redacted.Redacted<string> },
+      DaemonCallError | ApiError
+    >
+    /** `agent-os config`. */
+    readonly settingsGet: Effect.Effect<DeviceSettings, DaemonCallError | ApiError>
+    /** `agent-os config set <key> <value>`. */
+    readonly settingsSet: (
+      key: SettingKey,
+      value: string,
+    ) => Effect.Effect<DeviceSettings, DaemonCallError | ApiError>
+    /** `agent-os logs <task>`: the attempt's lines, live until the attempt ends. */
+    readonly taskLogs: (
+      project: ProjectId,
+      task: TaskId,
+      attempt: number | undefined,
+    ) => Stream.Stream<typeof RunLogLine.Type, DaemonCallError | ApiError>
     /** `agent-os discuss`: the open questions. */
     readonly discussionList: (
       project: ProjectId,

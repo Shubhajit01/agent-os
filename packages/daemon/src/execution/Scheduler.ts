@@ -1,4 +1,4 @@
-import type { ProjectId, RunStatus } from "@agent-os/domain"
+import type { ProjectId, SchedulerStatus } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 
 /**
@@ -14,12 +14,12 @@ export class Scheduler extends Context.Service<
     /** A task changed (for example `req plan` stored tasks, or an attempt ended): start ready tasks soon. */
     readonly wake: (project: ProjectId) => Effect.Effect<void>
     /**
-     * Safety stop (`agent-os run pause`): no new claims; attempts in flight stop and their tasks
+     * Safety stop (`agent-os scheduler pause`): no new claims; attempts in flight stop and their tasks
      * are released. In memory: a daemon restart resumes.
      */
-    readonly pause: (project: ProjectId, reason: string) => Effect.Effect<RunStatus>
-    readonly resume: (project: ProjectId) => Effect.Effect<RunStatus>
-    readonly status: (project: ProjectId) => Effect.Effect<RunStatus>
+    readonly pause: (project: ProjectId, reason: string) => Effect.Effect<SchedulerStatus>
+    readonly resume: (project: ProjectId) => Effect.Effect<SchedulerStatus>
+    readonly status: (project: ProjectId) => Effect.Effect<SchedulerStatus>
     /**
      * Claims ready tasks and starts their attempts once, for tests and the simulation suite.
      * Returns how many attempts started.

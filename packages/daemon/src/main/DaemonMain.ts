@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Layer } from "effect"
-import { AgentRuntimeAcp, AgentsSqlite } from "../agent/index.ts"
+import { Effect, Layer, Schedule } from "effect"
+import { AgentRuntimeAcp, AgentsSqlite, RunLog, RunLogFile } from "../agent/index.ts"
 import {
   DeviceGuard,
   DeviceGuardLive,
@@ -9,6 +9,7 @@ import {
   Home,
   HomeLive,
 } from "../device/index.ts"
+import { SchedulerLive, TaskRunnerLive, WorkspacesLive } from "../execution/index.ts"
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
@@ -20,13 +21,14 @@ import {
   RequirementsLive,
 } from "../requirement/index.ts"
 import { DaemonServerUnixSocket } from "../rpc/index.ts"
+import { SettingsSqlite } from "../settings/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
 /**
  * The platform services of slice 1, the forge services of slice 2, the project services of
- * slice 3, the agents of slice 4, the requirement services of slices 5 and 5b and the planning of
- * slice 6a, for a given
+ * slice 3, the agents of slice 4, the requirement services of slices 5 and 5b, the planning of
+ * slice 6a and the task runs of slice 6b (the `Scheduler` starts its loops when built), for a given
  * Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
@@ -45,6 +47,12 @@ export const PlatformLive = Layer.unwrap(
       DiscussionsLive,
       RequirementRefinementLive,
       PlanningLive.pipe(Layer.provide(PlannerAgent)),
+      SchedulerLive.pipe(
+        Layer.provideMerge(TaskRunnerLive),
+        Layer.provide(WorkspacesLive),
+        Layer.provideMerge(RunLogFile),
+        Layer.provideMerge(SettingsSqlite),
+      ),
     ).pipe(
       Layer.provideMerge(AgentsSqlite),
       Layer.provideMerge(AgentRuntimeAcp),
@@ -57,6 +65,11 @@ export const PlatformLive = Layer.unwrap(
 ).pipe(Layer.provideMerge(DeviceGuardLive))
 
 /** Runs the server until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
+/** D8: run logs older than 14 days go, at start and then each day. */
+const pruneOldRunLogsEachDay = Effect.flatMap(RunLog, (runLog) =>
+  runLog.prune("14 days").pipe(Effect.repeat(Schedule.spaced("1 day"))),
+)
+
 export const serveDaemon = Effect.gen(function* () {
   const home = yield* Home
   const device = yield* DeviceIdentity
@@ -67,6 +80,7 @@ export const serveDaemon = Effect.gen(function* () {
   )
   // Start the managed forge container in the background: the daemon never waits for it.
   yield* Effect.forkScoped(forge.ensureOnStart)
+  yield* Effect.forkScoped(pruneOldRunLogsEachDay)
   yield* lifecycle.awaitShutdown
   yield* Effect.logInfo("agent-os daemon stopping")
 }).pipe(

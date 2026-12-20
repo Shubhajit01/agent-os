@@ -1,4 +1,4 @@
-import type { Actor, Change, ProjectId, RunStatus } from "@agent-os/domain"
+import type { Actor, Change, ProjectId, SchedulerStatus } from "@agent-os/domain"
 import { Duration, Effect, Layer, Scope, Semaphore } from "effect"
 import { ActorScope, Machine } from "effect-machine"
 import { DeviceIdentity } from "../../device/index.ts"
@@ -116,7 +116,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             ...(state._tag === "Paused" ? { reason: state.reason } : {}),
             parallel,
             inFlight: attemptsInFlight.of(project),
-          } satisfies RunStatus
+          } satisfies SchedulerStatus
         })
 
       const claimAndStartReadyTasksOf = (project: ProjectId) =>

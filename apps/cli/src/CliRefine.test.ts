@@ -74,6 +74,21 @@ describe("agent-os CLI: req refinement", () => {
       expect(planned.text).toMatch(
         new RegExp(`tsk_\\w+  planned  Add the login form  \\(after ${api}\\)`),
       )
+      // The scheduler starts the first task at once. This repo has no forge, so the attempt
+      // ends with a device error: the task is released and the project pauses. Wait for it.
+      const released = async () => {
+        for (let i = 0; i < 100; i++) {
+          const d = new Database(join(home, "agent-os.sqlite"), { readonly: true })
+          const row = d.query("SELECT note FROM tasks WHERE id = ?").get(api) as {
+            note: string | null
+          } | null
+          d.close()
+          if (row?.note) return row.note
+          await Bun.sleep(20)
+        }
+        return "not released"
+      }
+      expect(await released()).not.toBe("not released")
       const listed = await at("tasks")
       expect(listed.text).toContain(`${id}:`)
       expect(listed.text).toContain(`  ${api}  planned  Add the login API`)
