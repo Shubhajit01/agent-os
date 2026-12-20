@@ -10,7 +10,7 @@ export const settingsText = (settings: DeviceSettings) =>
 
 const showSettings = withExplain(
   Effect.gen(function* () {
-    yield* Console.log(settingsText(yield* (yield* DaemonClient).configGet))
+    yield* Console.log(settingsText(yield* (yield* DaemonClient).settingsGet))
   }),
 )
 
@@ -21,7 +21,7 @@ const set = Command.make(
   ({ key, value }) =>
     withExplain(
       Effect.gen(function* () {
-        const settings = yield* (yield* DaemonClient).configSet(key, value)
+        const settings = yield* (yield* DaemonClient).settingsSet(key, value)
         yield* Console.log(`Set ${key} = ${settings[key]}.`)
       }),
     ),

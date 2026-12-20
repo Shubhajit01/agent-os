@@ -30,16 +30,16 @@ flowchart LR
 
 ## User journey
 
-| #   | Step                 | Command                                            | Doc                                                |
-| --- | -------------------- | -------------------------------------------------- | -------------------------------------------------- |
-| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`           | here                                               |
-| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop` | here                                               |
-| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)     | [forge.md](forge.md)                               |
-| 4   | Init a project       | `agent-os init` in a git repo                      | [projects.md](projects.md)                         |
-| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)        | [agents.md](agents.md)                             |
-| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`         | [requirements.md](requirements.md)                 |
-| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`         | [planning.md](planning.md)                         |
-| 8   | Tasks run            | on their own; `agent-os run`, `logs`, `config`     | [plans/task-execution.md](plans/task-execution.md) |
+| #   | Step                 | Command                                              | Doc                                                |
+| --- | -------------------- | ---------------------------------------------------- | -------------------------------------------------- |
+| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`             | here                                               |
+| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop`   | here                                               |
+| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)       | [forge.md](forge.md)                               |
+| 4   | Init a project       | `agent-os init` in a git repo                        | [projects.md](projects.md)                         |
+| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)          | [agents.md](agents.md)                             |
+| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`           | [requirements.md](requirements.md)                 |
+| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`           | [planning.md](planning.md)                         |
+| 8   | Tasks run            | on their own; `agent-os scheduler`, `logs`, `config` | [plans/task-execution.md](plans/task-execution.md) |
 
 Not built yet: review and merge, changing a plan, recovery and upgrade. See
 [plans/](plans/README.md).

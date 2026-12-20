@@ -10,7 +10,7 @@ import { init } from "./commands/Init.ts"
 import { logs } from "./commands/Logs.ts"
 import { projects } from "./commands/Projects.ts"
 import { req } from "./commands/Requirements.ts"
-import { run } from "./commands/Run.ts"
+import { scheduler } from "./commands/Scheduler.ts"
 import { setup } from "./commands/Setup.ts"
 import { status } from "./commands/Status.ts"
 import { tasks } from "./commands/Tasks.ts"
@@ -27,7 +27,7 @@ export const agentOs = Command.make("agent-os").pipe(
     agent,
     req,
     tasks,
-    run,
+    scheduler,
     logs,
     discuss,
     config,
