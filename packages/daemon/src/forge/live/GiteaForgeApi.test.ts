@@ -19,9 +19,16 @@ let seenPullRequestCalls: Array<string> = []
 const APP = "/api/v1/repos/agent-os/app"
 const BRANCH = "agent-os/tsk_1"
 
-/** PR 7 of the fake Gitea: open, from `agent-os/tsk_1` into `main`, behind `main`. */
+/**
+ * PR 7 of the fake Gitea: open, from `agent-os/tsk_1` into `main`, behind `main`. Empty fields
+ * are `null`, as Gitea sends them.
+ */
 const pullRequestJson = {
   number: 7,
+  merged_at: null,
+  merged_by: null,
+  milestone: null,
+  labels: [],
   html_url: "http://127.0.0.1/agent-os/app/pulls/7",
   state: "open",
   merged: false,
