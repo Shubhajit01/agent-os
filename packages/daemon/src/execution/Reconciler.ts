@@ -1,4 +1,4 @@
-import type { ProjectId } from "@agent-os/domain"
+import type { ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
@@ -35,6 +35,9 @@ export class Reconciler extends Context.Service<
   {
     readonly reconcile: (
       project: ProjectId,
-    ) => Effect.Effect<ReconcileReport, ForgeApiError | ForgeAccessError | ChangeError | StateError>
+    ) => Effect.Effect<
+      ReconcileReport,
+      ProjectNotFound | ForgeApiError | ForgeAccessError | ChangeError | StateError
+    >
   }
 >()("@agent-os/daemon/execution/Reconciler") {}

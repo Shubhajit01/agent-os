@@ -9,7 +9,12 @@ import {
   Home,
   HomeLive,
 } from "../device/index.ts"
-import { SchedulerLive, TaskRunnerLive, WorkspacesLive } from "../execution/index.ts"
+import {
+  ReconcilerLive,
+  SchedulerLive,
+  TaskRunnerLive,
+  WorkspacesLive,
+} from "../execution/index.ts"
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
@@ -28,7 +33,8 @@ import { VERSION } from "../version.ts"
 /**
  * The platform services of slice 1, the forge services of slice 2, the project services of
  * slice 3, the agents of slice 4, the requirement services of slices 5 and 5b, the planning of
- * slice 6a and the task runs of slice 6b (the `Scheduler` starts its loops when built), for a given
+ * slice 6a, the task runs of slice 6b (the `Scheduler` starts its loops when built) and the PRs
+ * and merges of slice 7 (`ReconcilerLive`), for a given
  * Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
@@ -48,6 +54,7 @@ export const PlatformLive = Layer.unwrap(
       RequirementRefinementLive,
       PlanningLive.pipe(Layer.provide(PlannerAgent)),
       SchedulerLive.pipe(
+        Layer.provideMerge(ReconcilerLive),
         Layer.provideMerge(TaskRunnerLive),
         Layer.provide(WorkspacesLive),
         Layer.provideMerge(RunLogFile),

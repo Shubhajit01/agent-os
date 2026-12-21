@@ -5,6 +5,7 @@ import { assertPath, Machine } from "effect-machine"
 import { AgentProtocolError } from "../../agent/index.ts"
 import { GitError } from "../../git/index.ts"
 import type { AttemptOutcome } from "../TaskRunner.ts"
+import { ReviewMachinesOfProjects } from "./ReviewMachine.ts"
 import {
   AttemptEvent,
   AttemptsInFlight,
@@ -77,6 +78,9 @@ describe("project run machine", () => {
     oneClaimRoundAtATime: <A>(claimRound: Effect.Effect<A>) => claimRound,
     interval: "1 hour",
     claimsOnItsOwn,
+    reviewMachines: new ReviewMachinesOfProjects(),
+    reviewSteps: { reconcile: Effect.die("unused"), pollSeconds: Effect.succeed(30) },
+    checksPullRequestsOnItsOwn: false,
   })
   const machine = makeProjectRunMachine(optionsWith(Effect.void, false))
   const path = (events: ReadonlyArray<typeof ProjectRunEvent.Type>, states: Array<string>) =>
@@ -113,6 +117,53 @@ describe("project run machine", () => {
       ),
     )
     expect(result).toEqual({ rounds: 2, state: "WaitingForWork" })
+  })
+
+  test("its review machine child checks PRs at start, after an ended attempt and at resume", async () => {
+    let reviewRounds = 0
+    const options: ProjectRunOptions = {
+      ...optionsWith(Effect.void, false),
+      attemptsInFlight: new AttemptsInFlight(),
+      reviewMachines: new ReviewMachinesOfProjects(),
+      reviewSteps: {
+        reconcile: Effect.sync(() => {
+          reviewRounds += 1
+          return {
+            linkedPullRequests: 0,
+            mergedPullRequests: 0,
+            completedTasks: 0,
+            updatedPullRequestBranches: 0,
+            tasksSentBackToAgent: 0,
+            failedTasks: 0,
+          }
+        }),
+        pollSeconds: Effect.succeed(3600),
+      },
+      checksPullRequestsOnItsOwn: true,
+    }
+    const roundsAfter = await Effect.runPromise(
+      Effect.scoped(
+        Machine.scoped(
+          Effect.gen(function* () {
+            const actor = yield* Machine.spawn(makeProjectRunMachine(options))
+            yield* actor.start
+            yield* Effect.sleep("20 millis")
+            const atStart = reviewRounds
+            yield* actor.send(ProjectRunEvent.AttemptEnded({ startReadyTasksNow: true }))
+            yield* Effect.sleep("20 millis")
+            const afterAttempt = reviewRounds
+            yield* actor.send(ProjectRunEvent.Pause({ reason: "the user paused" }))
+            yield* actor.send(ProjectRunEvent.AttemptEnded({ startReadyTasksNow: true }))
+            yield* Effect.sleep("20 millis")
+            const whilePaused = reviewRounds
+            yield* actor.send(ProjectRunEvent.Resume)
+            yield* Effect.sleep("20 millis")
+            return { atStart, afterAttempt, whilePaused, afterResume: reviewRounds }
+          }),
+        ),
+      ),
+    )
+    expect(roundsAfter).toEqual({ atStart: 1, afterAttempt: 2, whilePaused: 2, afterResume: 3 })
   })
 
   test("an attempt that ended starts ready tasks only when it says so", async () => {
