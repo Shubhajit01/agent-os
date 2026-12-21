@@ -148,6 +148,10 @@ sequenceDiagram
 
 ## Send back to the agent
 
+The next attempt reads the reason and the details from the task's last `task.rework.needed` in
+the history (`lastReworkRequest`). The prompt says the round, the reason and what to fix; for a
+conflict, the agent merges the base branch with the message `chore: merge <base>`.
+
 ```mermaid
 sequenceDiagram
   participant RV as Review machine

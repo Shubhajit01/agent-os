@@ -3,11 +3,14 @@ import {
   type AgentUpdate,
   conflictOf,
   type DeviceSettings,
+  type HistoryEntry,
   isAppendFile,
+  MAX_REWORK_ROUNDS,
   type ProjectId,
   type PullRequestText,
   pathsOverlap,
   RepoPath,
+  type ReworkRequest,
   RunOutcome,
   type Task,
   type TaskSpec,
@@ -46,9 +49,56 @@ export const outsideFootprint = (
     (path) => !isAppendFile(path) && !writes.some((written) => pathsOverlap(written, path)),
   )
 
-/** The prompt of one attempt: the task, its footprint, and the rules for git. */
-export const attemptPrompt = (task: Task, branch: string): string => {
+/** The last `task.rework.needed` in the history of a task, if the Reconciler sent it back. */
+export const lastReworkRequest = (
+  history: ReadonlyArray<HistoryEntry>,
+): ReworkRequest | undefined => {
+  const reworkChanges = history.flatMap((entry) =>
+    entry.change.type === "task.rework.needed" ? [entry.change.payload] : [],
+  )
+  const last = reworkChanges.at(-1)
+  return last === undefined ? undefined : { reason: last.reason, details: last.details }
+}
+
+/** What the agent must fix on its branch, for each reason the Reconciler sends a task back. */
+const reworkInstructions = (request: ReworkRequest, baseBranch: string): ReadonlyArray<string> => {
+  switch (request.reason) {
+    case "conflict":
+      return [
+        `Your pull request has a merge conflict with ${baseBranch}. Files: ${request.details}`,
+        `Merge it into your branch: git fetch ${FORGE_REMOTE} ${baseBranch}, then`,
+        `git merge -m "chore: merge ${baseBranch}" FETCH_HEAD. Resolve the conflict and commit.`,
+      ]
+    case "checks-failed":
+      return [`Required checks failed on your pull request: ${request.details}`, "Fix the cause."]
+    case "changes-requested":
+      return [`A reviewer asked for changes on your pull request: ${request.details}`]
+  }
+}
+
+/** The part of the prompt for a task that the Reconciler sent back to the agent. */
+const reworkPrompt = (
+  task: Task,
+  workspace: Pick<Workspace, "branch" | "baseBranch">,
+  request: ReworkRequest,
+): ReadonlyArray<string> => [
+  `This task went back to you (round ${task.reworkRounds} of ${MAX_REWORK_ROUNDS}).`,
+  `Branch ${workspace.branch} has your earlier work and an open pull request. Do not start again:`,
+  "fix the problem below on this branch, commit, and push.",
+  ...reworkInstructions(request, workspace.baseBranch),
+]
+
+/**
+ * The prompt of one attempt: the task, its footprint, the rules for git and, when the
+ * Reconciler sent the task back, what to fix.
+ */
+export const attemptPrompt = (
+  task: Task,
+  workspace: Pick<Workspace, "branch" | "baseBranch">,
+  reworkRequest: ReworkRequest | undefined,
+): string => {
   const spec = task.spec
+  const branch = workspace.branch
   const listOrNone = (items: ReadonlyArray<string>) =>
     items.length === 0 ? "none" : items.join(", ")
   return [
@@ -60,11 +110,13 @@ export const attemptPrompt = (task: Task, branch: string): string => {
     `Write only these paths: ${listOrNone(spec.writes)}. Ask before you need another path.`,
     `Contracts you create: ${listOrNone(spec.provides)}. Contracts from other tasks you use: ${listOrNone(spec.needs)}.`,
     `Contracts on main you change: ${listOrNone(spec.alters)}.`,
+    ...(reworkRequest === undefined ? [] : reworkPrompt(task, workspace, reworkRequest)),
     "Commit your work with Conventional Commits messages (type(scope): subject).",
     `Then push it: git push ${FORGE_REMOTE} HEAD:refs/heads/${branch}. Never force-push. Push no other branch.`,
     "Leave no change that is not committed.",
     "Your final answer is JSON: outcome (changed, no-change or failed), summary, and one",
-    "criteria line per acceptance criterion, in order: text, met, evidence.",
+    "criteria line per acceptance criterion, in order: text, met, evidence. For changed, also",
+    "pullRequestTitle: a Conventional Commits subject for the pull request.",
   ].join("\n")
 }
 
@@ -193,6 +245,22 @@ export const TaskRunnerLive = Layer.effect(
           : undefined
       })
 
+    /**
+     * Where the task's work starts on the base branch as the forge has it now. The agent may
+     * merge the base branch in (rework of a conflict); the diff from the old fork point would
+     * then hold the base branch's changes too.
+     */
+    const forkPointFromBaseBranchNow = (workspace: Workspace) =>
+      Effect.gen(function* () {
+        const baseTip = yield* git.fetch({
+          repo: workspace.path,
+          remote: FORGE_REMOTE,
+          branch: workspace.baseBranch,
+          auth: yield* forge.gitAuth,
+        })
+        return yield* git.mergeBase(workspace.path, baseTip, "HEAD")
+      })
+
     /** The checks after the turn. A failed check is a `Failed` outcome, not an error. */
     const checkAttempt = (
       project: ProjectId,
@@ -206,8 +274,9 @@ export const TaskRunnerLive = Layer.effect(
         if (!(yield* git.isClean(workspace.path))) {
           return failed("the work tree has changes that are not committed")
         }
-        const commits = yield* git.log(workspace.path, workspace.base)
-        const changedPaths = yield* git.diffNames(workspace.path, workspace.base)
+        const forkPoint = yield* forkPointFromBaseBranchNow(workspace)
+        const commits = yield* git.log(workspace.path, forkPoint)
+        const changedPaths = yield* git.diffNames(workspace.path, forkPoint)
         if (answer.outcome === "no-change") {
           return changedPaths.length === 0
             ? ({ _tag: "NoChange", reason: answer.summary } as const)
@@ -266,9 +335,16 @@ export const TaskRunnerLive = Layer.effect(
         )
       })
 
+    /** Why the Reconciler sent the task back, if it did: from the task's history. */
+    const reworkRequestOf = (project: ProjectId, task: Task) =>
+      task.reworkRounds === 0
+        ? Effect.undefined
+        : Effect.map(store.history(project, task.id), lastReworkRequest)
+
     /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
     const runAgentTurn = (project: ProjectId, task: Task, workspace: Workspace) =>
       Effect.gen(function* () {
+        const reworkRequest = yield* reworkRequestOf(project, task)
         const settingsNow = yield* settings.get
         const agent = yield* agents.default
         const session = yield* openSession({
@@ -283,7 +359,7 @@ export const TaskRunnerLive = Layer.effect(
           actor,
         )
         const updates = session
-          .prompt(attemptPrompt(task, workspace.branch), {
+          .prompt(attemptPrompt(task, workspace, reworkRequest), {
             outputSchema: jsonSchemaOf(RunOutcome),
           })
           .pipe(Stream.tap((update) => runLog.write(project, task.id, task.attempts, update)))
