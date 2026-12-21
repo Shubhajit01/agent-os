@@ -277,18 +277,49 @@ const commitAndPush = (cwd: string, token: string, file: string, branch: string)
 }
 
 /**
+ * Makes the repo `agent-os/app` with a token of its own that may create repos
+ * (`write:user`), because the token of `issueToken` has only `write:repository`.
+ */
+const createRepoAsAdmin = async (containerName: string, url: string) => {
+  const made = Bun.spawnSync([
+    "docker",
+    "exec",
+    containerName,
+    "gitea",
+    "admin",
+    "user",
+    "generate-access-token",
+    "--username",
+    "agent-os",
+    "--token-name",
+    "test-repo-maker",
+    "--scopes",
+    "write:user,write:repository",
+    "--raw",
+  ])
+  const adminToken = made.stdout.toString().trim()
+  const response = await fetch(`${url}/api/v1/user/repos`, {
+    method: "POST",
+    headers: { authorization: `token ${adminToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ name: "app", private: true, default_branch: "main" }),
+  })
+  if (!response.ok) throw new Error(`create repo: HTTP ${response.status}`)
+  const repo = (await response.json()) as { clone_url: string }
+  return { ref: { owner: "agent-os", name: "app" }, cloneUrl: repo.clone_url }
+}
+
+/**
  * The PR calls of `GiteaForgeApiLive` against a real Gitea: a branch with a slash in its name,
  * open, find, behind the base, rebase on the forge, squash merge with branch delete.
  */
-const checkPullRequestCalls = (url: string, token: Redacted.Redacted<string>) =>
+const checkPullRequestCalls = (
+  containerName: string,
+  url: string,
+  token: Redacted.Redacted<string>,
+) =>
   Effect.gen(function* () {
     const api = yield* ForgeApi
-    const forgeRepo = yield* api.createRepo({
-      name: "app",
-      description: "",
-      private: true,
-      defaultBranch: "main",
-    })
+    const forgeRepo = yield* Effect.promise(() => createRepoAsAdmin(containerName, url))
     const repo = forgeRepo.ref
     const work = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "agent-os-pr-")))
     const secret = Redacted.value(token)
@@ -378,7 +409,7 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
                 headers: { authorization: `token ${Redacted.value(token)}` },
               }).then((r) => r.json() as Promise<{ login: string }>),
             )
-            const pullRequestCalls = yield* checkPullRequestCalls(url, token)
+            const pullRequestCalls = yield* checkPullRequestCalls(name, url, token)
             yield* c.stop
             return { login: login.login, state: yield* c.state, pullRequestCalls }
           }).pipe(
