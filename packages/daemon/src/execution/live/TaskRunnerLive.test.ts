@@ -164,6 +164,11 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
         getRepo: () => Effect.die("unused"),
         createRepo: () => Effect.die("unused"),
         gitAuth: Effect.succeed({ username: "agent-os", password: Redacted.make("t") }),
+        findPullRequestByBranch: () => Effect.die("unused"),
+        openPullRequest: () => Effect.die("unused"),
+        readPullRequestFacts: () => Effect.die("unused"),
+        squashMergePullRequest: () => Effect.die("unused"),
+        rebasePullRequestBranchOnBase: () => Effect.die("unused"),
       }),
       Layer.succeed(Agents, {
         add: () => Effect.die("unused"),

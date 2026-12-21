@@ -12,8 +12,8 @@ The `Reconciler` closes this gap. It keeps the forge and the Core state in step:
 4. It sees a merge (by the Reconciler or by a person) and applies `task.done`. Then the dependent
    tasks become ready, and the scheduler starts them.
 
-The `Reconciler` interface exists (`execution/Reconciler.ts`). No live Layer exists, and `ForgeApi`
-has no PR calls.
+The `Reconciler` interface exists (`execution/Reconciler.ts`), and `ForgeApi` has the PR calls
+(`GiteaForgeApiLive`, and `forgeApiFake` for tests). No `Reconciler` live Layer exists.
 
 ## What the user gets
 
@@ -171,20 +171,21 @@ sequenceDiagram
 
 ## Interfaces
 
-| Where               | What                                                                                                                                   |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain` `Changes`  | `task.verified` gets `pullRequest {title, body}`; new `task.rework.needed {task, reason, details}`                                     |
-| `domain` `Run`      | `RunOutcome.pullRequestTitle`; `ReworkReason` (`conflict`, `checks-failed`, `changes-requested`)                                       |
-| `domain` `Review`   | `PullRequestFacts`, `MergeProblem` (M1 to M6), `mergeProblems`, `ReviewStep`, `nextReviewStep`                                         |
-| `domain` `Settings` | `review.merge` (`auto`, `manual`), `review.pollSeconds` (minimum 5)                                                                    |
-| `ForgeApi`          | `findPullRequestByBranch`, `openPullRequest`, `getPullRequest`, `headStatus`, `reviews`, `mergePullRequest`, `updatePullRequestBranch` |
-| `ProjectStateStore` | migration 7: `pr_title`, `pr_body`, `rework_count`; the new change                                                                     |
-| `Reconciler`        | `reconcile(project)` gives `ReconcileReport` (adds `mergedPullRequests`, `tasksSentBack`)                                              |
-| `TaskRunner`        | the rework reason and details in the prompt of the next attempt                                                                        |
+| Where               | What                                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `domain` `Changes`  | `task.verified` gets `pullRequest {title, body}`; new `task.rework.needed {task, reason, details}`                              |
+| `domain` `Run`      | `RunOutcome.pullRequestTitle`; `ReworkReason` (`conflict`, `checks-failed`, `changes-requested`)                                |
+| `domain` `Review`   | `PullRequestFacts`, `MergeProblem` (M1 to M6), `mergeProblems`, `ReviewStep`, `nextReviewStep`                                  |
+| `domain` `Settings` | `review.merge` (`auto`, `manual`), `review.pollSeconds` (minimum 5)                                                             |
+| `ForgeApi`          | `findPullRequestByBranch`, `openPullRequest`, `readPullRequestFacts`, `squashMergePullRequest`, `rebasePullRequestBranchOnBase` |
+| `ProjectStateStore` | migration 7: `pull_request_text`, `rework_rounds`; the new change                                                               |
+| `Reconciler`        | `reconcile(project)` gives `ReconcileReport` (adds `mergedPullRequests`, `tasksSentBack`)                                       |
+| `TaskRunner`        | the rework reason and details in the prompt of the next attempt                                                                 |
 
-Gitea operations to add to `gitea-client` (`scripts/generate.ts`): `repoGetPullRequestByBaseHead`,
+Gitea operations in `gitea-client` (`scripts/generate.ts`): `repoGetPullRequestByBaseHead`,
 `repoCreatePullRequest`, `repoGetPullRequest`, `repoGetCombinedStatusByRef`, `repoListPullReviews`,
-`repoMergePullRequest`, `repoUpdatePullRequest` (update branch), `repoGetBranchProtection`.
+`repoGetPullReviewComments`, `repoMergePullRequest`, `repoUpdatePullRequest` (style rebase), and
+`repoGetBranch` (branch head, and the required check patterns of the base branch's protection).
 
 ## PR split
 
@@ -192,7 +193,7 @@ Gitea operations to add to `gitea-client` (`scripts/generate.ts`): `repoGetPullR
 | --- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
 | 1   | Interfaces: domain schemas (`Review.ts`), the changes, settings keys, `Reconciler`; Store migration 7; PR title check | plan       |
 | 2   | `mergeProblems`, `nextReviewStep` in `domain` with fast-check tests                                                   | 1          |
-| 3   | Gitea: generate the operations, `ForgeApi` PR methods in `ForgeApiGitea` and the fake forge                           | 1          |
+| 3   | Gitea: generate the operations, `ForgeApi` PR methods in `GiteaForgeApiLive` and `forgeApiFake`                       | 1          |
 | 4   | `TaskRunner`: the rework reason and details in the prompt                                                             | 1          |
 | 5   | `ReconcilerLive` and the review machine (child of the project run machine)                                            | 2, 3       |
 | 6   | Wiring, `tasks` shows the PR and the failed checks, e2e with Gitea in Docker                                          | 4, 5       |

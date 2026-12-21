@@ -1,6 +1,35 @@
 import { Gitea } from "@agent-os/gitea-client"
-import { Option, Redacted } from "effect"
-import { HttpClient, HttpClientRequest } from "effect/http"
+import { Effect, Option, Redacted } from "effect"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
+
+/** The JSON value with each `null` field left out; array items stay. */
+export const withoutNullFields = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(withoutNullFields)
+  if (value === null || typeof value !== "object") return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, field]) => field !== null)
+      .map(([key, field]) => [key, withoutNullFields(field)]),
+  )
+}
+
+/**
+ * Gitea sends `null` for an empty optional field (such as `merged_at` of an open PR), but its
+ * spec, and so the generated client, expects the field to be left out.
+ */
+const leaveOutNullFields = (response: HttpClientResponse.HttpClientResponse) => {
+  const isJson = response.headers["content-type"]?.includes("application/json") === true
+  if (!isJson) return Effect.succeed(response)
+  return Effect.map(response.json, (body) =>
+    HttpClientResponse.fromWeb(
+      response.request,
+      new Response(JSON.stringify(withoutNullFields(body)), {
+        status: response.status,
+        headers: response.headers,
+      }),
+    ),
+  )
+}
 
 /**
  * A Gitea client (the generated `@agent-os/gitea-client`) for one forge URL. With a token, each
@@ -24,6 +53,7 @@ export const giteaClient = (
             )
           : based
       }),
+      HttpClient.transformResponse(Effect.flatMap(leaveOutNullFields)),
     ),
   )
 

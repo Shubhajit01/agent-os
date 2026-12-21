@@ -1,3 +1,4 @@
+import type { PullRequestFacts, PullRequestText, TaskPr } from "@agent-os/domain"
 import { Context, type Effect, type Option, Schema } from "effect"
 import type { GitHttpAuth } from "../git/index.ts"
 import type { ForgeConnectionStoreError, ForgeNotConnected } from "./Errors.ts"
@@ -26,6 +27,9 @@ export interface ForgeRepo {
   readonly empty: boolean
 }
 
+/** The forge's part of `PullRequestFacts`. The open discussions come from the Store. */
+export type PullRequestFactsFromForge = Omit<PullRequestFacts, "openDiscussions">
+
 /** The forge is not connected, or its saved connection cannot be read. */
 export type ForgeAccessError = ForgeNotConnected | ForgeConnectionStoreError
 
@@ -33,7 +37,8 @@ export type ForgeAccessError = ForgeNotConnected | ForgeConnectionStoreError
  * The forge's own API, used after the connection exists (slices 3 and 6). It uses the saved
  * connection (`ForgeConnectionStore`): the URL, and the token for every call. Provider port
  * (ADR-7). The forge holds code and PRs only (docs/state.md). Adapters: fake (tests),
- * Gitea (Phase 1), GitHub (later). PR calls come with slice 6, the first slice that calls them.
+ * Gitea (Phase 1), GitHub (later). The PR calls are for the `Reconciler`
+ * (docs/plans/review-and-merge.md).
  */
 export class ForgeApi extends Context.Service<
   ForgeApi,
@@ -59,5 +64,44 @@ export class ForgeApi extends Context.Service<
      * Only `Git.push` and `Git` fetches use them, for one call.
      */
     readonly gitAuth: Effect.Effect<GitHttpAuth, ForgeAccessError>
+    /**
+     * The PR from `branch` into `base`, or `None` when there is none. A closed or merged PR
+     * counts too: one task, one PR (invariant 4).
+     */
+    readonly findPullRequestByBranch: (
+      repo: RepoRef,
+      branches: { readonly base: string; readonly branch: string },
+    ) => Effect.Effect<Option.Option<TaskPr>, ForgeApiError | ForgeAccessError>
+    readonly openPullRequest: (
+      repo: RepoRef,
+      input: { readonly base: string; readonly branch: string; readonly text: PullRequestText },
+    ) => Effect.Effect<TaskPr, ForgeApiError | ForgeAccessError>
+    /**
+     * What the forge says about PR `number` of `branch`: its state, heads, conflict, the
+     * required checks of its base branch on its head commit, and the latest review of each
+     * reviewer. When the branch is gone (deleted after a merge), `branchHead` is the PR head.
+     */
+    readonly readPullRequestFacts: (
+      repo: RepoRef,
+      pullRequest: { readonly number: number; readonly branch: string },
+    ) => Effect.Effect<PullRequestFactsFromForge, ForgeApiError | ForgeAccessError>
+    /**
+     * Squash-merges the PR with `text` as the commit message and deletes its branch. The forge
+     * refuses when the PR head is no longer `expectedHead`, so a late push is never merged
+     * unchecked.
+     */
+    readonly squashMergePullRequest: (
+      repo: RepoRef,
+      input: {
+        readonly number: number
+        readonly expectedHead: string
+        readonly text: PullRequestText
+      },
+    ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
+    /** Rebases the PR branch on the latest commit of its base branch, on the forge. */
+    readonly rebasePullRequestBranchOnBase: (
+      repo: RepoRef,
+      number: number,
+    ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
   }
 >()("@agent-os/daemon/forge/ForgeApi") {}

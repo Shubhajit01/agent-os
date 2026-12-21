@@ -22,6 +22,15 @@ export const OPERATIONS = [
   "userGetCurrent",
   "repoGet",
   "createCurrentUserRepo",
+  "repoGetBranch",
+  "repoGetPullRequestByBaseHead",
+  "repoCreatePullRequest",
+  "repoGetPullRequest",
+  "repoGetCombinedStatusByRef",
+  "repoListPullReviews",
+  "repoGetPullReviewComments",
+  "repoMergePullRequest",
+  "repoUpdatePullRequest",
 ] as const
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }

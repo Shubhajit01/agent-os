@@ -3,12 +3,96 @@ import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { ForgeApi } from "../ForgeApi.ts"
 import { ForgeConnectionStore, type SavedConnection } from "../ForgeConnectionStore.ts"
-import { GiteaForgeApiLive, toForgeApiError } from "./GiteaForgeApiLive.ts"
+import {
+  GiteaForgeApiLive,
+  latestReviewsOf,
+  requiredChecksOf,
+  toForgeApiError,
+} from "./GiteaForgeApiLive.ts"
 
 /** A fake Gitea API. Token "good" belongs to "agent-os". Repo "agent-os/taken" exists. */
 let server: ReturnType<typeof Bun.serve>
 let created: Array<unknown> = []
 let seenAuth: Array<string | null> = []
+let seenPullRequestCalls: Array<string> = []
+
+const APP = "/api/v1/repos/agent-os/app"
+const BRANCH = "agent-os/tsk_1"
+
+/**
+ * PR 7 of the fake Gitea: open, from `agent-os/tsk_1` into `main`, behind `main`. Empty fields
+ * are `null`, as Gitea sends them.
+ */
+const pullRequestJson = {
+  number: 7,
+  merged_at: null,
+  merged_by: null,
+  milestone: null,
+  labels: [],
+  html_url: "http://127.0.0.1/agent-os/app/pulls/7",
+  state: "open",
+  merged: false,
+  mergeable: true,
+  merge_base: "old-main",
+  head: { sha: "head-1", ref: BRANCH },
+  base: { sha: "new-main", ref: "main" },
+}
+
+/** The answers of the fake Gitea for the PR calls, by method and path. */
+const pullRequestAnswer = async (req: Request, path: string): Promise<Response | undefined> => {
+  const route = `${req.method} ${path}`
+  switch (route) {
+    case `GET ${APP}/pulls/main/${encodeURIComponent(BRANCH)}`:
+      return Response.json(pullRequestJson)
+    case `GET ${APP}/pulls/main/${encodeURIComponent("agent-os/tsk_2")}`:
+      return Response.json({ message: "not found" }, { status: 404 })
+    case `POST ${APP}/pulls`:
+      seenPullRequestCalls.push(`${route} ${JSON.stringify(await req.json())}`)
+      return Response.json({ ...pullRequestJson, number: 8 }, { status: 201 })
+    case `GET ${APP}/pulls/7`:
+      return Response.json(pullRequestJson)
+    case `GET ${APP}/pulls/9`:
+      return Response.json({
+        ...pullRequestJson,
+        number: 9,
+        state: "closed",
+        merged: true,
+        merge_commit_sha: "squashed",
+      })
+    case `GET ${APP}/branches/${encodeURIComponent(BRANCH)}`:
+      return Response.json({ name: BRANCH, commit: { id: "head-2" } })
+    case `GET ${APP}/branches/main`:
+      return Response.json({
+        name: "main",
+        commit: { id: "new-main" },
+        enable_status_check: true,
+        status_check_contexts: ["ci/*", "lint"],
+      })
+    case `GET ${APP}/commits/head-1/status`:
+      return Response.json({
+        statuses: [
+          { context: "ci/test", status: "success" },
+          { context: "ci/build", status: "failure" },
+        ],
+      })
+    case `GET ${APP}/pulls/7/reviews`:
+      return Response.json([
+        { id: 1, user: { login: "ann" }, state: "REQUEST_CHANGES", body: "rename it" },
+        { id: 2, user: { login: "ann" }, state: "COMMENT", body: "also this" },
+        { id: 3, user: { login: "bob" }, state: "APPROVED", body: "" },
+        { id: 4, user: { login: "cid" }, state: "REQUEST_CHANGES", body: "no", dismissed: true },
+      ])
+    case `GET ${APP}/pulls/7/reviews/1/comments`:
+      return Response.json([{ path: "src/a.ts", body: "a better name" }])
+    case `POST ${APP}/pulls/7/merge`:
+      seenPullRequestCalls.push(`${route} ${JSON.stringify(await req.json())}`)
+      return new Response(null, { status: 200 })
+    case `POST ${APP}/pulls/7/update`:
+      seenPullRequestCalls.push(`${route} ${new URL(req.url).search}`)
+      return new Response(null, { status: 200 })
+  }
+  return undefined
+}
 
 const repoJson = (name: string, empty: boolean) => ({
   name,
@@ -30,6 +114,8 @@ beforeAll(() => {
       if (req.headers.get("authorization") !== "token good") {
         return Response.json({ message: "unauthorized" }, { status: 401 })
       }
+      const pullRequestResponse = await pullRequestAnswer(req, path)
+      if (pullRequestResponse !== undefined) return pullRequestResponse
       if (req.method === "GET" && path === "/api/v1/repos/agent-os/taken") {
         return Response.json(repoJson("taken", false))
       }
@@ -169,6 +255,135 @@ describe("GiteaForgeApiLive", () => {
     ).toMatchObject({
       _tag: "ForgeNotConnected",
     })
+  })
+})
+
+describe("GiteaForgeApiLive: pull requests", () => {
+  const repo = { owner: "agent-os", name: "app" }
+  const text = { title: "feat: add it", body: "did it" }
+
+  test("findPullRequestByBranch: the PR of the branch, or None", async () => {
+    const found = await run(saved("good"), (api) =>
+      api.findPullRequestByBranch(repo, { base: "main", branch: BRANCH }),
+    )
+    expect(found).toEqual(
+      Exit.succeed(Option.some({ number: 7, url: "http://127.0.0.1/agent-os/app/pulls/7" })),
+    )
+    const none = await run(saved("good"), (api) =>
+      api.findPullRequestByBranch(repo, { base: "main", branch: "agent-os/tsk_2" }),
+    )
+    expect(none).toEqual(Exit.succeed(Option.none()))
+  })
+
+  test("openPullRequest: base, head, title and body", async () => {
+    seenPullRequestCalls = []
+    const opened = await run(saved("good"), (api) =>
+      api.openPullRequest(repo, { base: "main", branch: BRANCH, text }),
+    )
+    expect(opened).toEqual(
+      Exit.succeed({ number: 8, url: "http://127.0.0.1/agent-os/app/pulls/7" }),
+    )
+    expect(seenPullRequestCalls).toEqual([
+      `POST ${APP}/pulls {"base":"main","head":"${BRANCH}","title":"feat: add it","body":"did it"}`,
+    ])
+  })
+
+  test("readPullRequestFacts: an open PR with its checks and the latest review of each reviewer", async () => {
+    const facts = await run(saved("good"), (api) =>
+      api.readPullRequestFacts(repo, { number: 7, branch: BRANCH }),
+    )
+    expect(facts).toEqual(
+      Exit.succeed({
+        number: 7,
+        state: "open",
+        pullRequestHead: "head-1",
+        branchHead: "head-2",
+        mergesWithoutConflict: true,
+        behindBaseBranch: true,
+        requiredChecks: [
+          { name: "ci/*", state: "failure" },
+          { name: "lint", state: "pending" },
+        ],
+        latestReviews: [
+          {
+            reviewer: "ann",
+            verdict: "changes-requested",
+            comments: ["rename it", "src/a.ts: a better name"],
+          },
+          { reviewer: "bob", verdict: "approved", comments: [] },
+        ],
+      }),
+    )
+  })
+
+  test("readPullRequestFacts: a merged PR with its merge commit; the deleted branch gives the PR head", async () => {
+    const facts = await run(saved("good"), (api) =>
+      api.readPullRequestFacts(repo, { number: 9, branch: "agent-os/gone" }),
+    )
+    expect(facts).toEqual(
+      Exit.succeed({
+        number: 9,
+        state: "merged",
+        mergeCommit: "squashed",
+        pullRequestHead: "head-1",
+        branchHead: "head-1",
+        mergesWithoutConflict: true,
+        behindBaseBranch: false,
+        requiredChecks: [],
+        latestReviews: [],
+      }),
+    )
+  })
+
+  test("squashMergePullRequest and rebasePullRequestBranchOnBase: the options Gitea gets", async () => {
+    seenPullRequestCalls = []
+    const exit = await run(saved("good"), (api) =>
+      Effect.gen(function* () {
+        yield* api.squashMergePullRequest(repo, { number: 7, expectedHead: "head-1", text })
+        yield* api.rebasePullRequestBranchOnBase(repo, 7)
+      }),
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(seenPullRequestCalls).toEqual([
+      `POST ${APP}/pulls/7/merge {"do":"squash","merge_title_field":"feat: add it","merge_message_field":"did it","head_commit_id":"head-1","delete_branch_after_merge":true}`,
+      `POST ${APP}/pulls/7/update ?style=rebase`,
+    ])
+  })
+})
+
+describe("requiredChecksOf", () => {
+  test("a pattern with no status is pending; a failure wins over pending and success", () => {
+    expect(
+      requiredChecksOf(
+        ["ci/*", "lint", "docs"],
+        [
+          { context: "ci/a", status: "success" },
+          { context: "ci/b", status: "pending" },
+          { context: "lint", status: "skipped" },
+          { context: "docs", status: "warning" },
+        ],
+      ),
+    ).toEqual([
+      { name: "ci/*", state: "pending" },
+      { name: "lint", state: "success" },
+      { name: "docs", state: "failure" },
+    ])
+  })
+})
+
+describe("latestReviewsOf", () => {
+  test("a later comment does not undo a verdict; a later verdict does", () => {
+    expect(
+      latestReviewsOf([
+        { id: 1, user: { login: "ann" }, state: "APPROVED" },
+        { id: 2, user: { login: "ann" }, state: "REQUEST_CHANGES", body: "no" },
+        { id: 3, user: { login: "bob" }, state: "COMMENT", body: "hm" },
+        { id: 4, user: { login: "cid" }, state: "PENDING" },
+      ]),
+    ).toEqual([
+      { reviewer: "ann", verdict: "changes-requested", comments: ["no"], reviewId: 2 },
+      { reviewer: "bob", verdict: "commented", comments: ["hm"], reviewId: 3 },
+    ])
   })
 })
 

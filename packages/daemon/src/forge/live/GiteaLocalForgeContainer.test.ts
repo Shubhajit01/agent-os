@@ -3,10 +3,14 @@ import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, Layer, Redacted } from "effect"
+import { DateTime, Effect, Layer, Option, Redacted, Schedule } from "effect"
+import { FetchHttpClient } from "effect/http"
 import { DeviceGuard, Home, WriteOutsideAllowed } from "../../device/index.ts"
+import { ForgeApi, type PullRequestFactsFromForge } from "../ForgeApi.ts"
+import { ForgeConnectionStore } from "../ForgeConnectionStore.ts"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
 import { LocalForgeContainer } from "../LocalForgeContainer.ts"
+import { GiteaForgeApiLive } from "./GiteaForgeApiLive.ts"
 import {
   CONTAINER_NAME,
   GITEA_IMAGE,
@@ -245,6 +249,145 @@ const dockerUp =
   Bun.which("docker") !== null &&
   Bun.spawnSync(["docker", "info"], { stdout: "ignore", stderr: "ignore" }).exitCode === 0
 
+/** Runs git in `cwd`; the token goes in an `Authorization` header from the environment only. */
+const gitWithToken = (cwd: string, token: string, ...args: Array<string>) => {
+  const result = Bun.spawnSync(["git", ...args], {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: "http.extraHeader",
+      GIT_CONFIG_VALUE_0: `Authorization: token ${token}`,
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@t",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@t",
+    },
+  })
+  if (result.exitCode !== 0) throw new Error(`git ${args[0]}: ${result.stderr.toString()}`)
+  return result.stdout.toString().trim()
+}
+
+const commitAndPush = (cwd: string, token: string, file: string, branch: string) => {
+  Bun.spawnSync(["sh", "-c", `echo ${file} > ${file}`], { cwd })
+  gitWithToken(cwd, token, "add", file)
+  gitWithToken(cwd, token, "commit", "-m", `feat: add ${file}`)
+  gitWithToken(cwd, token, "push", "origin", branch)
+  return gitWithToken(cwd, token, "rev-parse", "HEAD")
+}
+
+/**
+ * Makes the repo `agent-os/app` with a token of its own that may create repos
+ * (`write:user`), because the token of `issueToken` has only `write:repository`.
+ */
+const createRepoAsAdmin = async (containerName: string, url: string) => {
+  const made = Bun.spawnSync([
+    "docker",
+    "exec",
+    containerName,
+    "gitea",
+    "admin",
+    "user",
+    "generate-access-token",
+    "--username",
+    "agent-os",
+    "--token-name",
+    "test-repo-maker",
+    "--scopes",
+    "write:user,write:repository",
+    "--raw",
+  ])
+  const adminToken = made.stdout.toString().trim()
+  const response = await fetch(`${url}/api/v1/user/repos`, {
+    method: "POST",
+    headers: { authorization: `token ${adminToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ name: "app", private: true, default_branch: "main" }),
+  })
+  if (!response.ok) throw new Error(`create repo: HTTP ${response.status}`)
+  const repo = (await response.json()) as { clone_url: string }
+  return { ref: { owner: "agent-os", name: "app" }, cloneUrl: repo.clone_url }
+}
+
+/**
+ * The PR calls of `GiteaForgeApiLive` against a real Gitea: a branch with a slash in its name,
+ * open, find, behind the base, rebase on the forge, squash merge with branch delete.
+ */
+const checkPullRequestCalls = (
+  containerName: string,
+  url: string,
+  token: Redacted.Redacted<string>,
+) =>
+  Effect.gen(function* () {
+    const api = yield* ForgeApi
+    const forgeRepo = yield* Effect.promise(() => createRepoAsAdmin(containerName, url))
+    const repo = forgeRepo.ref
+    const work = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "agent-os-pr-")))
+    const secret = Redacted.value(token)
+    gitWithToken(work, secret, "init", "-q", "-b", "main")
+    gitWithToken(work, secret, "remote", "add", "origin", forgeRepo.cloneUrl)
+    commitAndPush(work, secret, "a.txt", "main")
+    const branch = "agent-os/tsk_1"
+    gitWithToken(work, secret, "checkout", "-q", "-b", branch)
+    const taskHead = commitAndPush(work, secret, "b.txt", branch)
+    gitWithToken(work, secret, "checkout", "-q", "main")
+    commitAndPush(work, secret, "c.txt", "main")
+
+    // Gitea allows PRs only once it has seen the first push (the repo is no longer empty).
+    yield* api.getRepo(repo).pipe(
+      Effect.repeat({
+        until: (found) => Option.isSome(found) && !found.value.empty,
+        schedule: Schedule.spaced("500 millis"),
+      }),
+      Effect.timeout("30 seconds"),
+    )
+    const before = yield* api.findPullRequestByBranch(repo, { base: "main", branch })
+    const text = { title: "feat: add b", body: "did it" }
+    const opened = yield* api.openPullRequest(repo, { base: "main", branch, text })
+    const found = yield* api.findPullRequestByBranch(repo, { base: "main", branch })
+    const pullRequest = { number: opened.number, branch }
+    const readUntil = (done: (facts: PullRequestFactsFromForge) => boolean) =>
+      api
+        .readPullRequestFacts(repo, pullRequest)
+        .pipe(
+          Effect.repeat({ until: done, schedule: Schedule.spaced("500 millis") }),
+          Effect.timeout("30 seconds"),
+        )
+    const behind = yield* readUntil((facts) => facts.mergesWithoutConflict)
+    yield* api.rebasePullRequestBranchOnBase(repo, opened.number)
+    const rebased = yield* readUntil(
+      (facts) => !facts.behindBaseBranch && facts.mergesWithoutConflict,
+    )
+    yield* api.squashMergePullRequest(repo, {
+      number: opened.number,
+      expectedHead: rebased.pullRequestHead,
+      text,
+    })
+    const merged = yield* readUntil((facts) => facts.state === "merged")
+    return { before, opened, found, taskHead, behind, rebased, merged }
+  }).pipe(
+    Effect.provide(
+      GiteaForgeApiLive.pipe(
+        Layer.provide([
+          FetchHttpClient.layer,
+          Layer.succeed(ForgeConnectionStore)({
+            get: Effect.succeedSome({
+              connection: {
+                provider: "gitea" as const,
+                mode: "managed" as const,
+                url,
+                user: "agent-os",
+                connectedAt: DateTime.makeUnsafe("2026-12-21T00:00:00Z"),
+              },
+              token,
+            }),
+            save: () => Effect.void,
+            remove: Effect.void,
+          }),
+        ]),
+      ),
+    ),
+  )
+
 describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
   test(
     "start, issue a token that Gitea accepts, stop",
@@ -274,8 +417,9 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
                 headers: { authorization: `token ${Redacted.value(token)}` },
               }).then((r) => r.json() as Promise<{ login: string }>),
             )
+            const pullRequestCalls = yield* checkPullRequestCalls(name, url, token)
             yield* c.stop
-            return { login: login.login, state: yield* c.state }
+            return { login: login.login, state: yield* c.state, pullRequestCalls }
           }).pipe(
             Effect.provide(
               makeGiteaLocalForgeContainer({ name, port, readyTimeout: "120 seconds" }).pipe(
@@ -299,7 +443,21 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
             ),
           ),
         )
-        expect(result).toEqual({ login: "agent-os", state: "stopped" })
+        expect(result).toMatchObject({ login: "agent-os", state: "stopped" })
+        const calls = result.pullRequestCalls
+        expect(calls.before).toEqual(Option.none())
+        expect(calls.found).toEqual(Option.some(calls.opened))
+        expect(calls.behind).toMatchObject({
+          state: "open",
+          pullRequestHead: calls.taskHead,
+          branchHead: calls.taskHead,
+          behindBaseBranch: true,
+          requiredChecks: [],
+          latestReviews: [],
+        })
+        expect(calls.rebased.pullRequestHead).not.toBe(calls.taskHead)
+        expect(calls.merged.state).toBe("merged")
+        expect(calls.merged.mergeCommit).toBeDefined()
         // Every file Gitea made in the data folder belongs to this user (rootless image).
         const notOurs = Bun.spawnSync(["find", root, "!", "-user", String(process.getuid?.())])
         expect(notOurs.stdout.toString().trim()).toBe("")
