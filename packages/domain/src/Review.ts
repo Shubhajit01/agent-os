@@ -19,6 +19,14 @@ export type PullRequestText = typeof PullRequestText.Type
 export const ReworkReason = Schema.Literals(["conflict", "checks-failed", "changes-requested"])
 export type ReworkReason = typeof ReworkReason.Type
 
+/** Why the Reconciler sends a task back to the agent, and what the agent must fix. */
+export const ReworkRequest = Schema.Struct({
+  reason: ReworkReason,
+  /** The conflict files, the failed check names, or the review comments. */
+  details: Schema.String,
+})
+export type ReworkRequest = typeof ReworkRequest.Type
+
 /** A task goes back to the agent at most this many times; the next need fails it (R7). */
 export const MAX_REWORK_ROUNDS = 3
 

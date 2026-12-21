@@ -151,7 +151,7 @@ sequenceDiagram
     A-->>L: write(task, attempt, update) per AgentUpdate
     A->>G: the agent commits and pushes agent-os/<task>
   end
-  T->>G: diffNames(base..HEAD), log, remoteHead
+  T->>G: fetch base branch, mergeBase, diffNames, log, remoteHead
   T->>T: checks: clean tree, pushed, commit messages, diff check
   T->>W: remove(worktree)
   T-->>AM: AttemptOutcome
@@ -172,6 +172,10 @@ sequenceDiagram
 | No agent, sign-in needed, git, forge or disk error      | `task.released`, the project pauses   | `scheduler status` shows the reason (D7) |
 
 ### Diff check
+
+The diff and the commit check start at the fork point of `HEAD` from the base branch as the forge
+has it after the turn (`fetch`, then `mergeBase`). So a base branch that the agent merged in does
+not count as its work.
 
 1. Each changed path must be in `writes` (prefix match, `pathsOverlap`). Append files are exempt.
 2. An extra path: if no task in flight writes it or alters it, grow the footprint (D11). Else fail.

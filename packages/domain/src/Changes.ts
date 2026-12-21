@@ -9,7 +9,7 @@ import {
   RequirementVersion,
   StructuredRequirement,
 } from "./Requirement.ts"
-import { PullRequestText, ReworkReason } from "./Review.ts"
+import { PullRequestText, ReworkRequest } from "./Review.ts"
 import { TaskSpec } from "./Task.ts"
 
 /**
@@ -88,7 +88,7 @@ export const Change = Schema.Union([
    * The Reconciler sends the task back to the agent: `in_review` to `planned`. The PR and the
    * branch stay; the next attempt resumes the branch. At most `MAX_REWORK_ROUNDS` times.
    */
-  def("task.rework.needed", { task: TaskId, reason: ReworkReason, details: Schema.String }),
+  def("task.rework.needed", { task: TaskId, ...ReworkRequest.fields }),
   /**
    * A change to a requirement (now: a new requirement) drops this task (slice 8, clean up and
    * adjust the DAG). Applied to each task of the

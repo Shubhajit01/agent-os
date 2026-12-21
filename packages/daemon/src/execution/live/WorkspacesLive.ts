@@ -142,6 +142,7 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
             return {
               path: dir,
               branch,
+              baseBranch: rec.forge.branch,
               base,
               env: credentialEnv(rec.forge.url, helper(project, task.id)),
             }

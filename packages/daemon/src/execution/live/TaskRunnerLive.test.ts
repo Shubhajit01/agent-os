@@ -8,6 +8,7 @@ import {
   type AgentUpdate,
   DEFAULT_SETTINGS,
   type DeviceId,
+  type HistoryEntry,
   type ProjectId,
   type RepoPath,
   type RequirementId,
@@ -33,6 +34,7 @@ import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 import {
   attemptPrompt,
   isConventional,
+  lastReworkRequest,
   outsideFootprint,
   TaskRunnerLive,
 } from "./TaskRunnerLive.ts"
@@ -78,7 +80,7 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
 /** What the fake agent does in its work tree for one turn: its git work, then its answer. */
-type Behaviour = (cwd: string) => Effect.Effect<RunOutcome>
+type Behaviour = (cwd: string, prompt: string) => Effect.Effect<RunOutcome>
 
 const met = (outcome: RunOutcome["outcome"] = "changed"): RunOutcome => ({
   outcome,
@@ -89,7 +91,10 @@ const met = (outcome: RunOutcome["outcome"] = "changed"): RunOutcome => ({
 
 /** Write files, commit with `message`, and push unless `push` is false. */
 const work =
-  (files: ReadonlyArray<string>, opts: { message?: string; push?: boolean } = {}): Behaviour =>
+  (
+    files: ReadonlyArray<string>,
+    opts: { message?: string; push?: boolean } = {},
+  ): ((cwd: string) => Effect.Effect<RunOutcome>) =>
   (cwd) =>
     Effect.sync(() => {
       for (const f of files) {
@@ -183,9 +188,9 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
         open: (input) =>
           Effect.succeed({
             sessionId: "s",
-            prompt: () =>
+            prompt: (prompt) =>
               Stream.unwrap(
-                Effect.map(behaviour(input.cwd), (answer) =>
+                Effect.map(behaviour(input.cwd, prompt), (answer) =>
                   Stream.fromIterable<AgentUpdate>([
                     { _tag: "Message", text: "working" },
                     { _tag: "TurnEnded", stopReason: "end_turn", result: JSON.stringify(answer) },
@@ -408,6 +413,59 @@ describe("TaskRunnerLive", () => {
   })
 })
 
+describe("TaskRunnerLive: a task sent back to the agent", () => {
+  test("the prompt says why; after the agent merges the moved base branch, the diff holds only its work", async () => {
+    const prompts: Array<string> = []
+    const mergeBaseBranchAndPush: Behaviour = (cwd) =>
+      Effect.sync(() => {
+        sh(cwd, "fetch", "-q", FORGE_REMOTE, "main")
+        sh(cwd, "merge", "-q", "-m", "chore: merge main", "FETCH_HEAD")
+        sh(cwd, "push", "-q", FORGE_REMOTE, `HEAD:refs/heads/agent-os/${T(1)}`)
+        return met()
+      })
+    const firstWorkThenRework: Behaviour = (cwd, prompt) => {
+      prompts.push(prompt)
+      return prompt.includes("went back to you")
+        ? mergeBaseBranchAndPush(cwd, prompt)
+        : work(["src/a.ts"])(cwd)
+    }
+    const moveBaseBranchOnTheForge = Effect.sync(() => {
+      const other = join(dir, "other")
+      sh(dir, "clone", "-q", bare, other)
+      execFileSync("sh", ["-c", `echo moved > '${join(other, "README.md")}'`])
+      sh(other, "commit", "-q", "-am", "docs: move main on")
+      sh(other, "push", "-q", "origin", "main")
+    })
+    const exit = await run(firstWorkThenRework, [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        const apply = (change: Parameters<typeof store.apply>[1]) => store.apply(P, change, me)
+        yield* runner.run(P, yield* store.task(P, T(1)))
+        yield* apply({
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: { title: "feat(app): add it", body: "" } },
+        })
+        yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
+        yield* apply({
+          type: "task.rework.needed",
+          payload: { task: T(1), reason: "conflict", details: "README.md" },
+        })
+        yield* moveBaseBranchOnTheForge
+        yield* store.claim(P, T(1), "10 minutes")
+        const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+        return { outcome, task: yield* store.task(P, T(1)) }
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    const { outcome, task } = exit.value.value
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).not.toContain("went back to you")
+    expect(prompts[1]).toContain("This task went back to you (round 1 of 3).")
+    expect(prompts[1]).toContain("merge conflict with main. Files: README.md")
+    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(task.spec.writes).toEqual(["src/" as RepoPath])
+  })
+})
+
 describe("TaskRunnerLive helpers", () => {
   test("isConventional", () => {
     expect(isConventional("feat(api): add login")).toBe(true)
@@ -425,9 +483,56 @@ describe("TaskRunnerLive helpers", () => {
     ).toEqual(["c.ts"])
   })
 
-  test("the prompt names the branch, the footprint and the push command", () => {
-    const text = attemptPrompt({ id: T(1), spec: spec(["src/"]) } as never, `agent-os/${T(1)}`)
+  const workspaceNames = { branch: `agent-os/${T(1)}`, baseBranch: "main" }
+
+  test("the prompt names the branch, the footprint, the push command and the PR title", () => {
+    const text = attemptPrompt(
+      { id: T(1), spec: spec(["src/"]), reworkRounds: 0 } as never,
+      workspaceNames,
+      undefined,
+    )
     expect(text).toContain("Write only these paths: src/.")
     expect(text).toContain(`git push agent-os HEAD:refs/heads/agent-os/${T(1)}`)
+    expect(text).toContain("pullRequestTitle")
+    expect(text).not.toContain("went back to you")
+  })
+
+  test("the prompt of a task sent back says the round, the reason and what to fix", () => {
+    const sentBack = { id: T(1), spec: spec(["src/"]), reworkRounds: 2 } as never
+    const conflict = attemptPrompt(sentBack, workspaceNames, {
+      reason: "conflict",
+      details: "src/a.ts",
+    })
+    expect(conflict).toContain("This task went back to you (round 2 of 3).")
+    expect(conflict).toContain("merge conflict with main. Files: src/a.ts")
+    expect(conflict).toContain('git merge -m "chore: merge main" FETCH_HEAD')
+    const checks = attemptPrompt(sentBack, workspaceNames, {
+      reason: "checks-failed",
+      details: "ci/test",
+    })
+    expect(checks).toContain("Required checks failed on your pull request: ci/test")
+    const review = attemptPrompt(sentBack, workspaceNames, {
+      reason: "changes-requested",
+      details: "rename x",
+    })
+    expect(review).toContain("A reviewer asked for changes on your pull request: rename x")
+  })
+
+  test("lastReworkRequest: the last task.rework.needed of the history, or none", () => {
+    const entry = (change: HistoryEntry["change"]) => ({ change }) as HistoryEntry
+    const verified = entry({
+      type: "task.verified",
+      payload: { task: T(1), pullRequest: { title: "feat: x", body: "" } },
+    })
+    const rework = (details: string) =>
+      entry({
+        type: "task.rework.needed",
+        payload: { task: T(1), reason: "checks-failed", details },
+      })
+    expect(lastReworkRequest([verified])).toBeUndefined()
+    expect(lastReworkRequest([rework("one"), verified, rework("two")])).toEqual({
+      reason: "checks-failed",
+      details: "two",
+    })
   })
 })
