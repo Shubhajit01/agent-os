@@ -332,6 +332,14 @@ const checkPullRequestCalls = (
     gitWithToken(work, secret, "checkout", "-q", "main")
     commitAndPush(work, secret, "c.txt", "main")
 
+    // Gitea allows PRs only once it has seen the first push (the repo is no longer empty).
+    yield* api.getRepo(repo).pipe(
+      Effect.repeat({
+        until: (found) => Option.isSome(found) && !found.value.empty,
+        schedule: Schedule.spaced("500 millis"),
+      }),
+      Effect.timeout("30 seconds"),
+    )
     const before = yield* api.findPullRequestByBranch(repo, { base: "main", branch })
     const text = { title: "feat: add b", body: "did it" }
     const opened = yield* api.openPullRequest(repo, { base: "main", branch, text })
