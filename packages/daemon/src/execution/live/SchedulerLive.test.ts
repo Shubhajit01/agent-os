@@ -30,6 +30,8 @@ type AttemptError = Effect.Error<ReturnType<TaskRunner["Service"]["run"]>>
 
 import { finalChange, makeSchedulerLive, reasonOf } from "./SchedulerLive.ts"
 
+const PULL_REQUEST = { title: "feat: do it", body: "did it" }
+
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const R = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
 const T = (n: number) => `tsk_01ARZ3NDEKTSV4RRFFQ69G5FA${n}` as TaskId
@@ -193,7 +195,10 @@ describe("SchedulerLive", () => {
       ({ scheduler, store, finish }) =>
         Effect.gen(function* () {
           yield* scheduler.claimAndStartReadyTasks(P)
-          yield* finish(T(1), Exit.succeed({ _tag: "Verified", branch: "b", head: "h" }))
+          yield* finish(
+            T(1),
+            Exit.succeed({ _tag: "Verified", branch: "b", head: "h", pullRequest: PULL_REQUEST }),
+          )
           yield* finish(T(2), Exit.succeed({ _tag: "NoChange", reason: "already there" }))
           yield* finish(T(3), Exit.succeed({ _tag: "Failed", reason: "tests fail" }))
           return [yield* statusOf(store, 1), yield* statusOf(store, 2), yield* statusOf(store, 3)]
@@ -284,7 +289,10 @@ describe("SchedulerLive", () => {
           yield* scheduler.wake(P)
           yield* Effect.sleep("50 millis")
           const first = [...started]
-          yield* finish(T(1), Exit.succeed({ _tag: "Verified", branch: "b", head: "h" }))
+          yield* finish(
+            T(1),
+            Exit.succeed({ _tag: "Verified", branch: "b", head: "h", pullRequest: PULL_REQUEST }),
+          )
           yield* Effect.sleep("50 millis")
           return { first, next: [...started] }
         }),

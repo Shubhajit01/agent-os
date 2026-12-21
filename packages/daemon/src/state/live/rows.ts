@@ -3,6 +3,7 @@ import {
   Change,
   Discussion,
   HistoryEntry,
+  PullRequestText,
   Requirement,
   RequirementId,
   RequirementMessage,
@@ -63,6 +64,9 @@ export const RequirementMessageRow = row({
 /** A task's `spec` column. */
 export const SpecColumn = json(TaskSpec)
 
+/** A task's `pull_request_text` column. */
+export const PullRequestTextColumn = json(PullRequestText)
+
 /** `dependsOn` and `pr` are not columns of `tasks`: see `TaskFromRow`. */
 const { dependsOn, pr, ...taskFields } = Task.fields
 const taskColumns = {
@@ -71,6 +75,7 @@ const taskColumns = {
   spec: SpecColumn,
   claimedBy: nullable(taskFields.claimedBy.schema),
   leaseUntil: nullable(LeaseColumn),
+  pullRequestText: nullable(PullRequestTextColumn),
   note: nullable(taskFields.note.schema),
 }
 

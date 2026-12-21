@@ -9,6 +9,7 @@ import {
   RequirementVersion,
   StructuredRequirement,
 } from "./Requirement.ts"
+import { PullRequestText, ReworkReason } from "./Review.ts"
 import { TaskSpec } from "./Task.ts"
 
 /**
@@ -71,7 +72,8 @@ export const Change = Schema.Union([
   /** Back to `planned` and the claim cleared: the lease expired, or the attempt gave up. */
   def("task.released", { task: TaskId, note: Schema.optionalKey(Schema.String) }),
   // Result
-  def("task.verified", { task: TaskId }),
+  /** Stores the PR text that the Reconciler opens the PR with. */
+  def("task.verified", { task: TaskId, pullRequest: PullRequestText }),
   /** Sets `pr_number` and `pr_url`; status `in_review`. Found again by branch after a crash. */
   def("pr.linked", { task: TaskId, pr: Schema.Int, url: Schema.String }),
   def("task.done", {
@@ -82,6 +84,11 @@ export const Change = Schema.Union([
     ]),
   }),
   def("task.failed", { task: TaskId, note: Schema.String }),
+  /**
+   * The Reconciler sends the task back to the agent: `in_review` to `planned`. The PR and the
+   * branch stay; the next attempt resumes the branch. At most `MAX_REWORK_ROUNDS` times.
+   */
+  def("task.rework.needed", { task: TaskId, reason: ReworkReason, details: Schema.String }),
   /**
    * A change to a requirement (now: a new requirement) drops this task (slice 8, clean up and
    * adjust the DAG). Applied to each task of the

@@ -40,6 +40,22 @@ describe("SettingsSqlite", () => {
     expect(result.get).toEqual(result.set)
   })
 
+  test("review.merge takes plain text or JSON; a value not in the list is refused", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        const manual = yield* s.set("review.merge", "manual")
+        const auto = yield* s.set("review.merge", '"auto"')
+        const other = yield* failure(s.set("review.merge", "sometimes"))
+        return { manual: manual["review.merge"], auto: auto["review.merge"], other }
+      }),
+    )
+    expect(result).toMatchObject({
+      manual: "manual",
+      auto: "auto",
+      other: { _tag: "InvalidSetting", key: "review.merge" },
+    })
+  })
+
   test("a value below the minimum, not a whole number, or not a number is refused", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {

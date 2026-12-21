@@ -84,6 +84,7 @@ const met = (outcome: RunOutcome["outcome"] = "changed"): RunOutcome => ({
   outcome,
   summary: "did it",
   criteria: [{ text: "works", met: true, evidence: "tested" }],
+  pullRequestTitle: "feat: do it",
 })
 
 /** Write files, commit with `message`, and push unless `push` is false. */
@@ -288,13 +289,17 @@ describe("TaskRunnerLive", () => {
       _tag: "Verified",
       branch: `agent-os/${T(1)}`,
       head: sh(bare, "rev-parse", `agent-os/${T(1)}`),
+      pullRequest: {
+        title: "feat: do it",
+        body: "did it\n\nAcceptance criteria:\n- [x] works: tested",
+      },
     })
     expect(task.status).toBe("running")
     expect(exit.value.log.map((u) => u._tag)).toEqual(["Message", "TurnEnded"])
     expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
   })
 
-  test("the checks: not pushed, not committed, a bad message, a criterion not met, a give-up", async () => {
+  test("the checks: not pushed, not committed, a bad message, a criterion not met, no or a bad PR title, a give-up", async () => {
     expect(await outcomeOf(work(["src/a.ts"], { push: false }))).toMatchObject({
       _tag: "Failed",
       reason: expect.stringContaining("on the forge is missing"),
@@ -307,6 +312,16 @@ describe("TaskRunnerLive", () => {
       reason: expect.stringContaining("not committed"),
     })
     // The forge keeps the branch of the call before: this attempt resumes it.
+    const noTitle: Behaviour = (cwd) =>
+      Effect.map(work(["src/e.ts"])(cwd), ({ pullRequestTitle: _, ...answer }) => answer)
+    expect(await outcomeOf(noTitle)).toMatchObject({
+      reason: "the answer has no pull request title",
+    })
+    const badTitle: Behaviour = (cwd) =>
+      Effect.map(work(["src/f.ts"])(cwd), (answer) => ({ ...answer, pullRequestTitle: "stuff" }))
+    expect(await outcomeOf(badTitle)).toMatchObject({
+      reason: "the pull request title is not Conventional Commits: stuff",
+    })
     expect(await outcomeOf(work(["src/c.ts"], { message: "added stuff" }))).toMatchObject({
       reason: expect.stringContaining("not Conventional Commits: added stuff"),
     })

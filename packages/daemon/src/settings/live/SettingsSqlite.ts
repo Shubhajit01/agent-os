@@ -8,9 +8,18 @@ import { Settings } from "../Settings.ts"
 /** The `settings` table: one row per key that the user set; `value` is JSON. */
 export const SettingRow = row({ key: SettingKey, value: Schema.String })
 
-/** The value from the command line, as JSON (`3`, not `"3"`), then the key's own schema. */
+/** The text from the command line as JSON (`3` is a number), or as plain text if it is not JSON. */
+const jsonOrPlainText = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}
+
+/** The value from the command line with the key's own schema; `auto` needs no quotes. */
 const decodeValue = (key: SettingKey, raw: string) =>
-  Schema.decodeEffect(Schema.fromJsonString(DeviceSettings.fields[key]))(raw.trim()).pipe(
+  Schema.decodeUnknownEffect(DeviceSettings.fields[key])(jsonOrPlainText(raw.trim())).pipe(
     Effect.mapError((e) => new InvalidSetting({ key, reason: e.message })),
   )
 

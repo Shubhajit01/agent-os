@@ -37,7 +37,7 @@ export const reasonOf = (error: unknown): string => {
 export const finalChange = (task: TaskId, outcome: AttemptOutcome): Change => {
   switch (outcome._tag) {
     case "Verified":
-      return { type: "task.verified", payload: { task } }
+      return { type: "task.verified", payload: { task, pullRequest: outcome.pullRequest } }
     case "NoChange":
       return {
         type: "task.done",

@@ -15,6 +15,8 @@ import {
   ProjectRunState,
 } from "./SchedulerMachines.ts"
 
+const PULL_REQUEST = { title: "feat: do it", body: "did it" }
+
 const PROJECT = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const TASK = "tsk_01ARZ3NDEKTSV4RRFFQ69G5FA1" as TaskId
 const claimedTask = (attempts: number) => ({ id: TASK, attempts }) as Task
@@ -147,8 +149,13 @@ describe("project run machine", () => {
 
 describe("attempt machine", () => {
   test("a turn that ends applies its final change and starts the next pass now", async () => {
-    const ended = await runToEnd(1, Effect.succeed({ _tag: "Verified", branch: "b", head: "h" }))
-    expect(ended.applied).toEqual([{ type: "task.verified", payload: { task: TASK } }])
+    const ended = await runToEnd(
+      1,
+      Effect.succeed({ _tag: "Verified", branch: "b", head: "h", pullRequest: PULL_REQUEST }),
+    )
+    expect(ended.applied).toEqual([
+      { type: "task.verified", payload: { task: TASK, pullRequest: PULL_REQUEST } },
+    ])
     expect(ended.toParent).toEqual(["AttemptEnded(startReadyTasksNow: true)"])
   })
 
