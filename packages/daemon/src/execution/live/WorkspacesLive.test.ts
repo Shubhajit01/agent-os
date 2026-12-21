@@ -131,6 +131,7 @@ describe("WorkspacesLive", () => {
     expect(ws.path).toBe(join(home, WORK_DIR, P, T))
     expect(ws.branch).toBe(taskBranch(T))
     expect(ws.base).toBe(main)
+    expect(ws.baseBranch).toBe("main")
     expect(sh(ws.path, "rev-parse", "HEAD")).toBe(main)
     expect(sh(ws.path, "branch", "--show-current")).toBe(`agent-os/${T}`)
     expect(sh(clone, "status", "--porcelain")).toBe(status)
