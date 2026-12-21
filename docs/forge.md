@@ -36,7 +36,8 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 - Every secret is `Redacted` in every type, so logs and errors print `<redacted>`.
 - A secret never goes into the Core state, logs, the `forge` row, the forge, a plain CLI flag, or a
   command argument (the local token is read from `docker exec` stdout).
-- Least privilege: tokens get only `write:repository`, `read:user`.
+- Least privilege: tokens get only `write:repository` and `write:user`. Gitea needs `write:user` to make a repo
+  (`POST /user/repos`).
 - HTTP calls keep `Authorization` in Effect's redacted header names.
 - `forge disconnect` removes the token from the store.
 

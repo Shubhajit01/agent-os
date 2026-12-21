@@ -208,7 +208,7 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
     expect(done.filter((c) => c.includes("user create"))).toHaveLength(1)
     const gen = done.filter((c) => c.includes("generate-access-token"))
     expect(gen).toHaveLength(2)
-    expect(gen[0]).toContain("--scopes write:repository,read:user")
+    expect(gen[0]).toContain("--scopes write:repository,write:user")
     expect(gen[0]).toContain(`exec ${CONTAINER_NAME} gitea admin user`)
     // The token is never a command argument.
     expect(done.join("\n")).not.toContain(TOKEN)
@@ -277,49 +277,19 @@ const commitAndPush = (cwd: string, token: string, file: string, branch: string)
 }
 
 /**
- * Makes the repo `agent-os/app` with a token of its own that may create repos
- * (`write:user`), because the token of `issueToken` has only `write:repository`.
- */
-const createRepoAsAdmin = async (containerName: string, url: string) => {
-  const made = Bun.spawnSync([
-    "docker",
-    "exec",
-    containerName,
-    "gitea",
-    "admin",
-    "user",
-    "generate-access-token",
-    "--username",
-    "agent-os",
-    "--token-name",
-    "test-repo-maker",
-    "--scopes",
-    "write:user,write:repository",
-    "--raw",
-  ])
-  const adminToken = made.stdout.toString().trim()
-  const response = await fetch(`${url}/api/v1/user/repos`, {
-    method: "POST",
-    headers: { authorization: `token ${adminToken}`, "content-type": "application/json" },
-    body: JSON.stringify({ name: "app", private: true, default_branch: "main" }),
-  })
-  if (!response.ok) throw new Error(`create repo: HTTP ${response.status}`)
-  const repo = (await response.json()) as { clone_url: string }
-  return { ref: { owner: "agent-os", name: "app" }, cloneUrl: repo.clone_url }
-}
-
-/**
- * The PR calls of `GiteaForgeApiLive` against a real Gitea: a branch with a slash in its name,
+ * The calls of `GiteaForgeApiLive` against a real Gitea, with the token of `issueToken`: make
+ * the repo (`TOKEN_SCOPES` must allow it), then the PR calls: a branch with a slash in its name,
  * open, find, behind the base, rebase on the forge, squash merge with branch delete.
  */
-const checkPullRequestCalls = (
-  containerName: string,
-  url: string,
-  token: Redacted.Redacted<string>,
-) =>
+const checkRepoAndPullRequestCalls = (url: string, token: Redacted.Redacted<string>) =>
   Effect.gen(function* () {
     const api = yield* ForgeApi
-    const forgeRepo = yield* Effect.promise(() => createRepoAsAdmin(containerName, url))
+    const forgeRepo = yield* api.createRepo({
+      name: "app",
+      description: "",
+      private: true,
+      defaultBranch: "main",
+    })
     const repo = forgeRepo.ref
     const work = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "agent-os-pr-")))
     const secret = Redacted.value(token)
@@ -417,7 +387,7 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
                 headers: { authorization: `token ${Redacted.value(token)}` },
               }).then((r) => r.json() as Promise<{ login: string }>),
             )
-            const pullRequestCalls = yield* checkPullRequestCalls(name, url, token)
+            const pullRequestCalls = yield* checkRepoAndPullRequestCalls(url, token)
             yield* c.stop
             return { login: login.login, state: yield* c.state, pullRequestCalls }
           }).pipe(
