@@ -1,7 +1,20 @@
+import type {
+  LatestReview,
+  PullRequestState,
+  PullRequestText,
+  RequiredCheck,
+  TaskPr,
+} from "@agent-os/domain"
 import type { Gitea } from "@agent-os/gitea-client"
 import { Duration, Effect, Layer, Option } from "effect"
 import { HttpClient } from "effect/http"
-import { ForgeApi, ForgeApiError, type ForgeRepo } from "../ForgeApi.ts"
+import {
+  ForgeApi,
+  ForgeApiError,
+  type ForgeRepo,
+  type PullRequestFactsFromForge,
+  type RepoRef,
+} from "../ForgeApi.ts"
 import { ForgeConnectionStore, savedConnection } from "../ForgeConnectionStore.ts"
 import { giteaClient, giteaFailure } from "./Gitea.ts"
 
@@ -26,7 +39,7 @@ export const toForgeApiError = (operation: string, e: unknown): ForgeApiError =>
       // Only a status the client names for the operation has its own words.
       const text = refused
         ? "the forge refused the token"
-        : f.documented && f.status === 409
+        : f.documented && f.status === 409 && operation === "createRepo"
           ? "a repo with this name exists"
           : f.documented && f.status === 422
             ? "the forge refused the input (for example a name it does not allow)"
@@ -68,6 +81,122 @@ export const toForgeRepo = (
   })
 }
 
+const missingField = (operation: string, field: string) =>
+  new ForgeApiError({ operation, reason: `Gitea left out ${field}`, retryable: false })
+
+/** Our `TaskPr` (number and page) from Gitea's `PullRequest`. */
+export const toPullRequestLink = (
+  operation: string,
+  pr: Gitea.PullRequest,
+): Effect.Effect<TaskPr, ForgeApiError> =>
+  pr.number === undefined || pr.html_url === undefined
+    ? Effect.fail(missingField(operation, "the PR number or page"))
+    : Effect.succeed({ number: pr.number, url: pr.html_url })
+
+export const pullRequestStateOf = (pr: Gitea.PullRequest): PullRequestState =>
+  pr.merged === true ? "merged" : pr.state === "closed" ? "closed" : "open"
+
+/** A Gitea status check context pattern (`*` matches any text) as a test of a context. */
+const contextPatternTest = (pattern: string) => {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")
+  const expression = new RegExp(`^${escaped}$`)
+  return (context: string) => expression.test(context)
+}
+
+type CommitStatusState = NonNullable<Gitea.CommitStatus["status"]>
+
+const checkStateOf = (status: CommitStatusState): RequiredCheck["state"] => {
+  switch (status) {
+    case "success":
+    case "skipped":
+      return "success"
+    case "pending":
+      return "pending"
+    case "error":
+    case "failure":
+    case "warning":
+      return "failure"
+  }
+}
+
+/**
+ * The required checks of a base branch (its status check context patterns) on a head commit.
+ * A pattern with no status yet is `pending`; with several statuses, a failure wins, then pending.
+ * `warning` counts as a failure: the Reconciler merges only on a clean result.
+ */
+export const requiredChecksOf = (
+  contextPatterns: ReadonlyArray<string>,
+  statuses: ReadonlyArray<Gitea.CommitStatus>,
+): ReadonlyArray<RequiredCheck> =>
+  contextPatterns.map((pattern) => {
+    const matchesPattern = contextPatternTest(pattern)
+    const states = statuses
+      .filter((status) => status.context !== undefined && matchesPattern(status.context))
+      .map((status) => checkStateOf(status.status ?? "pending"))
+    const state = states.includes("failure")
+      ? "failure"
+      : states.length === 0 || states.includes("pending")
+        ? "pending"
+        : "success"
+    return { name: pattern, state }
+  })
+
+const verdictOf = (state: Gitea.PullReview["state"]): LatestReview["verdict"] | undefined => {
+  switch (state) {
+    case "APPROVED":
+      return "approved"
+    case "REQUEST_CHANGES":
+      return "changes-requested"
+    case "COMMENT":
+      return "commented"
+    default:
+      return undefined
+  }
+}
+
+/**
+ * The review that counts for each reviewer: the last approval or request for changes, else the
+ * last comment. A dismissed review does not count. `comments` are the review text only; the
+ * Layer adds the line comments of a request for changes.
+ */
+export const latestReviewsOf = (
+  reviews: ReadonlyArray<Gitea.PullReview>,
+): ReadonlyArray<LatestReview & { readonly reviewId: number }> => {
+  const latestByReviewer = new Map<string, LatestReview & { readonly reviewId: number }>()
+  for (const review of reviews) {
+    const reviewer = review.user?.login
+    const verdict = verdictOf(review.state)
+    if (reviewer === undefined || verdict === undefined || review.dismissed === true) continue
+    const earlier = latestByReviewer.get(reviewer)
+    if (verdict === "commented" && earlier !== undefined && earlier.verdict !== "commented") {
+      continue
+    }
+    latestByReviewer.set(reviewer, {
+      reviewer,
+      verdict,
+      comments: review.body === undefined || review.body === "" ? [] : [review.body],
+      reviewId: review.id ?? 0,
+    })
+  }
+  return [...latestByReviewer.values()]
+}
+
+/** Gitea's merge options for a squash merge that deletes the branch. */
+export const squashMergeOptions = (
+  expectedHead: string,
+  text: PullRequestText,
+): Gitea.MergePullRequestOption => ({
+  do: "squash",
+  merge_title_field: text.title,
+  merge_message_field: text.body,
+  head_commit_id: expectedHead,
+  delete_branch_after_merge: true,
+})
+
+/** A line comment of a review, with its file, for the agent's prompt. */
+export const reviewCommentText = (comment: Gitea.PullReviewComment) =>
+  comment.path === undefined ? (comment.body ?? "") : `${comment.path}: ${comment.body ?? ""}`
+
 /**
  * `ForgeApi` for Gitea, on the generated client (`@agent-os/gitea-client`) over Effect's
  * `HttpClient`. Each call reads the saved connection (`ForgeConnectionStore.get`): the URL, and
@@ -76,6 +205,8 @@ export const toForgeRepo = (
  *
  * Slice 3: `getRepo` (`repoGet`; 404 is `None`), `createRepo` (`createCurrentUserRepo`, no
  * auto-init, so the first push sets the content), `gitAuth` (token user and token).
+ * Slice 7: the PR calls of the `Reconciler`. The required checks come from the base branch's
+ * effective protection (`repoGetBranch`), so a branch with no protection has none.
  */
 export const GiteaForgeApiLive = Layer.effect(
   ForgeApi,
@@ -104,6 +235,117 @@ export const GiteaForgeApiLive = Layer.effect(
         Effect.mapError((e) => toForgeApiError(operation, e)),
       )
 
+    const isNotFound = (e: unknown) =>
+      typeof e === "object" && e !== null && "_tag" in e && e._tag === "404"
+
+    /** The value, or `None` when the forge answers 404. */
+    const noneWhenNotFound = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(
+        Effect.asSome,
+        Effect.catchIf(isNotFound, () => Effect.succeedNone),
+      )
+
+    const findBranch = (gitea: Gitea.GiteaClient, repo: RepoRef, branch: string) =>
+      call(
+        "readPullRequestFacts",
+        noneWhenNotFound(gitea.repoGetBranch(repo.owner, repo.name, branch, undefined)),
+      )
+
+    const readRequiredChecks = (
+      gitea: Gitea.GiteaClient,
+      repo: RepoRef,
+      baseBranch: Gitea.Branch,
+      headCommit: string,
+    ) =>
+      Effect.gen(function* () {
+        const contextPatterns =
+          baseBranch.enable_status_check === true ? (baseBranch.status_check_contexts ?? []) : []
+        if (contextPatterns.length === 0) return []
+        const combined = yield* call(
+          "readPullRequestFacts",
+          gitea.repoGetCombinedStatusByRef(repo.owner, repo.name, headCommit, undefined),
+        )
+        return requiredChecksOf(contextPatterns, combined.statuses ?? [])
+      })
+
+    const readLatestReviews = (gitea: Gitea.GiteaClient, repo: RepoRef, number: number) =>
+      Effect.gen(function* () {
+        const reviews = yield* call(
+          "readPullRequestFacts",
+          gitea.repoListPullReviews(repo.owner, repo.name, number, undefined),
+        )
+        return yield* Effect.forEach(latestReviewsOf(reviews), ({ reviewId, ...review }) =>
+          review.verdict !== "changes-requested"
+            ? Effect.succeed(review)
+            : Effect.map(
+                call(
+                  "readPullRequestFacts",
+                  gitea.repoGetPullReviewComments(
+                    repo.owner,
+                    repo.name,
+                    number,
+                    reviewId,
+                    undefined,
+                  ),
+                ),
+                (lineComments) => ({
+                  ...review,
+                  comments: [...review.comments, ...lineComments.map(reviewCommentText)],
+                }),
+              ),
+        )
+      })
+
+    const readPullRequest = (gitea: Gitea.GiteaClient, repo: RepoRef, number: number) =>
+      call(
+        "readPullRequestFacts",
+        gitea.repoGetPullRequest(repo.owner, repo.name, number, undefined),
+      )
+
+    const readPullRequestFacts = (
+      repo: RepoRef,
+      pullRequest: { readonly number: number; readonly branch: string },
+    ) =>
+      Effect.gen(function* () {
+        const gitea = yield* client
+        const pr = yield* readPullRequest(gitea, repo, pullRequest.number)
+        const pullRequestHead = pr.head?.sha
+        const baseBranchName = pr.base?.ref
+        if (pullRequestHead === undefined || baseBranchName === undefined) {
+          return yield* missingField("readPullRequestFacts", "the PR head or base")
+        }
+        const branch = yield* findBranch(gitea, repo, pullRequest.branch)
+        const state = pullRequestStateOf(pr)
+        const facts: PullRequestFactsFromForge = {
+          number: pullRequest.number,
+          state,
+          ...(pr.merge_commit_sha === undefined || state !== "merged"
+            ? {}
+            : { mergeCommit: pr.merge_commit_sha }),
+          pullRequestHead,
+          branchHead: Option.match(branch, {
+            onNone: () => pullRequestHead,
+            onSome: (found) => found.commit?.id ?? pullRequestHead,
+          }),
+          mergesWithoutConflict: pr.mergeable ?? false,
+          behindBaseBranch: false,
+          requiredChecks: [],
+          latestReviews: [],
+        }
+        if (state !== "open") return facts
+        const baseBranch = yield* findBranch(gitea, repo, baseBranchName)
+        if (Option.isNone(baseBranch)) {
+          return yield* missingField("readPullRequestFacts", `the base branch ${baseBranchName}`)
+        }
+        const baseHead = baseBranch.value.commit?.id
+        return {
+          ...facts,
+          behindBaseBranch: baseHead !== undefined && pr.merge_base !== baseHead,
+          requiredChecks: yield* readRequiredChecks(gitea, repo, baseBranch.value, pullRequestHead),
+          latestReviews: yield* readLatestReviews(gitea, repo, pullRequest.number),
+        }
+      })
+
     return ForgeApi.of({
       provider: "gitea",
 
@@ -112,13 +354,7 @@ export const GiteaForgeApiLive = Layer.effect(
           const gitea = yield* client
           const found = yield* call(
             "getRepo",
-            gitea.repoGet(repo.owner, repo.name, undefined).pipe(
-              Effect.asSome,
-              Effect.catchIf(
-                (e) => typeof e === "object" && e !== null && "_tag" in e && e._tag === "404",
-                () => Effect.succeedNone,
-              ),
-            ),
+            noneWhenNotFound(gitea.repoGet(repo.owner, repo.name, undefined)),
           )
           if (Option.isNone(found)) return Option.none()
           return Option.some(yield* toForgeRepo("getRepo", found.value))
@@ -143,6 +379,55 @@ export const GiteaForgeApiLive = Layer.effect(
         }),
 
       gitAuth: Effect.map(saved, (s) => ({ username: s.connection.user, password: s.token })),
+
+      findPullRequestByBranch: (repo, { base, branch }) =>
+        Effect.gen(function* () {
+          const gitea = yield* client
+          const found = yield* call(
+            "findPullRequestByBranch",
+            noneWhenNotFound(
+              gitea.repoGetPullRequestByBaseHead(repo.owner, repo.name, base, branch, undefined),
+            ),
+          )
+          if (Option.isNone(found)) return Option.none()
+          return Option.some(yield* toPullRequestLink("findPullRequestByBranch", found.value))
+        }),
+
+      openPullRequest: (repo, { base, branch, text }) =>
+        Effect.gen(function* () {
+          const gitea = yield* client
+          const opened = yield* call(
+            "openPullRequest",
+            gitea.repoCreatePullRequest(repo.owner, repo.name, {
+              payload: { base, head: branch, title: text.title, body: text.body },
+            }),
+          )
+          return yield* toPullRequestLink("openPullRequest", opened)
+        }),
+
+      readPullRequestFacts,
+
+      squashMergePullRequest: (repo, { number, expectedHead, text }) =>
+        Effect.gen(function* () {
+          const gitea = yield* client
+          yield* call(
+            "squashMergePullRequest",
+            gitea.repoMergePullRequest(repo.owner, repo.name, number, {
+              payload: squashMergeOptions(expectedHead, text),
+            }),
+          )
+        }),
+
+      rebasePullRequestBranchOnBase: (repo, number) =>
+        Effect.gen(function* () {
+          const gitea = yield* client
+          yield* call(
+            "rebasePullRequestBranchOnBase",
+            gitea.repoUpdatePullRequest(repo.owner, repo.name, number, {
+              params: { style: "rebase" },
+            }),
+          )
+        }),
     })
   }),
 )

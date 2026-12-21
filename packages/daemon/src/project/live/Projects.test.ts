@@ -89,6 +89,11 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
             return r
           }),
     gitAuth: Effect.succeed({ username: "agent-os", password: Redacted.make("t") }),
+    findPullRequestByBranch: () => Effect.die("unused"),
+    openPullRequest: () => Effect.die("unused"),
+    readPullRequestFacts: () => Effect.die("unused"),
+    squashMergePullRequest: () => Effect.die("unused"),
+    rebasePullRequestBranchOnBase: () => Effect.die("unused"),
   })
 
   const connections = Layer.succeed(ForgeConnectionStore, {

@@ -3,7 +3,7 @@
 Connect this device to a forge (local Gitea first) and talk to it.
 
 - `ForgeConnector`: set up, status, disconnect, start on daemon start.
-- Ports: `ForgeConnectionStore` (`forge` table + token), `ForgeHealthCheck` (HTTP), `LocalForgeContainer` (docker), `ForgeApi` (repos: `GiteaForgeApiLive`; PRs in slice 6). The forge holds code and PRs only.
+- Ports: `ForgeConnectionStore` (`forge` table + token), `ForgeHealthCheck` (HTTP), `LocalForgeContainer` (docker), `ForgeApi` (repos and PRs: `GiteaForgeApiLive`; `forgeApiFake` in `testing/` for tests). The forge holds code and PRs only.
 - `ForgeHandlers.ts`: handlers for `forge.*` RPCs.
 
 - Docs: [docs/forge.md](../../../../docs/forge.md).

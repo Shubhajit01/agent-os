@@ -247,7 +247,7 @@ sequenceDiagram
 - Gitea HTTP calls: `@agent-os/gitea-client`, a typed client that `@effect/openapi-generator`
   makes from Gitea's own OpenAPI file for the pinned version, on Effect `HttpClient` and
   `Schema`. Only the operations we call are generated (`packages/gitea-client/scripts/generate.ts`);
-  `ForgeApi` uses it for `repoGet` and `createCurrentUserRepo`. `gitea-js` was not chosen: its last release
+  `ForgeApi` uses it for `repoGet` and `createCurrentUserRepo`, and for the PR calls of the `Reconciler` (`repoGetPullRequestByBaseHead`, `repoCreatePullRequest`, `repoGetPullRequest`, `repoGetBranch`, `repoGetCombinedStatusByRef`, `repoListPullReviews`, `repoGetPullReviewComments`, `repoMergePullRequest`, `repoUpdatePullRequest`). `gitea-js` was not chosen: its last release
   (January 2025) matches Gitea 1.23, and it is Promise-based, so no Effect errors or Schema.
 - Docker: the `docker` CLI through Effect `ChildProcessSpawner`. It follows the user's Docker
   context (Docker Desktop, Colima, OrbStack) with no setup. The other choice is the Engine API
