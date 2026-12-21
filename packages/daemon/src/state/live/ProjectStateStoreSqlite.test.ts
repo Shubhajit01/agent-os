@@ -39,6 +39,8 @@ import { ProjectStateStoreSqlite } from "./ProjectStateStoreSqlite.ts"
 import { TABLES } from "./rows.ts"
 import { makeStateDatabaseSqlite, STATE_FILE } from "./StateDatabaseSqlite.ts"
 
+const PULL_REQUEST = { title: "feat: do it", body: "did it" }
+
 let base: string
 let home: string
 beforeEach(async () => {
@@ -354,7 +356,10 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
         const ready1 = (yield* s.readyTasks(P)).map((t) => t.id)
         const claimed = yield* s.claim(P, T(1), "10 minutes")
         const again = yield* failure(s.claim(P, T(1), "10 minutes"))
-        yield* apply(s, { type: "task.verified", payload: { task: T(1) } })
+        yield* apply(s, {
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: PULL_REQUEST },
+        })
         yield* apply(s, {
           type: "pr.linked",
           payload: { task: T(1), pr: 12, url: "http://forge/pulls/12" },
@@ -383,12 +388,63 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result.inReview).toMatchObject({
       status: "in_review",
       pr: { number: 12, url: "http://forge/pulls/12" },
+      pullRequestText: PULL_REQUEST,
+      reworkRounds: 0,
     })
     expect(result.inReview.claimedBy).toBeUndefined()
     expect(result.ready2).toEqual([T(2)])
     expect(result.planned).toBe("planned")
     expect(result.done.status).toBe("done")
     expect(result.t2).toMatchObject({ status: "done", note: "already there", dependsOn: [T(1)] })
+  })
+
+  test("task.rework.needed: back to planned with the PR kept, at most MAX_REWORK_ROUNDS times", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1, [])
+        const notInReview = yield* failure(
+          apply(s, {
+            type: "task.rework.needed",
+            payload: { task: T(1), reason: "conflict", details: "src/a.ts" },
+          }),
+        )
+        const sendBack = Effect.gen(function* () {
+          yield* s.claim(P, T(1), "10 minutes")
+          yield* apply(s, {
+            type: "task.verified",
+            payload: { task: T(1), pullRequest: PULL_REQUEST },
+          })
+          yield* apply(s, {
+            type: "pr.linked",
+            payload: { task: T(1), pr: 12, url: "http://forge/pulls/12" },
+          })
+          yield* apply(s, {
+            type: "task.rework.needed",
+            payload: { task: T(1), reason: "checks-failed", details: "test" },
+          })
+        })
+        yield* sendBack
+        const sentBackOnce = yield* s.task(P, T(1))
+        const readyAgain = (yield* s.readyTasks(P)).map((t) => t.id)
+        yield* sendBack
+        yield* sendBack
+        const fourthTime = yield* failure(sendBack)
+        return { notInReview, sentBackOnce, readyAgain, fourthTime }
+      }),
+    )
+    expect(result.notInReview).toMatchObject({ _tag: "InvalidChange" })
+    expect(result.sentBackOnce).toMatchObject({
+      status: "planned",
+      pr: { number: 12 },
+      reworkRounds: 1,
+      note: "checks-failed: test",
+    })
+    expect(result.sentBackOnce.claimedBy).toBeUndefined()
+    expect(result.readyAgain).toEqual([T(1)])
+    expect(result.fourthTime).toMatchObject({
+      _tag: "InvalidChange",
+      reason: expect.stringContaining("went back to the agent 3 times"),
+    })
   })
 
   test("claim: TaskNotFound, and TaskNotClaimable for a task that is not ready", async () => {
@@ -450,7 +506,10 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
         const first = (yield* s.readyTasks(P)).map((t) => t.id)
         yield* s.claim(P, T(1), "10 minutes")
         const held = yield* failure(s.claim(P, T(2), "10 minutes"))
-        yield* apply(s, { type: "task.verified", payload: { task: T(1) } })
+        yield* apply(s, {
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: PULL_REQUEST },
+        })
         yield* apply(s, { type: "pr.linked", payload: { task: T(1), pr: 1, url: "u" } })
         const inReview = (yield* s.readyTasks(P)).map((t) => t.id)
         yield* apply(s, {
@@ -492,7 +551,10 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
         })
         const grown = yield* s.task(P, T(1))
         yield* s.heartbeat(P, T(1), "1 minute")
-        yield* apply(s, { type: "task.verified", payload: { task: T(1) } })
+        yield* apply(s, {
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: PULL_REQUEST },
+        })
         return { notClaimed, early, oldAttempt, running, grown, end: yield* s.task(P, T(1)) }
       }),
     )

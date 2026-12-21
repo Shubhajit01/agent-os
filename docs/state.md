@@ -70,7 +70,7 @@ add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateS
 
 - `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured` (JSON), `locked_at`.
 - `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`), `text`, `at`. The refinement chat.
-- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `note`.
+- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `note`.
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.derive`.
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`, `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers refuse UPDATE and DELETE. Only `ProjectRegistry.forget` deletes rows, for the whole project in one transaction. `history` is a record for people, not a source of state.
@@ -103,7 +103,7 @@ Migrations run when the daemon starts. Before a migration, the store copies the 
 | Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                                                                                        |
 | Planning    | `task.planned`, `task.edge.added`                                                                                                                                          |
 | Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note) |
-| Result      | `task.verified`, `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`                                                                  |
+| Result      | `task.verified` (PR title and body), `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`, `task.rework.needed` (back to planned)      |
 | Change      | `task.discarded`                                                                                                                                                           |
 
 The execution, result and change groups are in the schema and the store. No use case applies them yet.
@@ -122,6 +122,7 @@ stateDiagram-v2
   running --> done: task.done (no change)
   running --> failed: task.failed
   in_review --> done: task.done (merged)
+  in_review --> planned: task.rework.needed
   planned --> discarded: task.discarded
   done --> [*]
   failed --> [*]

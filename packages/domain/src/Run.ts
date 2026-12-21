@@ -13,6 +13,11 @@ export const RunOutcome = Schema.Struct({
   criteria: Schema.Array(
     Schema.Struct({ text: Schema.String, met: Schema.Boolean, evidence: Schema.String }),
   ),
+  /**
+   * The title of the task's PR, as a Conventional Commits subject. Needed when `outcome` is
+   * `changed`: the runner fails the attempt without it.
+   */
+  pullRequestTitle: Schema.optionalKey(Schema.NonEmptyString),
 })
 export type RunOutcome = typeof RunOutcome.Type
 

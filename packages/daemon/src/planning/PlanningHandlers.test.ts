@@ -40,6 +40,7 @@ const task: Task = {
   },
   status: "planned",
   attempts: 0,
+  reworkRounds: 0,
 }
 
 /** The projects that the handlers woke the scheduler for. */

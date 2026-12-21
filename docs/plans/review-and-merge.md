@@ -22,7 +22,7 @@ has no PR calls.
 | none                                    |                   | PRs open, merge, and dependents start on their own                   |
 | `agent-os tasks`                        | `task.list`       | Adds the PR link and, for `in_review`, the M checks that do not pass |
 | `agent-os settings set review.merge …`  | `settings.set`    | `auto` (default) or `manual` (a person merges in the forge)          |
-| `agent-os scheduler pause`              | `scheduler.pause` | Also stops merges (opening PRs and seeing merges go on)              |
+| `agent-os scheduler pause`              | `scheduler.pause` | Also stops the review machine: no PR opens, no merge                 |
 | Forge web UI: "Request changes" on a PR |                   | M5 fails: the task goes back to the agent with the review comments   |
 
 ## Decisions (proposed, for the owner)
@@ -181,18 +181,21 @@ Gitea operations to add to `gitea-client` (`scripts/generate.ts`): `repoGetPullR
 
 ## PR split
 
-| #   | PR                                                                                      | Depends on |
-| --- | --------------------------------------------------------------------------------------- | ---------- |
-| 1   | Interfaces: domain changes and schemas, `ForgeApi` methods, `Reconciler`, settings keys | plan       |
-| 2   | `mergeProblems` in `domain` with fast-check tests                                       | 1          |
-| 3   | Store: migration 7, `task.rework.needed`, PR text on `task.verified`                    | 1          |
-| 4   | Gitea: generate the operations, `ForgeApiGitea` PR calls, the fake forge                | 1          |
-| 5   | `TaskRunner`: `pullRequestTitle` check, rework prompt                                   | 1          |
-| 6   | `ReconcilerLive` and the review machine (child of the project run machine)              | 2, 3, 4    |
-| 7   | Wiring, `tasks` shows the PR and the failed checks, e2e with Gitea in Docker            | 5, 6       |
-| 8   | Docs: move this plan into a KB page and delete the plan                                 | 7          |
+| #   | PR                                                                                                                    | Depends on |
+| --- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1   | Interfaces: domain schemas (`Review.ts`), the changes, settings keys, `Reconciler`; Store migration 7; PR title check | plan       |
+| 2   | `mergeProblems` in `domain` with fast-check tests                                                                     | 1          |
+| 3   | Gitea: generate the operations, `ForgeApi` PR methods in `ForgeApiGitea` and the fake forge                           | 1          |
+| 4   | `TaskRunner`: the rework reason and details in the prompt                                                             | 1          |
+| 5   | `ReconcilerLive` and the review machine (child of the project run machine)                                            | 2, 3       |
+| 6   | Wiring, `tasks` shows the PR and the failed checks, e2e with Gitea in Docker                                          | 4, 5       |
+| 7   | Docs: move this plan into a KB page and delete the plan                                                               | 6          |
 
-PRs 2 to 5 can go in parallel.
+The Store must apply each change of the `Change` union, so the Store part goes with the
+interfaces (as in slice 6b). The `ForgeApi` methods come with their Gitea calls (PR 3): a live
+Layer has no stubs.
+
+PRs 2 to 4 can go in parallel.
 
 ## Crash windows
 

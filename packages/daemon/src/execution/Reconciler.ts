@@ -1,27 +1,40 @@
 import type { ProjectId } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { ForgeApiError } from "../forge/index.ts"
-import type { ChangeError } from "../state/index.ts"
+import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
+import type { ChangeError, StateError } from "../state/index.ts"
 
+/** What one `reconcile` did, for the log and the tests. */
 export interface ReconcileReport {
-  /** Verified tasks with no PR that now have one (opened, or found by branch). */
+  /** Verified tasks that now have a PR (opened, or found by branch): `pr.linked`. */
   readonly linkedPullRequests: number
-  /** Merged PRs applied as `task.done` (journey step 9). */
+  /** Mergeable PRs that the Reconciler merged (`review.merge` is `auto`). */
+  readonly mergedPullRequests: number
+  /** Merged PRs applied as `task.done`, by the Reconciler or by a person. */
   readonly completedTasks: number
+  /** PRs behind the base branch with no conflict that the forge updated (R5). */
+  readonly updatedPullRequestBranches: number
+  /** Tasks sent back to the agent: `task.rework.needed`. */
+  readonly tasksSentBackToAgent: number
+  /** Tasks failed: a PR closed with no merge, or a rework need after `MAX_REWORK_ROUNDS`. */
+  readonly failedTasks: number
 }
 
 /**
- * Brings the Core state and the forge in line, driven by task status (no outbox): on start-up,
- * after each change and on a timer.
- * - A task `verified` with no PR: find a PR on its branch `agent-os/<task>`, open one only if there is none,
- *   then apply `pr.linked`. So a crash never makes a second PR (invariant 9).
- * - A task `in_review` whose PR is merged: apply `task.done`.
+ * Brings the Core state and the forge in line, driven by task status (no outbox).
+ * docs/plans/review-and-merge.md. The review machine, a child of the project run machine, calls
+ * it at start-up, on `task.verified` and every `review.pollSeconds`.
+ * - A task `verified`: find a PR on its branch `agent-os/<task>`, open one only if there is
+ *   none, then apply `pr.linked`. So a crash never makes a second PR (invariant 9).
+ * - A task `in_review`: read its `PullRequestFacts`. Merged: `task.done`. Closed: `task.failed`.
+ *   Open: `mergeProblems` says what to do: merge (squash, delete the branch), update the PR
+ *   branch, send the task back to the agent, or wait.
+ * The review machine does not call it while the project is paused.
  */
 export class Reconciler extends Context.Service<
   Reconciler,
   {
     readonly reconcile: (
       project: ProjectId,
-    ) => Effect.Effect<ReconcileReport, ForgeApiError | ChangeError>
+    ) => Effect.Effect<ReconcileReport, ForgeApiError | ForgeAccessError | ChangeError | StateError>
   }
 >()("@agent-os/daemon/execution/Reconciler") {}

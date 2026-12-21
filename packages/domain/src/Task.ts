@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Contract, RepoPath } from "./Contract.ts"
 import { DeviceId, RequirementId, TaskId } from "./Ids.ts"
 import { RequirementVersion } from "./Requirement.ts"
+import { PullRequestText } from "./Review.ts"
 
 /**
  * Task lifecycle: the `status` column of the `tasks` table. Each move is one `Change`
@@ -79,6 +80,10 @@ export const Task = Schema.Struct({
   /** How many times the task was claimed. All attempts use one branch: `agent-os/<task>`. */
   attempts: Schema.Int,
   pr: Schema.optionalKey(TaskPr),
+  /** The PR text from the last `task.verified`. */
+  pullRequestText: Schema.optionalKey(PullRequestText),
+  /** How many times the Reconciler sent the task back to the agent (`task.rework.needed`). */
+  reworkRounds: Schema.Int,
   /** Why the task ended or was released, for people. */
   note: Schema.optionalKey(Schema.String),
 })

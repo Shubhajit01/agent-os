@@ -1,4 +1,4 @@
-import type { ClaimLost, ProjectId, RepoPath, Task } from "@agent-os/domain"
+import type { ClaimLost, ProjectId, PullRequestText, RepoPath, Task } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type {
   AgentAuthRequired,
@@ -26,7 +26,12 @@ export type AttemptError =
 /** How one attempt ended. The `Scheduler` applies the final change for it. */
 export type AttemptOutcome =
   /** Criteria met, checks passed, branch pushed: `task.verified`. */
-  | { readonly _tag: "Verified"; readonly branch: string; readonly head: string }
+  | {
+      readonly _tag: "Verified"
+      readonly branch: string
+      readonly head: string
+      readonly pullRequest: PullRequestText
+    }
   /** Criteria met with an empty diff: `task.done` (no change). */
   | { readonly _tag: "NoChange"; readonly reason: string }
   /** `outcome: failed`, a criterion not met, or a check failed: `task.failed`. */

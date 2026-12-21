@@ -173,4 +173,10 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       value TEXT NOT NULL
     ) STRICT`,
   ]),
+  // Review and merge: the PR text from `task.verified` (JSON), and how many times the
+  // Reconciler sent the task back to the agent.
+  "7_review": statements([
+    `ALTER TABLE tasks ADD COLUMN pull_request_text TEXT`,
+    `ALTER TABLE tasks ADD COLUMN rework_rounds INTEGER NOT NULL DEFAULT 0`,
+  ]),
 }

@@ -8,6 +8,7 @@ import {
   type DiscussionId,
   FinalTaskStatus,
   InvalidChange,
+  MAX_REWORK_ROUNDS,
   type ProjectId,
   type Requirement,
   type RequirementId,
@@ -34,6 +35,7 @@ import {
   HistoryFromRow,
   HistoryRow,
   LeaseColumn,
+  PullRequestTextColumn,
   RequirementFromRow,
   RequirementMessageFromRow,
   RequirementMessageRow,
@@ -422,6 +424,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
                 spec,
                 status: "planned",
                 attempts: 0,
+                reworkRounds: 0,
                 prNumber: null,
                 prUrl: null,
               }),
@@ -482,9 +485,12 @@ export const ProjectStateStoreSqlite = Layer.effect(
             return
           }
           case "task.verified": {
-            const { task } = change.payload
+            const { task, pullRequest } = change.payload
             yield* openTask(task, CLAIMED)
             yield* endTask(task, "verified", null)
+            const json = yield* run(Schema.encodeEffect(PullRequestTextColumn)(pullRequest))
+            yield* run(sql`UPDATE tasks SET pull_request_text = ${json}
+              WHERE project_id = ${project} AND id = ${task}`)
             return
           }
           case "pr.linked": {
@@ -507,6 +513,17 @@ export const ProjectStateStoreSqlite = Layer.effect(
             const t = yield* openTask(task)
             yield* endTask(task, "failed", note)
             yield* refreshRequirement(project, t.requirementId)
+            return
+          }
+          case "task.rework.needed": {
+            const { task, reason, details } = change.payload
+            const t = yield* openTask(task, ["in_review"])
+            if (t.reworkRounds >= MAX_REWORK_ROUNDS) {
+              return yield* invalid(`task ${task} went back to the agent ${t.reworkRounds} times`)
+            }
+            yield* run(sql`UPDATE tasks SET status = 'planned', note = ${`${reason}: ${details}`},
+                rework_rounds = rework_rounds + 1
+              WHERE project_id = ${project} AND id = ${task}`)
             return
           }
           case "task.discarded": {

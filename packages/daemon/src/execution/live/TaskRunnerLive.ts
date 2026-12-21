@@ -5,6 +5,7 @@ import {
   type DeviceSettings,
   isAppendFile,
   type ProjectId,
+  type PullRequestText,
   pathsOverlap,
   RepoPath,
   RunOutcome,
@@ -66,6 +67,17 @@ export const attemptPrompt = (task: Task, branch: string): string => {
     "criteria line per acceptance criterion, in order: text, met, evidence.",
   ].join("\n")
 }
+
+/** The PR text: the title, and a body with the agent's summary and each criterion. */
+export const pullRequestTextOf = (title: string, answer: RunOutcome): PullRequestText => ({
+  title,
+  body: [
+    answer.summary,
+    "",
+    "Acceptance criteria:",
+    ...answer.criteria.map((criterion) => `- [x] ${criterion.text}: ${criterion.evidence}`),
+  ].join("\n"),
+})
 
 const decodeOutcome = Schema.decodeEffect(Schema.fromJsonString(RunOutcome))
 const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
@@ -207,11 +219,21 @@ export const TaskRunnerLive = Layer.effect(
         }
         const commitProblem = problemInCommitMessages(commits)
         if (commitProblem !== undefined) return failed(commitProblem)
+        const pullRequestTitle = answer.pullRequestTitle
+        if (pullRequestTitle === undefined) return failed("the answer has no pull request title")
+        if (!isConventional(pullRequestTitle)) {
+          return failed(`the pull request title is not Conventional Commits: ${pullRequestTitle}`)
+        }
         const pushProblem = yield* problemInPushedBranch(workspace, headCommit.sha)
         if (pushProblem !== undefined) return failed(pushProblem)
         const footprintOutcome = yield* checkFootprint(project, task, changedPaths)
         if (footprintOutcome !== undefined) return footprintOutcome
-        return { _tag: "Verified", branch: workspace.branch, head: headCommit.sha } as const
+        return {
+          _tag: "Verified",
+          branch: workspace.branch,
+          head: headCommit.sha,
+          pullRequest: pullRequestTextOf(pullRequestTitle, answer),
+        } as const
       })
 
     /** Renews the claim on each heartbeat; never ends. `ClaimLost` when the claim is gone. */
