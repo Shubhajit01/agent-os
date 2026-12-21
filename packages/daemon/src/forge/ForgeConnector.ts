@@ -16,7 +16,7 @@ export type ForgeTarget =
   | { readonly _tag: "Managed" }
   /**
    * A Gitea the user runs. The user gives the URL and a token. The token should have only
-   * `write:repository` and `read:user`; the CLI says so when it asks.
+   * `write:repository` and `write:user`; the CLI says so when it asks.
    */
   | {
       readonly _tag: "External"
