@@ -69,7 +69,10 @@ Specific questions:
 A human approval is not a check. With `review.merge: manual`, a person merges instead.
 
 `mergeProblems(facts)` is a pure function in `domain` (fast-check tests). It gives the list of the
-checks that fail, with the action of each. The Reconciler only reads the facts and acts.
+checks that fail. `nextReviewStep(problems, mergeMode)` picks one `ReviewStep`, the first that
+applies: `FailTask` (closed), `SendTaskBackToAgent` (conflict, failed check, changes asked),
+`UpdatePullRequestBranch` (behind), `WaitForChange` (old head, pending check, open discussion,
+`manual`), else `MergePullRequest`. The Reconciler only reads the facts and acts.
 
 ## Review machine
 
@@ -168,7 +171,7 @@ sequenceDiagram
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain` `Changes`  | `task.verified` gets `pullRequest {title, body}`; new `task.rework.needed {task, reason, details}`                                     |
 | `domain` `Run`      | `RunOutcome.pullRequestTitle`; `ReworkReason` (`conflict`, `checks-failed`, `changes-requested`)                                       |
-| `domain` `Review`   | `PullRequestFacts`, `MergeProblem` (M1 to M6), `mergeProblems(facts)`                                                                  |
+| `domain` `Review`   | `PullRequestFacts`, `MergeProblem` (M1 to M6), `mergeProblems`, `ReviewStep`, `nextReviewStep`                                         |
 | `domain` `Settings` | `review.merge` (`auto`, `manual`), `review.pollSeconds` (minimum 5)                                                                    |
 | `ForgeApi`          | `findPullRequestByBranch`, `openPullRequest`, `getPullRequest`, `headStatus`, `reviews`, `mergePullRequest`, `updatePullRequestBranch` |
 | `ProjectStateStore` | migration 7: `pr_title`, `pr_body`, `rework_count`; the new change                                                                     |
@@ -184,7 +187,7 @@ Gitea operations to add to `gitea-client` (`scripts/generate.ts`): `repoGetPullR
 | #   | PR                                                                                                                    | Depends on |
 | --- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
 | 1   | Interfaces: domain schemas (`Review.ts`), the changes, settings keys, `Reconciler`; Store migration 7; PR title check | plan       |
-| 2   | `mergeProblems` in `domain` with fast-check tests                                                                     | 1          |
+| 2   | `mergeProblems`, `nextReviewStep` in `domain` with fast-check tests                                                   | 1          |
 | 3   | Gitea: generate the operations, `ForgeApi` PR methods in `ForgeApiGitea` and the fake forge                           | 1          |
 | 4   | `TaskRunner`: the rework reason and details in the prompt                                                             | 1          |
 | 5   | `ReconcilerLive` and the review machine (child of the project run machine)                                            | 2, 3       |
