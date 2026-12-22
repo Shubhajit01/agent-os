@@ -1,7 +1,7 @@
 import { CONTRACT_KINDS, derive, PlanDraftTask, type Requirement } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Path, Result, Schema } from "effect"
 import { AgentRuntime, agentJsonTurn } from "../../agent/index.ts"
-import { type OpenWork, Planner } from "../Planner.ts"
+import { type OpenWork, Planner, type ReplacementContext } from "../Planner.ts"
 
 /**
  * The agent's answer: `PlanDraft` without its size check, so that no tasks or too many is an
@@ -10,10 +10,40 @@ import { type OpenWork, Planner } from "../Planner.ts"
 export const PlanAnswer = Schema.Struct({ tasks: Schema.Array(PlanDraftTask) })
 
 /**
+ * For a replacement: what the older requirement built (on `main` already) and the contracts that
+ * waiting tasks need again (V8).
+ */
+const replacementLines = (replacement: ReplacementContext): ReadonlyArray<string> => [
+  "",
+  "This requirement replaces an older one. Its unfinished tasks are discarded; plan only what",
+  "is still to do. Do not plan again the work of its done tasks: it is on the main branch.",
+  `Older requirement: ${replacement.replaced.text}`,
+  ...(replacement.replaced.structured === undefined
+    ? []
+    : [`Older structured form: ${JSON.stringify(replacement.replaced.structured)}`]),
+  ...(replacement.builtTasks.length === 0
+    ? ["Done tasks of the older requirement: none."]
+    : [
+        "Done tasks of the older requirement (on the main branch):",
+        ...replacement.builtTasks.map((t) => `- ${t.spec.title}`),
+      ]),
+  ...(replacement.contractsToProvideAgain.length === 0
+    ? []
+    : [
+        "Tasks of other requirements wait for these contracts. Your plan must provide each one:",
+        ...replacement.contractsToProvideAgain.map((c) => `- ${c.contract}`),
+      ]),
+]
+
+/**
  * The prompt of the planning turn: the instructions (facts per task, not edges), the locked
  * requirement (text and structured form; not the chat) and the open work of the project.
  */
-export const planningPrompt = (requirement: Requirement, openWork: OpenWork): string => {
+export const planningPrompt = (
+  requirement: Requirement,
+  openWork: OpenWork,
+  replacement?: ReplacementContext,
+): string => {
   const openContracts = [...new Set(openWork.tasks.flatMap((t) => t.spec.provides))].sort()
   return [
     "You plan the work for one software requirement in the repository in your working folder.",
@@ -50,6 +80,7 @@ export const planningPrompt = (requirement: Requirement, openWork: OpenWork): st
           "Other locked requirements, not planned yet (do not do their work):",
           ...openWork.requirements.map((r) => `- ${r.text}`),
         ]),
+    ...(replacement === undefined ? [] : replacementLines(replacement)),
   ].join("\n")
 }
 
@@ -65,13 +96,13 @@ export const PlannerAgent = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     return Planner.of({
-      plan: ({ launch, repo, requirement, openWork }) =>
+      plan: ({ launch, repo, requirement, openWork, replacement }) =>
         Effect.gen(function* () {
           const draft = yield* agentJsonTurn({
             launch,
             cwd: repo,
             access: "read-only",
-            prompt: planningPrompt(requirement, openWork),
+            prompt: planningPrompt(requirement, openWork, replacement),
             schema: PlanAnswer,
             what: "a plan",
           }).pipe(Effect.provideService(AgentRuntime, runtime))
@@ -89,6 +120,9 @@ export const PlannerAgent = Layer.effect(
             plan: draft.tasks.map(({ key, ...spec }) => ({ key, spec })),
             open: openWork.tasks,
             existingFolders,
+            ...(replacement === undefined
+              ? {}
+              : { contractsToProvideAgain: replacement.contractsToProvideAgain }),
           })
           if (Result.isFailure(graph)) return yield* graph.failure
           return draft

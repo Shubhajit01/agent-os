@@ -68,6 +68,11 @@ export const Change = Schema.Union([
   }),
   /** One row of the `edges` table: `from` waits for `to`. Refused if it makes a cycle. */
   def("task.edge.added", { from: TaskId, to: TaskId }),
+  /**
+   * `from` no longer waits for the discarded task `to`: the plan of the replacement provides the
+   * contract again, and `from` waits for that task (slice 8, V8). Only when `to` is discarded.
+   */
+  def("task.edge.removed", { from: TaskId, to: TaskId }),
   // Execution
   /** Sets `claimed_by` and `lease_until`, and adds 1 to `attempts`. */
   def("task.claimed", {

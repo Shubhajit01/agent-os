@@ -68,6 +68,7 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
     case "discussion.resolved":
       return change.payload.discussion
     case "task.edge.added":
+    case "task.edge.removed":
       return change.payload.from
     default:
       return change.payload.task
@@ -484,6 +485,16 @@ export const ProjectStateStoreSqlite = Layer.effect(
               }),
             )
             yield* refreshRequirement(project, requirement)
+            return
+          }
+          case "task.edge.removed": {
+            const { from, to } = change.payload
+            yield* openTask(from)
+            if ((yield* findTask(project, to))?.status !== "discarded") {
+              return yield* invalid(`task ${to} is not discarded: ${from} still waits for it`)
+            }
+            yield* run(sql`DELETE FROM edges
+              WHERE project_id = ${project} AND from_task = ${from} AND to_task = ${to}`)
             return
           }
           case "task.edge.added": {
