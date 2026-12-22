@@ -444,13 +444,13 @@ export const GiteaForgeApiLive = Layer.effect(
           const gitea = yield* client
           yield* call(
             "closePullRequest",
-            gitea.issueCreateComment(repo.owner, repo.name, number, { payload: { body: comment } }),
-          )
-          yield* call(
-            "closePullRequest",
             gitea.repoEditPullRequest(repo.owner, repo.name, number, {
               payload: { state: "closed" },
             }),
+          )
+          yield* call(
+            "closePullRequest",
+            gitea.issueCreateComment(repo.owner, repo.name, number, { payload: { body: comment } }),
           )
         }),
 

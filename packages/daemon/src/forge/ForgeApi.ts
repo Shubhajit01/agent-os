@@ -99,8 +99,9 @@ export class ForgeApi extends Context.Service<
       },
     ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
     /**
-     * Adds `comment` to the PR and closes it with no merge. The branch stays. For the PR of a
-     * discarded task (slice 8).
+     * Closes the PR with no merge, then adds `comment`. The branch stays. For the PR of a
+     * discarded task (slice 8). Close first: when the comment fails, the next try finds the PR
+     * closed and does not comment again.
      */
     readonly closePullRequest: (
       repo: RepoRef,

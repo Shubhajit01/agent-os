@@ -366,7 +366,7 @@ describe("GiteaForgeApiLive: pull requests", () => {
 })
 
 describe("GiteaForgeApiLive: close a PR", () => {
-  test("closePullRequest: a comment, then the state closed", async () => {
+  test("closePullRequest: the state closed, then a comment", async () => {
     seenPullRequestCalls = []
     const exit = await run(saved("good"), (api) =>
       api.closePullRequest(
@@ -376,8 +376,8 @@ describe("GiteaForgeApiLive: close a PR", () => {
     )
     expect(Exit.isSuccess(exit)).toBe(true)
     expect(seenPullRequestCalls).toEqual([
-      `POST ${APP}/issues/7/comments {"body":"Discarded: replaced by req_2"}`,
       `PATCH ${APP}/pulls/7 {"state":"closed"}`,
+      `POST ${APP}/issues/7/comments {"body":"Discarded: replaced by req_2"}`,
     ])
   })
 })
