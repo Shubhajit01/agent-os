@@ -11,7 +11,7 @@ built, move its content into the matching KB page and delete the plan.
 
 Later, with no plan yet:
 
-- Remove the worktree and the local branch of a `done` task. No code removes a worktree today.
+- Delete the local branch `agent-os/<task>` of a `done` or `failed` task. The work tree goes after each attempt.
 - Forge webhooks in place of the review poll (Phase 2).
 - Stacked branches: start a dependent when its provider is mergeable, not merged.
 - A GitHub `ForgeApi` adapter.
