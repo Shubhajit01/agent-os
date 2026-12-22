@@ -99,14 +99,12 @@ Migrations run when the daemon starts. Before a migration, the store copies the 
 
 | Group       | Changes                                                                                                                                                                    |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Requirement | `requirement.created`, `requirement.message`, `requirement.shaped`, `requirement.locked`                                                                                   |
+| Requirement | `requirement.created` {replaces?}, `requirement.message`, `requirement.shaped`, `requirement.locked`, `requirement.replaced` {by}, `requirement.cancelled`                 |
 | Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                                                                                        |
-| Planning    | `task.planned`, `task.edge.added`                                                                                                                                          |
+| Planning    | `task.planned`, `task.edge.added`, `task.edge.removed` (only to a discarded task)                                                                                          |
 | Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note) |
 | Result      | `task.verified` (PR title and body), `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`, `task.rework.needed` (back to planned)      |
-| Change      | `task.discarded`                                                                                                                                                           |
-
-The execution, result and change groups are in the schema and the store. No use case applies them yet.
+| Change      | `task.discarded` (any unfinished status), `pr.closed` (the PR of a discarded task; the one change a final task takes)                                                      |
 
 ## Task status
 
@@ -123,14 +121,14 @@ stateDiagram-v2
   running --> failed: task.failed
   in_review --> done: task.done (merged)
   in_review --> planned: task.rework.needed
-  planned --> discarded: task.discarded
+  planned --> discarded: task.discarded (from any unfinished status)
   done --> [*]
   failed --> [*]
   discarded --> [*]
 ```
 
 Any open status goes to `failed` or `discarded`. `done`, `failed` and `discarded` are final:
-`apply` refuses any change to them (`InvalidChange`). The status says why a task ended; there is no
+`apply` refuses any change to them (`InvalidChange`), except `pr.closed`, which records the forge. The status says why a task ended; there is no
 reason enum. `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
 done, no open discussion names it, no task in flight (`claimed` to `in_review`) conflicts with it
 (R4), and no older candidate conflicts with it (R5). R1 to R3 are SQL; R4 and R5 are
@@ -139,16 +137,22 @@ still holds younger ones, so a task with a large footprint is not passed over.
 
 ## Requirement status
 
-The store derives the status each time a change touches the requirement (`refreshRequirement`).
+The store derives the status each time a change touches the requirement (`refreshRequirement`),
+except `replaced` and `cancelled`: they are set by their change and never change again.
 
-| Status    | When                                                                  |
-| --------- | --------------------------------------------------------------------- |
-| `draft`   | Created; in refinement. The chat and the structured form can change   |
-| `blocked` | A discussion about it is open (nothing opens one now)                 |
-| `locked`  | The user locked it. The structured form is fixed. No tasks yet        |
-| `planned` | Has tasks, and at least one is not final                              |
-| `done`    | Every task is `done`                                                  |
-| `failed`  | A task failed. This happens at once, also while other tasks still run |
+| Status      | When                                                                   |
+| ----------- | ---------------------------------------------------------------------- |
+| `draft`     | Created; in refinement. The chat and the structured form can change    |
+| `blocked`   | A discussion about it is open (nothing opens one now)                  |
+| `locked`    | The user locked it. The structured form is fixed. No tasks yet         |
+| `planned`   | Has tasks, and at least one is not final                               |
+| `done`      | Every task is `done`                                                   |
+| `failed`    | A task failed. This happens at once, also while other tasks still run  |
+| `replaced`  | A newer requirement replaced it (`req change`, then `req lock`). Final |
+| `cancelled` | The user cancelled it (`req cancel`). Final                            |
+
+A requirement becomes `replaced` or `cancelled` only with no unfinished task left: its unfinished
+tasks are discarded first, in the same transaction.
 
 ## Interfaces
 

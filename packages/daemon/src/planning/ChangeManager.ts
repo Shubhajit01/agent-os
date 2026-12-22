@@ -19,7 +19,7 @@ export interface DiscardedWork {
 }
 
 /**
- * Change a requirement (slice 8, docs/plans/change-a-requirement.md). A locked requirement never
+ * Change a requirement (docs/requirements.md, "Change a requirement"). A locked requirement never
  * changes: a new requirement replaces it. When the new one is locked, the old one's unfinished
  * tasks are discarded in the same transaction, and the old one becomes `replaced`. `done` and
  * `failed` tasks stay. Branches, commits and PRs stay; the Reconciler closes the open PRs.

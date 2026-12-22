@@ -1,8 +1,4 @@
-# Change, recovery and upgrade (slices 8 and 9)
-
-## Change a requirement (slice 8)
-
-See [change-a-requirement.md](change-a-requirement.md).
+# Recovery and upgrade (slice 9)
 
 ## Start-up recovery (slice 9)
 
