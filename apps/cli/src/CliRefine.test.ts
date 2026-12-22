@@ -126,6 +126,26 @@ describe("agent-os CLI: req refinement", () => {
       expect(refused.code).toBe(1)
       expect(refused.text).toContain("This device does not run this task now")
       expect((await cliWithInput("host=f\n", ...helper, "store")).code).toBe(0)
+
+      // Slice 8: change the planned requirement, lock the change, then cancel it.
+      const changed = await at("req", "change", id, "Magic link, 7 days")
+      expect(changed.code).toBe(0)
+      const changeId = /Added (req_\w+) \(draft\)\./.exec(changed.text)?.[1] ?? ""
+      expect(changed.text).toContain(`It replaces ${id} when you lock it`)
+      expect(changed.text).toContain("agent> Clear. I wrote the requirement.")
+      const lockedChange = await at("req", "lock", changeId)
+      expect(lockedChange.text).toContain(`It replaces ${id}: its unfinished tasks are discarded.`)
+      const all = await at("req", "list")
+      expect(all.text).toContain(
+        `${id}  replaced  v1  Add login with email  (replaced by ${changeId})`,
+      )
+      expect(all.text).toContain(`(replaces ${id})`)
+      expect((await at("tasks")).text).toContain(`  ${api}  discarded  Add the login API`)
+      const notAgain = await at("req", "change", id, "Other")
+      expect(notAgain.code).toBe(1)
+      expect(notAgain.text).toContain("replaced or cancelled already")
+      const cancelled = await at("req", "cancel", changeId)
+      expect(cancelled.text).toContain(`Cancelled ${changeId}. Discarded 0 unfinished tasks`)
     },
     60_000,
   )

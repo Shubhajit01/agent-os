@@ -7,14 +7,17 @@ import {
   type ProjectId,
   ProjectNotFound,
   type Requirement,
+  RequirementHasDependents,
   type RequirementId,
   RequirementNotFound,
   type RequirementText,
   type RequirementVersion,
+  type TaskId,
 } from "@agent-os/domain"
 import { RequirementRpcs } from "@agent-os/protocol"
 import { Effect, Layer } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
+import { ChangeManager } from "../planning/index.ts"
 import { Discussions } from "./Discussions.ts"
 import { RequirementHandlersLive } from "./RequirementHandlers.ts"
 import { Requirements } from "./Requirements.ts"
@@ -23,6 +26,7 @@ const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
 const R = `req_${ulid(1)}` as RequirementId
 const D = `dsc_${ulid(1)}` as DiscussionId
+const T = `tsk_${ulid(1)}` as TaskId
 
 const requirement: Requirement = {
   id: R,
@@ -66,6 +70,19 @@ const withClient = <A, E>(
                     })
                   : Effect.fail(new RequirementNotFound({ requirement: id })),
             }),
+            Layer.mock(ChangeManager)({
+              startChange: (_project, old, text) =>
+                Effect.succeed({
+                  ...requirement,
+                  id: `req_${ulid(3)}` as RequirementId,
+                  text,
+                  replaces: old,
+                }),
+              cancel: (_project, id) =>
+                id === R
+                  ? Effect.succeed({ discarded: [T] })
+                  : Effect.fail(new RequirementHasDependents({ requirement: id, dependents: [T] })),
+            }),
             Layer.succeed(Discussions, {
               listOpen: () => Effect.succeed([discussion]),
               answer: (_project, id, answer) =>
@@ -84,6 +101,12 @@ describe("RequirementHandlersLive", () => {
     const result = await withClient((c) =>
       Effect.all({
         added: c["requirement.add"]({ project: P, text: "Logout" as RequirementText }),
+        changed: c["requirement.change"]({
+          project: P,
+          requirement: R,
+          text: "Login by link" as RequirementText,
+        }),
+        cancelled: c["requirement.cancel"]({ project: P, requirement: R }),
         list: c["requirement.list"]({ project: P }),
         detail: c["requirement.get"]({ project: P, requirement: R }),
         open: c["discussion.list"]({ project: P }),
@@ -95,6 +118,8 @@ describe("RequirementHandlersLive", () => {
       }),
     )
     expect(result.added).toMatchObject({ id: R, text: "Logout" })
+    expect(result.changed).toMatchObject({ replaces: R, text: "Login by link" })
+    expect(result.cancelled).toEqual({ discarded: [T] })
     expect(result.list).toEqual([requirement])
     expect(result.detail.openDiscussions).toEqual([discussion])
     expect(result.open).toEqual([discussion])
@@ -111,6 +136,9 @@ describe("RequirementHandlersLive", () => {
         requirement: Effect.flip(
           c["requirement.get"]({ project: P, requirement: `req_${ulid(2)}` as RequirementId }),
         ),
+        dependents: Effect.flip(
+          c["requirement.cancel"]({ project: P, requirement: `req_${ulid(2)}` as RequirementId }),
+        ),
         discussion: Effect.flip(
           c["discussion.answer"]({
             project: P,
@@ -122,6 +150,7 @@ describe("RequirementHandlersLive", () => {
     )
     expect(result.project).toMatchObject({ _tag: "ApiError", code: "ProjectNotFound" })
     expect(result.requirement).toMatchObject({ _tag: "ApiError", code: "RequirementNotFound" })
+    expect(result.dependents).toMatchObject({ _tag: "ApiError", code: "RequirementHasDependents" })
     expect(result.discussion).toMatchObject({ _tag: "ApiError", code: "DiscussionNotFound" })
   })
 })

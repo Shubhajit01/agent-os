@@ -1,5 +1,6 @@
 import { RequirementRpcs, type TaggedFailure, toApiError } from "@agent-os/protocol"
 import { Effect } from "effect"
+import { ChangeManager } from "../planning/index.ts"
 import { Discussions } from "./Discussions.ts"
 import { Requirements } from "./Requirements.ts"
 
@@ -7,16 +8,23 @@ import { Requirements } from "./Requirements.ts"
 const toRequirementApiError = (e: TaggedFailure) => toApiError(e, "named")
 
 /**
- * Handlers for `requirement.*` and `discussion.*` (flows 5a to 5c in
- * docs/requirements.md). Transport-free: every server Layer shares them.
+ * Handlers for `requirement.*` and `discussion.*` (docs/requirements.md). `requirement.change`
+ * and `requirement.cancel` go to `ChangeManager`. Transport-free: every server Layer shares them.
  */
 export const RequirementHandlersLive = RequirementRpcs.toLayer(
   Effect.gen(function* () {
     const requirements = yield* Requirements
     const discussions = yield* Discussions
+    const changes = yield* ChangeManager
     return {
       "requirement.add": ({ project, text }) =>
         requirements.add(project, text).pipe(Effect.mapError(toRequirementApiError)),
+      "requirement.change": ({ project, requirement, text }) =>
+        changes
+          .startChange(project, requirement, text)
+          .pipe(Effect.mapError(toRequirementApiError)),
+      "requirement.cancel": ({ project, requirement }) =>
+        changes.cancel(project, requirement).pipe(Effect.mapError(toRequirementApiError)),
       "requirement.list": ({ project }) =>
         requirements.list(project).pipe(Effect.mapError(toRequirementApiError)),
       "requirement.get": ({ project, requirement }) =>
