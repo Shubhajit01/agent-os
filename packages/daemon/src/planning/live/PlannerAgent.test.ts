@@ -3,18 +3,21 @@ import type {
   AgentAccess,
   AgentLaunch,
   AgentUpdate,
+  Contract,
   OpenNode,
   Requirement,
   RequirementId,
   RequirementText,
   RequirementVersion,
   StopReason,
+  Task,
+  TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, FileSystem, Layer, Stream } from "effect"
 import { AgentRuntime, jsonSchemaOf } from "../../agent/index.ts"
 import { type OpenWork, Planner } from "../Planner.ts"
-import { PlanAnswer, PlannerAgent } from "./PlannerAgent.ts"
+import { PlanAnswer, PlannerAgent, planningPrompt } from "./PlannerAgent.ts"
 
 const launch: AgentLaunch = { _tag: "Acp", command: "fake-agent", args: [] }
 const requirement = (n: number, text: string): Requirement => ({
@@ -196,5 +199,31 @@ describe("PlannerAgent", () => {
       expect((failure(exit) as { reason: string }).reason).toContain(reason)
       expect(seen.closed).toBe(1)
     }
+  })
+
+  test("a replacement: the prompt has the older requirement, what it built, and the contracts", () => {
+    const built: Task = {
+      id: `tsk_${"0".repeat(25)}1` as TaskId,
+      requirementId: requirement(2, "Login").id,
+      requirementVersion: 1 as RequirementVersion,
+      dependsOn: [],
+      spec: { ...openTask.spec, title: "Session table" },
+      status: "done",
+      attempts: 1,
+      reworkRounds: 0,
+    }
+    const text = planningPrompt(
+      requirement(1, "Login by link"),
+      { tasks: [], requirements: [] },
+      {
+        replaced: requirement(2, "Login with password"),
+        builtTasks: [built],
+        contractsToProvideAgain: [{ contract: "rpc:auth" as Contract, neededBy: [] }],
+      },
+    )
+    expect(text).toContain("This requirement replaces an older one.")
+    expect(text).toContain("Older requirement: Login with password")
+    expect(text).toContain("- Session table")
+    expect(text).toContain("Your plan must provide each one:\n- rpc:auth")
   })
 })

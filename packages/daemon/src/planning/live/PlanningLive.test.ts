@@ -28,8 +28,10 @@ import {
   ProjectStateStore,
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
+import { ChangeManager } from "../ChangeManager.ts"
 import { Planner } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
+import { ChangeManagerLive } from "./ChangeManagerLive.ts"
 import { PlanningLive } from "./PlanningLive.ts"
 
 const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
@@ -75,7 +77,7 @@ interface Hooks {
 
 const run = <A, E>(
   answer: Answer | ReadonlyArray<Answer>,
-  body: Effect.Effect<A, E, Planning | ProjectStateStore>,
+  body: Effect.Effect<A, E, Planning | ProjectStateStore | ChangeManager>,
   options: { readonly noAgent?: boolean; readonly hooks?: Hooks } = {},
 ) => {
   const answers = Array.isArray(answer) ? [...answer] : [answer as Answer]
@@ -83,6 +85,7 @@ const run = <A, E>(
   return body.pipe(
     Effect.provide(
       PlanningLive.pipe(
+        Layer.provideMerge(ChangeManagerLive),
         Layer.provideMerge(ProjectStateStoreSqlite),
         Layer.provide([
           Layer.succeed(Planner, {
@@ -299,6 +302,102 @@ describe("PlanningLive", () => {
     ])
     // R2 is planned now; R3 is locked and not planned: a hint.
     expect(calls[0]?.openWork.requirements.map((r) => r.id)).toEqual([R3])
+  })
+})
+
+const OLD = `req_${ulid(4)}` as RequirementId
+const WAITING_REQUIREMENT = `req_${ulid(5)}` as RequirementId
+const OLD_AUTH = `tsk_${ulid(7)}` as TaskId
+const WAITING = `tsk_${ulid(8)}` as TaskId
+
+const plannedTask = (id: TaskId, requirementId: RequirementId, key: string, needs: Array<string>) =>
+  Effect.gen(function* () {
+    const s = yield* ProjectStateStore
+    yield* s.apply(
+      P,
+      {
+        type: "task.planned",
+        payload: {
+          task: id,
+          requirement: requirementId,
+          version: 1 as RequirementVersion,
+          spec: { title: key, instructions: "", acceptanceCriteria: [], ...facts(key, needs) },
+        },
+      },
+      me,
+    )
+  })
+
+/**
+ * OLD has OLD_AUTH (provides rpc:auth); WAITING of another requirement needs it. Then a change
+ * of OLD is locked: OLD_AUTH is discarded. Returns the change.
+ */
+const lockedChangeOfOldWithAWaitingTask = Effect.gen(function* () {
+  const s = yield* ProjectStateStore
+  const changes = yield* ChangeManager
+  yield* requirement(true, OLD)
+  yield* requirement(true, WAITING_REQUIREMENT)
+  yield* plannedTask(OLD_AUTH, OLD, "auth", [])
+  yield* plannedTask(WAITING, WAITING_REQUIREMENT, "billing", ["auth"])
+  yield* s.apply(P, { type: "task.edge.added", payload: { from: WAITING, to: OLD_AUTH } }, me)
+  const change = yield* changes.startChange(P, OLD, "Login by link" as RequirementText)
+  yield* s.apply(
+    P,
+    {
+      type: "requirement.shaped",
+      payload: {
+        requirement: change.id,
+        structured: { goal: "link", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+      },
+    },
+    me,
+  )
+  yield* s.transaction(
+    Effect.gen(function* () {
+      yield* s.apply(P, { type: "requirement.locked", payload: { requirement: change.id } }, me)
+      yield* changes.discardWorkOfReplacedRequirement(P, yield* s.requirement(P, change.id))
+    }),
+  )
+  return change.id
+})
+
+describe("PlanningLive: a replacement (slice 8)", () => {
+  test("the planner gets the replacement; the waiting task waits for the new provider", async () => {
+    const { result, calls } = await run(
+      { tasks: [task("auth")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        const change = yield* lockedChangeOfOldWithAWaitingTask
+        const planned = yield* (yield* Planning).plan(P, change)
+        return { planned, waiting: yield* s.task(P, WAITING) }
+      }),
+    )
+    expect(calls[0]?.replacement?.replaced.id).toBe(OLD)
+    expect(calls[0]?.replacement?.contractsToProvideAgain).toEqual([
+      { contract: "rpc:auth" as Contract, neededBy: [WAITING] },
+    ])
+    const [newAuth] = result.planned
+    if (newAuth === undefined) throw new Error("one task")
+    expect(result.waiting.dependsOn).toEqual([newAuth.id])
+  })
+
+  test("a plan that does not provide the contract again: InvalidPlan, nothing stored", async () => {
+    const { result } = await run(
+      { tasks: [task("other")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        const change = yield* lockedChangeOfOldWithAWaitingTask
+        const error = yield* Effect.flip((yield* Planning).plan(P, change))
+        return {
+          error,
+          waiting: yield* s.task(P, WAITING),
+          status: (yield* s.requirement(P, change)).status,
+        }
+      }),
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidPlan" })
+    expect(result.waiting.dependsOn).toEqual([OLD_AUTH])
+    expect(result.status).toBe("locked")
   })
 })
 
