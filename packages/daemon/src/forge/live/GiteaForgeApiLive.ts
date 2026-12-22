@@ -6,7 +6,7 @@ import type {
   TaskPr,
 } from "@agent-os/domain"
 import type { Gitea } from "@agent-os/gitea-client"
-import { Duration, Effect, Layer, Option } from "effect"
+import { Duration, Effect, Layer, Option, Schedule } from "effect"
 import { HttpClient } from "effect/http"
 import {
   ForgeApi,
@@ -20,6 +20,19 @@ import { giteaClient, giteaFailure } from "./Gitea.ts"
 
 /** Time limit for one HTTP call to the forge. */
 export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
+
+/**
+ * Gitea tests a PR for conflicts again after each push to its head or its base, in a queue. While
+ * that test runs, a merge answers 405 ("Please try again later"), even when the PR said
+ * `mergeable` a moment before. So a merge that gets 405 tries again, for about 5 seconds.
+ */
+const MERGE_RETRY_SPACING = Schedule.spaced("200 millis")
+const MERGE_RETRIES_WHILE_GITEA_TESTS_FOR_CONFLICTS = 25
+
+const isMergeNotAllowedNow = (e: unknown) => {
+  const failure = giteaFailure(e)
+  return failure._tag === "Status" && failure.status === 405
+}
 
 /**
  * A failed call in our words. Never holds a header, so never the token.
@@ -412,9 +425,17 @@ export const GiteaForgeApiLive = Layer.effect(
           const gitea = yield* client
           yield* call(
             "squashMergePullRequest",
-            gitea.repoMergePullRequest(repo.owner, repo.name, number, {
-              payload: squashMergeOptions(expectedHead, text),
-            }),
+            gitea
+              .repoMergePullRequest(repo.owner, repo.name, number, {
+                payload: squashMergeOptions(expectedHead, text),
+              })
+              .pipe(
+                Effect.retry({
+                  while: isMergeNotAllowedNow,
+                  schedule: MERGE_RETRY_SPACING,
+                  times: MERGE_RETRIES_WHILE_GITEA_TESTS_FOR_CONFLICTS,
+                }),
+              ),
           )
         }),
 
