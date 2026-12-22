@@ -17,6 +17,8 @@ export interface ReconcileReport {
   readonly tasksSentBackToAgent: number
   /** Tasks failed: a PR closed with no merge, or a rework need after `MAX_REWORK_ROUNDS`. */
   readonly failedTasks: number
+  /** PRs of discarded tasks that the Reconciler closed, or found closed: `pr.closed`. */
+  readonly closedPullRequests: number
 }
 
 /**
@@ -28,6 +30,8 @@ export interface ReconcileReport {
  * - A task `in_review`: read its `PullRequestFacts`. Merged: `task.done`. Closed: `task.failed`.
  *   Open: `mergeProblems` says what to do: merge (squash, delete the branch), update the PR
  *   branch, send the task back to the agent, or wait.
+ * - A task `discarded` with a PR not closed yet (slice 8): close the PR with a comment if it is
+ *   still open, delete the local branch, and apply `pr.closed`.
  * The review machine does not call it while the project is paused.
  */
 export class Reconciler extends Context.Service<
