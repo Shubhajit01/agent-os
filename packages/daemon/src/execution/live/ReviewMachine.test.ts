@@ -21,6 +21,7 @@ const report = (changed: Partial<ReconcileReport> = {}): ReconcileReport => ({
   updatedPullRequestBranches: 0,
   tasksSentBackToAgent: 0,
   failedTasks: 0,
+  closedPullRequests: 0,
   ...changed,
 })
 

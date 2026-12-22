@@ -31,6 +31,8 @@ export const OPERATIONS = [
   "repoGetPullReviewComments",
   "repoMergePullRequest",
   "repoUpdatePullRequest",
+  "repoEditPullRequest",
+  "issueCreateComment",
 ] as const
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }

@@ -98,6 +98,14 @@ export class ForgeApi extends Context.Service<
         readonly text: PullRequestText
       },
     ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
+    /**
+     * Adds `comment` to the PR and closes it with no merge. The branch stays. For the PR of a
+     * discarded task (slice 8).
+     */
+    readonly closePullRequest: (
+      repo: RepoRef,
+      input: { readonly number: number; readonly comment: string },
+    ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
     /** Rebases the PR branch on the latest commit of its base branch, on the forge. */
     readonly rebasePullRequestBranchOnBase: (
       repo: RepoRef,
