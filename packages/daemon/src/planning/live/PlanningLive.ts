@@ -9,6 +9,7 @@ import {
   type RequirementId,
   RequirementNotLocked,
   type TaskId,
+  UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
 import { Effect, Layer, Option, Result } from "effect"
 import { Agents } from "../../agent/index.ts"
@@ -28,6 +29,7 @@ import { Planning } from "../Planning.ts"
  * `Agents`, `Planner`, `ChangeManager`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
  */
 const FINAL: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
+const UNSUCCESSFUL: ReadonlySet<string> = new Set(UnsuccessfulTaskStatus.literals)
 
 export const PlanningLive = Layer.effect(
   Planning,
@@ -83,25 +85,24 @@ export const PlanningLive = Layer.effect(
       Effect.map(changes.replacementContext(project, requirement), Option.getOrUndefined)
 
     /**
-     * The waiting task `edge.from` waits for the new provider `to` of `edge.contract`, and no
-     * longer for the discarded tasks that provided it.
+     * The waiting task `edge.from` no longer waits for the failed or discarded tasks that
+     * provided `edge.contract`. Done before any new edge, so an old path through a task that
+     * will never finish cannot make a cycle.
      */
-    const moveWaitingTaskToNewProvider = (project: ProjectId, edge: GraphEdge, to: TaskId) =>
+    const stopWaitingForUnsuccessfulProviders = (project: ProjectId, edge: GraphEdge) =>
       Effect.gen(function* () {
         const tasks = yield* state.tasks(project)
         const waiting = tasks.find((t) => t.id === edge.from)
-        const discardedProviders = tasks.filter(
+        const unsuccessfulProviders = tasks.filter(
           (t) =>
-            t.status === "discarded" &&
+            UNSUCCESSFUL.has(t.status) &&
             waiting?.dependsOn.includes(t.id) === true &&
             t.spec.provides.includes(edge.contract),
         )
-        const from = edge.from as TaskId
-        yield* state.apply(project, { type: "task.edge.added", payload: { from, to } }, actor)
-        for (const provider of discardedProviders) {
+        for (const provider of unsuccessfulProviders) {
           yield* state.apply(
             project,
-            { type: "task.edge.removed", payload: { from, to: provider.id } },
+            { type: "task.edge.removed", payload: { from: edge.from as TaskId, to: provider.id } },
             actor,
           )
         }
@@ -143,6 +144,38 @@ export const PlanningLive = Layer.effect(
             }
             /** A key of the plan to its new task ID; an open task's key is its ID already. */
             const idOf = (key: string) => taskIds.get(key) ?? (key as TaskId)
+            const storePlannedTasks = Effect.forEach(
+              nodes,
+              (node) =>
+                state.apply(
+                  project,
+                  {
+                    type: "task.planned",
+                    payload: {
+                      task: idOf(node.key),
+                      requirement: id,
+                      version: requirement.version,
+                      spec: node.spec,
+                    },
+                  },
+                  actor,
+                ),
+              { discard: true },
+            )
+            const addEdges = (edges: ReadonlyArray<GraphEdge>) =>
+              Effect.forEach(
+                edges,
+                (edge) =>
+                  state.apply(
+                    project,
+                    {
+                      type: "task.edge.added",
+                      payload: { from: idOf(edge.from), to: idOf(edge.to) },
+                    },
+                    actor,
+                  ),
+                { discard: true },
+              )
             yield* state.transaction(
               Effect.gen(function* () {
                 // Again inside the transaction, with the open work as it is now (V1).
@@ -153,34 +186,11 @@ export const PlanningLive = Layer.effect(
                   ...contractsToProvideAgainOf(yield* replacementContextOf(project, requirement)),
                 })
                 if (Result.isFailure(graph)) return yield* graph.failure
-                for (const node of nodes) {
-                  yield* state.apply(
-                    project,
-                    {
-                      type: "task.planned",
-                      payload: {
-                        task: idOf(node.key),
-                        requirement: id,
-                        version: requirement.version,
-                        spec: node.spec,
-                      },
-                    },
-                    actor,
-                  )
-                }
-                for (const edge of graph.success.edges) {
-                  yield* state.apply(
-                    project,
-                    {
-                      type: "task.edge.added",
-                      payload: { from: idOf(edge.from), to: idOf(edge.to) },
-                    },
-                    actor,
-                  )
-                }
+                yield* storePlannedTasks
                 for (const edge of graph.success.edgesFromWaitingTasks) {
-                  yield* moveWaitingTaskToNewProvider(project, edge, idOf(edge.to))
+                  yield* stopWaitingForUnsuccessfulProviders(project, edge)
                 }
+                yield* addEdges([...graph.success.edges, ...graph.success.edgesFromWaitingTasks])
               }),
             )
             const planned = new Set(taskIds.values())

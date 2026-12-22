@@ -168,6 +168,7 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
         openPullRequest: () => Effect.die("unused"),
         readPullRequestFacts: () => Effect.die("unused"),
         squashMergePullRequest: () => Effect.die("unused"),
+        closePullRequest: () => Effect.die("unused"),
         rebasePullRequestBranchOnBase: () => Effect.die("unused"),
       }),
       Layer.succeed(Agents, {

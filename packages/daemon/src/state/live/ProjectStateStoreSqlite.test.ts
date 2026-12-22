@@ -967,7 +967,7 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
     })
   })
 
-  test("task.edge.removed only drops an edge to a discarded task", async () => {
+  test("task.edge.removed: refused while the task can finish; drops an edge to a discarded one", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
         yield* plan(s, 2, [[2, 1]])
@@ -982,5 +982,18 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
       }),
     )
     expect(result).toEqual({ refused: "InvalidChange", dependsOn: [] })
+  })
+
+  test("task.edge.removed drops an edge to a failed task", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 2, [[2, 1]])
+        yield* s.claim(P, T(1), "10 minutes")
+        yield* apply(s, { type: "task.failed", payload: { task: T(1), note: "checks failed" } })
+        yield* apply(s, { type: "task.edge.removed", payload: { from: T(2), to: T(1) } })
+        return (yield* s.task(P, T(2))).dependsOn
+      }),
+    )
+    expect(result).toEqual([])
   })
 })

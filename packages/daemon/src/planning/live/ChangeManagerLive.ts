@@ -9,6 +9,7 @@ import {
   RequirementId,
   type Task,
   type TaskId,
+  UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
 import { Effect, Layer, Option } from "effect"
 import { DeviceIdentity } from "../../device/index.ts"
@@ -19,17 +20,19 @@ import { ChangeManager } from "../ChangeManager.ts"
 
 const FINAL_TASK_STATUSES: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
 const REPLACEABLE_STATUSES: ReadonlySet<string> = new Set(ReplaceableRequirementStatus.literals)
+const UNSUCCESSFUL_TASK_STATUSES: ReadonlySet<string> = new Set(UnsuccessfulTaskStatus.literals)
 
 const isUnfinished = (task: Task) => !FINAL_TASK_STATUSES.has(task.status)
+const isUnsuccessful = (task: Task) => UNSUCCESSFUL_TASK_STATUSES.has(task.status)
 
-/** Each contract that `discarded` provided and `waiting` needs, with the waiting tasks. */
+/** Each contract that `unsuccessful` tasks provided and `waiting` needs, with the waiting tasks. */
 const contractsThatWaitingTasksNeed = (
-  discarded: ReadonlyArray<Task>,
+  unsuccessful: ReadonlyArray<Task>,
   waiting: ReadonlyArray<Task>,
 ): ReadonlyArray<ContractToProvideAgain> => {
   const neededBy = new Map<string, Array<TaskId>>()
   for (const task of waiting) {
-    const providers = discarded.filter((d) => task.dependsOn.includes(d.id))
+    const providers = unsuccessful.filter((d) => task.dependsOn.includes(d.id))
     for (const contract of task.spec.needs) {
       if (providers.some((p) => p.spec.provides.includes(contract))) {
         neededBy.set(contract, [...(neededBy.get(contract) ?? []), task.id])
@@ -87,20 +90,36 @@ export const ChangeManagerLive = Layer.effect(
         { discard: false },
       )
 
-    /** Unfinished tasks of other requirements that wait for one of `providers`. */
+    /** Unfinished tasks outside `requirements` that wait for one of `providers`. */
     const tasksOfOtherRequirementsWaitingFor = (
       project: ProjectId,
-      id: RequirementId,
+      requirements: ReadonlySet<RequirementId>,
       providers: ReadonlyArray<Task>,
     ) =>
       Effect.map(state.tasks(project), (tasks) =>
         tasks.filter(
           (t) =>
-            t.requirementId !== id &&
+            !requirements.has(t.requirementId) &&
             isUnfinished(t) &&
             t.dependsOn.some((d) => providers.some((p) => p.id === d)),
         ),
       )
+
+    /**
+     * The requirement and each older form it replaced, newest first. A change of a change that
+     * was never planned still owes the work of the oldest form to the tasks that wait for it.
+     */
+    const requirementAndOlderForms = (project: ProjectId, requirement: Requirement) =>
+      Effect.gen(function* () {
+        const forms = [requirement]
+        let older = requirement.replaces
+        while (older !== undefined) {
+          const form = yield* requirementWeKnowExists(project, older)
+          forms.push(form)
+          older = form.replaces
+        }
+        return forms
+      })
 
     /** The requirement this daemon just wrote, or checked a moment ago: it is there. */
     const requirementWeKnowExists = (project: ProjectId, id: RequirementId) =>
@@ -144,9 +163,17 @@ export const ChangeManagerLive = Layer.effect(
       cancel: (project, id) =>
         state.transaction(
           Effect.gen(function* () {
-            yield* replaceableRequirement(project, id)
+            const requirement = yield* replaceableRequirement(project, id)
+            const forms = yield* requirementAndOlderForms(project, requirement)
+            const formIds = new Set(forms.map((r) => r.id))
             const unfinished = yield* unfinishedTasksOf(project, id)
-            const dependents = yield* tasksOfOtherRequirementsWaitingFor(project, id, unfinished)
+            const unsuccessful = (yield* state.tasks(project)).filter(
+              (t) => formIds.has(t.requirementId) && isUnsuccessful(t),
+            )
+            const dependents = yield* tasksOfOtherRequirementsWaitingFor(project, formIds, [
+              ...unfinished,
+              ...unsuccessful,
+            ])
             if (dependents.length > 0) {
               return yield* new RequirementHasDependents({
                 requirement: id,
@@ -166,15 +193,17 @@ export const ChangeManagerLive = Layer.effect(
       replacementContext: (project, requirement: Requirement) =>
         Effect.gen(function* () {
           if (requirement.replaces === undefined) return Option.none()
-          const replaced = yield* requirementWeKnowExists(project, requirement.replaces)
-          const tasks = yield* state.tasks(project)
-          const tasksOfReplaced = tasks.filter((t) => t.requirementId === replaced.id)
-          const discarded = tasksOfReplaced.filter((t) => t.status === "discarded")
-          const waiting = yield* tasksOfOtherRequirementsWaitingFor(project, replaced.id, discarded)
+          const forms = yield* requirementAndOlderForms(project, requirement)
+          const formIds = new Set(forms.map((r) => r.id))
+          const tasksOfOlderForms = (yield* state.tasks(project)).filter(
+            (t) => t.requirementId !== requirement.id && formIds.has(t.requirementId),
+          )
+          const unsuccessful = tasksOfOlderForms.filter(isUnsuccessful)
+          const waiting = yield* tasksOfOtherRequirementsWaitingFor(project, formIds, unsuccessful)
           return Option.some({
-            replaced,
-            builtTasks: tasksOfReplaced.filter((t) => t.status === "done"),
-            contractsToProvideAgain: contractsThatWaitingTasksNeed(discarded, waiting),
+            replaced: yield* requirementWeKnowExists(project, requirement.replaces),
+            builtTasks: tasksOfOlderForms.filter((t) => t.status === "done"),
+            contractsToProvideAgain: contractsThatWaitingTasksNeed(unsuccessful, waiting),
           })
         }),
     })

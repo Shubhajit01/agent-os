@@ -122,9 +122,9 @@ Rules:
 - The old work runs on until the change is locked. Lock stops it: `done` and `failed` tasks stay; the rest are discarded.
 - A running agent of a discarded task stops at its next heartbeat (`ClaimLost`). Its branch stays.
 - The Reconciler closes the open PR of a discarded task with a comment, applies `pr.closed`, and deletes the local branch. The forge branch stays ([review.md](review.md)).
-- A task of another requirement that waited for a discarded task keeps waiting. The new plan must provide the contract again (V8, [planning.md](planning.md)); the task then waits for the new provider.
+- A task of another requirement that waited for a discarded or failed task keeps waiting. The new plan must provide the contract again (V8, [planning.md](planning.md)); the task then waits for the new provider. A change of a change that was never planned still owes the work of the oldest form.
+- `req cancel` is refused (`RequirementHasDependents`) while such a task waits for the requirement or for an older form it replaced.
 - Only a `locked`, `planned`, `failed` or `blocked` requirement can be replaced or cancelled (`RequirementCannotBeReplaced`). A draft: chat more. A done one: add a new requirement.
-- `req cancel` is refused while a task of another requirement waits for its work (`RequirementHasDependents`).
 
 ## Show a requirement
 

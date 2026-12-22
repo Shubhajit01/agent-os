@@ -27,7 +27,7 @@ export interface OpenWork {
 export interface ReplacementContext {
   /** The older requirement, with its structured form. */
   readonly replaced: Requirement
-  /** Its `done` tasks: their code is on `main` already. */
+  /** The `done` tasks of it and of each older form: their code is on `main` already. */
   readonly builtTasks: ReadonlyArray<Task>
   readonly contractsToProvideAgain: ReadonlyArray<ContractToProvideAgain>
 }

@@ -22,6 +22,7 @@ import {
   TaskNotClaimable,
   TaskNotFound,
   type TaskStatus,
+  UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
 import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
@@ -50,6 +51,7 @@ import {
 
 const FINAL: ReadonlyArray<TaskStatus> = FinalTaskStatus.literals
 const CLAIMED: ReadonlyArray<TaskStatus> = ClaimedTaskStatus.literals
+const UNSUCCESSFUL_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set(UnsuccessfulTaskStatus.literals)
 const FINAL_REQUIREMENT: ReadonlyArray<RequirementStatus> = FinalRequirementStatus.literals
 
 const ProjectAndId = Schema.Struct({ project: Schema.String, id: Schema.String })
@@ -490,8 +492,9 @@ export const ProjectStateStoreSqlite = Layer.effect(
           case "task.edge.removed": {
             const { from, to } = change.payload
             yield* openTask(from)
-            if ((yield* findTask(project, to))?.status !== "discarded") {
-              return yield* invalid(`task ${to} is not discarded: ${from} still waits for it`)
+            const provider = yield* findTask(project, to)
+            if (provider === undefined || !UNSUCCESSFUL_TASK_STATUSES.has(provider.status)) {
+              return yield* invalid(`task ${to} can still finish: ${from} still waits for it`)
             }
             yield* run(sql`DELETE FROM edges
               WHERE project_id = ${project} AND from_task = ${from} AND to_task = ${to}`)

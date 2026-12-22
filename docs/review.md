@@ -137,3 +137,5 @@ agent merges the base branch with the message `chore: merge <base>`. The reasons
 | After the rebase call, before CI finishes       | New head, M3 pending   | M3 waits for the checks of the new head                                            |
 | Forge down                                      | Verified tasks wait    | Agents keep running; the review machine tries again later                          |
 | A merge lands just after the task was discarded | Merged PR, `discarded` | The code is on `main`; the task stays `discarded`, and only `pr.closed` is applied |
+| The task is discarded while its PR opens        | Open PR, no link       | The link is refused in its transaction; the PR closes in the same round            |
+| After the PR, before `pr.linked`, then discard  | Open PR, `discarded`   | Known limit: nothing links the PR, so a person closes it                           |

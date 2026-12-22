@@ -29,6 +29,12 @@ export type TaskStatus = typeof TaskStatus.Type
 /** The final statuses: no change applies to a task in one of them again (invariant 7). */
 export const FinalTaskStatus = TaskStatus.pick(["done", "failed", "discarded"])
 
+/**
+ * The final statuses without a result: a task in one of them never provides its contracts, so a
+ * task that waits for it waits forever until a change of its requirement provides them again.
+ */
+export const UnsuccessfulTaskStatus = TaskStatus.pick(["failed", "discarded"])
+
 /** The statuses that hold a claim (invariant 1): `claimedBy` and `leaseUntil` are set. */
 export const ClaimedTaskStatus = TaskStatus.pick(["claimed", "running"])
 

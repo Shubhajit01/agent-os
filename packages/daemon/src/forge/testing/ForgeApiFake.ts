@@ -18,13 +18,15 @@ export type FakePullRequest = Omit<PullRequestFactsFromForge, "branchHead"> & {
 /**
  * An in-memory forge for tests: PRs and branch heads that a test changes as a person or CI would
  * (`mergeAsPerson`, `setRequiredChecks`, `addReview`, ...). `calls` lists each `ForgeApi` call.
- * `failNextCall` makes the next call of an operation fail.
+ * `failNextCall` makes the next call of an operation fail. `beforeNextCall` runs something, such
+ * as a change in the store, while the next call of an operation is on its way.
  */
 export class FakeForge {
   readonly pullRequests = new Map<number, FakePullRequest>()
   readonly branchHeads = new Map<string, string>()
   readonly calls: Array<string> = []
   private readonly failures = new Map<string, ForgeApiError>()
+  private readonly effectsBeforeNextCall = new Map<string, Effect.Effect<void>>()
 
   pushBranch(branch: string, head: string) {
     this.branchHeads.set(branch, head)
@@ -63,19 +65,28 @@ export class FakeForge {
     this.failures.set(operation, new ForgeApiError({ operation, reason, retryable }))
   }
 
+  beforeNextCall(operation: string, effect: Effect.Effect<void>) {
+    this.effectsBeforeNextCall.set(operation, effect)
+  }
+
   pullRequestNumbered(number: number): FakePullRequest {
     const pullRequest = this.pullRequests.get(number)
     if (pullRequest === undefined) throw new Error(`the fake forge has no PR ${number}`)
     return pullRequest
   }
 
-  /** Records the call; fails it when `failNextCall` named the operation. */
+  /**
+   * Records the call and runs what `beforeNextCall` gave for it; fails it when `failNextCall`
+   * named the operation.
+   */
   recordCall(operation: string, details: string): Effect.Effect<void, ForgeApiError> {
     this.calls.push(`${operation} ${details}`)
+    const effectBeforeCall = this.effectsBeforeNextCall.get(operation) ?? Effect.void
+    this.effectsBeforeNextCall.delete(operation)
     const failure = this.failures.get(operation)
-    if (failure === undefined) return Effect.void
+    if (failure === undefined) return effectBeforeCall
     this.failures.delete(operation)
-    return Effect.fail(failure)
+    return Effect.andThen(effectBeforeCall, Effect.fail(failure))
   }
 
   mergeOpenPullRequest(number: number) {
@@ -166,6 +177,15 @@ export const forgeApiFake = (forge: FakeForge) =>
           return yield* refused("squashMergePullRequest", "a merge conflict")
         }
         forge.mergeOpenPullRequest(number)
+      }),
+
+    closePullRequest: (_repo, { number, comment }) =>
+      Effect.gen(function* () {
+        yield* forge.recordCall("closePullRequest", `${number} ${comment}`)
+        if (forge.pullRequestNumbered(number).state !== "open") {
+          return yield* refused("closePullRequest", "not open")
+        }
+        forge.changePullRequest(number, { state: "closed" })
       }),
 
     rebasePullRequestBranchOnBase: (_repo, number) =>
