@@ -54,7 +54,7 @@ const pullRequestTextOf = (task: Task): PullRequestText =>
   task.pullRequestText ?? { title: task.spec.title, body: "" }
 
 /**
- * `Reconciler` on the forge (`ForgeApi`) and the Core state (docs/plans/review-and-merge.md).
+ * `Reconciler` on the forge (`ForgeApi`) and the Core state (docs/review.md).
  * Each `reconcile` reads the tasks of the project once and does at most one step for each:
  * open a PR for a `verified` task, or act on the PR of an `in_review` task as `nextReviewStep`
  * says. A forge error stops the round; the review machine tries again later.

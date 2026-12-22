@@ -25,7 +25,7 @@ Run tasks and keep the world in step.
   `task.gitCredential` answers only while this device holds the claim, and only for the host of
   the project's forge. Both handler files are transport-free.
 
-- Docs: [docs/execution.md](../../../../docs/execution.md), [docs/plans/review-and-merge.md](../../../../docs/plans/review-and-merge.md).
+- Docs: [docs/execution.md](../../../../docs/execution.md), [docs/review.md](../../../../docs/review.md).
 - Writes to disk: `WorkspacesLive`: work trees in `~/.agent-os/work/<project>/<task>/` (through git;
   folders after `DeviceGuard.allowWrite`), and `.git/worktrees` of the user's repo.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

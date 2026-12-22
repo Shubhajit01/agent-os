@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { DiscussionId } from "./Ids.ts"
 
 /**
- * Review and merge (docs/plans/review-and-merge.md). The Reconciler reads `PullRequestFacts`
+ * Review and merge (docs/review.md). The Reconciler reads `PullRequestFacts`
  * from the forge and the Store, and `mergeProblems` (a pure function) gives the
  * `MergeProblem`s that stop a merge. No problem: the PR is "mergeable with no issues".
  */

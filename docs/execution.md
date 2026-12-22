@@ -2,10 +2,9 @@
 
 The daemon runs the ready tasks of a planned requirement with an agent. The user only gives
 requirements: after `req plan` ([planning.md](planning.md)), tasks start on their own. Each task
-ends at a pushed branch `agent-os/<task>` in the forge, with status `verified`. Pull requests and
-merges come with the `Reconciler` ([plans/review-and-merge.md](plans/review-and-merge.md)). A
-dependent task starts only when its provider is `done` (merged), so until the `Reconciler` exists
-only the tasks with no dependency run.
+ends at a pushed branch `agent-os/<task>` in the forge, with status `verified`. The `Reconciler`
+opens its PR and merges it ([review.md](review.md)). A dependent task starts only when its
+provider is `done` (merged).
 
 ## What the user does
 
@@ -24,19 +23,19 @@ The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/pro
 
 ## Rules
 
-| #   | Topic                    | Rule                                                                                                                                                                                                                                                                                            |
-| --- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Start                    | Runs start on their own. The daemon starts one project run machine per project and wakes it on each task change (`req plan`, an attempt ends). `scheduler pause` is a safety stop, kept in memory only.                                                                                         |
-| D2  | Where the agent works    | A git worktree of the user's clone, one per task, in `~/.agent-os/work/<project>/<task>/` on branch `agent-os/<task>`. No second clone. A task branch that is already pushed is resumed.                                                                                                        |
-| D3  | When a dependency is met | When the provider is `done` (its PR merged). The dependent task starts from the forge's base branch. No stacked branches.                                                                                                                                                                       |
-| D4  | Who commits              | The agent commits and pushes, with Conventional Commits messages. The runner checks: clean tree, the forge branch is the worktree `HEAD`, the commit messages pass the rules.                                                                                                                   |
-| D5  | Acceptance criteria      | The agent's final answer has the schema `RunOutcome`: `outcome` (`changed`, `no-change`, `failed`), a summary, one line per criterion (`met`, `evidence`), and for `changed` a `pullRequestTitle` (Conventional Commits). Then the diff check (below).                                          |
-| D6  | Settings                 | `execution.parallel` (default 2, minimum 1) attempts per device; `execution.leaseSeconds` (300, minimum 30); `execution.heartbeatSeconds` (60, minimum 5). Rows in the `settings` table. The `review.*` keys are for the `Reconciler` ([plans/review-and-merge.md](plans/review-and-merge.md)). |
-| D7  | Retries                  | An agent error (`AgentStartError`, `AgentProtocolError`) releases the task; at attempt 3 it fails. Any other error is of the device: the task is released and the project pauses with the reason.                                                                                               |
-| D8  | Run logs                 | JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`. The daemon deletes logs older than 14 days at start and then each day.                                                                                                                                                         |
-| D9  | Where R4 and R5 run      | In TypeScript with `TaskGraph.admitReady`. The Store gives the R1 to R3 candidates and the tasks in flight. `claim` checks R4 again in its transaction.                                                                                                                                         |
-| D10 | `claimed` to `running`   | The change `task.started {task, attempt}` when the agent session opens.                                                                                                                                                                                                                         |
-| D11 | Footprint growth         | The change `task.footprint.grown {task, paths}` when the diff writes outside `writes` and no task in flight has a conflict. Else the attempt fails with the extra paths.                                                                                                                        |
+| #   | Topic                    | Rule                                                                                                                                                                                                                                                            |
+| --- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Start                    | Runs start on their own. The daemon starts one project run machine per project and wakes it on each task change (`req plan`, an attempt ends). `scheduler pause` is a safety stop, kept in memory only.                                                         |
+| D2  | Where the agent works    | A git worktree of the user's clone, one per task, in `~/.agent-os/work/<project>/<task>/` on branch `agent-os/<task>`. No second clone. A task branch that is already pushed is resumed.                                                                        |
+| D3  | When a dependency is met | When the provider is `done` (its PR merged). The dependent task starts from the forge's base branch. No stacked branches.                                                                                                                                       |
+| D4  | Who commits              | The agent commits and pushes, with Conventional Commits messages. The runner checks: clean tree, the forge branch is the worktree `HEAD`, the commit messages pass the rules.                                                                                   |
+| D5  | Acceptance criteria      | The agent's final answer has the schema `RunOutcome`: `outcome` (`changed`, `no-change`, `failed`), a summary, one line per criterion (`met`, `evidence`), and for `changed` a `pullRequestTitle` (Conventional Commits). Then the diff check (below).          |
+| D6  | Settings                 | `execution.parallel` (default 2, minimum 1) attempts per device; `execution.leaseSeconds` (300, minimum 30); `execution.heartbeatSeconds` (60, minimum 5). Rows in the `settings` table. The `review.*` keys are for the `Reconciler` ([review.md](review.md)). |
+| D7  | Retries                  | An agent error (`AgentStartError`, `AgentProtocolError`) releases the task; at attempt 3 it fails. Any other error is of the device: the task is released and the project pauses with the reason.                                                               |
+| D8  | Run logs                 | JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`. The daemon deletes logs older than 14 days at start and then each day.                                                                                                                         |
+| D9  | Where R4 and R5 run      | In TypeScript with `TaskGraph.admitReady`. The Store gives the R1 to R3 candidates and the tasks in flight. `claim` checks R4 again in its transaction.                                                                                                         |
+| D10 | `claimed` to `running`   | The change `task.started {task, attempt}` when the agent session opens.                                                                                                                                                                                         |
+| D11 | Footprint growth         | The change `task.footprint.grown {task, paths}` when the diff writes outside `writes` and no task in flight has a conflict. Else the attempt fails with the extra paths.                                                                                        |
 
 Git access for the agent's push: the agent process gets git config in its environment
 (`GIT_CONFIG_COUNT`) that names a credential helper for the forge URL only: `agent-os
@@ -199,14 +198,14 @@ sequenceDiagram
 
 ## What the agent can get wrong
 
-| Error                        | Effect                                     | Found by                                                                                               |
-| ---------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `writes` too large           | less parallel                              | V7 limits folders; a lint warns                                                                        |
-| `writes` too small           | unsafe parallel                            | diff check: grow the footprint when there is no conflict; else the task fails                          |
-| missing `needs`              | the agent may write its own copy or a stub | diff check: a new file for a contract that another task provides fails                                 |
-| wrong contract name          | V2 fails                                   | `InvalidPlan` with close names; the agent tries again                                                  |
-| `provides` that nobody needs | wrong name later                           | warning; `tasks` shows it                                                                              |
-| missing `alters`             | broken `main` after both merge             | rebase and checks on `main` before each merge ([plans/review-and-merge.md](plans/review-and-merge.md)) |
+| Error                        | Effect                                     | Found by                                                                      |
+| ---------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `writes` too large           | less parallel                              | V7 limits folders; a lint warns                                               |
+| `writes` too small           | unsafe parallel                            | diff check: grow the footprint when there is no conflict; else the task fails |
+| missing `needs`              | the agent may write its own copy or a stub | diff check: a new file for a contract that another task provides fails        |
+| wrong contract name          | V2 fails                                   | `InvalidPlan` with close names; the agent tries again                         |
+| `provides` that nobody needs | wrong name later                           | warning; `tasks` shows it                                                     |
+| missing `alters`             | broken `main` after both merge             | rebase and checks on `main` before each merge ([review.md](review.md))        |
 
 ## Later in this area
 

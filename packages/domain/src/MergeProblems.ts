@@ -8,7 +8,7 @@ import {
 } from "./Review.ts"
 
 /**
- * The problems that stop the merge of one PR (M1 to M6 in docs/plans/review-and-merge.md).
+ * The problems that stop the merge of one PR (M1 to M6 in docs/review.md).
  * Empty: the PR is mergeable with no issues. A closed PR gives only `PullRequestClosed`. A
  * merged PR gives none: the Reconciler applies `task.done` before it asks. With no required
  * check, M3 passes (R3).

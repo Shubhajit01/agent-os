@@ -30,7 +30,7 @@ export const AttemptInFlight = Schema.Struct({
 export type AttemptInFlight = typeof AttemptInFlight.Type
 
 /**
- * What the review machine of a project does now (docs/plans/review-and-merge.md). It opens,
+ * What the review machine of a project does now (docs/review.md). It opens,
  * checks and merges the PRs of verified tasks.
  */
 export const ReviewStatus = Schema.Union([
