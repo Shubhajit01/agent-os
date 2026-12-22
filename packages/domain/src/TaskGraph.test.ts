@@ -45,6 +45,12 @@ const ok = (r: ReturnType<typeof derive>) => {
   if (Result.isFailure(r)) throw new Error(r.failure.reason)
   return r.success
 }
+/** Every contract here was discarded: open tasks `neededBy` need it from the new plan. */
+const toProvideAgain = (contract: string, neededBy: ReadonlyArray<string>) => ({
+  contract: contract as Contract,
+  neededBy,
+})
+
 const reason = (r: ReturnType<typeof derive>) =>
   Result.isFailure(r) ? r.failure.reason : "no error"
 
@@ -190,6 +196,34 @@ describe("TaskGraph.derive: the rules", () => {
     })
   }
 
+  test("V8: the plan must provide each contract that a waiting task needs again", () => {
+    const result = derive({
+      plan: [node("t1", w("a"))],
+      open: [open("o1", { needs: ["rpc:auth"], ...w("b") })],
+      contractsToProvideAgain: [toProvideAgain("rpc:auth", ["o1"])],
+    })
+    expect(reason(result)).toContain(
+      "the plan must provide rpc:auth, which o1 need (their provider was discarded)",
+    )
+  })
+
+  test("V8: the waiting task gets an edge to the new provider; a cycle through it is refused", () => {
+    const provided = derive({
+      plan: [node("t1", { provides: ["rpc:auth"], ...w("a") })],
+      open: [open("o1", { needs: ["rpc:auth"], ...w("b") })],
+      contractsToProvideAgain: [toProvideAgain("rpc:auth", ["o1"])],
+    })
+    expect(Result.getOrThrow(provided).edgesFromWaitingTasks).toEqual([
+      { from: "o1", to: "t1", contract: "rpc:auth" as Contract },
+    ])
+    const cycle = derive({
+      plan: [node("t1", { provides: ["rpc:auth"], needs: ["rpc:billing"], ...w("a") })],
+      open: [open("o1", { provides: ["rpc:billing"], needs: ["rpc:auth"], ...w("b") })],
+      contractsToProvideAgain: [toProvideAgain("rpc:auth", ["o1"])],
+    })
+    expect(reason(cycle)).toContain("cycle between t1")
+  })
+
   test("V7: a folder on main must be 3 levels deep", () => {
     const existing = new Set(["src/", "packages/daemon/src/"])
     expect(
@@ -268,6 +302,28 @@ describe("TaskGraph: properties", () => {
         }
         for (const c of r.success.conflicts) {
           expect(c.a).not.toBe(c.b)
+        }
+      }),
+    )
+  })
+
+  test("V8: a valid result gives each waiting task an edge to a plan task that provides the contract", () => {
+    fc.assert(
+      fc.property(plans, fc.uniqueArray(contract, { maxLength: 3 }), (plan, needed) => {
+        const waiting = open("o1", { needs: needed, writes: ["waiting/"] })
+        const r = derive({
+          plan,
+          open: [waiting],
+          contractsToProvideAgain: needed.map((c) => toProvideAgain(c, ["o1"])),
+        })
+        if (Result.isFailure(r)) return
+        const byKey = new Map(plan.map((t) => [t.key, t.spec]))
+        expect(r.success.edgesFromWaitingTasks.map((e) => String(e.contract)).sort()).toEqual(
+          [...needed].sort(),
+        )
+        for (const e of r.success.edgesFromWaitingTasks) {
+          expect(e.from).toBe("o1")
+          expect(byKey.get(e.to)?.provides).toContain(e.contract)
         }
       }),
     )

@@ -1,12 +1,11 @@
 import type {
   AgentLaunch,
-  Contract,
+  ContractToProvideAgain,
   InvalidPlan,
   OpenNode,
   PlanDraft,
   Requirement,
   Task,
-  TaskId,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
@@ -19,15 +18,6 @@ export interface OpenWork {
   readonly tasks: ReadonlyArray<OpenNode>
   /** Locked requirements that are not planned yet: a hint only, no link. */
   readonly requirements: ReadonlyArray<Requirement>
-}
-
-/**
- * A contract that a discarded task provided and that waiting tasks of other requirements need.
- * The plan of the replacement must provide it (slice 8, C7, rule V8).
- */
-export interface ContractToProvideAgain {
-  readonly contract: Contract
-  readonly neededBy: ReadonlyArray<TaskId>
 }
 
 /**
