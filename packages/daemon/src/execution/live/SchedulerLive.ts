@@ -5,8 +5,10 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
+import { Reconciler } from "../Reconciler.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { TaskRunner } from "../TaskRunner.ts"
+import { ReviewMachinesOfProjects } from "./ReviewMachine.ts"
 import {
   AttemptsInFlight,
   claimAndStartReadyTasks,
@@ -22,6 +24,8 @@ export interface SchedulerOptions {
   readonly interval?: Duration.Input
   /** Claim ready tasks by itself. Default true; tests of single rounds (`claimAndStartReadyTasks`) turn it off. */
   readonly claimsOnItsOwn?: boolean
+  /** Start a review machine for each project (PRs, merges). Default true. */
+  readonly checksPullRequestsOnItsOwn?: boolean
 }
 
 const spawnProjectRunActor = (machine: ReturnType<typeof makeProjectRunMachine>) =>
@@ -32,7 +36,7 @@ type ProjectRunActor = Effect.Success<ReturnType<typeof spawnProjectRunActor>>
 /**
  * `Scheduler` (docs/execution.md, D1, D6, D7): a thin wrapper around the project run
  * machine of `SchedulerMachines.ts`, which holds the logic and owns the attempt machines as
- * children. It starts one project run actor per project (each project of `ProjectRegistry`, and
+ * children, and its review machine (PRs and merges, the `Reconciler`) as a child. It starts one project run actor per project (each project of `ProjectRegistry`, and
  * a new one at its first `wake`), sends it `Wake`, `Pause` and `Resume`, and gives it the device:
  * the store, the settings and `TaskRunner`. Pause state is in memory: a daemon restart resumes.
  */
@@ -42,11 +46,13 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
     Effect.gen(function* () {
       const store = yield* ProjectStateStore
       const runner = yield* TaskRunner
+      const reconciler = yield* Reconciler
       const settings = yield* Settings
       const registry = yield* ProjectRegistry
       const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
       const actorsScope = yield* Scope.fork(yield* Scope.Scope)
       const attemptsInFlight = new AttemptsInFlight()
+      const reviewMachines = new ReviewMachinesOfProjects()
       // Added after `actorsScope`, so it runs first at a daemon stop: the actors still run and
       // release their tasks.
       yield* Effect.addFinalizer(() => attemptsInFlight.stopEveryAttemptAndWait())
@@ -83,6 +89,12 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         oneClaimRoundAtATime: oneClaimRoundAtATime.withPermits(1),
         interval: options.interval ?? Duration.seconds(30),
         claimsOnItsOwn: options.claimsOnItsOwn !== false,
+        reviewMachines,
+        reviewSteps: {
+          reconcile: reconciler.reconcile(project),
+          pollSeconds: Effect.map(settings.get, (current) => current["review.pollSeconds"]),
+        },
+        checksPullRequestsOnItsOwn: options.checksPullRequestsOnItsOwn !== false,
       })
 
       const projectRunActorOf = (project: ProjectId) =>

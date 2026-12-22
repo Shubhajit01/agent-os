@@ -81,15 +81,21 @@ stateDiagram-v2
   direction LR
   [*] --> CheckingPullRequests
   CheckingPullRequests --> WaitingForForgeChanges: PullRequestsChecked
-  WaitingForForgeChanges --> CheckingPullRequests: TaskVerified, IntervalElapsed
+  CheckingPullRequests --> CheckingPullRequests: CheckPullRequestsNow
+  WaitingForForgeChanges --> CheckingPullRequests: CheckPullRequestsNow, NextCheckIsDue
   CheckingPullRequests --> ForgeUnreachable: ForgeFailed
-  ForgeUnreachable --> CheckingPullRequests: RetryDelayElapsed
+  ForgeUnreachable --> CheckingPullRequests: CheckPullRequestsNow, NextCheckIsDue
   CheckingPullRequests --> Paused: Pause, ForgeAccessLost
-  WaitingForForgeChanges --> Paused: Pause, ForgeAccessLost
+  WaitingForForgeChanges --> Paused: Pause
+  ForgeUnreachable --> Paused: Pause
   Paused --> CheckingPullRequests: Resume
 ```
 
-In `CheckingPullRequests` it runs `reconcile(project)`: for each task, one step by status.
+In `CheckingPullRequests` it runs `reconcile(project)`: for each task, one step by status. The
+parent starts the review machine as a child when it starts. The parent sends it
+`CheckPullRequestsNow` when an attempt ends, and `Pause` and `Resume` with its own. The child tells
+the parent `Wake` when tasks changed (done, sent back, failed) and `DeviceProblem` when the forge
+access is lost. Code: `execution/live/ReviewMachine.ts`, `ReconcilerLive.ts`.
 
 ```mermaid
 flowchart TD
@@ -195,8 +201,8 @@ Gitea operations in `gitea-client` (`scripts/generate.ts`): `repoGetPullRequestB
 | 2   | `mergeProblems`, `nextReviewStep` in `domain` with fast-check tests                                                   | 1          |
 | 3   | Gitea: generate the operations, `ForgeApi` PR methods in `GiteaForgeApiLive` and `forgeApiFake`                       | 1          |
 | 4   | `TaskRunner`: the rework reason and details in the prompt                                                             | 1          |
-| 5   | `ReconcilerLive` and the review machine (child of the project run machine)                                            | 2, 3       |
-| 6   | Wiring, `tasks` shows the PR and the failed checks, e2e with Gitea in Docker                                          | 4, 5       |
+| 5   | `ReconcilerLive`, the review machine (child of the project run machine), daemon wiring                                | 2, 3       |
+| 6   | `tasks` and `scheduler status` show the PR and the review state                                                       | 4, 5       |
 | 7   | Docs: move this plan into a KB page and delete the plan                                                               | 6          |
 
 The Store must apply each change of the `Change` union, so the Store part goes with the

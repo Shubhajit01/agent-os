@@ -23,6 +23,7 @@ import {
   ProjectStateStore,
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
+import { Reconciler } from "../Reconciler.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 
@@ -104,10 +105,12 @@ const run = <A, E>(
       )
       const layer = makeSchedulerLive({
         claimsOnItsOwn: options.claimsOnItsOwn ?? false,
+        checksPullRequestsOnItsOwn: false,
         interval: "1 hour",
       }).pipe(
         Layer.provide([
           runner.layer,
+          Layer.succeed(Reconciler, { reconcile: () => Effect.die("unused") }),
           Layer.succeed(Settings, {
             get: Effect.succeed({
               ...DEFAULT_SETTINGS,

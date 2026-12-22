@@ -9,6 +9,14 @@ import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import { DateTime, type Duration, Effect, Option, Schema } from "effect"
 import { type ActorRef, Event, Machine, State } from "effect-machine"
 import type { AttemptOutcome } from "../TaskRunner.ts"
+import {
+  makeReviewMachine,
+  type ReviewActor,
+  ReviewEvent,
+  type ReviewMachinesOfProjects,
+  type ReviewNewsForProjectRun,
+  type ReviewOptions,
+} from "./ReviewMachine.ts"
 
 /** D7: an attempt that ends with an agent error is released; at this attempt it fails instead. */
 export const MAX_ATTEMPTS = 3
@@ -106,6 +114,17 @@ export interface ProjectRunOptions {
    * call `claimAndStartReadyTasks`.
    */
   readonly claimsOnItsOwn: boolean
+  /** The review machine of each project: the parent tells it about ended attempts and pauses. */
+  readonly reviewMachines: ReviewMachinesOfProjects
+  readonly reviewSteps: ReviewSteps
+  /** Start the review machine as a child. Tests of the claims alone turn it off. */
+  readonly checksPullRequestsOnItsOwn: boolean
+}
+
+/** What the review machine needs from the device. */
+export interface ReviewSteps {
+  readonly reconcile: ReviewOptions["reconcile"]
+  readonly pollSeconds: ReviewOptions["pollSeconds"]
 }
 
 /** Starts an attempt machine as a child of the project run actor; gives the child's actor. */
@@ -157,6 +176,35 @@ const startAttempt = (options: ProjectRunOptions, task: Task, spawnChild: SpawnC
     options.attemptsInFlight.attachActor(task.id, child)
   })
 
+/** Tells the parent what the review machine found: a wake, or a pause of the project. */
+const tellProjectRunAbout = (options: ProjectRunOptions) => (news: ReviewNewsForProjectRun) =>
+  news._tag === "TasksChanged"
+    ? options.sendToProject(ProjectRunEvent.Wake)
+    : options.sendToProject(ProjectRunEvent.DeviceProblem({ reason: news.reason }))
+
+const startReviewMachineAsChild = (
+  options: ProjectRunOptions,
+  self: { readonly spawn: SpawnReviewChild },
+) =>
+  Effect.gen(function* () {
+    const reviewActor = yield* Effect.orDie(
+      self.spawn(
+        `review-${options.project}`,
+        makeReviewMachine({
+          project: options.project,
+          ...options.reviewSteps,
+          tellProjectRun: tellProjectRunAbout(options),
+        }),
+      ),
+    )
+    options.reviewMachines.add(options.project, reviewActor)
+  })
+
+type SpawnReviewChild = (
+  id: string,
+  machine: ReturnType<typeof makeReviewMachine>,
+) => Effect.Effect<ReviewActor, unknown>
+
 function startReadyTasksNow({
   event,
 }: {
@@ -174,6 +222,13 @@ function startReadyTasksNow({
  * and lets the other children run on. A paused project claims nothing until it resumes.
  */
 export const makeProjectRunMachine = (options: ProjectRunOptions) => {
+  const pauseReviewMachine = (reason: string) =>
+    options.reviewMachines.sendTo(options.project, ReviewEvent.Pause({ reason }))
+  const checkPullRequestsAndStartReadyTasks = () =>
+    Effect.as(
+      options.reviewMachines.sendTo(options.project, ReviewEvent.CheckPullRequestsNow),
+      ProjectRunState.StartingReadyTasks,
+    )
   const transitions = Machine.make({
     state: ProjectRunState,
     event: ProjectRunEvent,
@@ -193,7 +248,7 @@ export const makeProjectRunMachine = (options: ProjectRunOptions) => {
       ProjectRunState.WaitingForWork,
       ProjectRunEvent.AttemptEnded,
       startReadyTasksNow,
-      () => ProjectRunState.StartingReadyTasks,
+      checkPullRequestsAndStartReadyTasks,
     )
     .reenter(
       ProjectRunState.StartingReadyTasks,
@@ -204,7 +259,7 @@ export const makeProjectRunMachine = (options: ProjectRunOptions) => {
       ProjectRunState.StartingReadyTasks,
       ProjectRunEvent.AttemptEnded,
       startReadyTasksNow,
-      () => ProjectRunState.StartingReadyTasks,
+      checkPullRequestsAndStartReadyTasks,
     )
     .on(
       ProjectRunState.StartingReadyTasks,
@@ -216,18 +271,33 @@ export const makeProjectRunMachine = (options: ProjectRunOptions) => {
       ProjectRunEvent.Pause,
       ({ event }) =>
         Effect.as(
-          options.attemptsInFlight.sendStopToAttemptsOf(options.project),
+          Effect.andThen(
+            options.attemptsInFlight.sendStopToAttemptsOf(options.project),
+            pauseReviewMachine(event.reason),
+          ),
           ProjectRunState.Paused({ reason: event.reason }),
         ),
     )
     .on(
       [ProjectRunState.WaitingForWork, ProjectRunState.StartingReadyTasks, ProjectRunState.Paused],
       ProjectRunEvent.DeviceProblem,
-      ({ event }) => ProjectRunState.Paused({ reason: event.reason }),
+      ({ event }) =>
+        Effect.as(
+          pauseReviewMachine(event.reason),
+          ProjectRunState.Paused({ reason: event.reason }),
+        ),
     )
-    .on(ProjectRunState.Paused, ProjectRunEvent.Resume, () => ProjectRunState.StartingReadyTasks)
-  if (!options.claimsOnItsOwn) return transitions
-  return transitions
+    .on(ProjectRunState.Paused, ProjectRunEvent.Resume, () =>
+      Effect.as(
+        options.reviewMachines.sendTo(options.project, ReviewEvent.Resume),
+        ProjectRunState.StartingReadyTasks,
+      ),
+    )
+  const withReviewMachine = options.checksPullRequestsOnItsOwn
+    ? transitions.background(({ self }) => startReviewMachineAsChild(options, self))
+    : transitions
+  if (!options.claimsOnItsOwn) return withReviewMachine
+  return withReviewMachine
     .task(
       ProjectRunState.StartingReadyTasks,
       ({ self }) =>
