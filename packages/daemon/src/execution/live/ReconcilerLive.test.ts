@@ -24,6 +24,7 @@ import {
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
 import { Reconciler } from "../Reconciler.ts"
+import { Workspaces } from "../Workspaces.ts"
 import { ReconcilerLive } from "./ReconcilerLive.ts"
 
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
@@ -70,6 +71,8 @@ interface Setup {
   /** Claims task `n`, then applies `task.verified` with the PR text; its branch is on the forge. */
   readonly verify: (n: number) => Effect.Effect<void, unknown>
   readonly statusOf: (n: number) => Effect.Effect<string, unknown>
+  /** The tasks whose local branch the Reconciler deleted, in order. */
+  readonly deletedTaskBranches: ReadonlyArray<TaskId>
 }
 
 const run = <A>(
@@ -77,6 +80,7 @@ const run = <A>(
   options: { readonly mergeMode?: MergeMode; readonly pushed?: boolean } = {},
 ) => {
   const forge = new FakeForge()
+  const deletedTaskBranches: Array<TaskId> = []
   const store = ProjectStateStoreSqlite.pipe(
     Layer.provide(
       Layer.succeed(DeviceIdentity, { deviceId: DEVICE, name: "t", createdAt: new Date(0) }),
@@ -98,6 +102,12 @@ const run = <A>(
         ]),
       }),
       Layer.succeed(DeviceIdentity, { deviceId: DEVICE, name: "t", createdAt: new Date(0) }),
+      Layer.succeed(Workspaces, {
+        prepare: () => Effect.die("unused"),
+        remove: () => Effect.die("unused"),
+        deleteTaskBranch: (_project, task) =>
+          Effect.sync(() => void deletedTaskBranches.push(task)),
+      }),
     ]),
     Layer.provideMerge(store),
     Layer.provide(BunServices.layer),
@@ -130,6 +140,7 @@ const run = <A>(
         reconcile: reconciler.reconcile(P),
         store: s,
         forge,
+        deletedTaskBranches,
         verify: (n) =>
           Effect.gen(function* () {
             forge.pushBranch(branchOf(n), `head-${n}`)
@@ -150,7 +161,7 @@ const counts = (report: object) =>
 
 describe("ReconcilerLive", () => {
   test("auto: opens the PR of a verified task, then merges it; the dependent task is ready", async () => {
-    const result = await run(({ reconcile, store, forge, verify, statusOf }) =>
+    const result = await run(({ reconcile, store, forge, verify, statusOf, deletedTaskBranches }) =>
       Effect.gen(function* () {
         yield* verify(1)
         const firstRound = yield* reconcile
@@ -165,6 +176,7 @@ describe("ReconcilerLive", () => {
           ready,
           opened: forge.pullRequestNumbered(1).text,
           calls: forge.calls,
+          deletedTaskBranches,
         }
       }),
     )
@@ -178,6 +190,7 @@ describe("ReconcilerLive", () => {
     expect(result.status).toBe("done")
     expect(result.ready).toEqual([T(2)])
     expect(result.calls).toContain("squashMergePullRequest 1 feat: add the thing")
+    expect(result.deletedTaskBranches).toEqual([T(1)])
   })
 
   test("a PR on the branch from before a crash is linked, not opened again", async () => {
@@ -215,18 +228,23 @@ describe("ReconcilerLive", () => {
 
   test("manual: waits for a person; a merge by a person completes the task", async () => {
     const result = await run(
-      ({ reconcile, forge, verify, statusOf }) =>
+      ({ reconcile, forge, verify, statusOf, deletedTaskBranches }) =>
         Effect.gen(function* () {
           yield* verify(1)
           yield* reconcile
           const waited = counts(yield* reconcile)
           forge.mergeAsPerson(1)
           const afterMerge = counts(yield* reconcile)
-          return { waited, afterMerge, status: yield* statusOf(1) }
+          return { waited, afterMerge, status: yield* statusOf(1), deletedTaskBranches }
         }),
       { mergeMode: "manual" },
     )
-    expect(result).toEqual({ waited: {}, afterMerge: { completedTasks: 1 }, status: "done" })
+    expect(result).toEqual({
+      waited: {},
+      afterMerge: { completedTasks: 1 },
+      status: "done",
+      deletedTaskBranches: [T(1)],
+    })
   })
 
   test("a PR closed with no merge fails the task, and so the requirement", async () => {

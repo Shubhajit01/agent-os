@@ -288,6 +288,29 @@ describe("GitCli: work trees for task attempts", () => {
     expect(head).toEqual([])
   })
 
+  test("deleteLocalCopiesOfBranch deletes the branch and its remote-tracking ref, twice with no error", async () => {
+    const { base, clone } = await setUp("delete")
+    sh(clone, "branch", "agent-os/tsk_3", base)
+    sh(clone, "update-ref", "refs/remotes/agent-os/agent-os/tsk_3", base)
+    await withGit((g) =>
+      Effect.gen(function* () {
+        yield* g.deleteLocalCopiesOfBranch({
+          repo: clone,
+          remote: "agent-os",
+          branch: "agent-os/tsk_3",
+        })
+        yield* g.deleteLocalCopiesOfBranch({
+          repo: clone,
+          remote: "agent-os",
+          branch: "agent-os/tsk_3",
+        })
+      }),
+    )
+    expect(sh(clone, "branch", "--list", "agent-os/tsk_3")).toBe("")
+    expect(sh(clone, "for-each-ref", "refs/remotes/agent-os/")).toBe("")
+    expect(sh(clone, "rev-parse", "HEAD")).toBe(base)
+  })
+
   test("errors: a fetch of a missing branch is a GitError", async () => {
     const { bare, clone } = await setUp("err")
     const exit = await withGitExit((g) =>

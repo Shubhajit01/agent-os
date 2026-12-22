@@ -1,4 +1,4 @@
-import type { ProjectId, ProjectNotFound, Task } from "@agent-os/domain"
+import type { ProjectId, ProjectNotFound, Task, TaskId } from "@agent-os/domain"
 import { Context, type Effect, Schema } from "effect"
 import type { ForgeAccessError } from "../forge/index.ts"
 import type { GitError } from "../git/index.ts"
@@ -51,6 +51,14 @@ export class Workspaces extends Context.Service<
     readonly remove: (
       project: ProjectId,
       workspace: Workspace,
+    ) => Effect.Effect<void, WorkspaceError>
+    /**
+     * Deletes this device's copies of the task branch `agent-os/<task>` in the user's clone.
+     * For a `done` task: its code is on the base branch, and the forge deleted the branch.
+     */
+    readonly deleteTaskBranch: (
+      project: ProjectId,
+      task: TaskId,
     ) => Effect.Effect<void, WorkspaceError>
   }
 >()("@agent-os/daemon/execution/Workspaces") {}

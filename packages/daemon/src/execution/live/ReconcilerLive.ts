@@ -20,6 +20,7 @@ import { type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { type ReconcileReport, Reconciler } from "../Reconciler.ts"
+import { Workspaces } from "../Workspaces.ts"
 import { taskBranch } from "./WorkspacesLive.ts"
 
 const NOTHING_DONE: ReconcileReport = {
@@ -66,6 +67,7 @@ export const ReconcilerLive = Layer.effect(
     const forge = yield* ForgeApi
     const registry = yield* ProjectRegistry
     const settings = yield* Settings
+    const workspaces = yield* Workspaces
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
     const projectRecordOf = (project: ProjectId) =>
@@ -111,10 +113,25 @@ export const ReconcilerLive = Layer.effect(
         return { ...fromForge, openDiscussions } satisfies PullRequestFacts
       })
 
+    /**
+     * A branch left behind is harmless and the task is done already, so an error here is only
+     * logged: it must not stop the round.
+     */
+    const deleteBranchOfDoneTask = (project: ProjectId, task: Task) =>
+      workspaces.deleteTaskBranch(project, task.id).pipe(
+        Effect.tapError((error) =>
+          Effect.logWarning(`branch of done task ${task.id} not deleted: ${error._tag}`),
+        ),
+        Effect.ignore,
+      )
+
     const completeMergedTask = (project: ProjectId, task: Task, mergeCommit: string) =>
-      apply(project, {
-        type: "task.done",
-        payload: { task: task.id, result: { kind: "merged", commit: mergeCommit } },
+      Effect.gen(function* () {
+        yield* apply(project, {
+          type: "task.done",
+          payload: { task: task.id, result: { kind: "merged", commit: mergeCommit } },
+        })
+        yield* deleteBranchOfDoneTask(project, task)
       })
 
     const failTask = (project: ProjectId, task: Task, note: string) =>
