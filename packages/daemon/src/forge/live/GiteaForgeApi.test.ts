@@ -38,6 +38,9 @@ const pullRequestJson = {
   base: { sha: "new-main", ref: "main" },
 }
 
+/** PR 10 is still in Gitea's conflict test at the first merge call. */
+let mergeCallsOfPullRequest10 = 0
+
 /** The answers of the fake Gitea for the PR calls, by method and path. */
 const pullRequestAnswer = async (req: Request, path: string): Promise<Response | undefined> => {
   const route = `${req.method} ${path}`
@@ -87,6 +90,11 @@ const pullRequestAnswer = async (req: Request, path: string): Promise<Response |
     case `POST ${APP}/pulls/7/merge`:
       seenPullRequestCalls.push(`${route} ${JSON.stringify(await req.json())}`)
       return new Response(null, { status: 200 })
+    case `POST ${APP}/pulls/10/merge`:
+      mergeCallsOfPullRequest10 += 1
+      return mergeCallsOfPullRequest10 === 1
+        ? Response.json({ message: "Please try again later" }, { status: 405 })
+        : new Response(null, { status: 200 })
     case `POST ${APP}/pulls/7/update`:
       seenPullRequestCalls.push(`${route} ${new URL(req.url).search}`)
       return new Response(null, { status: 200 })
@@ -348,6 +356,19 @@ describe("GiteaForgeApiLive: pull requests", () => {
       `POST ${APP}/pulls/7/merge {"do":"squash","merge_title_field":"feat: add it","merge_message_field":"did it","head_commit_id":"head-1","delete_branch_after_merge":true}`,
       `POST ${APP}/pulls/7/update ?style=rebase`,
     ])
+  })
+})
+
+describe("GiteaForgeApiLive: a merge during Gitea's conflict test", () => {
+  test("a 405 at the merge tries again; the next try merges", async () => {
+    const exit = await run(saved("good"), (api) =>
+      api.squashMergePullRequest(
+        { owner: "agent-os", name: "app" },
+        { number: 10, expectedHead: "head-1", text: { title: "feat: add it", body: "did it" } },
+      ),
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(mergeCallsOfPullRequest10).toBe(2)
   })
 })
 

@@ -309,11 +309,16 @@ describe("TaskRunnerLive", () => {
     expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
   })
 
-  test("the checks: not pushed, not committed, a bad message, a criterion not met, no or a bad PR title, a give-up", async () => {
+  // One test for each check: each attempt runs git many times, and on a 2-core CI runner a
+  // test with all of them went over the 5 second limit.
+  test("check: a branch not pushed fails", async () => {
     expect(await outcomeOf(work(["src/a.ts"], { push: false }))).toMatchObject({
       _tag: "Failed",
       reason: expect.stringContaining("on the forge is missing"),
     })
+  })
+
+  test("check: a change not committed fails", async () => {
     const dirty: Behaviour = (cwd) =>
       Effect.tap(work(["src/a.ts"])(cwd), () =>
         Effect.promise(() => writeFile(join(cwd, "src/b.ts"), "x")),
@@ -321,20 +326,31 @@ describe("TaskRunnerLive", () => {
     expect(await outcomeOf(dirty)).toMatchObject({
       reason: expect.stringContaining("not committed"),
     })
-    // The forge keeps the branch of the call before: this attempt resumes it.
+  })
+
+  test("check: an answer with no PR title fails", async () => {
     const noTitle: Behaviour = (cwd) =>
       Effect.map(work(["src/e.ts"])(cwd), ({ pullRequestTitle: _, ...answer }) => answer)
     expect(await outcomeOf(noTitle)).toMatchObject({
       reason: "the answer has no pull request title",
     })
+  })
+
+  test("check: a PR title that is not Conventional Commits fails", async () => {
     const badTitle: Behaviour = (cwd) =>
       Effect.map(work(["src/f.ts"])(cwd), (answer) => ({ ...answer, pullRequestTitle: "stuff" }))
     expect(await outcomeOf(badTitle)).toMatchObject({
       reason: "the pull request title is not Conventional Commits: stuff",
     })
+  })
+
+  test("check: a commit message that is not Conventional Commits fails", async () => {
     expect(await outcomeOf(work(["src/c.ts"], { message: "added stuff" }))).toMatchObject({
       reason: expect.stringContaining("not Conventional Commits: added stuff"),
     })
+  })
+
+  test("check: a criterion not met fails", async () => {
     const unmet: Behaviour = (cwd) =>
       Effect.map(work(["src/d.ts"])(cwd), (a) => ({
         ...a,
@@ -343,6 +359,9 @@ describe("TaskRunnerLive", () => {
     expect(await outcomeOf(unmet)).toMatchObject({
       reason: expect.stringContaining("criteria not met: works (test fails)"),
     })
+  })
+
+  test("check: an agent that gives up fails", async () => {
     const giveUp: Behaviour = () => Effect.succeed({ ...met("failed"), summary: "too hard" })
     expect(await outcomeOf(giveUp)).toMatchObject({ reason: "the agent gave up: too hard" })
   })
