@@ -68,9 +68,9 @@ computed columns (`TASK_COLUMNS`). The tables are plain DDL in `state/live/migra
 The code uses pure Effect, not Drizzle: `@effect/sql-drizzle` is Effect 3 only, and drizzle-kit would
 add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateStoreSqlite`.
 
-- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured` (JSON), `locked_at`.
+- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured` (JSON), `locked_at`, `replaces`, `replaced_by`.
 - `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`), `text`, `at`. The refinement chat.
-- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `note`.
+- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `pr_closed_at`, `note`.
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.derive`.
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`, `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers refuse UPDATE and DELETE. Only `ProjectRegistry.forget` deletes rows, for the whole project in one transaction. `history` is a record for people, not a source of state.

@@ -13,8 +13,8 @@ import type { ChangeError, StateError } from "../state/index.ts"
 /**
  * Requirements of a project. Journey step 6 (`agent-os req add`, `req list`, `req show`).
  * Use case over `Projects`, `IdGenerator` and `ProjectStateStore`.
- * Flows: docs/requirements.md. Changing a requirement (`req edit`) is slice 8
- * (`ChangeManager`); compiling one is a later part of slice 5.
+ * Flows: docs/requirements.md. A change is a new requirement that replaces an old one
+ * (`ChangeManager`, slice 8).
  */
 export class Requirements extends Context.Service<
   Requirements,

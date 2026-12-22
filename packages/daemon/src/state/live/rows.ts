@@ -39,6 +39,8 @@ const requirementColumns = {
   ...Requirement.fields,
   structured: nullable(StructuredColumn),
   lockedAt: nullable(Requirement.fields.lockedAt.schema),
+  replaces: nullable(Requirement.fields.replaces.schema),
+  replacedBy: nullable(Requirement.fields.replacedBy.schema),
 }
 
 /** A `requirements` row, decoded to a `Requirement`. */
@@ -81,7 +83,7 @@ const taskColumns = {
 
 /**
  * A `tasks` row with two computed columns (`TASK_COLUMNS`), decoded to a `Task`: `depends_on`
- * (a JSON array from `edges`) and `pr` (a JSON object from `pr_number` and `pr_url`, or `NULL`).
+ * (a JSON array from `edges`) and `pr` (a JSON object from `pr_number`, `pr_url` and `pr_closed_at`, or `NULL`).
  */
 export const TaskFromRow = row({
   ...taskColumns,
@@ -95,6 +97,7 @@ export const TaskRow = row({
   ...taskColumns,
   prNumber: Schema.NullOr(TaskPr.fields.number),
   prUrl: Schema.NullOr(TaskPr.fields.url),
+  prClosedAt: Schema.NullOr(TaskPr.fields.closedAt.schema),
 })
 
 /** The SQL that gives the computed columns of `TaskFromRow`, for a `tasks` table named `t`. */
@@ -102,7 +105,8 @@ export const TASK_COLUMNS = `t.*,
   (SELECT json_group_array(e.to_task) FROM edges e
     WHERE e.project_id = t.project_id AND e.from_task = t.id) AS depends_on,
   CASE WHEN t.pr_number IS NULL THEN NULL
-    ELSE json_object('number', t.pr_number, 'url', t.pr_url) END AS pr`
+    WHEN t.pr_closed_at IS NULL THEN json_object('number', t.pr_number, 'url', t.pr_url)
+    ELSE json_object('number', t.pr_number, 'url', t.pr_url, 'closedAt', t.pr_closed_at) END AS pr`
 
 // edges
 

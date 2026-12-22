@@ -1,18 +1,77 @@
-import type { ProjectId, RequirementId, RequirementNotFound } from "@agent-os/domain"
-import { Context, type Effect } from "effect"
-import type { ChangeError } from "../state/index.ts"
+import type {
+  ProjectId,
+  ProjectNotFound,
+  Requirement,
+  RequirementCannotBeReplaced,
+  RequirementHasDependents,
+  RequirementId,
+  RequirementNotFound,
+  RequirementText,
+  TaskId,
+} from "@agent-os/domain"
+import { Context, type Effect, type Option } from "effect"
+import type { ChangeError, StateError } from "../state/index.ts"
+import type { ReplacementContext } from "./Planner.ts"
+
+/** The unfinished tasks that a replacement or a cancel discarded. */
+export interface DiscardedWork {
+  readonly discarded: ReadonlyArray<TaskId>
+}
 
 /**
- * Journey step 10. For a revised requirement: apply `task.discarded` to each unfinished task of
- * the old subtree, in one transaction, BEFORE the new subtree is planned (invariant 7), then
- * plan again. Branches, commits and PRs stay; the discarded rows keep their refs.
+ * Change a requirement (slice 8, docs/plans/change-a-requirement.md). A locked requirement never
+ * changes: a new requirement replaces it. When the new one is locked, the old one's unfinished
+ * tasks are discarded in the same transaction, and the old one becomes `replaced`. `done` and
+ * `failed` tasks stay. Branches, commits and PRs stay; the Reconciler closes the open PRs.
  */
 export class ChangeManager extends Context.Service<
   ChangeManager,
   {
-    readonly replaceSubtree: (
+    /**
+     * `agent-os req change <old> "<change>"`. ProjectStateStore.requirement `old` (else
+     * `RequirementNotFound`); its status must be replaceable (else `RequirementCannotBeReplaced`).
+     * IdGenerator.make requirement, then apply requirement.created with `replaces: old`.
+     * Returns the new `draft`. The old work runs on until the new one is locked.
+     */
+    readonly startChange: (
+      project: ProjectId,
+      old: RequirementId,
+      change: RequirementText,
+    ) => Effect.Effect<
+      Requirement,
+      ProjectNotFound | RequirementNotFound | RequirementCannotBeReplaced | ChangeError
+    >
+    /**
+     * Called by `RequirementRefinement.lock` inside its transaction, after requirement.locked of
+     * `replacement`. Checks again that the old requirement is replaceable (it can be done by
+     * now), applies task.discarded for each unfinished task of it, then requirement.replaced.
+     * Tasks of other requirements that need its contracts keep waiting for the new plan (V8).
+     */
+    readonly discardWorkOfReplacedRequirement: (
+      project: ProjectId,
+      replacement: Requirement,
+    ) => Effect.Effect<DiscardedWork, RequirementCannotBeReplaced | ChangeError>
+    /**
+     * `agent-os req cancel <id>`. In one transaction: the status must be replaceable (else
+     * `RequirementCannotBeReplaced`); no unfinished task of another requirement may wait for one
+     * of its unfinished tasks (else `RequirementHasDependents`); task.discarded for each
+     * unfinished task, then requirement.cancelled.
+     */
+    readonly cancel: (
       project: ProjectId,
       requirement: RequirementId,
-    ) => Effect.Effect<{ readonly discarded: number }, RequirementNotFound | ChangeError>
+    ) => Effect.Effect<
+      DiscardedWork,
+      RequirementNotFound | RequirementCannotBeReplaced | RequirementHasDependents | ChangeError
+    >
+    /**
+     * For `Planning.plan`: none when the requirement replaces nothing. Else the replaced
+     * requirement, its `done` tasks, and the contracts of its discarded tasks that unfinished
+     * tasks of other requirements still need.
+     */
+    readonly replacementContext: (
+      project: ProjectId,
+      requirement: Requirement,
+    ) => Effect.Effect<Option.Option<ReplacementContext>, StateError>
   }
 >()("@agent-os/daemon/planning/ChangeManager") {}

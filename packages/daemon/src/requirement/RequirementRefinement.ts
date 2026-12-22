@@ -4,6 +4,7 @@ import type {
   ProjectNotFound,
   RefinementTurn,
   Requirement,
+  RequirementCannotBeReplaced,
   RequirementId,
   RequirementLocked,
   RequirementMessage,
@@ -67,13 +68,20 @@ export class RequirementRefinement extends Context.Service<
     /**
      * ProjectStateStore.apply requirement.locked. Not a draft: `RequirementLocked`. No
      * structured form yet: `NotStructured`. Returns the row, status `locked`. No agent call.
+     * When it `replaces` an older requirement: in the same transaction,
+     * ChangeManager.discardWorkOfReplacedRequirement (slice 8). The old one is no longer
+     * replaceable: `RequirementCannotBeReplaced`, and nothing is locked.
      */
     readonly lock: (
       project: ProjectId,
       id: RequirementId,
     ) => Effect.Effect<
       Requirement,
-      RequirementNotFound | RequirementLocked | NotStructured | ChangeError
+      | RequirementNotFound
+      | RequirementLocked
+      | NotStructured
+      | RequirementCannotBeReplaced
+      | ChangeError
     >
   }
 >()("@agent-os/daemon/requirement/RequirementRefinement") {}

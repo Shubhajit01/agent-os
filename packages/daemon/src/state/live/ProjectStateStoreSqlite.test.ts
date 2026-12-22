@@ -53,6 +53,7 @@ const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
 const Q = `prj_${ulid(2)}` as ProjectId
 const R = `req_${ulid(1)}` as RequirementId
+const NEW_R = `req_${ulid(2)}` as RequirementId
 const T = (n: number) => `tsk_${ulid(n)}` as TaskId
 const D = `dsc_${ulid(1)}` as DiscussionId
 const DEVICE = `dmn_${ulid(9)}` as DeviceId
@@ -585,18 +586,6 @@ describe("ProjectStateStoreSqlite: guards", () => {
     expect(result[1]).toMatchObject({ _tag: "CycleDetected" })
   })
 
-  test("discard needs a newer version (no revise now: slice 8 changes discard)", async () => {
-    const result = await run((s) =>
-      Effect.gen(function* () {
-        yield* plan(s, 1)
-        return yield* failure(
-          apply(s, { type: "task.discarded", payload: { task: T(1), version: v(1) } }),
-        )
-      }),
-    )
-    expect(result).toMatchObject({ _tag: "InvalidChange", change: "task.discarded" })
-  })
-
   test("a plan in a transaction: a bad change rolls back all of it", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
@@ -812,5 +801,169 @@ describe("ProjectStateStoreSqlite: plan only a locked requirement", () => {
     )
     expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "task.planned" })
     expect(result.tasks).toEqual([])
+  })
+})
+
+const STRUCTURED = { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] }
+
+/** Requirement NEW_R, locked, that replaces R. */
+const lockedReplacementOfR = (s: ProjectStateStore["Service"]) =>
+  Effect.gen(function* () {
+    yield* apply(s, {
+      type: "requirement.created",
+      payload: { requirement: NEW_R, text: "Login by link" as RequirementText, replaces: R },
+    })
+    yield* apply(s, {
+      type: "requirement.shaped",
+      payload: { requirement: NEW_R, structured: STRUCTURED },
+    })
+    yield* apply(s, { type: "requirement.locked", payload: { requirement: NEW_R } })
+  })
+
+/** Task 1 of R is `in_review` with PR 12. */
+const putTaskOneInReview = (s: ProjectStateStore["Service"]) =>
+  Effect.gen(function* () {
+    yield* s.claim(P, T(1), "10 minutes")
+    yield* apply(s, { type: "task.verified", payload: { task: T(1), pullRequest: PULL_REQUEST } })
+    yield* apply(s, {
+      type: "pr.linked",
+      payload: { task: T(1), pr: 12, url: "http://forge/pulls/12" },
+    })
+  })
+
+describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", () => {
+  test("discard the unfinished tasks, then replace: done stays, the old one is replaced", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 3)
+        yield* s.claim(P, T(1), "10 minutes")
+        yield* apply(s, {
+          type: "task.done",
+          payload: { task: T(1), result: { kind: "no-change", note: "already there" } },
+        })
+        yield* s.claim(P, T(2), "10 minutes")
+        yield* lockedReplacementOfR(s)
+        yield* s.transaction(
+          Effect.gen(function* () {
+            yield* apply(s, { type: "task.discarded", payload: { task: T(2) } })
+            yield* apply(s, { type: "task.discarded", payload: { task: T(3) } })
+            yield* apply(s, {
+              type: "requirement.replaced",
+              payload: { requirement: R, by: NEW_R },
+            })
+          }),
+        )
+        const old = yield* s.requirement(P, R)
+        const statuses = [1, 2, 3].map((i) => s.task(P, T(i)))
+        const [t1, t2, t3] = yield* Effect.all(statuses)
+        const planAfter = yield* failure(
+          apply(s, {
+            type: "task.planned",
+            payload: { task: T(9), requirement: R, version: v(1), spec: specOf(9) },
+          }),
+        )
+        return {
+          old: { status: old.status, replacedBy: old.replacedBy },
+          replaces: (yield* s.requirement(P, NEW_R)).replaces,
+          tasks: [t1?.status, t2?.status, t3?.status],
+          claimCleared: t2?.claimedBy === undefined,
+          planAfter: planAfter?._tag,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      old: { status: "replaced", replacedBy: NEW_R },
+      replaces: R,
+      tasks: ["done", "discarded", "discarded"],
+      claimCleared: true,
+      planAfter: "InvalidChange",
+    })
+  })
+
+  test("replace is refused while an unfinished task is left, and by a requirement that does not replace it", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* lockedReplacementOfR(s)
+        const unfinished = yield* failure(
+          apply(s, { type: "requirement.replaced", payload: { requirement: R, by: NEW_R } }),
+        )
+        yield* apply(s, { type: "task.discarded", payload: { task: T(1) } })
+        const wrongReplacement = yield* failure(
+          apply(s, { type: "requirement.replaced", payload: { requirement: NEW_R, by: R } }),
+        )
+        return { unfinished, wrongReplacement }
+      }),
+    )
+    expect(result.unfinished).toMatchObject({
+      _tag: "InvalidChange",
+      change: "requirement.replaced",
+    })
+    expect(result.wrongReplacement).toMatchObject({
+      _tag: "InvalidChange",
+      change: "requirement.replaced",
+    })
+  })
+
+  test("a draft cannot be replaced", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* apply(s, {
+          type: "requirement.created",
+          payload: { requirement: R, text: "Login" as RequirementText },
+        })
+        return yield* failure(
+          apply(s, {
+            type: "requirement.created",
+            payload: { requirement: NEW_R, text: "Other" as RequirementText, replaces: R },
+          }),
+        )
+      }),
+    )
+    expect(result).toMatchObject({ _tag: "InvalidChange", change: "requirement.created" })
+  })
+
+  test("cancel is final; a cancelled requirement cannot be cancelled again", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* apply(s, { type: "task.discarded", payload: { task: T(1) } })
+        yield* apply(s, { type: "requirement.cancelled", payload: { requirement: R } })
+        const status = (yield* s.requirement(P, R)).status
+        const again = yield* failure(
+          apply(s, { type: "requirement.cancelled", payload: { requirement: R } }),
+        )
+        return { status, again: again?._tag }
+      }),
+    )
+    expect(result).toEqual({ status: "cancelled", again: "InvalidChange" })
+  })
+
+  test("pr.closed records the close of a discarded task's PR, once; not while in review", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* putTaskOneInReview(s)
+        const inReview = yield* failure(apply(s, { type: "pr.closed", payload: { task: T(1) } }))
+        yield* apply(s, { type: "task.discarded", payload: { task: T(1) } })
+        yield* apply(s, { type: "pr.closed", payload: { task: T(1) } })
+        const task = yield* s.task(P, T(1))
+        const again = yield* failure(apply(s, { type: "pr.closed", payload: { task: T(1) } }))
+        return {
+          inReview: inReview?._tag,
+          status: task.status,
+          number: task.pr?.number,
+          closed: task.pr?.closedAt !== undefined,
+          again: again?._tag,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      inReview: "InvalidChange",
+      status: "discarded",
+      number: 12,
+      closed: true,
+      again: "InvalidChange",
+    })
   })
 })
