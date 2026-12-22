@@ -47,6 +47,7 @@ export interface WorkspacesOptions {
  *   `agent-os/<task>` (an earlier attempt pushed), the work tree starts from it and `base` is the
  *   merge base; else from the base branch. A work tree or folder left by a crash goes first.
  * - `remove`: removes the work tree and its folder. The branch stays.
+ * - `deleteTaskBranch`: deletes the local branch and its remote-tracking ref.
  * The user's own work tree, index and `HEAD` are not touched. Folder writes pass
  * `DeviceGuard.allowWrite`; git writes the work tree itself.
  */
@@ -152,6 +153,16 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
           Effect.gen(function* () {
             const rec = yield* record(project)
             yield* clear(rec.repo, workspace.path)
+          }),
+
+        deleteTaskBranch: (project, task) =>
+          Effect.gen(function* () {
+            const rec = yield* record(project)
+            yield* git.deleteLocalCopiesOfBranch({
+              repo: rec.repo,
+              remote: FORGE_REMOTE,
+              branch: taskBranch(task),
+            })
           }),
       })
     }),

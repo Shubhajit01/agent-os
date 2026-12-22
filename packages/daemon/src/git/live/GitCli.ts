@@ -37,6 +37,7 @@ export const authEnv = (auth: GitHttpAuth): Record<string, string | Redacted.Red
 const NOT_A_REPO = /not a git repository|cannot change to/i
 const NO_SUCH_REMOTE = /no such remote/i
 const NOT_A_WORKTREE = /is not a working tree|is not a git repository|no such file/i
+const NO_SUCH_BRANCH = /branch '.*' not found/i
 
 /** The parts of `-z` output, without the empty last one. */
 const nulList = (out: string): ReadonlyArray<string> => out.split("\0").filter((p) => p !== "")
@@ -57,7 +58,7 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
 /**
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `addRemote` (repo
- * config), `push` (the remote), `fetch` (remote-tracking refs) and the work tree calls (`.git/worktrees`
+ * config), `push` (the remote), `fetch` (remote-tracking refs), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
 export const makeGitCli = (options: GitCliOptions = {}) =>
@@ -194,6 +195,14 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
             const r = yield* run(repo, args)
             if (r.code !== 0 && !NOT_A_WORKTREE.test(r.stderr)) return yield* fail(args, r)
             yield* must(repo, ["worktree", "prune"])
+          }),
+
+        deleteLocalCopiesOfBranch: ({ repo, remote, branch }) =>
+          Effect.gen(function* () {
+            const args = ["branch", "-D", "--", branch]
+            const r = yield* run(repo, args)
+            if (r.code !== 0 && !NO_SUCH_BRANCH.test(r.stderr)) return yield* fail(args, r)
+            yield* must(repo, ["update-ref", "-d", `refs/remotes/${remoteName(remote)}/${branch}`])
           }),
 
         isClean: (worktree) =>

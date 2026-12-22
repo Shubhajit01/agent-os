@@ -84,6 +84,16 @@ export class Git extends Context.Service<
      * stays. A path that is not a work tree of `repo` is not an error.
      */
     readonly removeWorktree: (repo: string, path: string) => Effect.Effect<void, GitError>
+    /**
+     * Deletes this device's copies of a branch: the local branch and its remote-tracking ref
+     * `refs/remotes/<remote>/<branch>`. The remote's branch stays. A missing copy is not an
+     * error. A branch that a work tree has checked out is a `GitError`.
+     */
+    readonly deleteLocalCopiesOfBranch: (input: {
+      readonly repo: string
+      readonly remote: string
+      readonly branch: string
+    }) => Effect.Effect<void, GitError>
     /** No change, staged or not, and no file that git does not track or ignore. */
     readonly isClean: (worktree: string) => Effect.Effect<boolean, GitError>
     /** The paths that `HEAD` adds, changes or deletes against `base`; a rename gives both paths. */
