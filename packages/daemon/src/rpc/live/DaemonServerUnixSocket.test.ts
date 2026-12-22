@@ -279,7 +279,8 @@ describe("DaemonServerUnixSocket", () => {
         return { first, paused, resumed, set, got, invalid, after, noClaim, logs }
       }).pipe(Effect.provide(DaemonClientUnixSocket.pipe(Layer.provide(env(root))))),
     )
-    expect(result.first).toEqual({ paused: false, parallel: 2, inFlight: [] })
+    expect(result.first).toMatchObject({ paused: false, parallel: 2, inFlight: [] })
+    expect(result.first.review?._tag).toBeDefined()
     expect(result.paused).toMatchObject({ paused: true, reason: "paused by the user" })
     expect(result.resumed.paused).toBe(false)
     expect(result.set["execution.parallel"]).toBe(3)
