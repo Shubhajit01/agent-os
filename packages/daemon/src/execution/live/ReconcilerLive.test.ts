@@ -348,4 +348,57 @@ describe("ReconcilerLive", () => {
     expect(result.error).toMatchObject({ _tag: "ForgeApiError", retryable: true })
     expect(result.status).toBe("verified")
   })
+
+  test("a discarded task: its open PR closes with a comment once; its local branch goes", async () => {
+    const result = await run(({ reconcile, store, forge, verify, deletedTaskBranches }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* reconcile
+        yield* store.apply(P, { type: "task.discarded", payload: { task: T(1) } }, me)
+        yield* store.apply(P, { type: "task.discarded", payload: { task: T(2) } }, me)
+        yield* store.apply(P, { type: "requirement.cancelled", payload: { requirement: R } }, me)
+        const first = counts(yield* reconcile)
+        const again = counts(yield* reconcile)
+        const task = yield* store.task(P, T(1))
+        return {
+          first,
+          again,
+          closeCall: forge.calls.find((call) => call.startsWith("closePullRequest")),
+          state: forge.pullRequestNumbered(1).state,
+          closed: task.pr?.closedAt !== undefined,
+          deletedTaskBranches: [...deletedTaskBranches],
+        }
+      }),
+    )
+    expect(result).toEqual({
+      first: { closedPullRequests: 1 },
+      again: {},
+      closeCall: `closePullRequest 1 Agent OS discarded this task: requirement ${R} was cancelled.`,
+      state: "closed",
+      closed: true,
+      deletedTaskBranches: [T(1)],
+    })
+  })
+
+  test("a discarded task whose PR a person merged meanwhile: only pr.closed, no close call", async () => {
+    const result = await run(({ reconcile, store, forge, verify }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* reconcile
+        yield* store.apply(P, { type: "task.discarded", payload: { task: T(1) } }, me)
+        forge.mergeAsPerson(1)
+        const report = counts(yield* reconcile)
+        return {
+          report,
+          closeCalls: forge.calls.filter((call) => call.startsWith("closePullRequest")).length,
+          status: (yield* store.task(P, T(1))).status,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      report: { closedPullRequests: 1 },
+      closeCalls: 0,
+      status: "discarded",
+    })
+  })
 })

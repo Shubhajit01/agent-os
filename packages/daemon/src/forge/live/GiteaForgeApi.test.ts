@@ -95,6 +95,12 @@ const pullRequestAnswer = async (req: Request, path: string): Promise<Response |
       return mergeCallsOfPullRequest10 === 1
         ? Response.json({ message: "Please try again later" }, { status: 405 })
         : new Response(null, { status: 200 })
+    case `POST ${APP}/issues/7/comments`:
+      seenPullRequestCalls.push(`${route} ${JSON.stringify(await req.json())}`)
+      return Response.json({ id: 1, body: "discarded" }, { status: 201 })
+    case `PATCH ${APP}/pulls/7`:
+      seenPullRequestCalls.push(`${route} ${JSON.stringify(await req.json())}`)
+      return Response.json({ ...pullRequestJson, state: "closed" }, { status: 201 })
     case `POST ${APP}/pulls/7/update`:
       seenPullRequestCalls.push(`${route} ${new URL(req.url).search}`)
       return new Response(null, { status: 200 })
@@ -355,6 +361,23 @@ describe("GiteaForgeApiLive: pull requests", () => {
     expect(seenPullRequestCalls).toEqual([
       `POST ${APP}/pulls/7/merge {"do":"squash","merge_title_field":"feat: add it","merge_message_field":"did it","head_commit_id":"head-1","delete_branch_after_merge":true}`,
       `POST ${APP}/pulls/7/update ?style=rebase`,
+    ])
+  })
+})
+
+describe("GiteaForgeApiLive: close a PR", () => {
+  test("closePullRequest: a comment, then the state closed", async () => {
+    seenPullRequestCalls = []
+    const exit = await run(saved("good"), (api) =>
+      api.closePullRequest(
+        { owner: "agent-os", name: "app" },
+        { number: 7, comment: "Discarded: replaced by req_2" },
+      ),
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(seenPullRequestCalls).toEqual([
+      `POST ${APP}/issues/7/comments {"body":"Discarded: replaced by req_2"}`,
+      `PATCH ${APP}/pulls/7 {"state":"closed"}`,
     ])
   })
 })

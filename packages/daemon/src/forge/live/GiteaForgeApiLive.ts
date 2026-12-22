@@ -439,6 +439,21 @@ export const GiteaForgeApiLive = Layer.effect(
           )
         }),
 
+      closePullRequest: (repo, { number, comment }) =>
+        Effect.gen(function* () {
+          const gitea = yield* client
+          yield* call(
+            "closePullRequest",
+            gitea.issueCreateComment(repo.owner, repo.name, number, { payload: { body: comment } }),
+          )
+          yield* call(
+            "closePullRequest",
+            gitea.repoEditPullRequest(repo.owner, repo.name, number, {
+              payload: { state: "closed" },
+            }),
+          )
+        }),
+
       rebasePullRequestBranchOnBase: (repo, number) =>
         Effect.gen(function* () {
           const gitea = yield* client

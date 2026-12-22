@@ -30,6 +30,7 @@ const NOTHING_DONE: ReconcileReport = {
   updatedPullRequestBranches: 0,
   tasksSentBackToAgent: 0,
   failedTasks: 0,
+  closedPullRequests: 0,
 }
 
 type ReportCount = keyof ReconcileReport
@@ -114,13 +115,13 @@ export const ReconcilerLive = Layer.effect(
       })
 
     /**
-     * A branch left behind is harmless and the task is done already, so an error here is only
+     * A branch left behind is harmless and the task has ended already, so an error here is only
      * logged: it must not stop the round.
      */
-    const deleteBranchOfDoneTask = (project: ProjectId, task: Task) =>
+    const deleteBranchOfEndedTask = (project: ProjectId, task: Task) =>
       workspaces.deleteTaskBranch(project, task.id).pipe(
         Effect.tapError((error) =>
-          Effect.logWarning(`branch of done task ${task.id} not deleted: ${error._tag}`),
+          Effect.logWarning(`branch of ended task ${task.id} not deleted: ${error._tag}`),
         ),
         Effect.ignore,
       )
@@ -131,7 +132,7 @@ export const ReconcilerLive = Layer.effect(
           type: "task.done",
           payload: { task: task.id, result: { kind: "merged", commit: mergeCommit } },
         })
-        yield* deleteBranchOfDoneTask(project, task)
+        yield* deleteBranchOfEndedTask(project, task)
       })
 
     const failTask = (project: ProjectId, task: Task, note: string) =>
@@ -207,6 +208,40 @@ export const ReconcilerLive = Layer.effect(
         }
       })
 
+    /** Why the task was discarded, for the PR comment. */
+    const discardReasonOf = (project: ProjectId, task: Task) =>
+      Effect.map(store.requirement(project, task.requirementId), (requirement) =>
+        requirement.replacedBy === undefined
+          ? `Agent OS discarded this task: requirement ${requirement.id} was cancelled.`
+          : `Agent OS discarded this task: requirement ${requirement.id} was replaced by ${requirement.replacedBy}.`,
+      )
+
+    /**
+     * The PR of a discarded task closes with no merge (C5). A person may have closed or merged
+     * it already: then only `pr.closed` is applied. The forge branch stays.
+     */
+    const closePullRequestOfDiscardedTask = (
+      project: ProjectId,
+      where: ProjectForge,
+      task: Task,
+      pr: TaskPr,
+    ) =>
+      Effect.gen(function* () {
+        const facts = yield* forge.readPullRequestFacts(where.repo, {
+          number: pr.number,
+          branch: taskBranch(task.id),
+        })
+        if (facts.state === "open") {
+          const comment = yield* discardReasonOf(project, task).pipe(
+            Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)),
+          )
+          yield* forge.closePullRequest(where.repo, { number: pr.number, comment })
+        }
+        yield* apply(project, { type: "pr.closed", payload: { task: task.id } })
+        yield* deleteBranchOfEndedTask(project, task)
+        return ["closedPullRequests"] as const
+      })
+
     /** The one step for a task: by its status. Other statuses have nothing on the forge. */
     const stepForTask = (
       project: ProjectId,
@@ -217,6 +252,9 @@ export const ReconcilerLive = Layer.effect(
       if (task.status === "verified") return openPullRequestForVerifiedTask(project, where, task)
       if (task.status === "in_review" && task.pr !== undefined) {
         return reviewPullRequestOfTask(project, where, mergeMode, task, task.pr)
+      }
+      if (task.status === "discarded" && task.pr !== undefined && task.pr.closedAt === undefined) {
+        return closePullRequestOfDiscardedTask(project, where, task, task.pr)
       }
       return Effect.succeed(NO_COUNT)
     }
