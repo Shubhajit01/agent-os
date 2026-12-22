@@ -113,7 +113,7 @@ SQL reads them with `json_each(t.spec, '$.writes')`.
 - V5 Not empty: `writes(t) ≠ ∅`, or `t` provides a `step:` contract.
 - V6 Size: 1 to 30 new tasks.
 - V7 Paths are canonical. Facts only name contracts of the closed kinds.
-- V8 Provide again (slice 8): when the plan replaces a requirement, it provides each contract that a discarded task provided and an open task still needs. That open task gets an edge to the new provider (`edgesFromWaitingTasks`).
+- V8 Provide again (slice 8): when the plan replaces a requirement, it provides each contract that a failed or discarded task of the requirement (or of an older form it replaced) provided and an open task still needs. That open task gets an edge to the new provider (`edgesFromWaitingTasks`); its edges to the old providers of the contract are removed first.
 
 ### Relations (all derived by code)
 

@@ -54,8 +54,9 @@ export class ChangeManager extends Context.Service<
     /**
      * `agent-os req cancel <id>`. In one transaction: the status must be replaceable (else
      * `RequirementCannotBeReplaced`); no unfinished task of another requirement may wait for one
-     * of its unfinished tasks (else `RequirementHasDependents`); task.discarded for each
-     * unfinished task, then requirement.cancelled.
+     * of its unfinished tasks, or for a failed or discarded task of it or of an older form it
+     * replaced (else `RequirementHasDependents`); task.discarded for each unfinished task, then
+     * requirement.cancelled.
      */
     readonly cancel: (
       project: ProjectId,
@@ -66,8 +67,9 @@ export class ChangeManager extends Context.Service<
     >
     /**
      * For `Planning.plan`: none when the requirement replaces nothing. Else the replaced
-     * requirement, its `done` tasks, and the contracts of its discarded tasks that unfinished
-     * tasks of other requirements still need.
+     * requirement, the `done` tasks of each older form, and the contracts of their failed or
+     * discarded tasks that unfinished tasks of other requirements still need. Older forms are
+     * followed to the first: a change of a change that was never planned still owes that work.
      */
     readonly replacementContext: (
       project: ProjectId,
