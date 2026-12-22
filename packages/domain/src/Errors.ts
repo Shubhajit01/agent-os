@@ -35,6 +35,26 @@ export class RequirementNotLocked extends Schema.TaggedError<RequirementNotLocke
 ) {}
 
 /**
+ * Only a `locked`, `planned`, `failed` or `blocked` requirement can be replaced (`req change`) or
+ * cancelled (`req cancel`) (slice 8, C6). A draft: chat more. A done one: add a new requirement.
+ * A replaced or cancelled one: change the newest one.
+ */
+export class RequirementCannotBeReplaced extends Schema.TaggedError<RequirementCannotBeReplaced>()(
+  "RequirementCannotBeReplaced",
+  { requirement: RequirementId, status: RequirementStatus },
+) {}
+
+/**
+ * `req cancel` is refused: tasks of other requirements need contracts that this requirement's
+ * unfinished tasks provide (slice 8, C7). Cancel or replace those requirements first, or replace
+ * this one (the new plan must provide the contracts).
+ */
+export class RequirementHasDependents extends Schema.TaggedError<RequirementHasDependents>()(
+  "RequirementHasDependents",
+  { requirement: RequirementId, dependents: Schema.Array(TaskId) },
+) {}
+
+/**
  * A plan is already running in this project on this daemon (one plan per project at a time:
  * a plan reads the project's open work). Wait for it to end, then plan again.
  */

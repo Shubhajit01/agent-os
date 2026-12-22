@@ -12,8 +12,8 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Steps 6 and 7: requirements and their questions (slice 5). `requirement.revise` comes back
-// with slice 8 (journey step 10, `ChangeManager`).
+// Steps 6 and 7: requirements and their questions (slice 5). `requirement.change` and
+// `requirement.cancel` come with slice 8 (`ChangeManager`).
 
 export const RequirementRpcs = RpcGroup.make(
   /** `agent-os req add "<text>"`. */

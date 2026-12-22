@@ -34,8 +34,26 @@ export const RequirementStatus = Schema.Literals([
   "planned", // has a task subtree for its current version
   "done", // every task of the current subtree is done
   "failed", // a task of the current subtree failed (at once, also while others run)
+  "replaced", // a newer requirement replaced it (`req change`); its unfinished tasks are discarded
+  "cancelled", // the user cancelled it (`req cancel`); its unfinished tasks are discarded
 ])
 export type RequirementStatus = typeof RequirementStatus.Type
+
+/**
+ * The statuses a requirement can be replaced or cancelled from (slice 8, C6). Not `draft`: chat
+ * more instead. Not `done`: add a new requirement. Not `replaced` or `cancelled`: they are final.
+ */
+export const ReplaceableRequirementStatus = RequirementStatus.pick([
+  "locked",
+  "planned",
+  "failed",
+  "blocked",
+])
+export type ReplaceableRequirementStatus = typeof ReplaceableRequirementStatus.Type
+
+/** `replaced` and `cancelled` never change again. */
+export const FinalRequirementStatus = RequirementStatus.pick(["replaced", "cancelled"])
+export type FinalRequirementStatus = typeof FinalRequirementStatus.Type
 
 /** One row of the `requirements` table. */
 export const Requirement = Schema.Struct({
@@ -46,6 +64,10 @@ export const Requirement = Schema.Struct({
   /** The latest structured form from the refinement chat. Required to lock. */
   structured: Schema.optionalKey(StructuredRequirement),
   lockedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
+  /** The older requirement that this one replaces when it is locked (`req change`). */
+  replaces: Schema.optionalKey(RequirementId),
+  /** The newer requirement that replaced this one. Set with the status `replaced`. */
+  replacedBy: Schema.optionalKey(RequirementId),
 })
 export type Requirement = typeof Requirement.Type
 

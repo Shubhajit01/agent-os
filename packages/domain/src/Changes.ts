@@ -26,7 +26,12 @@ const def = <const T extends string, P extends Schema.Struct.Fields>(type: T, pa
 /** The closed set of changes. A task is never deleted: it is set to `discarded`. */
 export const Change = Schema.Union([
   // Requirement
-  def("requirement.created", { requirement: RequirementId, text: RequirementText }),
+  /** A new draft. With `replaces`, it replaces that requirement when it is locked (slice 8). */
+  def("requirement.created", {
+    requirement: RequirementId,
+    text: RequirementText,
+    replaces: Schema.optionalKey(RequirementId),
+  }),
   /** One chat message (draft only). The Store gives `seq` and `at`. */
   def("requirement.message", {
     requirement: RequirementId,
@@ -37,6 +42,14 @@ export const Change = Schema.Union([
   def("requirement.shaped", { requirement: RequirementId, structured: StructuredRequirement }),
   /** Draft with a structured form only. After it, the requirement never changes. */
   def("requirement.locked", { requirement: RequirementId }),
+  /**
+   * `by` replaced `requirement` (slice 8): status `replaced`, final. Only when `by` is locked and
+   * replaces it, and `requirement` has no unfinished task left (discard them first, in the same
+   * transaction).
+   */
+  def("requirement.replaced", { requirement: RequirementId, by: RequirementId }),
+  /** The user cancelled it: status `cancelled`, final. Only with no unfinished task left. */
+  def("requirement.cancelled", { requirement: RequirementId }),
   // Discussion
   def("discussion.opened", {
     discussion: DiscussionId,
@@ -90,11 +103,15 @@ export const Change = Schema.Union([
    */
   def("task.rework.needed", { task: TaskId, ...ReworkRequest.fields }),
   /**
-   * A change to a requirement (now: a new requirement) drops this task (slice 8, clean up and
-   * adjust the DAG). Applied to each task of the
-   * subtree in one transaction. The branch, commits and PR stay; the row keeps their refs.
+   * The task's requirement was replaced or cancelled (slice 8): any unfinished status to
+   * `discarded`, and the claim is cleared. The branch and commits stay; the row keeps the PR link.
    */
-  def("task.discarded", { task: TaskId, version: RequirementVersion }),
+  def("task.discarded", { task: TaskId }),
+  /**
+   * The Reconciler closed the open PR of a discarded task. Sets `pr.closedAt`; the status stays
+   * `discarded`. The one change a final task takes: it records the forge, not the task.
+   */
+  def("pr.closed", { task: TaskId }),
 ])
 export type Change = typeof Change.Type
 

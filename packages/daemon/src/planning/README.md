@@ -6,7 +6,8 @@ Task plans and changes to them.
   requirement becomes a task DAG.
 - `Planner`: domain service. A locked requirement to a `PlanDraft`, through an agent
   (`read-only`). Writes nothing.
-- `ChangeManager`: apply a changed requirement (slice 8).
+- `ChangeManager`: use case. A new requirement replaces an old one, or the user cancels one: the
+  old unfinished tasks are discarded (slice 8, `req change`, `req cancel`). No live Layer yet.
 - `PlanningHandlers.ts`: handlers for `PlanningRpcs` (transport-free).
 
 - Docs: [docs/planning.md](../../../../docs/planning.md).

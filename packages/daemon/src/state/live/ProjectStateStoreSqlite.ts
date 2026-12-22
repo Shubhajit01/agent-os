@@ -6,6 +6,7 @@ import {
   ClaimLost,
   CycleDetected,
   type DiscussionId,
+  FinalRequirementStatus,
   FinalTaskStatus,
   InvalidChange,
   MAX_REWORK_ROUNDS,
@@ -49,6 +50,7 @@ import {
 
 const FINAL: ReadonlyArray<TaskStatus> = FinalTaskStatus.literals
 const CLAIMED: ReadonlyArray<TaskStatus> = ClaimedTaskStatus.literals
+const FINAL_REQUIREMENT: ReadonlyArray<RequirementStatus> = FinalRequirementStatus.literals
 
 const ProjectAndId = Schema.Struct({ project: Schema.String, id: Schema.String })
 
@@ -59,6 +61,8 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
     case "requirement.message":
     case "requirement.shaped":
     case "requirement.locked":
+    case "requirement.replaced":
+    case "requirement.cancelled":
       return change.payload.requirement
     case "discussion.opened":
     case "discussion.resolved":
@@ -246,7 +250,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
     const refreshRequirement = (project: ProjectId, id: string) =>
       Effect.gen(function* () {
         const req = yield* requirementRow(project, id)
-        if (req === undefined) return
+        if (req === undefined || FINAL_REQUIREMENT.includes(req.status)) return
         const [open] = yield* run(
           sql<{ n: number }>`SELECT count(*) AS n FROM discussions
             WHERE project_id = ${project} AND requirement_id = ${id} AND status = 'open'`,
@@ -301,6 +305,31 @@ export const ProjectStateStoreSqlite = Layer.effect(
           if (req.status !== "draft") return yield* invalid(`requirement ${id} is ${req.status}`)
           return req
         })
+      /**
+       * A requirement can be replaced or cancelled when it is not a draft and not final.
+       * `ChangeManager` checks the stricter rule (C6) before.
+       */
+      const requirementThatCanBeReplaced = (id: string) =>
+        Effect.gen(function* () {
+          const req = yield* requirementRow(project, id)
+          if (req === undefined) return yield* invalid(`requirement ${id} does not exist`)
+          if (req.status === "draft" || FINAL_REQUIREMENT.includes(req.status)) {
+            return yield* invalid(`requirement ${id} is ${req.status}`)
+          }
+          return req
+        })
+      /** Discard comes first: a requirement ends only with no unfinished task left. */
+      const refuseUnfinishedTasksOf = (id: string) =>
+        Effect.gen(function* () {
+          const [unfinished] = yield* run(
+            sql<{ n: number }>`SELECT count(*) AS n FROM tasks
+              WHERE project_id = ${project} AND requirement_id = ${id}
+                AND status NOT IN ('done', 'failed', 'discarded')`,
+          )
+          if ((unfinished?.n ?? 0) > 0) {
+            return yield* invalid(`requirement ${id} has ${unfinished?.n} unfinished tasks`)
+          }
+        })
       const endTask = (id: string, status: TaskStatus, note: string | null) =>
         run(sql`UPDATE tasks SET status = ${status}, note = ${note},
               claimed_by = NULL, lease_until = NULL
@@ -309,10 +338,11 @@ export const ProjectStateStoreSqlite = Layer.effect(
       return Effect.gen(function* () {
         switch (change.type) {
           case "requirement.created": {
-            const { requirement, text } = change.payload
+            const { requirement, text, replaces } = change.payload
             if ((yield* requirementRow(project, requirement)) !== undefined) {
               return yield* invalid(`requirement ${requirement} exists`)
             }
+            if (replaces !== undefined) yield* requirementThatCanBeReplaced(replaces)
             yield* run(
               insertRequirement({
                 projectId: project,
@@ -320,6 +350,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
                 version: 1 as RequirementVersion,
                 text,
                 status: "draft",
+                ...(replaces === undefined ? {} : { replaces }),
               }),
             )
             return
@@ -363,6 +394,28 @@ export const ProjectStateStoreSqlite = Layer.effect(
             yield* run(sql`UPDATE requirements SET locked_at = ${at}
               WHERE project_id = ${project} AND id = ${requirement}`)
             yield* refreshRequirement(project, requirement)
+            return
+          }
+          case "requirement.replaced": {
+            const { requirement, by } = change.payload
+            yield* requirementThatCanBeReplaced(requirement)
+            yield* refuseUnfinishedTasksOf(requirement)
+            const replacement = yield* requirementRow(project, by)
+            if (replacement?.replaces !== requirement || replacement.lockedAt === undefined) {
+              return yield* invalid(
+                `requirement ${by} is not a locked replacement of ${requirement}`,
+              )
+            }
+            yield* run(sql`UPDATE requirements SET status = 'replaced', replaced_by = ${by}
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.cancelled": {
+            const { requirement } = change.payload
+            yield* requirementThatCanBeReplaced(requirement)
+            yield* refuseUnfinishedTasksOf(requirement)
+            yield* run(sql`UPDATE requirements SET status = 'cancelled'
+              WHERE project_id = ${project} AND id = ${requirement}`)
             return
           }
           case "discussion.opened": {
@@ -427,6 +480,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
                 reworkRounds: 0,
                 prNumber: null,
                 prUrl: null,
+                prClosedAt: null,
               }),
             )
             yield* refreshRequirement(project, requirement)
@@ -527,15 +581,23 @@ export const ProjectStateStoreSqlite = Layer.effect(
             return
           }
           case "task.discarded": {
-            const { task, version } = change.payload
+            const { task } = change.payload
             const t = yield* openTask(task)
-            if (version <= t.requirementVersion) {
-              return yield* invalid(
-                `version ${version} is not newer than the task's (${t.requirementVersion})`,
-              )
-            }
             yield* endTask(task, "discarded", null)
             yield* refreshRequirement(project, t.requirementId)
+            return
+          }
+          case "pr.closed": {
+            const { task } = change.payload
+            const t = yield* findTask(project, task)
+            if (t?.status !== "discarded" || t.pr === undefined || t.pr.closedAt !== undefined) {
+              return yield* invalid(`task ${task} is not discarded with an open PR`)
+            }
+            const at = yield* run(
+              Schema.encodeEffect(Schema.DateTimeUtcFromString)(yield* DateTime.now),
+            )
+            yield* run(sql`UPDATE tasks SET pr_closed_at = ${at}
+              WHERE project_id = ${project} AND id = ${task}`)
             return
           }
         }

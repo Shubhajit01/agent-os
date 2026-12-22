@@ -112,30 +112,32 @@ Task `b` of requirement B needs contract `api:auth` from task `a` of the old req
 
 ## Interfaces
 
-| Where                         | Change                                                                                                                                                            |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domain `Requirement.ts`       | `RequirementStatus` + `replaced`, `cancelled`. `Requirement.replaces?`, `replacedBy?`                                                                             |
-| domain `Changes.ts`           | `requirement.created {replaces?}`, `requirement.replaced {requirement, by}`, `requirement.cancelled`, `pr.closed {task}`. `task.discarded {task}` loses `version` |
-| domain `TaskGraph.ts`         | `derive({..., mustProvide})`: V8                                                                                                                                  |
-| domain `Plan.ts`              | `ReplacementContext { replaced, builtTasks, mustProvide }`                                                                                                        |
-| domain `Errors.ts`            | `RequirementCannotBeReplaced {status}`, `RequirementHasDependents {tasks}`                                                                                        |
-| `ProjectStateStore`           | migration 8: `requirements.replaces`, `replaced_by`; `refreshRequirement` keeps `replaced` and `cancelled`                                                        |
-| `planning/ChangeManager.ts`   | `discardUnfinishedWork(project, requirement, ending)` (joins the caller's transaction), `replacementContext(project, requirement)`                                |
-| `planning/Planner.ts`         | `plan({..., replacement?})`                                                                                                                                       |
-| `requirement/Requirements.ts` | `change(project, old, text)`, `cancel(project, requirement)`                                                                                                      |
-| `forge/ForgeApi.ts`           | `closePullRequest(repo, number, comment)`                                                                                                                         |
-| protocol `RequirementRpcs`    | `requirement.change`, `requirement.cancel`                                                                                                                        |
+| Where                       | Change                                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domain `Requirement.ts`     | `RequirementStatus` + `replaced`, `cancelled`. `ReplaceableRequirementStatus`, `FinalRequirementStatus`. `Requirement.replaces?`, `replacedBy?`                        |
+| domain `Changes.ts`         | `requirement.created {replaces?}`, `requirement.replaced {requirement, by}`, `requirement.cancelled`, `pr.closed {task}`. `task.discarded {task}` loses `version`      |
+| domain `Task.ts`            | `TaskPr.closedAt?` (set by `pr.closed`)                                                                                                                                |
+| domain `Errors.ts`          | `RequirementCannotBeReplaced {requirement, status}`, `RequirementHasDependents {requirement, dependents}`                                                              |
+| `ProjectStateStore`         | migration 8: `requirements.replaces`, `replaced_by`, `tasks.pr_closed_at`. A requirement ends only with no unfinished task left; `replaced` and `cancelled` stay final |
+| `planning/ChangeManager.ts` | `startChange`, `discardWorkOfReplacedRequirement` (inside the lock transaction), `cancel`, `replacementContext`                                                        |
+| `planning/Planner.ts`       | `plan({..., replacement?: ReplacementContext})`; `ContractToProvideAgain`                                                                                              |
+| `RequirementRefinement`     | `lock` may fail with `RequirementCannotBeReplaced`                                                                                                                     |
+| domain `TaskGraph.ts`       | `derive({..., contractsToProvideAgain})`: V8 (PR 3)                                                                                                                    |
+| `forge/ForgeApi.ts`         | `closePullRequest(repo, number, comment)` (PR 6)                                                                                                                       |
+| protocol `RequirementRpcs`  | `requirement.change`, `requirement.cancel` (PR 7)                                                                                                                      |
 
-The `version` column of `requirements` and `tasks` is still always 1. It goes in a later cleanup.
+The last three come with their live code: a new method on an existing service needs its live
+Layer in the same PR. The `version` column of `requirements` and `tasks` is still always 1. It
+goes in a later cleanup.
 
 ## PR split
 
 1. This plan.
-2. Interfaces: everything in the table above, with no live code.
-3. Store: migration 8, the new changes, V8 in `TaskGraph.derive` (fast-check tests).
-4. `ChangeManagerLive`; `lock` and `cancel` use it.
+2. Interfaces, with the Store part: migration 8 and the new changes.
+3. V8 in `TaskGraph.derive` (fast-check tests).
+4. `ChangeManagerLive`; `lock` uses it.
 5. Planner: `ReplacementContext` in the prompt; edges from waiting tasks move to the new provider.
-6. Gitea `closePullRequest`; the `Reconciler` closes PRs of discarded tasks.
+6. `ForgeApi.closePullRequest` (Gitea); the `Reconciler` closes PRs of discarded tasks.
 7. RPC and CLI: `req change`, `req cancel`, `req list` and `req show` show the links.
 8. Docs: into `requirements.md` and `planning.md`; this plan is deleted.
 

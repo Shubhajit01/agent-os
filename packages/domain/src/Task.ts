@@ -58,6 +58,8 @@ export type TaskSpec = typeof TaskSpec.Type
 export const TaskPr = Schema.Struct({
   number: Schema.Int,
   url: Schema.String,
+  /** When the Reconciler closed the PR of a discarded task (`pr.closed`). */
+  closedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
 })
 export type TaskPr = typeof TaskPr.Type
 
