@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { MergeMode } from "./Review.ts"
 
 /**
- * Device settings (docs/execution.md, D6; docs/plans/review-and-merge.md). Each key has its own
+ * Device settings (docs/execution.md, D6; docs/review.md). Each key has its own
  * schema; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
  * has its default.
  */

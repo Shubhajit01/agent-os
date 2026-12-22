@@ -79,7 +79,7 @@ export const checkPullRequests = (options: ReviewOptions) =>
   }).pipe(Effect.uninterruptible)
 
 /**
- * The review machine (docs/plans/review-and-merge.md): a child of the project run machine. It
+ * The review machine (docs/review.md): a child of the project run machine. It
  * runs `reconcile` at start, when an attempt ends and when the next check is due. It tells the
  * parent when tasks changed, so dependents start, and when the forge access is lost, so the
  * project pauses. A paused project checks no PR until it resumes.

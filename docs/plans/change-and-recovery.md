@@ -40,7 +40,7 @@ On `daemon stop`, the daemon also stops the `Scheduler` and applies `task.releas
 | Failed migration                              | Old file copied         | Copy `agent-os.sqlite.before-<version>` back by hand (built)     |
 | Disk lost                                     | Nothing                 | Code and PRs are in Gitea; tasks are lost (Phase 2 fixes this)   |
 
-The crash windows around PRs are in [review-and-merge.md](review-and-merge.md).
+The crash windows around PRs are in [review.md](../review.md).
 
 ## Seeded simulation
 

@@ -21,7 +21,7 @@ export interface ReconcileReport {
 
 /**
  * Brings the Core state and the forge in line, driven by task status (no outbox).
- * docs/plans/review-and-merge.md. The review machine, a child of the project run machine, calls
+ * docs/review.md. The review machine, a child of the project run machine, calls
  * it at start-up, on `task.verified` and every `review.pollSeconds`.
  * - A task `verified`: find a PR on its branch `agent-os/<task>`, open one only if there is
  *   none, then apply `pr.linked`. So a crash never makes a second PR (invariant 9).

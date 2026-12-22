@@ -14,6 +14,7 @@ How Agent OS works today. Each page describes what the code does. Work that is n
 | [requirements.md](requirements.md)   | Make a requirement in a chat, lock it, questions                          |
 | [planning.md](planning.md)           | `req plan`: the task graph model, facts, edges, conflicts                 |
 | [execution.md](execution.md)         | Tasks run on their own: scheduler, state machines, attempts, logs         |
+| [review.md](review.md)               | PRs open, are checked (M1 to M6) and merge: `Reconciler`, review machine  |
 | [plans/](plans/README.md)            | What is planned and not built                                             |
 
 Rules for these pages:
