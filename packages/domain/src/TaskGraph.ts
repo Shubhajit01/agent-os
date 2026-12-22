@@ -34,9 +34,24 @@ export interface GraphConflict {
   readonly reason: string
 }
 
+/**
+ * A contract that a discarded task provided and that open tasks of other requirements still need
+ * (slice 8). The plan of the replacement must provide it (V8).
+ */
+export interface ContractToProvideAgain {
+  readonly contract: Contract
+  /** Keys of the open tasks that need it. */
+  readonly neededBy: ReadonlyArray<string>
+}
+
 export interface DerivedGraph {
   /** New edges only: each one starts at a task of the plan. */
   readonly edges: ReadonlyArray<GraphEdge>
+  /**
+   * New edges from open tasks that waited for a discarded provider, to the plan task that
+   * provides the contract again (V8). Their edges to the discarded task go.
+   */
+  readonly edgesFromWaitingTasks: ReadonlyArray<GraphEdge>
   /** Conflicts with at least one task of the plan. */
   readonly conflicts: ReadonlyArray<GraphConflict>
 }
@@ -100,11 +115,13 @@ export const conflictOf = (s: TaskSpec, t: TaskSpec): string | undefined => {
 /**
  * Checks a plan against the open work (V1 to V7) and derives its edges and conflicts.
  * `existingFolders`: folders on `main`; such a folder is a footprint only 3 or more levels deep.
+ * `contractsToProvideAgain`: set when the plan replaces a requirement (V8).
  */
 export const derive = (input: {
   readonly plan: ReadonlyArray<PlanNode>
   readonly open: ReadonlyArray<OpenNode>
   readonly existingFolders?: ReadonlySet<string>
+  readonly contractsToProvideAgain?: ReadonlyArray<ContractToProvideAgain>
 }): Result.Result<DerivedGraph, InvalidPlan> => {
   const { plan, open } = input
   // V6
@@ -159,10 +176,25 @@ export const derive = (input: {
       edges.push({ from: t.key, to, contract: c })
     }
   }
-  // V4: new edges start at plan tasks; open tasks never wait for them, so a cycle is in the plan.
+  // V8 and the edges from waiting tasks
+  const planKeys = new Set(plan.map((t) => t.key))
+  const edgesFromWaitingTasks: Array<GraphEdge> = []
+  for (const { contract, neededBy } of input.contractsToProvideAgain ?? []) {
+    const to = provider.get(contract)
+    if (to === undefined || !planKeys.has(to)) {
+      return invalid(
+        `the plan must provide ${contract}, which ${[...neededBy].sort().join(", ")} need` +
+          " (their provider was discarded)",
+      )
+    }
+    for (const from of neededBy) edgesFromWaitingTasks.push({ from, to, contract })
+  }
+  // V4: each new edge starts or ends at a plan task, so a new cycle goes through the plan.
   const next = new Map<string, Array<string>>()
   for (const t of open) next.set(t.key, [...t.dependsOn])
-  for (const e of edges) next.set(e.from, [...(next.get(e.from) ?? []), e.to])
+  for (const e of [...edges, ...edgesFromWaitingTasks]) {
+    next.set(e.from, [...(next.get(e.from) ?? []), e.to])
+  }
   const cycle = plan.filter((t) => reachable(t.key, next).has(t.key)).map((t) => t.key)
   if (cycle.length > 0) return invalid(`cycle between ${cycle.sort().join(", ")}`)
   // Conflicts: not ordered, at least one task of the plan.
@@ -177,7 +209,7 @@ export const derive = (input: {
       if (reason !== undefined) conflicts.push({ a: s.key, b: t.key, reason })
     }
   }
-  return Result.succeed({ edges, conflicts })
+  return Result.succeed({ edges, edgesFromWaitingTasks, conflicts })
 }
 
 /** The transitive reduction, for display: drops an edge when a longer path gives the same order. */
