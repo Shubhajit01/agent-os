@@ -2,13 +2,7 @@
 
 ## Change a requirement (slice 8)
 
-A locked requirement never changes. A change is a new requirement (`req add`). `ChangeManager` then
-cleans up the old requirement's unfinished tasks and adjusts the task DAG. It applies `task.discarded`
-for each task of the replaced subtree, in one transaction, before the new plan. The `ChangeManager`
-interface exists. No live Layer exists.
-
-Contracts are the identity across a re-plan, so V1 (one provider per contract) holds.
-Tasks of the replaced requirement are not in `T` when the new plan is made.
+See [change-a-requirement.md](change-a-requirement.md).
 
 ## Start-up recovery (slice 9)
 
