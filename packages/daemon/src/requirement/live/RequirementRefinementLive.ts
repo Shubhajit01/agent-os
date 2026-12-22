@@ -10,12 +10,27 @@ import {
 import { Effect, Layer } from "effect"
 import { AgentRuntime, Agents, agentJsonTurn, jsonSchemaOf } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
+import { ChangeManager } from "../../planning/index.ts"
 import { Projects } from "../../project/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
 
 /** The JSON Schema of a turn's answer: the `outputSchema` of every refinement prompt. */
 export const REFINEMENT_OUTPUT_SCHEMA = jsonSchemaOf(RefinementTurn)
+
+/**
+ * For a change (`req change`): the requirement it replaces. The user's text says only what is
+ * different, so the agent starts from the old structured form.
+ */
+const replacedRequirementLines = (replaced: Requirement): ReadonlyArray<string> => [
+  "This requirement replaces an older one. The user's first text says what changes. Start from",
+  "the older structured form and give the whole new form.",
+  `Older requirement: ${replaced.text}`,
+  ...(replaced.structured === undefined
+    ? []
+    : [`Older structured form: ${JSON.stringify(replaced.structured)}`]),
+  "",
+]
 
 /**
  * The prompt of one turn: the instructions, the requirement's first text and the whole chat
@@ -25,6 +40,7 @@ export const REFINEMENT_OUTPUT_SCHEMA = jsonSchemaOf(RefinementTurn)
 export const refinementPrompt = (
   requirement: Requirement,
   messages: ReadonlyArray<RequirementMessage>,
+  replaced?: Requirement,
 ): string =>
   [
     "You help a user shape one software requirement for the repository in your working folder.",
@@ -36,6 +52,7 @@ export const refinementPrompt = (
     "  outOfScope), when you can write it. Give the whole form each time; leave it out when",
     "  you cannot write it yet.",
     "",
+    ...(replaced === undefined ? [] : replacedRequirementLines(replaced)),
     `Requirement (the user's first text): ${requirement.text}`,
     ...(requirement.structured === undefined
       ? []
@@ -49,7 +66,9 @@ export const refinementPrompt = (
  * `RequirementRefinement` on the Core state and the default agent
  * (docs/requirements.md). One agent session per turn, `read-only`, in the project's
  * repo; it stops when the turn ends. Changes are made by this daemon for the local user.
- * Needs `Projects`, `Agents`, `AgentRuntime`, `ProjectStateStore` and `DeviceIdentity`.
+ * A change (`replaces`) is locked in one transaction with the discard of the old work.
+ * Needs `Projects`, `Agents`, `AgentRuntime`, `ProjectStateStore`, `ChangeManager` and
+ * `DeviceIdentity`.
  */
 export const RequirementRefinementLive = Layer.effect(
   RequirementRefinement,
@@ -58,6 +77,7 @@ export const RequirementRefinementLive = Layer.effect(
     const agents = yield* Agents
     const runtime = yield* AgentRuntime
     const state = yield* ProjectStateStore
+    const changes = yield* ChangeManager
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
 
@@ -82,11 +102,15 @@ export const RequirementRefinementLive = Layer.effect(
             actor,
           )
           const requirement = yield* draft(project, id)
+          const replaced =
+            requirement.replaces === undefined
+              ? undefined
+              : yield* state.requirement(project, requirement.replaces)
           const turn = yield* agentJsonTurn({
             launch: agent.launch,
             cwd: path,
             access: "read-only",
-            prompt: refinementPrompt(requirement, yield* state.messages(project, id)),
+            prompt: refinementPrompt(requirement, yield* state.messages(project, id), replaced),
             schema: RefinementTurn,
             what: "a refinement turn",
           }).pipe(Effect.provideService(AgentRuntime, runtime))
@@ -127,10 +151,15 @@ export const RequirementRefinementLive = Layer.effect(
           if (requirement.structured === undefined) {
             return yield* new NotStructured({ requirement: id })
           }
-          yield* state.apply(
-            project,
-            { type: "requirement.locked", payload: { requirement: id } },
-            actor,
+          yield* state.transaction(
+            Effect.gen(function* () {
+              yield* state.apply(
+                project,
+                { type: "requirement.locked", payload: { requirement: id } },
+                actor,
+              )
+              yield* changes.discardWorkOfReplacedRequirement(project, requirement)
+            }),
           )
           return yield* state.requirement(project, id).pipe(
             // The row was just written in this daemon: it is there.

@@ -18,7 +18,7 @@ import {
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
-import { PlannerAgent, PlanningLive } from "../planning/index.ts"
+import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index.ts"
 import { ProjectLive } from "../project/index.ts"
 import {
   DiscussionsLive,
@@ -61,6 +61,7 @@ export const PlatformLive = Layer.unwrap(
         Layer.provideMerge(SettingsSqlite),
       ),
     ).pipe(
+      Layer.provideMerge(ChangeManagerLive),
       Layer.provideMerge(AgentsSqlite),
       Layer.provideMerge(AgentRuntimeAcp),
       Layer.provideMerge(ProjectLive),
