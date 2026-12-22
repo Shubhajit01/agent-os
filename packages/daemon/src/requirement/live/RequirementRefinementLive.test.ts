@@ -9,16 +9,20 @@ import {
   type DeviceId,
   type ProjectId,
   ProjectNotFound,
+  type RepoPath,
   type RequirementId,
   type RequirementMessageText,
   type RequirementText,
+  type RequirementVersion,
   type StopReason,
+  type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Layer, Ref, Stream } from "effect"
 import { AgentNotFound, AgentRuntime, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
+import { ChangeManager, ChangeManagerLive } from "../../planning/index.ts"
 import { Projects } from "../../project/index.ts"
 import {
   makeStateDatabaseForTests,
@@ -101,7 +105,11 @@ const fakeRuntime = (script: Ref.Ref<ReadonlyArray<Turn>>, seen: Seen) =>
 
 const run = <A, E>(
   turns: ReadonlyArray<Turn>,
-  body: Effect.Effect<A, E, RequirementRefinement | Requirements | ProjectStateStore>,
+  body: Effect.Effect<
+    A,
+    E,
+    RequirementRefinement | Requirements | ProjectStateStore | ChangeManager
+  >,
   options: { readonly noAgent?: boolean } = {},
 ) => {
   const seen: Seen = { opens: [], prompts: [], closed: 0 }
@@ -110,6 +118,7 @@ const run = <A, E>(
     const result = yield* body.pipe(
       Effect.provide(
         Layer.mergeAll(RequirementRefinementLive, RequirementsLive).pipe(
+          Layer.provideMerge(ChangeManagerLive),
           Layer.provideMerge(ProjectStateStoreSqlite),
           Layer.provide([
             fakeRuntime(script, seen),
@@ -154,6 +163,40 @@ const draft = Effect.gen(function* () {
 
 const turnJson = (reply: string, withForm = false) =>
   JSON.stringify(withForm ? { reply, structured } : { reply })
+
+const TASK = `tsk_${ulid(5)}` as TaskId
+
+/** A locked requirement "Add login" with one planned task, TASK. */
+const plannedRequirement = (f: RequirementRefinement["Service"]) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    const id = yield* draft
+    yield* f.chat(P, id, msg("Magic link"))
+    yield* f.lock(P, id)
+    yield* state.apply(
+      P,
+      {
+        type: "task.planned",
+        payload: {
+          task: TASK,
+          requirement: id,
+          version: 1 as RequirementVersion,
+          spec: {
+            title: "Magic link",
+            instructions: "",
+            acceptanceCriteria: [],
+            provides: [],
+            needs: [],
+            uses: [],
+            alters: [],
+            writes: ["src/login.ts" as RepoPath],
+          },
+        },
+      },
+      { kind: "daemon", id: DEVICE },
+    )
+    return id
+  })
 
 describe("RequirementRefinementLive", () => {
   test("chat: a read-only session in the repo per turn; messages and the form are stored", async () => {
@@ -288,5 +331,61 @@ describe("RequirementRefinementLive", () => {
       "RequirementNotFound",
       "ProjectNotFound",
     ])
+  })
+
+  test("change: each turn starts from the older form; lock discards the old work and replaces it", async () => {
+    const { result, seen } = await run(
+      [{ result: turnJson("Clear.", true) }, { result: turnJson("Passwords too.", true) }],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const changes = yield* ChangeManager
+        const state = yield* ProjectStateStore
+        const old = yield* plannedRequirement(f)
+        const change = yield* changes.startChange(P, old, "Allow passwords too" as RequirementText)
+        const oldWhileChatting = (yield* state.requirement(P, old)).status
+        yield* f.chat(P, change.id, msg("Allow passwords too"))
+        const locked = yield* f.lock(P, change.id)
+        const replaced = yield* state.requirement(P, old)
+        return {
+          replaces: change.replaces,
+          oldWhileChatting,
+          locked: locked.status,
+          replaced: { status: replaced.status, replacedBy: replaced.replacedBy },
+          task: (yield* state.task(P, TASK)).status,
+          newId: change.id,
+        }
+      }),
+    )
+    expect(result).toMatchObject({
+      oldWhileChatting: "planned",
+      locked: "locked",
+      replaced: { status: "replaced", replacedBy: result.newId },
+      task: "discarded",
+    })
+    expect(result.replaces).toBeDefined()
+    expect(seen.prompts[1]?.text).toContain("This requirement replaces an older one")
+    expect(seen.prompts[1]?.text).toContain(`Older structured form: ${JSON.stringify(structured)}`)
+  })
+
+  test("change: lock is refused when the old one was cancelled meanwhile; nothing is locked", async () => {
+    const { result } = await run(
+      [{ result: turnJson("Clear.", true) }, { result: turnJson("Ok.", true) }],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const changes = yield* ChangeManager
+        const state = yield* ProjectStateStore
+        const old = yield* plannedRequirement(f)
+        const change = yield* changes.startChange(P, old, "Allow passwords" as RequirementText)
+        yield* f.chat(P, change.id, msg("Allow passwords"))
+        yield* changes.cancel(P, old)
+        const refused = yield* Effect.flip(f.lock(P, change.id))
+        return { refused, status: (yield* state.requirement(P, change.id)).status }
+      }),
+    )
+    expect(result.refused).toMatchObject({
+      _tag: "RequirementCannotBeReplaced",
+      status: "cancelled",
+    })
+    expect(result.status).toBe("draft")
   })
 })
