@@ -1,11 +1,29 @@
 import { DaemonClient } from "@agent-os/daemon"
-import type { ProjectId, SchedulerStatus } from "@agent-os/domain"
+import type { ProjectId, ReviewStatus, SchedulerStatus } from "@agent-os/domain"
 import { Console, DateTime, Effect } from "effect"
 import { Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
 
-/** What `agent-os scheduler status` shows: paused or not, the limit, the attempts in flight. */
+/** One line: what the review machine does with the PRs of verified tasks. */
+export const reviewStatusLine = (review: ReviewStatus | undefined) => {
+  if (review === undefined) return "Review: not started yet."
+  switch (review._tag) {
+    case "CheckingPullRequests":
+      return "Review: checks the PRs now."
+    case "WaitingForForgeChanges":
+      return `Review: waits for forge changes. Next check in ${review.secondsToNextCheck} s or less.`
+    case "ForgeUnreachable":
+      return `Review: the forge did not answer (${review.reason}). Next try in ${review.secondsToNextTry} s or less.`
+    case "Paused":
+      return `Review: paused: ${review.reason}.`
+  }
+}
+
+/**
+ * What `agent-os scheduler status` shows: paused or not, the limit, the attempts in flight, and
+ * what the review machine does.
+ */
 export const schedulerStatusText = (status: SchedulerStatus) =>
   [
     status.paused
@@ -18,6 +36,7 @@ export const schedulerStatusText = (status: SchedulerStatus) =>
           (attempt) =>
             `  ${attempt.task}  attempt ${attempt.attempt}  since ${DateTime.formatIso(attempt.since)}`,
         )),
+    reviewStatusLine(status.review),
   ].join("\n")
 
 /** Shows the scheduler status that a scheduler call for the project of this folder gives. */

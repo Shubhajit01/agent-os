@@ -7,6 +7,7 @@ import type { ReconcileReport } from "../Reconciler.ts"
 import {
   makeReviewMachine,
   ReviewEvent,
+  ReviewMachinesOfProjects,
   type ReviewNewsForProjectRun,
   ReviewState,
 } from "./ReviewMachine.ts"
@@ -114,5 +115,30 @@ describe("review machine", () => {
       }),
     )
     expect(result).toEqual({ news: [], roundsRun: 2, state: "WaitingForForgeChanges" })
+  })
+})
+
+describe("review machines of projects", () => {
+  const reviewActorIn = (state: typeof ReviewState.Type) => ({
+    send: () => Effect.void,
+    snapshot: Effect.succeed(state),
+  })
+
+  test("the review status is the state of the project's review machine", async () => {
+    const reviewMachines = new ReviewMachinesOfProjects()
+    reviewMachines.add(
+      PROJECT,
+      reviewActorIn(ReviewState.ForgeUnreachable({ reason: "timeout", secondsToNextTry: 30 })),
+    )
+    expect(await Effect.runPromise(reviewMachines.reviewStatusOf(PROJECT))).toEqual({
+      _tag: "ForgeUnreachable",
+      reason: "timeout",
+      secondsToNextTry: 30,
+    })
+  })
+
+  test("a project with no review machine has no review status", async () => {
+    const reviewMachines = new ReviewMachinesOfProjects()
+    expect(await Effect.runPromise(reviewMachines.reviewStatusOf(PROJECT))).toBeUndefined()
   })
 })

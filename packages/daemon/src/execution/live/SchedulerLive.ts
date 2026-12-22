@@ -123,11 +123,13 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             Effect.map(settings.get, (current) => current["execution.parallel"]),
             () => 0,
           )
+          const review = yield* reviewMachines.reviewStatusOf(project)
           return {
             paused: state._tag === "Paused",
             ...(state._tag === "Paused" ? { reason: state.reason } : {}),
             parallel,
             inFlight: attemptsInFlight.of(project),
+            ...(review === undefined ? {} : { review }),
           } satisfies SchedulerStatus
         })
 

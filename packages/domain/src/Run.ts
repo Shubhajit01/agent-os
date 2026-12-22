@@ -29,6 +29,21 @@ export const AttemptInFlight = Schema.Struct({
 })
 export type AttemptInFlight = typeof AttemptInFlight.Type
 
+/**
+ * What the review machine of a project does now (docs/plans/review-and-merge.md). It opens,
+ * checks and merges the PRs of verified tasks.
+ */
+export const ReviewStatus = Schema.Union([
+  Schema.TaggedStruct("CheckingPullRequests", {}),
+  Schema.TaggedStruct("WaitingForForgeChanges", { secondsToNextCheck: Schema.Int }),
+  Schema.TaggedStruct("ForgeUnreachable", {
+    reason: Schema.String,
+    secondsToNextTry: Schema.Int,
+  }),
+  Schema.TaggedStruct("Paused", { reason: Schema.String }),
+])
+export type ReviewStatus = typeof ReviewStatus.Type
+
 /** What `agent-os scheduler status` shows for one project. */
 export const SchedulerStatus = Schema.Struct({
   paused: Schema.Boolean,
@@ -37,5 +52,7 @@ export const SchedulerStatus = Schema.Struct({
   /** The `execution.parallel` setting: attempts per device, over all projects. */
   parallel: Schema.Int,
   inFlight: Schema.Array(AttemptInFlight),
+  /** Not set while the project has no review machine yet. */
+  review: Schema.optionalKey(ReviewStatus),
 })
 export type SchedulerStatus = typeof SchedulerStatus.Type

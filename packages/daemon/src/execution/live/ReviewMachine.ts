@@ -1,4 +1,4 @@
-import type { ProjectId } from "@agent-os/domain"
+import type { ProjectId, ReviewStatus } from "@agent-os/domain"
 import { Duration, Effect, Exit, Schema } from "effect"
 import { type ActorRef, Event, Machine, State } from "effect-machine"
 import type { ReconcileReport } from "../Reconciler.ts"
@@ -148,7 +148,27 @@ export const makeReviewMachine = (options: ReviewOptions) =>
     )
     .on(ReviewState.Paused, ReviewEvent.Resume, () => ReviewState.CheckingPullRequests)
 
-export type ReviewActor = Pick<ActorRef<typeof ReviewState.Type, typeof ReviewEvent.Type>, "send">
+export type ReviewActor = Pick<
+  ActorRef<typeof ReviewState.Type, typeof ReviewEvent.Type>,
+  "send" | "snapshot"
+>
+
+const reviewStatusOfState = (state: typeof ReviewState.Type): ReviewStatus => {
+  switch (state._tag) {
+    case "CheckingPullRequests":
+      return { _tag: "CheckingPullRequests" }
+    case "WaitingForForgeChanges":
+      return { _tag: "WaitingForForgeChanges", secondsToNextCheck: state.secondsToNextCheck }
+    case "ForgeUnreachable":
+      return {
+        _tag: "ForgeUnreachable",
+        reason: state.reason,
+        secondsToNextTry: state.secondsToNextTry,
+      }
+    case "Paused":
+      return { _tag: "Paused", reason: state.reason }
+  }
+}
 
 /** The review machine of each project, so the project run machine can send it events. */
 export class ReviewMachinesOfProjects {
@@ -161,5 +181,15 @@ export class ReviewMachinesOfProjects {
   /** Sends the event to the project's review machine; nothing when it has none. */
   sendTo(project: ProjectId, event: typeof ReviewEvent.Type): Effect.Effect<void> {
     return Effect.suspend(() => this.actors.get(project)?.send(event) ?? Effect.void)
+  }
+
+  /** What the project's review machine does now; `undefined` when it has none. */
+  reviewStatusOf(project: ProjectId): Effect.Effect<ReviewStatus | undefined> {
+    return Effect.suspend(() => {
+      const actor = this.actors.get(project)
+      return actor === undefined
+        ? Effect.undefined
+        : Effect.map(actor.snapshot, reviewStatusOfState)
+    })
   }
 }
