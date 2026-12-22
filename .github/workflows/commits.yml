@@ -1,7 +1,11 @@
 name: commits
+# PAUSED (2026-12-22): the account used 90% of its 2,000 free GitHub Actions minutes, and the
+# count resets on January 1. The commit check runs before each push instead:
+# .githooks/pre-push (commitlint on the pushed commits) and .githooks/ci-local.sh (`bun run ci`). The PR title is not checked: write it as `type(scope): subject`.
+# Turn on with `bun run hooks`. To resume CI: put the old triggers back (see git history).
+# Run by hand from the Actions tab with "Run workflow".
 on:
-  pull_request:
-    types: [opened, edited, synchronize, reopened]
+  workflow_dispatch:
 jobs:
   conventional:
     runs-on: ubuntu-latest
