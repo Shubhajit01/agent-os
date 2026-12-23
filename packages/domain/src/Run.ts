@@ -30,8 +30,8 @@ export const AttemptInFlight = Schema.Struct({
 export type AttemptInFlight = typeof AttemptInFlight.Type
 
 /**
- * What the review machine of a project does now (docs/review.md). It opens,
- * checks and merges the PRs of verified tasks.
+ * What the scheduler of a project does with the PRs of verified tasks now (docs/review.md):
+ * it opens, checks and merges them in each round.
  */
 export const ReviewStatus = Schema.Union([
   Schema.TaggedStruct("CheckingPullRequests", {}),
@@ -52,7 +52,7 @@ export const SchedulerStatus = Schema.Struct({
   /** The `execution.parallel` setting: attempts per device, over all projects. */
   parallel: Schema.Int,
   inFlight: Schema.Array(AttemptInFlight),
-  /** Not set while the project has no review machine yet. */
+  /** Not set by older daemons. */
   review: Schema.optionalKey(ReviewStatus),
 })
 export type SchedulerStatus = typeof SchedulerStatus.Type

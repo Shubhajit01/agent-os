@@ -3,15 +3,14 @@
 Run tasks and keep the world in step.
 
 - `Scheduler`: runs ready tasks with no command from the user; `wake`, `pause`, `resume`, `status`.
-  Live: `SchedulerLive` (`live/`), a thin wrapper that starts one project run machine per project
-  and sends it Wake, Pause and Resume. The logic is in `live/SchedulerMachines.ts`
-  (`effect-machine`, pinned). The project run machine (WaitingForWork, StartingReadyTasks,
-  Paused) is the parent: it starts ready tasks on start, on wake, after an attempt and every 30 s.
-  It claims up to `execution.parallel` and starts an attempt machine as a child for each claim.
-  The child applies the change for how it ended and tells the parent: the final change; released
-  (stopped, or an agent error before attempt 3); failed (agent error at attempt 3); released and
-  the project paused (any other error: the device, not the task). The user's pause stops the
-  children.
+  Live: `SchedulerLive` (`live/`) starts one XState actor of `live/ProjectRunMachine.ts`
+  (`xstate`, pinned) per project and sends it Wake, Pause and Resume. The machine
+  (CheckingPullRequestsAndStartingReadyTasks, WaitingForWork, Paused) runs a round on start, on
+  wake and every `review.pollSeconds`: check the PRs, then claim up to `execution.parallel` ready
+  tasks. Each attempt runs in the background (`live/TaskAttempts.ts`) and applies the change for
+  how it ended: the final change; released (stopped, or an agent error before attempt 3); failed
+  (agent error at attempt 3); released and the project paused (any other error: the device, not
+  the task). The user's pause stops the attempts of the project.
 - `TaskRunner`: one attempt of a claimed task (claims are columns of the task, via
   `ProjectStateStore.claim`). Live: `TaskRunnerLive` (`live/`): work tree, the default agent
   (`workspace-write`), heartbeat raced with the turn, run log, then the checks (answer, criteria,
@@ -19,7 +18,7 @@ Run tasks and keep the world in step.
 - `TaskWorktrees`: a git worktree of the project's repo per task, on branch `agent-os/<task>`.
   Live: `TaskWorktreesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
   the agent's git gets a credential helper scoped to the forge URL, never a token.
-- `PullRequestSync`: repair after a crash.
+- `PullRequestSync`: opens, checks and merges PRs; runs in each round of the scheduler.
 - `SchedulerHandlers.ts`: handlers for `SchedulerRpcs` (`scheduler.status`, `pause`, `resume`).
 - `TaskAttemptHandlers.ts`: handlers for `TaskRpcs` (`task.logs`, `task.gitCredential`).
   `task.gitCredential` answers only while this device holds the claim, and only for the host of

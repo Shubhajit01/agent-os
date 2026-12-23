@@ -25,7 +25,7 @@ The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/pro
 
 | #   | Topic                    | Rule                                                                                                                                                                                                                                                                 |
 | --- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Start                    | Runs start on their own. The daemon starts one project run machine per project and wakes it on each task change (`req plan`, an attempt ends). `scheduler pause` is a safety stop, kept in memory only.                                                              |
+| D1  | Start                    | Runs start on their own. The daemon starts one project run machine (XState) per project and wakes it on each task change (`req plan`, an attempt ends). `scheduler pause` is a safety stop, kept in memory only.                                                     |
 | D2  | Where the agent works    | A git worktree of the user's clone, one per task, in `~/.agent-os/work/<project>/<task>/` on branch `agent-os/<task>`. No second clone. A task branch that is already pushed is resumed.                                                                             |
 | D3  | When a dependency is met | When the provider is `done` (its PR merged). The dependent task starts from the forge's base branch. No stacked branches.                                                                                                                                            |
 | D4  | Who commits              | The agent commits and pushes, with Conventional Commits messages. The runner checks: clean tree, the forge branch is the worktree `HEAD`, the commit messages pass the rules.                                                                                        |
@@ -49,7 +49,7 @@ a push there.
 | Service             | Feature     | What it does                                                                                                             |
 | ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `Scheduler`         | `execution` | `wake`, `pause`, `resume`, `status`, `claimAndStartReadyTasks`. Live: `SchedulerLive`, a thin wrapper of the machines    |
-| `TaskRunner`        | `execution` | `run(project, task)` gives an `AttemptOutcome`. It applies no final change: the attempt machine does                     |
+| `TaskRunner`        | `execution` | `run(project, task)` gives an `AttemptOutcome`. It applies no final change: the scheduler does                           |
 | `TaskWorktrees`     | `execution` | `prepare(project, task)` gives a worktree on `agent-os/<task>` and the credential env; `remove`                          |
 | `RunLog`            | `agent`     | `write`, `follow`, `attempts`, `prune`. Live: `RunLogFile`                                                               |
 | `Settings`          | `settings`  | `get`, `set` of typed keys (`DeviceSettings`, a Schema per key). Live: `SettingsSqlite`                                  |
@@ -73,57 +73,51 @@ first, so a big task is not passed over forever. R4 needs no test of the graph o
 every ancestor `done`, so no ancestor is in flight. There is no deadlock: a task in flight waits for
 nothing in the graph.
 
-## State machines
+## State machine
 
-The scheduler is two state machines of the `effect-machine` library, in
-`packages/daemon/src/execution/live/SchedulerMachines.ts`. The project run machine is the parent:
-each project has one. It starts an attempt machine as a child for each task it claims.
-`SchedulerLive` only starts the parent of each project and sends it `Wake`, `Pause` and `Resume`.
+The scheduler is one XState machine for each project, in
+`packages/daemon/src/execution/live/ProjectRunMachine.ts`. `SchedulerLive` starts one actor for
+each project, sends it `Wake`, `Pause` and `Resume`, and gives it the round as Effect code. Each
+attempt runs in the background, outside the machine, and sends `Wake` (or `DeviceProblem`) when it
+ends.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  state "Project run machine (parent)" as Project {
-    [*] --> StartingReadyTasks
-    StartingReadyTasks --> WaitingForWork: ReadyTasksStarted
-    StartingReadyTasks --> StartingReadyTasks: Wake, AttemptEnded (start now)
-    WaitingForWork --> StartingReadyTasks: Wake, IntervalElapsed, AttemptEnded (start now)
-    StartingReadyTasks --> Paused: Pause, DeviceProblem
-    WaitingForWork --> Paused: Pause, DeviceProblem
-    Paused --> StartingReadyTasks: Resume
+  [*] --> CheckingPullRequestsAndStartingReadyTasks
+  state CheckingPullRequestsAndStartingReadyTasks {
+    [*] --> NoWakeDuringRound
+    NoWakeDuringRound --> WokenDuringRound: Wake
   }
-  state "Attempt machine (child)" as Attempt {
-    [*] --> Running
-    Running --> Ended: TurnFinished
-    Running --> RetryLater: AgentFailed (attempt below 3)
-    Running --> GaveUp: AgentFailed (attempt 3)
-    Running --> DeviceProblem: DeviceFailed
-    Running --> Stopped: Stop
-    Running --> ClaimLost: ClaimLost
-  }
+  CheckingPullRequestsAndStartingReadyTasks --> WaitingForWork: round done
+  CheckingPullRequestsAndStartingReadyTasks --> CheckingPullRequestsAndStartingReadyTasks: round done (woken during it)
+  CheckingPullRequestsAndStartingReadyTasks --> Paused: round done (forge access lost)
+  WaitingForWork --> CheckingPullRequestsAndStartingReadyTasks: Wake, after review.pollSeconds
+  CheckingPullRequestsAndStartingReadyTasks --> Paused: Pause, DeviceProblem
+  WaitingForWork --> Paused: Pause, DeviceProblem
+  Paused --> CheckingPullRequestsAndStartingReadyTasks: Resume
 ```
 
-Project run machine:
+- One round (`checkPullRequestsThenStartReadyTasks`): the `PullRequestSync` checks the PRs
+  ([review.md](review.md)), then `releaseTasksWithExpiredClaims`, `readyTasks` and `claim` while
+  fewer than `execution.parallel` attempts run on this device, with one attempt for each claim.
+  Rounds run one at a time over all projects. A wake during a round goes to `WokenDuringRound`,
+  so one more round runs right after it and no wake is lost.
+- In `WaitingForWork` the next round starts after `review.pollSeconds` (default 30) with no wake.
+- `Pause` (the user) stops the attempts of the project. `DeviceProblem` (from an attempt) pauses
+  with no stop: the other attempts run on. In `Paused` no round runs until `Resume`.
 
-- In `StartingReadyTasks` it runs `claimAndStartReadyTasks`: `releaseTasksWithExpiredClaims`, then `readyTasks` and
-  `claim` while fewer than `execution.parallel` attempts run on this device, and an attempt machine
-  for each claim. These rounds run one at a time over all projects. A wake in this state re-enters
-  it: the round in progress ends, then one more starts, so no wake is lost.
-- In `WaitingForWork` a timer sends `IntervalElapsed` after 30 s.
-- `Pause` (the user) stops the children. `DeviceProblem` (from a child) pauses with no stop: the
-  other attempts run on. In `Paused` it claims nothing until `Resume`.
+An attempt runs `TaskRunner.runAttempt`, applies the change for how it ended, and wakes the project
+or not. After an error the retry waits for the next round.
 
-Attempt machine: in `Running` it runs `TaskRunner.runAttempt`. Each end applies its change and tells the
-parent `AttemptEnded`. After an error the parent waits for the interval, so a retry is not at once.
-
-| End             | Change                                                           | Starts ready tasks now |
-| --------------- | ---------------------------------------------------------------- | ---------------------- |
-| `Ended`         | The final change of the outcome (below)                          | yes                    |
-| `Stopped`       | `task.released` (note `stopped`)                                 | yes                    |
-| `ClaimLost`     | none (another device or `releaseTasksWithExpiredClaims` took it) | yes                    |
-| `RetryLater`    | `task.released` (note: the error)                                | no                     |
-| `GaveUp`        | `task.failed` (note: `attempt 3: ` and the error)                | no                     |
-| `DeviceProblem` | `DeviceProblem` to the parent, `task.released`                   | no                     |
+| End                       | Change                                                           | Wakes the project |
+| ------------------------- | ---------------------------------------------------------------- | ----------------- |
+| Ran to its end            | The final change of the outcome (below)                          | yes               |
+| Stopped (pause or daemon) | `task.released` (note `stopped`)                                 | yes               |
+| `ClaimLost`               | none (another device or `releaseTasksWithExpiredClaims` took it) | yes               |
+| Agent error, attempt 1-2  | `task.released` (note: the error)                                | no                |
+| Agent error, attempt 3    | `task.failed` (note: `attempt 3: ` and the error)                | no                |
+| Any other error (device)  | `DeviceProblem` to the machine first, then `task.released`       | no                |
 
 A daemon stop stops every attempt first and waits, so their tasks are released.
 
@@ -131,7 +125,7 @@ A daemon stop stops every attempt first and waits, so their tasks are released.
 
 ```mermaid
 sequenceDiagram
-  participant AM as Attempt machine
+  participant AM as Attempt (background)
   participant T as TaskRunner
   participant W as TaskWorktrees
   participant G as Git

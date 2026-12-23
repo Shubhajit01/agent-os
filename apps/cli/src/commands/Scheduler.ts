@@ -5,7 +5,7 @@ import { Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
 
-/** One line: what the review machine does with the PRs of verified tasks. */
+/** One line: what the scheduler does with the PRs of verified tasks. */
 export const reviewStatusLine = (review: ReviewStatus | undefined) => {
   if (review === undefined) return "Review: not started yet."
   switch (review._tag) {
@@ -22,7 +22,7 @@ export const reviewStatusLine = (review: ReviewStatus | undefined) => {
 
 /**
  * What `agent-os scheduler status` shows: paused or not, the limit, the attempts in flight, and
- * what the review machine does.
+ * what it does with the PRs.
  */
 export const schedulerStatusText = (status: SchedulerStatus) =>
   [
