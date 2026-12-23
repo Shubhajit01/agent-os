@@ -4,6 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+/** For the CLI build and for each journey. Bun's default of 5 s is too short on a busy machine. */
+const TIME_LIMIT_MS = 30_000
+
 /**
  * Speed: Bun loads the CLI from source in about 0.5 s, and a journey runs the CLI many times.
  * So each test file compiles the CLI once, with bytecode (as `bun build --compile` does for a
@@ -26,7 +29,7 @@ export const compiledCli = () => {
     })
     if (!out.success) throw new AggregateError(out.logs, "Cannot build the CLI")
     main = join(build, "agent-os")
-  })
+  }, TIME_LIMIT_MS)
   afterAll(async () => {
     await rm(build, { recursive: true, force: true })
   })
@@ -79,7 +82,7 @@ export const compiledCli = () => {
   const journey = (
     name: string,
     body: (s: Awaited<ReturnType<typeof sandbox>>) => Promise<void>,
-    timeout = 30_000,
+    timeout = TIME_LIMIT_MS,
   ) =>
     test.concurrent(
       name,
