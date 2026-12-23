@@ -48,7 +48,7 @@ const contractsThatWaitingTasksNeed = (
 }
 
 /**
- * `ChangeManager` on the Core state (docs/plans/change-a-requirement.md). Changes are made by this
+ * `ChangeManager` on the Core state (docs/requirements.md, "Change a requirement"). Changes are made by this
  * daemon for the local user. Needs `Projects`, `IdGenerator`, `ProjectStateStore` and
  * `DeviceIdentity`.
  */

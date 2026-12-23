@@ -8,6 +8,8 @@ The `Reconciler` keeps the forge and the Core state in step:
 3. It merges a mergeable PR, or it sends the task back to the agent with the reason.
 4. It sees a merge (its own or a person's) and applies `task.done`. Then the dependent tasks
    become ready, and the scheduler starts them.
+5. It closes the open PR of a discarded task ([requirements.md](requirements.md), "Change a
+   requirement").
 
 Code: `execution/Reconciler.ts`, `execution/live/ReconcilerLive.ts`, `execution/live/ReviewMachine.ts`,
 `domain/Review.ts`, `domain/MergeProblems.ts`, and the PR calls of `ForgeApi`.
@@ -109,6 +111,9 @@ flowchart TD
   M -- UpdatePullRequestBranch --> UP[rebasePullRequestBranchOnBase]
   M -- SendTaskBackToAgent --> RW[apply task.rework.needed, or task.failed after 3 rounds]
   M -- WaitForChange --> WAIT[nothing now]
+  DS[discarded, PR not closed] --> DF{readPullRequestFacts}
+  DF -- open --> CL[closePullRequest with a comment] --> PC[apply pr.closed] --> DB[deleteTaskBranch]
+  DF -- merged or closed --> PC
 ```
 
 It looks for a PR on the branch before it opens one, so a crash between the two steps opens no
@@ -123,11 +128,14 @@ agent merges the base branch with the message `chore: merge <base>`. The reasons
 
 ## Crash windows
 
-| Crash happens                             | State left behind      | Recovery                                                        |
-| ----------------------------------------- | ---------------------- | --------------------------------------------------------------- |
-| After `task.verified`, before the PR      | Verified, no PR        | No PR on the branch, so the `Reconciler` opens one              |
-| After the PR, before `pr.linked`          | PR exists, not linked  | The `Reconciler` finds the PR by branch and applies `pr.linked` |
-| After the merge, before `task.done`       | Merged PR, `in_review` | The next check sees `merged` and applies `task.done`            |
-| A person merges while the daemon is off   | Merged PR              | The first round at start-up applies `task.done`                 |
-| After the rebase call, before CI finishes | New head, M3 pending   | M3 waits for the checks of the new head                         |
-| Forge down                                | Verified tasks wait    | Agents keep running; the review machine tries again later       |
+| Crash happens                                   | State left behind      | Recovery                                                                           |
+| ----------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------- |
+| After `task.verified`, before the PR            | Verified, no PR        | No PR on the branch, so the `Reconciler` opens one                                 |
+| After the PR, before `pr.linked`                | PR exists, not linked  | The `Reconciler` finds the PR by branch and applies `pr.linked`                    |
+| After the merge, before `task.done`             | Merged PR, `in_review` | The next check sees `merged` and applies `task.done`                               |
+| A person merges while the daemon is off         | Merged PR              | The first round at start-up applies `task.done`                                    |
+| After the rebase call, before CI finishes       | New head, M3 pending   | M3 waits for the checks of the new head                                            |
+| Forge down                                      | Verified tasks wait    | Agents keep running; the review machine tries again later                          |
+| A merge lands just after the task was discarded | Merged PR, `discarded` | The code is on `main`; the task stays `discarded`, and only `pr.closed` is applied |
+| The task is discarded while its PR opens        | Open PR, no link       | The link is refused in its transaction; the PR closes in the same round            |
+| After the PR, before `pr.linked`, then discard  | Open PR, `discarded`   | Known limit: nothing links the PR, so a person closes it                           |

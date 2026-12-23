@@ -40,9 +40,10 @@ flowchart LR
 | 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`             | [requirements.md](requirements.md) |
 | 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`             | [planning.md](planning.md)         |
 | 8   | Tasks run            | on their own; `agent-os scheduler`, `logs`, `settings` | [execution.md](execution.md)       |
+| 9   | Review and merge     | on their own; PRs in the forge                         | [review.md](review.md)             |
+| 10  | Change a requirement | `agent-os req change <id>`, `req cancel <id>`          | [requirements.md](requirements.md) |
 
-Not built yet: review and merge, changing a plan, recovery and upgrade. See
-[plans/](plans/README.md).
+Not built yet: recovery and upgrade. See [plans/](plans/README.md).
 
 ## Modules and services
 

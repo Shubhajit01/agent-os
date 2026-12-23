@@ -5,17 +5,19 @@ change is a new requirement. The daemon plans only locked requirements ([plannin
 
 ## What the user does
 
-| Command                                 | RPC                                   | What happens                                                                     |
-| --------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------- |
-| `agent-os req add "<idea>"`             | `requirement.add`, `requirement.chat` | Creates a `draft`, sends the idea as the first message, prints the agent's reply |
-| `agent-os req add "<idea>" --no-chat`   | `requirement.add`                     | Creates a `draft` only (for scripts)                                             |
-| `agent-os req chat <id> "<text>"`       | `requirement.chat`                    | One turn. Prints the agent's reply. Resumes a draft at any time                  |
-| `agent-os req log <id>`                 | `requirement.messages`                | The chat so far                                                                  |
-| `agent-os req lock <id>`                | `requirement.lock`                    | Locks the draft. Refused if no structured form is stored yet                     |
-| `agent-os req list`                     | `requirement.list`                    | Table: ID, status, version, text                                                 |
-| `agent-os req show <id>`                | `requirement.get`                     | Status, progress, structured form, open questions, tasks with PR links           |
-| `agent-os discuss`                      | `discussion.list`                     | The open questions, with their requirement                                       |
-| `agent-os discuss answer <id> "<text>"` | `discussion.answer`                   | Resolves the question; the requirement leaves `blocked`                          |
+| Command                                 | RPC                                      | What happens                                                                     |
+| --------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------- |
+| `agent-os req add "<idea>"`             | `requirement.add`, `requirement.chat`    | Creates a `draft`, sends the idea as the first message, prints the agent's reply |
+| `agent-os req add "<idea>" --no-chat`   | `requirement.add`                        | Creates a `draft` only (for scripts)                                             |
+| `agent-os req chat <id> "<text>"`       | `requirement.chat`                       | One turn. Prints the agent's reply. Resumes a draft at any time                  |
+| `agent-os req log <id>`                 | `requirement.messages`                   | The chat so far                                                                  |
+| `agent-os req lock <id>`                | `requirement.lock`                       | Locks the draft. Refused if no structured form is stored yet                     |
+| `agent-os req list`                     | `requirement.list`                       | Table: ID, status, version, text                                                 |
+| `agent-os req show <id>`                | `requirement.get`                        | Status, progress, structured form, open questions, tasks with PR links           |
+| `agent-os req change <id> "<change>"`   | `requirement.change`, `requirement.chat` | A new `draft` that replaces `<id>` when it is locked. First turn as `req add`    |
+| `agent-os req cancel <id>`              | `requirement.cancel`                     | Discards the unfinished tasks; status `cancelled`                                |
+| `agent-os discuss`                      | `discussion.list`                        | The open questions, with their requirement                                       |
+| `agent-os discuss answer <id> "<text>"` | `discussion.answer`                      | Resolves the question; the requirement leaves `blocked`                          |
 
 Each command runs in the repo. The CLI finds the project with `project.list`: the project whose path
 holds the working folder. None: "This folder is not in a project. Run: agent-os init". The local GUI
@@ -73,7 +75,7 @@ flowchart TD
   D -- req chat --> C2
   D -- req lock, structured form stored --> K[locked: read-only, can be planned]
   D -- req lock, no structured form --> E[NotStructured: chat more]
-  K -- user wants a change --> N[req add a new requirement]
+  K -- user wants a change --> N[req change id: a new draft that replaces it]
 ```
 
 Rules:
@@ -88,6 +90,41 @@ Rules:
 Domain: `StructuredRequirement`, `RequirementMessage` (`requirement`, `seq`, `role`, `text`, `at`),
 `RefinementTurn`. Errors: `RequirementLocked` (not a draft), `NotStructured` (lock without a
 structured form), `RequirementNotFound`.
+
+## Change a requirement
+
+A locked requirement never changes. A change is a new requirement that replaces the old one
+(`ChangeManager`, `planning/`).
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant D as Daemon RPC
+  participant CM as ChangeManager
+  participant RR as RequirementRefinement
+  participant S as ProjectStateStore
+  participant P as Planning
+  U->>D: req change req_old "Allow passwords too": requirement.change
+  D->>CM: startChange: req_old locked, planned, failed or blocked? else RequirementCannotBeReplaced
+  CM->>S: apply requirement.created {replaces: req_old} (draft)
+  U->>D: requirement.chat (each turn has req_old's text and structured form)
+  U->>D: req lock req_new: requirement.lock
+  D->>RR: lock
+  RR->>S: transaction: requirement.locked req_new
+  RR->>CM: discardWorkOfReplacedRequirement: still replaceable? else nothing is locked
+  CM->>S: task.discarded for each unfinished task of req_old, then requirement.replaced
+  U->>D: req plan req_new
+  D->>P: plan: the planner gets req_old, its done tasks, and the contracts to provide again (V8)
+```
+
+Rules:
+
+- The old work runs on until the change is locked. Lock stops it: `done` and `failed` tasks stay; the rest are discarded.
+- A running agent of a discarded task stops at its next heartbeat (`ClaimLost`). Its branch stays.
+- The Reconciler closes the open PR of a discarded task with a comment, applies `pr.closed`, and deletes the local branch. The forge branch stays ([review.md](review.md)).
+- A task of another requirement that waited for a discarded or failed task keeps waiting. The new plan must provide the contract again (V8, [planning.md](planning.md)); the task then waits for the new provider. A change of a change that was never planned still owes the work of the oldest form.
+- `req cancel` is refused (`RequirementHasDependents`) while such a task waits for the requirement or for an older form it replaced.
+- Only a `locked`, `planned`, `failed` or `blocked` requirement can be replaced or cancelled (`RequirementCannotBeReplaced`). A draft: chat more. A done one: add a new requirement.
 
 ## Show a requirement
 
