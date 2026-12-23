@@ -1,6 +1,6 @@
 # Recovery and upgrade (slice 9)
 
-Status: plan, for owner review. Scope: one user, one device. No new service.
+Status: plan. Scope: one user, one device. No new service.
 
 ## Goal
 
@@ -49,14 +49,12 @@ sequenceDiagram
   test that stops the daemon at the crash point.
 - Self-update from GitHub Releases (G5). It needs a release pipeline first.
 
-## Choice for the owner
+## Decision: keep claims for now
 
 Cut 1 of the complexity review (remove claims, leases and heartbeats) fits here, because G1 makes
-the lease almost unused on one device. Two ways:
-
-- **A (recommended):** slice 9 adds G1 and keeps claims. Cut 1 is its own PR later. Small, safe.
-- **B:** slice 9 also removes claims, leases, heartbeats and status `claimed`. Less code at the end,
-  but a larger slice: the discard flow and `git-credential` must then ask "is the task running".
+the lease almost unused on one device. Slice 9 adds G1 and keeps claims. Cut 1 comes later in its own
+PR. Reason: a small slice is easy to review, and the discard flow and `git-credential` also change
+with cut 1. The other way was to remove claims in this slice: less code at the end, but a larger PR.
 
 ## PRs
 
