@@ -93,7 +93,16 @@ export const UninstallerLive = Layer.effect(
           const repos = yield* projectClones(noteProblem)
           const cleanedRepos = yield* removeForgeRemote(noteProblem, repos)
           yield* removeForgeTokenAndContainer(noteProblem)
-          yield* guard.removeHome(removeForgeData ? [] : [FORGE_DATA_FOLDER])
+          yield* guard
+            .removeHome(removeForgeData ? [] : [FORGE_DATA_FOLDER])
+            .pipe(
+              Effect.catchTag(
+                "GuardError",
+                noteProblem(
+                  `delete what is left of ${home.root} by hand (files that the forge container wrote can belong to another user, so this can need sudo)`,
+                ),
+              ),
+            )
           yield* forgetRemovedWorktrees(noteProblem, repos)
           const forgeDataKept = yield* Effect.orElseSucceed(fs.exists(forgeDataFolder), () => false)
           return {

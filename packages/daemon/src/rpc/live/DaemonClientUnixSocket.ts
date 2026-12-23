@@ -166,7 +166,15 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         isRunning: socketAnswers(socketPath),
         status: call((c) => c["daemon.status"]()),
         doctor: call((c) => c["daemon.doctor"]()),
-        shutdown: call((c) => c["daemon.shutdown"]()).pipe(Effect.andThen(waitUntilStopped)),
+        shutdown: call((c) => c["daemon.shutdown"]()).pipe(
+          // A daemon that another command stops now has closed its socket, or closes it during
+          // this call: wait for it to exit all the same.
+          Effect.catchTags({
+            DaemonNotRunning: () => Effect.void,
+            DaemonUnreachable: () => Effect.void,
+          }),
+          Effect.andThen(waitUntilStopped),
+        ),
         forgeSetup: (input) => callApiOnly((c) => c["forge.setup"](input), setupTimeout),
         forgeStatus: callApiOnly((c) => c["forge.status"]()),
         forgeDisconnect: callApiOnly((c) => c["forge.disconnect"]()),

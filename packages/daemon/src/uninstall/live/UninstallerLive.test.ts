@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Option } from "effect"
-import { DeviceGuard, Home } from "../../device/index.ts"
+import { DeviceGuard, GuardError, Home } from "../../device/index.ts"
 import {
   DockerUnavailable,
   ForgeConnectionStore,
@@ -26,6 +26,7 @@ const uninstallOnFakes = async (options: {
   readonly forgeMode?: "managed" | "external"
   readonly brokenRepo?: string
   readonly dockerDown?: boolean
+  readonly homeNotRemovable?: boolean
 }) => {
   const calls: Array<string> = []
   const projects = ["/work/app", "/work/lib"].map(
@@ -68,7 +69,10 @@ const uninstallOnFakes = async (options: {
         state: Effect.succeed("ready" as const),
         setup: () => Effect.die("unused"),
         ensureReady: Effect.void,
-        removeHome: (keep) => Effect.sync(() => void calls.push(`removeHome [${keep.join(",")}]`)),
+        removeHome: (keep) =>
+          options.homeNotRemovable
+            ? Effect.fail(new GuardError({ reason: "EACCES: permission denied" }))
+            : Effect.sync(() => void calls.push(`removeHome [${keep.join(",")}]`)),
         allowWrite: () => Effect.void,
       }),
       Layer.succeed(Home, {
@@ -139,5 +143,17 @@ describe("UninstallerLive", () => {
     expect(report.problems[0]).toContain('/work/app: remove the git remote "agent-os" by hand')
     expect(report.problems[1]).toContain("remove the Docker container agent-os-gitea by hand")
     expect(calls).toContain("removeHome [forge]")
+  })
+
+  test("a home folder that cannot be removed in full is a problem, and the prune still runs", async () => {
+    const { report, calls } = await uninstallOnFakes({
+      removeForgeData: true,
+      forgeMode: "managed",
+      homeNotRemovable: true,
+    })
+    expect(report.problems).toHaveLength(1)
+    expect(report.problems[0]).toContain("can need sudo")
+    expect(report.problems[0]).toContain("EACCES")
+    expect(calls.at(-1)).toBe("pruneWorktrees /work/lib")
   })
 })

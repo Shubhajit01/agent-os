@@ -67,6 +67,27 @@ describe("DaemonProcessLive", () => {
     expect((await stat(join(root, "daemon.log"))).isFile()).toBe(true)
   }, 20_000)
 
+  test("two commands restart at the same time: both stops and both starts work", async () => {
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* setup
+        const processes = yield* DaemonProcess
+        const client = yield* DaemonClient
+        const old = yield* processes.start
+        yield* Effect.all([client.shutdown, client.shutdown], { concurrency: 2 })
+        const [first, second] = yield* Effect.all([processes.start, processes.start], {
+          concurrency: 2,
+        })
+        const running = yield* client.status
+        expect([first.pid, second.pid]).toEqual([running.pid, running.pid])
+        expect(running.pid).not.toBe(old.pid)
+        expect([first.alreadyRunning, second.alreadyRunning].filter(Boolean)).toHaveLength(1)
+        yield* client.shutdown
+      }),
+    )
+    expect(Exit.isSuccess(exit) ? "ok" : String(exit.cause)).toBe("ok")
+  })
+
   test("a daemon that exits at start gives DaemonStartFailed with the log tail", async () => {
     const exit = await run(
       Effect.gen(function* () {
