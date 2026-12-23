@@ -71,12 +71,12 @@ add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateS
 - `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured` (JSON), `locked_at`, `replaces`, `replaced_by`.
 - `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`), `text`, `at`. The refinement chat.
 - `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `pr_closed_at`, `note`.
-- `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.derive`.
+- `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.deriveDependenciesAndConflicts`.
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`, `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers refuse UPDATE and DELETE. Only `ProjectRegistry.forget` deletes rows, for the whole project in one transaction. `history` is a record for people, not a source of state.
 - `projects`, `device`, `forge`, `file_secrets_consent`, `agents`, `settings`: see above.
 
-One write path: `ProjectStateStore.apply(project, change, actor)` runs one transaction. It checks the
+One write path: `ProjectStateStore.applyChange(project, change, actor)` runs one transaction. It checks the
 change against the current rows, updates the tables, and appends one `history` row. A crash leaves
 all or nothing. `ProjectStateStore.transaction` groups several changes (a plan).
 
@@ -128,11 +128,11 @@ stateDiagram-v2
 ```
 
 Any open status goes to `failed` or `discarded`. `done`, `failed` and `discarded` are final:
-`apply` refuses any change to them (`InvalidChange`), except `pr.closed`, which records the forge. The status says why a task ended; there is no
+`applyChange` refuses any change to them (`InvalidChange`), except `pr.closed`, which records the forge. The status says why a task ended; there is no
 reason enum. `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
 done, no open discussion names it, no task in flight (`claimed` to `in_review`) conflicts with it
 (R4), and no older candidate conflicts with it (R5). R1 to R3 are SQL; R4 and R5 are
-`TaskGraph.admitReady` (conflicts as in [planning.md](planning.md)). An older candidate held by R4
+`TaskGraph.keepReadyTasksWithNoConflict` (conflicts as in [planning.md](planning.md)). An older candidate held by R4
 still holds younger ones, so a task with a large footprint is not passed over.
 
 ## Requirement status
@@ -156,7 +156,7 @@ tasks are discarded first, in the same transaction.
 
 ## Interfaces
 
-`ProjectStateStore` is one service: `apply`, `transaction`, `claim`, `heartbeat`, `expireStale`, and
+`ProjectStateStore` is one service: `applyChange`, `transaction`, `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, and
 reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`, `history`). Errors:
 `StateError`; `ChangeError` = `InvalidChange | CycleDetected | StateError`.
 

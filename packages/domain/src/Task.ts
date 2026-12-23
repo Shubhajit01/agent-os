@@ -64,7 +64,7 @@ export type TaskSpec = typeof TaskSpec.Type
 export const TaskPr = Schema.Struct({
   number: Schema.Int,
   url: Schema.String,
-  /** When the Reconciler closed the PR of a discarded task (`pr.closed`). */
+  /** When the PullRequestSync closed the PR of a discarded task (`pr.closed`). */
   closedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
 })
 export type TaskPr = typeof TaskPr.Type
@@ -90,7 +90,7 @@ export const Task = Schema.Struct({
   pr: Schema.optionalKey(TaskPr),
   /** The PR text from the last `task.verified`. */
   pullRequestText: Schema.optionalKey(PullRequestText),
-  /** How many times the Reconciler sent the task back to the agent (`task.rework.needed`). */
+  /** How many times the PullRequestSync sent the task back to the agent (`task.rework.needed`). */
   reworkRounds: Schema.Int,
   /** Why the task ended or was released, for people. */
   note: Schema.optionalKey(Schema.String),

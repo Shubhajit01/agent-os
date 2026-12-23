@@ -1,7 +1,7 @@
 # Review and merge
 
 Each task ends at a pushed branch `agent-os/<task>` with status `verified` ([execution.md](execution.md)).
-The `Reconciler` keeps the forge and the Core state in step:
+The `PullRequestSync` keeps the forge and the Core state in step:
 
 1. It opens a PR for each `verified` task.
 2. It checks each open PR against M1 to M6 ("mergeable with no issues").
@@ -11,7 +11,7 @@ The `Reconciler` keeps the forge and the Core state in step:
 5. It closes the open PR of a discarded task ([requirements.md](requirements.md), "Change a
    requirement").
 
-Code: `execution/Reconciler.ts`, `execution/live/ReconcilerLive.ts`, `execution/live/ReviewMachine.ts`,
+Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `execution/live/ReviewMachine.ts`,
 `domain/Review.ts`, `domain/MergeProblems.ts`, and the PR calls of `ForgeApi`.
 
 ## What the user does
@@ -27,24 +27,24 @@ Code: `execution/Reconciler.ts`, `execution/live/ReconcilerLive.ts`, `execution/
 
 ## Rules
 
-| #   | Topic                       | Rule                                                                                                                                                                                     |
-| --- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | Who merges                  | The `Reconciler`, when M1 to M6 pass and `review.merge` is `auto`. With `manual`, a person merges in the forge and the `Reconciler` sees the merge.                                      |
-| R3  | M3 with no CI               | Required checks are the status contexts of the base branch protection. No required check: M3 passes. A pending check waits; a failed one sends the task back.                            |
-| R4  | How it merges               | Squash, with the PR title as the commit subject, at the head that was checked (`expectedHead`). The forge deletes the branch after the merge.                                            |
-| R5  | The base branch moved       | No conflict: the forge rebases the PR branch on the base (`rebasePullRequestBranchOnBase`), and M3 waits for the checks of the new head. Conflict: the task goes back to the agent.      |
-| R6  | Back to the agent           | The change `task.rework.needed {task, reason, details}`: `in_review` to `planned`; the PR and branch stay. The next attempt resumes the branch and has the reason in its prompt.         |
-| R7  | Rework rounds               | `MAX_REWORK_ROUNDS` is 3, counted in `rework_rounds` (not the attempt count). The next need fails the task.                                                                              |
-| R8  | A person closes the PR      | `task.failed` with the note "PR closed with no merge". The requirement then fails.                                                                                                       |
-| R9  | PR title and body           | The agent gives `pullRequestTitle` in `RunOutcome` (Conventional Commits, checked by the runner). `task.verified` stores the title and the body (summary and criteria with evidence).    |
-| R10 | Where the `Reconciler` runs | In the review machine, a child of the project run machine.                                                                                                                               |
-| R11 | When it runs                | When the review machine starts, when an attempt ends, and every `review.pollSeconds` (default 30, minimum 5).                                                                            |
-| R12 | Forge errors                | A `ForgeApiError`: the review machine waits `review.pollSeconds` and tries again. No forge connection or token: the project pauses with the reason.                                      |
-| R13 | Proof of a merge            | The forge's `merged` state and merge commit only.                                                                                                                                        |
-| R14 | Clean up after `done`       | After `task.done`, `Workspaces.deleteTaskBranch` deletes the local branch `agent-os/<task>` and its remote-tracking ref. An error is only logged. The work tree goes after each attempt. |
+| #   | Topic                            | Rule                                                                                                                                                                                        |
+| --- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | Who merges                       | The `PullRequestSync`, when M1 to M6 pass and `review.merge` is `auto`. With `manual`, a person merges in the forge and the `PullRequestSync` sees the merge.                               |
+| R3  | M3 with no CI                    | Required checks are the status contexts of the base branch protection. No required check: M3 passes. A pending check waits; a failed one sends the task back.                               |
+| R4  | How it merges                    | Squash, with the PR title as the commit subject, at the head that was checked (`expectedHead`). The forge deletes the branch after the merge.                                               |
+| R5  | The base branch moved            | No conflict: the forge rebases the PR branch on the base (`rebasePullRequestBranchOnBase`), and M3 waits for the checks of the new head. Conflict: the task goes back to the agent.         |
+| R6  | Back to the agent                | The change `task.rework.needed {task, reason, details}`: `in_review` to `planned`; the PR and branch stay. The next attempt resumes the branch and has the reason in its prompt.            |
+| R7  | Rework rounds                    | `MAX_REWORK_ROUNDS` is 3, counted in `rework_rounds` (not the attempt count). The next need fails the task.                                                                                 |
+| R8  | A person closes the PR           | `task.failed` with the note "PR closed with no merge". The requirement then fails.                                                                                                          |
+| R9  | PR title and body                | The agent gives `pullRequestTitle` in `RunOutcome` (Conventional Commits, checked by the runner). `task.verified` stores the title and the body (summary and criteria with evidence).       |
+| R10 | Where the `PullRequestSync` runs | In the review machine, a child of the project run machine.                                                                                                                                  |
+| R11 | When it runs                     | When the review machine starts, when an attempt ends, and every `review.pollSeconds` (default 30, minimum 5).                                                                               |
+| R12 | Forge errors                     | A `ForgeApiError`: the review machine waits `review.pollSeconds` and tries again. No forge connection or token: the project pauses with the reason.                                         |
+| R13 | Proof of a merge                 | The forge's `merged` state and merge commit only.                                                                                                                                           |
+| R14 | Clean up after `done`            | After `task.done`, `TaskWorktrees.deleteTaskBranch` deletes the local branch `agent-os/<task>` and its remote-tracking ref. An error is only logged. The work tree goes after each attempt. |
 
 A project whose code is not pushed to the forge yet (`forge.pushedAt` not set) has nothing to
-reconcile.
+syncPullRequests.
 
 ## Mergeable: M1 to M6
 
@@ -63,7 +63,7 @@ A human approval is not a check. With `review.merge: manual`, a person merges in
 `nextReviewStep(problems, mergeMode)` picks one `ReviewStep`, the first that applies:
 `FailTask` (closed), `SendTaskBackToAgent` (conflict, failed check, changes asked),
 `UpdatePullRequestBranch` (behind), `WaitForChange` (old head, pending check, open discussion,
-`manual`), else `MergePullRequest`. The `Reconciler` only reads the facts and acts.
+`manual`), else `MergePullRequest`. The `PullRequestSync` only reads the facts and acts.
 
 ## Review machine
 
@@ -82,7 +82,7 @@ stateDiagram-v2
   Paused --> CheckingPullRequests: Resume
 ```
 
-- In `CheckingPullRequests` it runs `reconcile(project)` once. The round reads
+- In `CheckingPullRequests` it runs `syncPullRequests(project)` once. The round reads
   `review.pollSeconds` and puts it in `PullRequestsChecked` (or `ForgeFailed`).
 - `WaitingForForgeChanges` and `ForgeUnreachable` have a timeout of that many seconds. It sends
   `NextCheckIsDue`. Leaving the state stops it.
@@ -94,8 +94,8 @@ stateDiagram-v2
 
 ## One step for each task
 
-Each `reconcile` reads the tasks of the project once and does at most one step for each. It
-counts the steps in `ReconcileReport`. A forge error stops the round.
+Each `syncPullRequests` reads the tasks of the project once and does at most one step for each. It
+counts the steps in `PullRequestSyncReport`. A forge error stops the round.
 
 ```mermaid
 flowchart TD
@@ -130,8 +130,8 @@ agent merges the base branch with the message `chore: merge <base>`. The reasons
 
 | Crash happens                                   | State left behind      | Recovery                                                                           |
 | ----------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------- |
-| After `task.verified`, before the PR            | Verified, no PR        | No PR on the branch, so the `Reconciler` opens one                                 |
-| After the PR, before `pr.linked`                | PR exists, not linked  | The `Reconciler` finds the PR by branch and applies `pr.linked`                    |
+| After `task.verified`, before the PR            | Verified, no PR        | No PR on the branch, so the `PullRequestSync` opens one                            |
+| After the PR, before `pr.linked`                | PR exists, not linked  | The `PullRequestSync` finds the PR by branch and applies `pr.linked`               |
 | After the merge, before `task.done`             | Merged PR, `in_review` | The next check sees `merged` and applies `task.done`                               |
 | A person merges while the daemon is off         | Merged PR              | The first round at start-up applies `task.done`                                    |
 | After the rebase call, before CI finishes       | New head, M3 pending   | M3 waits for the checks of the new head                                            |

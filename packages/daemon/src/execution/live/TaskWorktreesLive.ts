@@ -5,7 +5,7 @@ import { ForgeApi } from "../../forge/index.ts"
 import { Git, type GitHttpAuth } from "../../git/index.ts"
 import { selfCommand } from "../../lifecycle/index.ts"
 import { FORGE_REMOTE, type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
-import { WorkspaceFolderError, Workspaces } from "../Workspaces.ts"
+import { TaskWorktreeFolderError, TaskWorktrees } from "../TaskWorktrees.ts"
 
 /** The folder of the work trees, under the home folder. */
 export const WORK_DIR = "work"
@@ -36,13 +36,13 @@ export const credentialEnv = (
   }
 }
 
-export interface WorkspacesOptions {
+export interface TaskWorktreesOptions {
   /** The helper command for a task. Default: this program, `git-credential --project --task`. */
   readonly credentialHelper?: (project: ProjectId, task: TaskId) => ReadonlyArray<string>
 }
 
 /**
- * `Workspaces` with git worktrees of the user's clone (D2): `~/.agent-os/work/<project>/<task>/`.
+ * `TaskWorktrees` with git worktrees of the user's clone (D2): `~/.agent-os/work/<project>/<task>/`.
  * - `prepare`: fetches the base branch from the `agent-os` remote. If the forge has
  *   `agent-os/<task>` (an earlier attempt pushed), the work tree starts from it and `base` is the
  *   merge base; else from the base branch. A work tree or folder left by a crash goes first.
@@ -51,9 +51,9 @@ export interface WorkspacesOptions {
  * The user's own work tree, index and `HEAD` are not touched. Folder writes pass
  * `DeviceGuard.allowWrite`; git writes the work tree itself.
  */
-export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
+export const makeTaskWorktreesLive = (options: TaskWorktreesOptions = {}) =>
   Layer.effect(
-    Workspaces,
+    TaskWorktrees,
     Effect.gen(function* () {
       const git = yield* Git
       const forge = yield* ForgeApi
@@ -79,7 +79,10 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
         dir: string,
         effect: Effect.Effect<A, E>,
       ) =>
-        Effect.mapError(effect, (e) => new WorkspaceFolderError({ path: dir, reason: e.message }))
+        Effect.mapError(
+          effect,
+          (e) => new TaskWorktreeFolderError({ path: dir, reason: e.message }),
+        )
 
       /** The work tree at `dir`, if git knows it, then the folder, if any is left. */
       const clear = (repo: string, dir: string) =>
@@ -99,14 +102,15 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
       const determineBaseCommitAndBaseBranch = (
         rec: ProjectRecord,
         branch: string,
-        baseTip: string,
+        latestBaseCommit: string,
         auth: GitHttpAuth,
       ) =>
         Effect.gen(function* () {
           const target = { repo: rec.repo, remote: FORGE_REMOTE, branch, auth }
-          if (Option.isNone(yield* git.remoteHead(target))) return { from: baseTip, base: baseTip }
+          if (Option.isNone(yield* git.remoteHead(target)))
+            return { from: latestBaseCommit, base: latestBaseCommit }
           const tip = yield* git.fetch(target)
-          return { from: tip, base: yield* git.mergeBase(rec.repo, baseTip, tip) }
+          return { from: tip, base: yield* git.mergeBase(rec.repo, latestBaseCommit, tip) }
         })
 
       /**
@@ -124,18 +128,18 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
           )
         })
 
-      return Workspaces.of({
-        prepare: (project, task) =>
+      return TaskWorktrees.of({
+        prepareWorktree: (project, task) =>
           Effect.gen(function* () {
             const rec = yield* record(project)
             const branch = taskBranch(task.id)
             const dir = path.join(root, project, task.id)
             const auth = yield* forge.gitAuth
-            const baseTip = yield* fetchBase(rec, auth)
+            const latestBaseCommit = yield* fetchBase(rec, auth)
             const { from, base } = yield* determineBaseCommitAndBaseBranch(
               rec,
               branch,
-              baseTip,
+              latestBaseCommit,
               auth,
             )
             yield* freshFolder(rec.repo, dir)
@@ -149,7 +153,7 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
             }
           }),
 
-        remove: (project, workspace) =>
+        removeWorktree: (project, workspace) =>
           Effect.gen(function* () {
             const rec = yield* record(project)
             yield* clear(rec.repo, workspace.path)
@@ -168,5 +172,5 @@ export const makeWorkspacesLive = (options: WorkspacesOptions = {}) =>
     }),
   )
 
-/** `Workspaces` with the default credential helper (this program). */
-export const WorkspacesLive = makeWorkspacesLive()
+/** `TaskWorktrees` with the default credential helper (this program). */
+export const TaskWorktreesLive = makeTaskWorktreesLive()

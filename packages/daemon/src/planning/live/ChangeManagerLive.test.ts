@@ -64,7 +64,7 @@ const run = <A, E>(body: Effect.Effect<A, E, ChangeManager | ProjectStateStore>)
 const apply = (change: Change) =>
   Effect.gen(function* () {
     const state = yield* ProjectStateStore
-    yield* state.apply(P, change, me)
+    yield* state.applyChange(P, change, me)
   })
 
 const lockedRequirement = (id: RequirementId, text: string) =>

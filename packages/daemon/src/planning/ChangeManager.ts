@@ -22,7 +22,7 @@ export interface DiscardedWork {
  * Change a requirement (docs/requirements.md, "Change a requirement"). A locked requirement never
  * changes: a new requirement replaces it. When the new one is locked, the old one's unfinished
  * tasks are discarded in the same transaction, and the old one becomes `replaced`. `done` and
- * `failed` tasks stay. Branches, commits and PRs stay; the Reconciler closes the open PRs.
+ * `failed` tasks stay. Branches, commits and PRs stay; the PullRequestSync closes the open PRs.
  */
 export class ChangeManager extends Context.Service<
   ChangeManager,
@@ -66,7 +66,7 @@ export class ChangeManager extends Context.Service<
       RequirementNotFound | RequirementCannotBeReplaced | RequirementHasDependents | ChangeError
     >
     /**
-     * For `Planning.plan`: none when the requirement replaces nothing. Else the replaced
+     * For `Planning.planRequirement`: none when the requirement replaces nothing. Else the replaced
      * requirement, the `done` tasks of each older form, and the contracts of their failed or
      * discarded tasks that unfinished tasks of other requirements still need. Older forms are
      * followed to the first: a change of a change that was never planned still owes that work.

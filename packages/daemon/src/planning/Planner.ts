@@ -2,10 +2,10 @@ import type {
   AgentLaunch,
   ContractToProvideAgain,
   InvalidPlan,
-  OpenNode,
   PlanDraft,
   Requirement,
   Task,
+  UnfinishedTask,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
@@ -13,9 +13,9 @@ import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../
 /**
  * The pending work of the project that a plan must fit (docs/planning.md, "Pending work").
  */
-export interface OpenWork {
+export interface UnfinishedWork {
   /** Unfinished tasks of other requirements, with their facts: their contracts meet needs. */
-  readonly tasks: ReadonlyArray<OpenNode>
+  readonly tasks: ReadonlyArray<UnfinishedTask>
   /** Locked requirements that are not planned yet: a hint only, no link. */
   readonly requirements: ReadonlyArray<Requirement>
 }
@@ -50,13 +50,13 @@ export class Planner extends Context.Service<
      *    `replacement`), else `InvalidPlan` (with close contract names).
      * The agent stops when the turn ends.
      */
-    readonly plan: (input: {
+    readonly askAgentForTasks: (input: {
       readonly launch: AgentLaunch
       /** Absolute path of the project's repo: the agent reads it to plan. */
       readonly repo: string
       /** A `locked` requirement, with its structured form. */
       readonly requirement: Requirement
-      readonly openWork: OpenWork
+      readonly openWork: UnfinishedWork
       /** Set when the requirement replaces an older one (`ChangeManager.replacementContext`). */
       readonly replacement?: ReplacementContext
     }) => Effect.Effect<

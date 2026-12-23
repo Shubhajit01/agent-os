@@ -115,7 +115,7 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
         const other = yield* r.add(P, text("Other"))
         const v = 1 as RequirementVersion
         for (const requirement of [req.id, other.id]) {
-          yield* state.apply(
+          yield* state.applyChange(
             P,
             {
               type: "requirement.shaped",
@@ -126,21 +126,21 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
             },
             me,
           )
-          yield* state.apply(P, { type: "requirement.locked", payload: { requirement } }, me)
+          yield* state.applyChange(P, { type: "requirement.locked", payload: { requirement } }, me)
         }
         for (const [n, requirement] of [
           [1, req.id],
           [2, req.id],
           [3, other.id],
         ] as const) {
-          yield* state.apply(
+          yield* state.applyChange(
             P,
             { type: "task.planned", payload: { task: T(n), requirement, version: v, spec } },
             me,
           )
         }
         yield* state.claim(P, T(1), "10 minutes")
-        yield* state.apply(
+        yield* state.applyChange(
           P,
           {
             type: "task.done",
@@ -152,7 +152,7 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
           [1, req.id],
           [2, other.id],
         ] as const) {
-          yield* state.apply(
+          yield* state.applyChange(
             P,
             {
               type: "discussion.opened",
@@ -185,7 +185,7 @@ describe("DiscussionsLive (flow 5c)", () => {
         const q = yield* Discussions
         const state = yield* ProjectStateStore
         const req = yield* r.add(P, text("Login"))
-        yield* state.apply(
+        yield* state.applyChange(
           P,
           {
             type: "discussion.opened",

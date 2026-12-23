@@ -72,12 +72,12 @@ disk writes.
 | planning    | `Planning`                                | use case                            |
 | planning    | `Planner`                                 | domain service (through an agent)   |
 | execution   | `Scheduler`, `TaskRunner`                 | use case                            |
-| execution   | `Workspaces`                              | infra (git worktrees)               |
+| execution   | `TaskWorktrees`                           | infra (git worktrees)               |
 | agent       | `RunLog`                                  | infra (JSONL run logs)              |
 
 Rules:
 
-- Every state change goes through `ProjectStateStore.apply`: tables and `history` in one transaction.
+- Every state change goes through `ProjectStateStore.applyChange`: tables and `history` in one transaction.
 - A live Layer holds only what a use case calls today: no stubs for later work.
 - `Planner` writes nothing. The `Planning` use case stores its output.
 - A port has a fake Layer for tests.
@@ -150,16 +150,16 @@ The daemon never changes the user's real home without consent. Interface: `Devic
 
 ## Invariants
 
-| #   | Invariant                 | Enforced by                                                             |
-| --- | ------------------------- | ----------------------------------------------------------------------- |
-| 1   | One live claim            | `ProjectStateStore.claim`                                               |
-| 2   | Acyclic graph             | `TaskGraph.derive`, `ProjectStateStore.apply`                           |
-| 3   | Traceable tasks           | `task.planned` names a requirement and version                          |
-| 4   | One task, one result      | one branch and one PR per task                                          |
-| 5   | History kept              | `history` table: append-only triggers                                   |
-| 6   | Deterministic             | `IdGenerator` and `Clock` are services; tests use seeds and `TestClock` |
-| 7   | Discarded means frozen    | final statuses refuse all changes (only `pr.closed` records the forge)  |
-| 8   | Open questions block      | `ProjectStateStore.readyTasks`                                          |
-| 9   | No duplicate side effects | look for a PR on the task branch before opening one                     |
+| #   | Invariant                 | Enforced by                                                                 |
+| --- | ------------------------- | --------------------------------------------------------------------------- |
+| 1   | One live claim            | `ProjectStateStore.claim`                                                   |
+| 2   | Acyclic graph             | `TaskGraph.deriveDependenciesAndConflicts`, `ProjectStateStore.applyChange` |
+| 3   | Traceable tasks           | `task.planned` names a requirement and version                              |
+| 4   | One task, one result      | one branch and one PR per task                                              |
+| 5   | History kept              | `history` table: append-only triggers                                       |
+| 6   | Deterministic             | `IdGenerator` and `Clock` are services; tests use seeds and `TestClock`     |
+| 7   | Discarded means frozen    | final statuses refuse all changes (only `pr.closed` records the forge)      |
+| 8   | Open questions block      | `ProjectStateStore.readyTasks`                                              |
+| 9   | No duplicate side effects | look for a PR on the task branch before opening one                         |
 
 Invariants 1, 4, 8 and 9 apply to task runs, which are not built yet: see [plans/](plans/README.md).

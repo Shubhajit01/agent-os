@@ -4,7 +4,6 @@ import type {
   AgentLaunch,
   AgentUpdate,
   Contract,
-  OpenNode,
   Requirement,
   RequirementId,
   RequirementText,
@@ -12,11 +11,12 @@ import type {
   StopReason,
   Task,
   TaskId,
+  UnfinishedTask,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, FileSystem, Layer, Stream } from "effect"
 import { AgentRuntime, jsonSchemaOf } from "../../agent/index.ts"
-import { type OpenWork, Planner } from "../Planner.ts"
+import { Planner, type UnfinishedWork } from "../Planner.ts"
 import { PlanAnswer, PlannerAgent, planningPrompt } from "./PlannerAgent.ts"
 
 const launch: AgentLaunch = { _tag: "Acp", command: "fake-agent", args: [] }
@@ -52,8 +52,8 @@ const task = (
 
 const { key: _key, ...openSpec } = task("o1", { provides: ["service:RunLog"] })
 /** An unfinished task of another requirement that provides `service:RunLog`. */
-const openTask = { key: "tsk_open", spec: openSpec, dependsOn: [] } as unknown as OpenNode
-const noWork: OpenWork = { tasks: [], requirements: [] }
+const openTask = { key: "tsk_open", spec: openSpec, dependsOn: [] } as unknown as UnfinishedTask
+const noWork: UnfinishedWork = { tasks: [], requirements: [] }
 
 interface Seen {
   opens: Array<{ cwd: string; access: AgentAccess }>
@@ -69,7 +69,7 @@ const plan = (
   result: string | undefined,
   options: {
     readonly stopReason?: StopReason
-    readonly openWork?: OpenWork
+    readonly openWork?: UnfinishedWork
     readonly folders?: ReadonlyArray<string>
   } = {},
 ) => {
@@ -106,7 +106,12 @@ const plan = (
     }
     const planner = yield* Planner
     const exit = yield* Effect.exit(
-      planner.plan({ launch, repo, requirement: R, openWork: options.openWork ?? noWork }),
+      planner.askAgentForTasks({
+        launch,
+        repo,
+        requirement: R,
+        openWork: options.openWork ?? noWork,
+      }),
     )
     return { exit, seen, repo }
   }).pipe(

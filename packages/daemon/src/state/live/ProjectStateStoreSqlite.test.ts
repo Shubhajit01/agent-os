@@ -125,7 +125,7 @@ const run = <A, E>(
   )
 
 const apply = (s: ProjectStateStore["Service"], change: Change, project = P) =>
-  s.apply(project, change, me)
+  s.applyChange(project, change, me)
 
 /** Shapes and locks requirement R: only a locked requirement is planned. */
 const lock = (s: ProjectStateStore["Service"]) =>
@@ -462,20 +462,20 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result[1]).toMatchObject({ _tag: "TaskNotClaimable", status: "planned" })
   })
 
-  test("an expired lease: expireStale releases the task, and it is ready again", async () => {
+  test("an expired lease: releaseTasksWithExpiredClaims releases the task, and it is ready again", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {
         yield* plan(s, 1)
         yield* s.claim(P, T(1), "1 minute")
         yield* TestClock.adjust("30 seconds")
-        yield* s.heartbeat(P, T(1), "1 minute")
+        yield* s.extendClaim(P, T(1), "1 minute")
         yield* TestClock.adjust("45 seconds")
-        const early = yield* s.expireStale(P)
+        const early = yield* s.releaseTasksWithExpiredClaims(P)
         yield* TestClock.adjust("1 minute")
-        const expired = yield* s.expireStale(P)
+        const expired = yield* s.releaseTasksWithExpiredClaims(P)
         const task = yield* s.task(P, T(1))
         const ready = (yield* s.readyTasks(P)).map((t) => t.id)
-        const lost = yield* failure(s.heartbeat(P, T(1), "1 minute"))
+        const lost = yield* failure(s.extendClaim(P, T(1), "1 minute"))
         return { early, expired, task, ready, lost }
       }),
     )
@@ -551,7 +551,7 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
           payload: { task: T(1), paths: ["src/extra.ts" as RepoPath, "src/extra.ts" as RepoPath] },
         })
         const grown = yield* s.task(P, T(1))
-        yield* s.heartbeat(P, T(1), "1 minute")
+        yield* s.extendClaim(P, T(1), "1 minute")
         yield* apply(s, {
           type: "task.verified",
           payload: { task: T(1), pullRequest: PULL_REQUEST },

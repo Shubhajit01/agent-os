@@ -31,19 +31,19 @@ sequenceDiagram
   participant I as IdGenerator
   U->>CLI: req plan req_...
   CLI->>D: requirement.plan project, requirement
-  D->>P: Planning.plan
+  D->>P: Planning.planRequirement
   P->>P: lock the project, else PlanInProgress
   P->>S: requirement: locked? else RequirementNotLocked
   P->>S: open work: unfinished tasks, locked requirements not planned
   P->>A: Agents.default, else AgentNotFound
-  P->>PL: Planner.plan launch, repo, requirement, open work
+  P->>PL: Planner.askAgentForTasks launch, repo, requirement, open work
   PL->>R: open cwd = repo, access read-only
   PL->>R: prompt: instructions + requirement + open contracts, outputSchema = PlanDraft
   R-->>PL: TurnEnded.result JSON
-  PL->>PL: decode PlanDraft (facts per task), TaskGraph.derive: V1 to V7, else InvalidPlan
+  PL->>PL: decode PlanDraft (facts per task), TaskGraph.deriveDependenciesAndConflicts: V1 to V7, else InvalidPlan
   PL-->>P: PlanDraft (local keys, no IDs)
   P->>I: make tsk id per key
-  P->>S: transaction: locked again, TaskGraph.derive again (V1), task.planned per task, task.edge.added per derived edge
+  P->>S: transaction: locked again, TaskGraph.deriveDependenciesAndConflicts again (V1), task.planned per task, task.edge.added per derived edge
   P-->>D: tasks
   CLI-->>U: the task DAG
 ```
@@ -66,7 +66,7 @@ give two providers of one contract. `Planning` holds an in-memory lock from the 
 the store. A second `req plan` fails at once with `PlanInProgress`, with no agent turn spent. The
 lock ends on success, on any error and on interruption. On a crash it goes with the process. One
 daemon runs per device (`Lifecycle`), so SQLite needs no lock. As a safety net, the transaction
-checks `locked` and `TaskGraph.derive` (V1) again before it writes.
+checks `locked` and `TaskGraph.deriveDependenciesAndConflicts` (V1) again before it writes.
 
 ## Services
 
@@ -75,7 +75,7 @@ checks `locked` and `TaskGraph.derive` (V1) again before it writes.
 | `Planner`  | domain service (via agent) | `plan({ launch, repo, requirement, openWork }) -> PlanDraft`. Writes nothing. Errors: `InvalidPlan`, agent errors |
 | `Planning` | use case                   | `plan(project, requirement) -> Task[]`, `tasks(project) -> Task[]`                                                |
 
-Live Layers: `PlannerAgent` (the prompt with facts and open work, then `TaskGraph.derive`) and
+Live Layers: `PlannerAgent` (the prompt with facts and open work, then `TaskGraph.deriveDependenciesAndConflicts`) and
 `PlanningLive`. RPC group `PlanningRpcs`: `requirement.plan` and `task.list`.
 
 Domain: `PlanDraftTask` (a local `key` such as `t1`, and the `TaskSpec` facts), `PlanDraft`
@@ -148,7 +148,7 @@ one requirement.
 `TaskGraph` (domain) is a pure module: `derive(plan, open) -> { edges, conflicts } | InvalidPlan`,
 `overlap`, `reduce`, `waves`. Property tests (fast-check) check: no cycle, each edge has a reason,
 reduction keeps the closure, `⟂` is symmetric, and the TS `overlap` equals the SQL test.
-`edges` is a cache, written only from `TaskGraph.derive`.
+`edges` is a cache, written only from `TaskGraph.deriveDependenciesAndConflicts`.
 
 ## Example
 

@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { DiscussionId } from "./Ids.ts"
 
 /**
- * Review and merge (docs/review.md). The Reconciler reads `PullRequestFacts`
+ * Review and merge (docs/review.md). The PullRequestSync reads `PullRequestFacts`
  * from the forge and the Store, and `mergeProblems` (a pure function) gives the
  * `MergeProblem`s that stop a merge. No problem: the PR is "mergeable with no issues".
  */
@@ -19,7 +19,7 @@ export type PullRequestText = typeof PullRequestText.Type
 export const ReworkReason = Schema.Literals(["conflict", "checks-failed", "changes-requested"])
 export type ReworkReason = typeof ReworkReason.Type
 
-/** Why the Reconciler sends a task back to the agent, and what the agent must fix. */
+/** Why the PullRequestSync sends a task back to the agent, and what the agent must fix. */
 export const ReworkRequest = Schema.Struct({
   reason: ReworkReason,
   /** The conflict files, the failed check names, or the review comments. */
@@ -30,7 +30,7 @@ export type ReworkRequest = typeof ReworkRequest.Type
 /** A task goes back to the agent at most this many times; the next need fails it (R7). */
 export const MAX_REWORK_ROUNDS = 3
 
-/** `review.merge`: `auto`, the Reconciler merges; `manual`, a person merges in the forge. */
+/** `review.merge`: `auto`, the PullRequestSync merges; `manual`, a person merges in the forge. */
 export const MergeMode = Schema.Literals(["auto", "manual"])
 export type MergeMode = typeof MergeMode.Type
 
@@ -54,7 +54,7 @@ export const LatestReview = Schema.Struct({
 export type LatestReview = typeof LatestReview.Type
 
 /**
- * What the Reconciler knows about the PR of one `in_review` task. M4 (the task is `in_review`)
+ * What the PullRequestSync knows about the PR of one `in_review` task. M4 (the task is `in_review`)
  * holds for each PR it checks, because it checks only those tasks.
  */
 export const PullRequestFacts = Schema.Struct({
@@ -78,7 +78,7 @@ export const PullRequestFacts = Schema.Struct({
 export type PullRequestFacts = typeof PullRequestFacts.Type
 
 /**
- * One thing that stops a merge, with what the Reconciler does about it. The tag says the
+ * One thing that stops a merge, with what the PullRequestSync does about it. The tag says the
  * problem; the comment says the step.
  */
 export const MergeProblem = Schema.Union([

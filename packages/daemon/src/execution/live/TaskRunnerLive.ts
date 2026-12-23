@@ -1,7 +1,7 @@
 import {
   type Actor,
   type AgentUpdate,
-  conflictOf,
+  conflictReasonBetween,
   type DeviceSettings,
   type HistoryEntry,
   isAppendFile,
@@ -30,7 +30,7 @@ import { FORGE_REMOTE } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
-import { type Workspace, Workspaces } from "../Workspaces.ts"
+import { type TaskWorktree, TaskWorktrees } from "../TaskWorktrees.ts"
 
 /** The statuses that hold a footprint (R4). */
 const IN_FLIGHT: ReadonlyArray<Task["status"]> = ["claimed", "running", "verified", "in_review"]
@@ -49,7 +49,7 @@ export const outsideFootprint = (
     (path) => !isAppendFile(path) && !writes.some((written) => pathsOverlap(written, path)),
   )
 
-/** The last `task.rework.needed` in the history of a task, if the Reconciler sent it back. */
+/** The last `task.rework.needed` in the history of a task, if the PullRequestSync sent it back. */
 export const lastReworkRequest = (
   history: ReadonlyArray<HistoryEntry>,
 ): ReworkRequest | undefined => {
@@ -60,7 +60,7 @@ export const lastReworkRequest = (
   return last === undefined ? undefined : { reason: last.reason, details: last.details }
 }
 
-/** What the agent must fix on its branch, for each reason the Reconciler sends a task back. */
+/** What the agent must fix on its branch, for each reason the PullRequestSync sends a task back. */
 const reworkInstructions = (request: ReworkRequest, baseBranch: string): ReadonlyArray<string> => {
   switch (request.reason) {
     case "conflict":
@@ -76,10 +76,10 @@ const reworkInstructions = (request: ReworkRequest, baseBranch: string): Readonl
   }
 }
 
-/** The part of the prompt for a task that the Reconciler sent back to the agent. */
+/** The part of the prompt for a task that the PullRequestSync sent back to the agent. */
 const reworkPrompt = (
   task: Task,
-  workspace: Pick<Workspace, "branch" | "baseBranch">,
+  workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
   request: ReworkRequest,
 ): ReadonlyArray<string> => [
   `This task went back to you (round ${task.reworkRounds} of ${MAX_REWORK_ROUNDS}).`,
@@ -90,11 +90,11 @@ const reworkPrompt = (
 
 /**
  * The prompt of one attempt: the task, its footprint, the rules for git and, when the
- * Reconciler sent the task back, what to fix.
+ * PullRequestSync sent the task back, what to fix.
  */
 export const attemptPrompt = (
   task: Task,
-  workspace: Pick<Workspace, "branch" | "baseBranch">,
+  workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
   reworkRequest: ReworkRequest | undefined,
 ): string => {
   const spec = task.spec
@@ -135,21 +135,20 @@ const decodeOutcome = Schema.decodeEffect(Schema.fromJsonString(RunOutcome))
 const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
 
 /**
- * `TaskRunner` (docs/execution.md, "One attempt"). Per attempt: `Workspaces.prepare`,
+ * `TaskRunner` (docs/execution.md, "One attempt"). Per attempt: `TaskWorktrees.prepareWorktree`,
  * the default agent with `workspace-write` access in the work tree and the work tree's git env,
  * `task.started`, then one turn with `RunOutcome` as `outputSchema`, raced with a heartbeat: a
  * lost claim stops the turn (`ClaimLost`). Each update goes to the `RunLog`. Then the checks, in
  * order: the answer, the criteria, a clean tree, the commits and their messages, the branch on
  * the forge at `HEAD`, the diff against `spec.writes`. The work tree is removed and the run log
  * finished whatever the end.
- * Needs `Workspaces`, `Agents`, `AgentRuntime`, `RunLog`, `Git`, `ForgeApi`, `Settings`,
+ * Needs `TaskWorktrees`, `Agents`, `AgentRuntime`, `RunLog`, `Git`, `ForgeApi`, `Settings`,
  * `ProjectStateStore`, `DeviceIdentity`.
  */
 export const TaskRunnerLive = Layer.effect(
   TaskRunner,
   Effect.gen(function* () {
-    // Destructured: the fs-write lint rule matches any `x.remove(` call.
-    const { prepare, remove: removeWorkspace } = yield* Workspaces
+    const { prepareWorktree, removeWorktree } = yield* TaskWorktrees
     const agents = yield* Agents
     // Destructured: the fs-write lint rule matches any `x.open(` call.
     const { open: openSession } = yield* AgentRuntime
@@ -161,7 +160,11 @@ export const TaskRunnerLive = Layer.effect(
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
     /** D11: grow the footprint when no task in flight holds an extra path; else the paths. */
-    const growFootprint = (project: ProjectId, task: Task, extraPaths: ReadonlyArray<RepoPath>) =>
+    const allowExtraPathsUnlessOtherTaskHoldsThem = (
+      project: ProjectId,
+      task: Task,
+      extraPaths: ReadonlyArray<RepoPath>,
+    ) =>
       store.transaction(
         Effect.gen(function* () {
           const otherTasksInFlight = (yield* store.tasks(project)).filter(
@@ -172,13 +175,13 @@ export const TaskRunnerLive = Layer.effect(
             writes: [path],
             alters: [],
           })
-          const heldPaths = extraPaths.filter((path) =>
+          const pathsHeldByOtherTasks = extraPaths.filter((path) =>
             otherTasksInFlight.some(
-              (other) => conflictOf(other.spec, specWithOnly(path)) !== undefined,
+              (other) => conflictReasonBetween(other.spec, specWithOnly(path)) !== undefined,
             ),
           )
-          if (heldPaths.length > 0) return Option.some(heldPaths)
-          yield* store.apply(
+          if (pathsHeldByOtherTasks.length > 0) return Option.some(pathsHeldByOtherTasks)
+          yield* store.applyChange(
             project,
             {
               type: "task.footprint.grown",
@@ -215,7 +218,7 @@ export const TaskRunnerLive = Layer.effect(
     }
 
     /** Why the branch on the forge fails the task, if it does: it must be at `headSha`. */
-    const problemInPushedBranch = (workspace: Workspace, headSha: string) =>
+    const problemInPushedBranch = (workspace: TaskWorktree, headSha: string) =>
       Effect.gen(function* () {
         const pushedSha = yield* git.remoteHead({
           repo: workspace.path,
@@ -231,7 +234,11 @@ export const TaskRunnerLive = Layer.effect(
      * The changed paths that the footprint does not hold. They grow the footprint (D11), or,
      * when a task in flight holds one, give a `Conflict`.
      */
-    const checkFootprint = (project: ProjectId, task: Task, changedPaths: ReadonlyArray<string>) =>
+    const checkChangedPathsAreAllowed = (
+      project: ProjectId,
+      task: Task,
+      changedPaths: ReadonlyArray<string>,
+    ) =>
       Effect.gen(function* () {
         const extraPaths = outsideFootprint(task.spec.writes, changedPaths)
         if (extraPaths.length === 0) return undefined
@@ -239,9 +246,13 @@ export const TaskRunnerLive = Layer.effect(
         if (Option.isNone(repoPaths)) {
           return failed(`paths that are not repo paths: ${extraPaths.join(", ")}`)
         }
-        const heldPaths = yield* growFootprint(project, task, repoPaths.value)
-        return Option.isSome(heldPaths)
-          ? ({ _tag: "Conflict", paths: heldPaths.value } as const)
+        const pathsHeldByOtherTasks = yield* allowExtraPathsUnlessOtherTaskHoldsThem(
+          project,
+          task,
+          repoPaths.value,
+        )
+        return Option.isSome(pathsHeldByOtherTasks)
+          ? ({ _tag: "Conflict", paths: pathsHeldByOtherTasks.value } as const)
           : undefined
       })
 
@@ -250,22 +261,22 @@ export const TaskRunnerLive = Layer.effect(
      * merge the base branch in (rework of a conflict); the diff from the old fork point would
      * then hold the base branch's changes too.
      */
-    const forkPointFromBaseBranchNow = (workspace: Workspace) =>
+    const forkPointFromBaseBranchNow = (workspace: TaskWorktree) =>
       Effect.gen(function* () {
-        const baseTip = yield* git.fetch({
+        const latestBaseCommit = yield* git.fetch({
           repo: workspace.path,
           remote: FORGE_REMOTE,
           branch: workspace.baseBranch,
           auth: yield* forge.gitAuth,
         })
-        return yield* git.mergeBase(workspace.path, baseTip, "HEAD")
+        return yield* git.mergeBase(workspace.path, latestBaseCommit, "HEAD")
       })
 
     /** The checks after the turn. A failed check is a `Failed` outcome, not an error. */
-    const checkAttempt = (
+    const checkAgentWork = (
       project: ProjectId,
       task: Task,
-      workspace: Workspace,
+      workspace: TaskWorktree,
       answer: RunOutcome,
     ) =>
       Effect.gen(function* () {
@@ -274,9 +285,9 @@ export const TaskRunnerLive = Layer.effect(
         if (!(yield* git.isClean(workspace.path))) {
           return failed("the work tree has changes that are not committed")
         }
-        const forkPoint = yield* forkPointFromBaseBranchNow(workspace)
-        const commits = yield* git.log(workspace.path, forkPoint)
-        const changedPaths = yield* git.diffNames(workspace.path, forkPoint)
+        const commitWhereBranchStarted = yield* forkPointFromBaseBranchNow(workspace)
+        const commits = yield* git.log(workspace.path, commitWhereBranchStarted)
+        const changedPaths = yield* git.diffNames(workspace.path, commitWhereBranchStarted)
         if (answer.outcome === "no-change") {
           return changedPaths.length === 0
             ? ({ _tag: "NoChange", reason: answer.summary } as const)
@@ -295,7 +306,7 @@ export const TaskRunnerLive = Layer.effect(
         }
         const pushProblem = yield* problemInPushedBranch(workspace, headCommit.sha)
         if (pushProblem !== undefined) return failed(pushProblem)
-        const footprintOutcome = yield* checkFootprint(project, task, changedPaths)
+        const footprintOutcome = yield* checkChangedPathsAreAllowed(project, task, changedPaths)
         if (footprintOutcome !== undefined) return footprintOutcome
         return {
           _tag: "Verified",
@@ -308,7 +319,7 @@ export const TaskRunnerLive = Layer.effect(
     /** Renews the claim on each heartbeat; never ends. `ClaimLost` when the claim is gone. */
     const keepClaimAlive = (project: ProjectId, task: Task, settingsNow: DeviceSettings) =>
       store
-        .heartbeat(project, task.id, Duration.seconds(settingsNow["execution.leaseSeconds"]))
+        .extendClaim(project, task.id, Duration.seconds(settingsNow["execution.leaseSeconds"]))
         .pipe(
           Effect.repeat(
             Schedule.spaced(Duration.seconds(settingsNow["execution.heartbeatSeconds"])),
@@ -319,13 +330,16 @@ export const TaskRunnerLive = Layer.effect(
     /** The `RunOutcome` in the result of the turn's end. */
     const readRunOutcome = (updates: ReadonlyArray<AgentUpdate>) =>
       Effect.gen(function* () {
-        const turnEnd = updates.filter((update) => update._tag === "TurnEnded").at(-1)
-        if (turnEnd?._tag !== "TurnEnded" || turnEnd.stopReason !== "end_turn") {
+        const lastTurnEndedUpdate = updates.filter((update) => update._tag === "TurnEnded").at(-1)
+        if (
+          lastTurnEndedUpdate?._tag !== "TurnEnded" ||
+          lastTurnEndedUpdate.stopReason !== "end_turn"
+        ) {
           return yield* new AgentProtocolError({
-            reason: `the turn did not end: ${turnEnd?._tag === "TurnEnded" ? turnEnd.stopReason : "no end"}`,
+            reason: `the turn did not end: ${lastTurnEndedUpdate?._tag === "TurnEnded" ? lastTurnEndedUpdate.stopReason : "no end"}`,
           })
         }
-        return yield* decodeOutcome(turnEnd.result ?? "").pipe(
+        return yield* decodeOutcome(lastTurnEndedUpdate.result ?? "").pipe(
           Effect.mapError(
             (error) =>
               new AgentProtocolError({
@@ -335,14 +349,14 @@ export const TaskRunnerLive = Layer.effect(
         )
       })
 
-    /** Why the Reconciler sent the task back, if it did: from the task's history. */
+    /** Why the PullRequestSync sent the task back, if it did: from the task's history. */
     const reworkRequestOf = (project: ProjectId, task: Task) =>
       task.reworkRounds === 0
         ? Effect.undefined
         : Effect.map(store.history(project, task.id), lastReworkRequest)
 
     /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
-    const runAgentTurn = (project: ProjectId, task: Task, workspace: Workspace) =>
+    const runAgentTurn = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
         const reworkRequest = yield* reworkRequestOf(project, task)
         const settingsNow = yield* settings.get
@@ -353,7 +367,7 @@ export const TaskRunnerLive = Layer.effect(
           access: "workspace-write",
           env: workspace.env,
         })
-        yield* store.apply(
+        yield* store.applyChange(
           project,
           { type: "task.started", payload: { task: task.id, attempt: task.attempts } },
           actor,
@@ -371,17 +385,17 @@ export const TaskRunnerLive = Layer.effect(
       })
 
     return TaskRunner.of({
-      run: (project, task) =>
+      runAttempt: (project, task) =>
         Effect.gen(function* () {
-          const workspace = yield* prepare(project, task)
+          const workspace = yield* prepareWorktree(project, task)
           const finishRunLogAndRemoveWorkspace = Effect.all([
             runLog.finish(project, task.id, task.attempts),
-            removeWorkspace(project, workspace).pipe(
+            removeWorktree(project, workspace).pipe(
               Effect.catch((error) => Effect.logWarning("work tree not removed", error)),
             ),
           ])
           return yield* runAgentTurn(project, task, workspace).pipe(
-            Effect.flatMap((answer) => checkAttempt(project, task, workspace, answer)),
+            Effect.flatMap((answer) => checkAgentWork(project, task, workspace, answer)),
             Effect.scoped,
             Effect.ensuring(finishRunLogAndRemoveWorkspace),
           )

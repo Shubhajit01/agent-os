@@ -23,9 +23,9 @@ import {
   ProjectStateStore,
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
-import { Reconciler } from "../Reconciler.ts"
-import { Workspaces } from "../Workspaces.ts"
-import { ReconcilerLive } from "./ReconcilerLive.ts"
+import { PullRequestSync } from "../PullRequestSync.ts"
+import { TaskWorktrees } from "../TaskWorktrees.ts"
+import { PullRequestSyncLive } from "./PullRequestSyncLive.ts"
 
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const R = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
@@ -62,8 +62,8 @@ const spec = (n: number) => ({
 })
 
 interface Setup {
-  readonly reconcile: Effect.Effect<
-    Effect.Success<ReturnType<Reconciler["Service"]["reconcile"]>>,
+  readonly syncPullRequests: Effect.Effect<
+    Effect.Success<ReturnType<PullRequestSync["Service"]["syncPullRequestsOfProject"]>>,
     unknown
   >
   readonly store: ProjectStateStore["Service"]
@@ -71,7 +71,7 @@ interface Setup {
   /** Claims task `n`, then applies `task.verified` with the PR text; its branch is on the forge. */
   readonly verify: (n: number) => Effect.Effect<void, unknown>
   readonly statusOf: (n: number) => Effect.Effect<string, unknown>
-  /** The tasks whose local branch the Reconciler deleted, in order. */
+  /** The tasks whose local branch the PullRequestSync deleted, in order. */
   readonly deletedTaskBranches: ReadonlyArray<TaskId>
 }
 
@@ -87,7 +87,7 @@ const run = <A>(
     ),
     Layer.provideMerge(makeStateDatabaseForTests()),
   )
-  const layer = ReconcilerLive.pipe(
+  const layer = PullRequestSyncLive.pipe(
     Layer.provide([
       forgeApiFake(forge),
       Layer.succeed(Settings, {
@@ -102,9 +102,9 @@ const run = <A>(
         ]),
       }),
       Layer.succeed(DeviceIdentity, { deviceId: DEVICE, name: "t", createdAt: new Date(0) }),
-      Layer.succeed(Workspaces, {
-        prepare: () => Effect.die("unused"),
-        remove: () => Effect.die("unused"),
+      Layer.succeed(TaskWorktrees, {
+        prepareWorktree: () => Effect.die("unused"),
+        removeWorktree: () => Effect.die("unused"),
         deleteTaskBranch: (_project, task) =>
           Effect.sync(() => void deletedTaskBranches.push(task)),
       }),
@@ -115,7 +115,7 @@ const run = <A>(
   return Effect.runPromise(
     Effect.gen(function* () {
       const s = yield* ProjectStateStore
-      const apply = (change: Parameters<typeof s.apply>[1]) => s.apply(P, change, me)
+      const apply = (change: Parameters<typeof s.applyChange>[1]) => s.applyChange(P, change, me)
       yield* apply({
         type: "requirement.created",
         payload: { requirement: R, text: "x" as RequirementText },
@@ -135,9 +135,9 @@ const run = <A>(
         })
       }
       yield* apply({ type: "task.edge.added", payload: { from: T(2), to: T(1) } })
-      const reconciler = yield* Reconciler
+      const pullRequestSync = yield* PullRequestSync
       return yield* body({
-        reconcile: reconciler.reconcile(P),
+        syncPullRequests: pullRequestSync.syncPullRequestsOfProject(P),
         store: s,
         forge,
         deletedTaskBranches,
@@ -159,26 +159,27 @@ const run = <A>(
 const counts = (report: object) =>
   Object.fromEntries(Object.entries(report).filter(([, count]) => count > 0))
 
-describe("ReconcilerLive", () => {
+describe("PullRequestSyncLive", () => {
   test("auto: opens the PR of a verified task, then merges it; the dependent task is ready", async () => {
-    const result = await run(({ reconcile, store, forge, verify, statusOf, deletedTaskBranches }) =>
-      Effect.gen(function* () {
-        yield* verify(1)
-        const firstRound = yield* reconcile
-        const linked = yield* store.task(P, T(1))
-        const secondRound = yield* reconcile
-        const ready = (yield* store.readyTasks(P)).map((task) => task.id)
-        return {
-          firstRound: counts(firstRound),
-          linked,
-          secondRound: counts(secondRound),
-          status: yield* statusOf(1),
-          ready,
-          opened: forge.pullRequestNumbered(1).text,
-          calls: forge.calls,
-          deletedTaskBranches,
-        }
-      }),
+    const result = await run(
+      ({ syncPullRequests, store, forge, verify, statusOf, deletedTaskBranches }) =>
+        Effect.gen(function* () {
+          yield* verify(1)
+          const firstRound = yield* syncPullRequests
+          const linked = yield* store.task(P, T(1))
+          const secondRound = yield* syncPullRequests
+          const ready = (yield* store.readyTasks(P)).map((task) => task.id)
+          return {
+            firstRound: counts(firstRound),
+            linked,
+            secondRound: counts(secondRound),
+            status: yield* statusOf(1),
+            ready,
+            opened: forge.pullRequestNumbered(1).text,
+            calls: forge.calls,
+            deletedTaskBranches,
+          }
+        }),
     )
     expect(result.firstRound).toEqual({ linkedPullRequests: 1 })
     expect(result.linked).toMatchObject({
@@ -194,7 +195,7 @@ describe("ReconcilerLive", () => {
   })
 
   test("a PR on the branch from before a crash is linked, not opened again", async () => {
-    const found = await run(({ reconcile, store, forge }) =>
+    const found = await run(({ syncPullRequests, store, forge }) =>
       Effect.gen(function* () {
         forge.pushBranch(branchOf(1), "head-1")
         forge.pullRequests.set(7, {
@@ -211,12 +212,12 @@ describe("ReconcilerLive", () => {
           latestReviews: [],
         })
         yield* store.claim(P, T(1), "10 minutes")
-        yield* store.apply(
+        yield* store.applyChange(
           P,
           { type: "task.verified", payload: { task: T(1), pullRequest: PULL_REQUEST } },
           me,
         )
-        yield* reconcile
+        yield* syncPullRequests
         return {
           pr: (yield* store.task(P, T(1))).pr,
           opened: forge.calls.some((call) => call.startsWith("openPullRequest")),
@@ -228,13 +229,13 @@ describe("ReconcilerLive", () => {
 
   test("manual: waits for a person; a merge by a person completes the task", async () => {
     const result = await run(
-      ({ reconcile, forge, verify, statusOf, deletedTaskBranches }) =>
+      ({ syncPullRequests, forge, verify, statusOf, deletedTaskBranches }) =>
         Effect.gen(function* () {
           yield* verify(1)
-          yield* reconcile
-          const waited = counts(yield* reconcile)
+          yield* syncPullRequests
+          const waited = counts(yield* syncPullRequests)
           forge.mergeAsPerson(1)
-          const afterMerge = counts(yield* reconcile)
+          const afterMerge = counts(yield* syncPullRequests)
           return { waited, afterMerge, status: yield* statusOf(1), deletedTaskBranches }
         }),
       { mergeMode: "manual" },
@@ -248,12 +249,12 @@ describe("ReconcilerLive", () => {
   })
 
   test("a PR closed with no merge fails the task, and so the requirement", async () => {
-    const result = await run(({ reconcile, store, forge, verify, statusOf }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify, statusOf }) =>
       Effect.gen(function* () {
         yield* verify(1)
-        yield* reconcile
+        yield* syncPullRequests
         forge.closeAsPerson(1)
-        const report = counts(yield* reconcile)
+        const report = counts(yield* syncPullRequests)
         const task = yield* store.task(P, T(1))
         return { report, status: yield* statusOf(1), note: task.note }
       }),
@@ -266,14 +267,14 @@ describe("ReconcilerLive", () => {
   })
 
   test("a failed check sends the task back; after MAX_REWORK_ROUNDS it fails", async () => {
-    const result = await run(({ reconcile, store, forge, verify, statusOf }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify, statusOf }) =>
       Effect.gen(function* () {
         const reports: Array<object> = []
         for (let round = 1; round <= 4; round++) {
           yield* verify(1)
-          yield* reconcile
+          yield* syncPullRequests
           forge.setRequiredChecks(1, [{ name: "test", state: "failure" }])
-          reports.push(counts(yield* reconcile))
+          reports.push(counts(yield* syncPullRequests))
         }
         const task = yield* store.task(P, T(1))
         return { reports, status: yield* statusOf(1), note: task.note }
@@ -291,16 +292,16 @@ describe("ReconcilerLive", () => {
 
   test("a PR behind its base is rebased on the forge; a pending check and a discussion wait", async () => {
     const result = await run(
-      ({ reconcile, store, forge, verify }) =>
+      ({ syncPullRequests, store, forge, verify }) =>
         Effect.gen(function* () {
           yield* verify(1)
-          yield* reconcile
+          yield* syncPullRequests
           forge.changePullRequest(1, { behindBaseBranch: true })
-          const behind = counts(yield* reconcile)
+          const behind = counts(yield* syncPullRequests)
           forge.setRequiredChecks(1, [{ name: "test", state: "pending" }])
-          const pending = counts(yield* reconcile)
+          const pending = counts(yield* syncPullRequests)
           forge.setRequiredChecks(1, [{ name: "test", state: "success" }])
-          yield* store.apply(
+          yield* store.applyChange(
             P,
             {
               type: "discussion.opened",
@@ -313,7 +314,7 @@ describe("ReconcilerLive", () => {
             },
             me,
           )
-          const discussion = counts(yield* reconcile)
+          const discussion = counts(yield* syncPullRequests)
           return { behind, pending, discussion }
         }),
       { mergeMode: "auto" },
@@ -327,9 +328,9 @@ describe("ReconcilerLive", () => {
 
   test("a project not pushed yet: nothing to do, no forge call", async () => {
     const result = await run(
-      ({ reconcile, forge }) =>
+      ({ syncPullRequests, forge }) =>
         Effect.gen(function* () {
-          return { report: counts(yield* reconcile), calls: forge.calls }
+          return { report: counts(yield* syncPullRequests), calls: forge.calls }
         }),
       { pushed: false },
     )
@@ -337,11 +338,11 @@ describe("ReconcilerLive", () => {
   })
 
   test("a forge error stops the round with the error", async () => {
-    const result = await run(({ reconcile, forge, verify, statusOf }) =>
+    const result = await run(({ syncPullRequests, forge, verify, statusOf }) =>
       Effect.gen(function* () {
         yield* verify(1)
         forge.failNextCall("findPullRequestByBranch")
-        const error = yield* Effect.flip(reconcile)
+        const error = yield* Effect.flip(syncPullRequests)
         return { error, status: yield* statusOf(1) }
       }),
     )
@@ -350,15 +351,19 @@ describe("ReconcilerLive", () => {
   })
 
   test("a discarded task: its open PR closes with a comment once; its local branch goes", async () => {
-    const result = await run(({ reconcile, store, forge, verify, deletedTaskBranches }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify, deletedTaskBranches }) =>
       Effect.gen(function* () {
         yield* verify(1)
-        yield* reconcile
-        yield* store.apply(P, { type: "task.discarded", payload: { task: T(1) } }, me)
-        yield* store.apply(P, { type: "task.discarded", payload: { task: T(2) } }, me)
-        yield* store.apply(P, { type: "requirement.cancelled", payload: { requirement: R } }, me)
-        const first = counts(yield* reconcile)
-        const again = counts(yield* reconcile)
+        yield* syncPullRequests
+        yield* store.applyChange(P, { type: "task.discarded", payload: { task: T(1) } }, me)
+        yield* store.applyChange(P, { type: "task.discarded", payload: { task: T(2) } }, me)
+        yield* store.applyChange(
+          P,
+          { type: "requirement.cancelled", payload: { requirement: R } },
+          me,
+        )
+        const first = counts(yield* syncPullRequests)
+        const again = counts(yield* syncPullRequests)
         const task = yield* store.task(P, T(1))
         return {
           first,
@@ -381,13 +386,13 @@ describe("ReconcilerLive", () => {
   })
 
   test("a discarded task whose PR a person merged meanwhile: only pr.closed, no close call", async () => {
-    const result = await run(({ reconcile, store, forge, verify }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify }) =>
       Effect.gen(function* () {
         yield* verify(1)
-        yield* reconcile
-        yield* store.apply(P, { type: "task.discarded", payload: { task: T(1) } }, me)
+        yield* syncPullRequests
+        yield* store.applyChange(P, { type: "task.discarded", payload: { task: T(1) } }, me)
         forge.mergeAsPerson(1)
-        const report = counts(yield* reconcile)
+        const report = counts(yield* syncPullRequests)
         return {
           report,
           closeCalls: forge.calls.filter((call) => call.startsWith("closePullRequest")).length,
@@ -403,22 +408,26 @@ describe("ReconcilerLive", () => {
   })
 })
 
-describe("ReconcilerLive: a requirement cancelled during a round", () => {
+describe("PullRequestSyncLive: a requirement cancelled during a round", () => {
   const cancelRequirement = (store: ProjectStateStore["Service"]) =>
     Effect.gen(function* () {
       for (const n of [1, 2]) {
-        yield* store.apply(P, { type: "task.discarded", payload: { task: T(n) } }, me)
+        yield* store.applyChange(P, { type: "task.discarded", payload: { task: T(n) } }, me)
       }
-      yield* store.apply(P, { type: "requirement.cancelled", payload: { requirement: R } }, me)
+      yield* store.applyChange(
+        P,
+        { type: "requirement.cancelled", payload: { requirement: R } },
+        me,
+      )
     }).pipe(Effect.orDie)
 
   test("while the PR of a verified task opens: the PR closes with a comment, with no link", async () => {
-    const result = await run(({ reconcile, store, forge, verify }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify }) =>
       Effect.gen(function* () {
         yield* verify(1)
         forge.beforeNextCall("openPullRequest", cancelRequirement(store))
-        const report = counts(yield* reconcile)
-        const again = counts(yield* reconcile)
+        const report = counts(yield* syncPullRequests)
+        const again = counts(yield* syncPullRequests)
         return {
           report,
           again,
@@ -439,14 +448,14 @@ describe("ReconcilerLive: a requirement cancelled during a round", () => {
   })
 
   test("while the facts of a mergeable PR are read: no merge; the next round closes the PR", async () => {
-    const result = await run(({ reconcile, store, forge, verify }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify }) =>
       Effect.gen(function* () {
         yield* verify(1)
-        yield* reconcile
+        yield* syncPullRequests
         forge.beforeNextCall("readPullRequestFacts", cancelRequirement(store))
-        const report = counts(yield* reconcile)
+        const report = counts(yield* syncPullRequests)
         const stateAfterRound = forge.pullRequestNumbered(1).state
-        const nextReport = counts(yield* reconcile)
+        const nextReport = counts(yield* syncPullRequests)
         return {
           report,
           stateAfterRound,
@@ -466,13 +475,13 @@ describe("ReconcilerLive: a requirement cancelled during a round", () => {
   })
 
   test("while a PR merges: the task stays discarded; the next round only applies pr.closed", async () => {
-    const result = await run(({ reconcile, store, forge, verify }) =>
+    const result = await run(({ syncPullRequests, store, forge, verify }) =>
       Effect.gen(function* () {
         yield* verify(1)
-        yield* reconcile
+        yield* syncPullRequests
         forge.beforeNextCall("squashMergePullRequest", cancelRequirement(store))
-        const report = counts(yield* reconcile)
-        const nextReport = counts(yield* reconcile)
+        const report = counts(yield* syncPullRequests)
+        const nextReport = counts(yield* syncPullRequests)
         const task = yield* store.task(P, T(1))
         return {
           report,

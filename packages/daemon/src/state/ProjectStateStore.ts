@@ -39,7 +39,7 @@ export class ProjectStateStore extends Context.Service<
      * The one write path: checks the change against the current rows (invariants 1, 2, 3, 7),
      * updates the tables, and appends one `history` row.
      */
-    readonly apply: (
+    readonly applyChange: (
       project: ProjectId,
       change: Change,
       actor: Actor,
@@ -62,13 +62,15 @@ export class ProjectStateStore extends Context.Service<
      * Moves `lease_until` on. Not a change: no `history` row. Fails with `ClaimLost` when this
      * device no longer holds the claim, so the runner stops.
      */
-    readonly heartbeat: (
+    readonly extendClaim: (
       project: ProjectId,
       task: TaskId,
       ttl: Duration.Input,
     ) => Effect.Effect<void, ClaimLost | StateError>
     /** Applies `task.released` to each task whose lease has expired (crash recovery). */
-    readonly expireStale: (project: ProjectId) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
+    readonly releaseTasksWithExpiredClaims: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
 
     // Reads.
 

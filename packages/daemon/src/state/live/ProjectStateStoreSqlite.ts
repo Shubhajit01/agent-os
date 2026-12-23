@@ -1,6 +1,5 @@
 import {
   type Actor,
-  admitReady,
   type Change,
   ClaimedTaskStatus,
   ClaimLost,
@@ -9,6 +8,7 @@ import {
   FinalRequirementStatus,
   FinalTaskStatus,
   InvalidChange,
+  keepReadyTasksWithNoConflict,
   MAX_REWORK_ROUNDS,
   type ProjectId,
   type Requirement,
@@ -219,12 +219,12 @@ export const ProjectStateStoreSqlite = Layer.effect(
     /** Holds a footprint (R4): from the claim until the PR merges or the task ends. */
     const IN_FLIGHT = `AND t.status IN ('claimed', 'running', 'verified', 'in_review')`
 
-    /** R1 to R3 in SQL (`READY`), then R4 and R5 with `admitReady` (docs/execution.md). */
+    /** R1 to R3 in SQL (`READY`), then R4 and R5 with `keepReadyTasksWithNoConflict` (docs/execution.md). */
     const readyTasks = (project: ProjectId) =>
       Effect.gen(function* () {
         const candidates = yield* taskRows(project, READY, [])
         if (candidates.length === 0) return candidates
-        return admitReady(candidates, yield* taskRows(project, IN_FLIGHT, []))
+        return keepReadyTasksWithNoConflict(candidates, yield* taskRows(project, IN_FLIGHT, []))
       })
 
     // Writes
@@ -618,7 +618,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
       })
     }
 
-    const apply = (
+    const applyChange = (
       project: ProjectId,
       change: Change,
       actor: Actor,
@@ -639,7 +639,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
     const daemon: Actor = { kind: "daemon", id: device.deviceId }
 
     return ProjectStateStore.of({
-      apply,
+      applyChange,
 
       transaction: inTransaction,
 
@@ -660,7 +660,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
             return yield* new TaskNotClaimable({ task, status: t.status })
           }
           const leaseUntil = yield* leaseEnd(ttl)
-          yield* apply(
+          yield* applyChange(
             project,
             { type: "task.claimed", payload: { task, holder: device.deviceId, leaseUntil } },
             daemon,
@@ -674,7 +674,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
           return claimed
         }).pipe(inTransaction),
 
-      heartbeat: (project, task, ttl) =>
+      extendClaim: (project, task, ttl) =>
         Effect.gen(function* () {
           const until = yield* millis(yield* leaseEnd(ttl))
           const moved = yield* run(sql`UPDATE tasks SET lease_until = ${until}
@@ -684,7 +684,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
           if (moved.length === 0) return yield* new ClaimLost({ task })
         }),
 
-      expireStale: (project) =>
+      releaseTasksWithExpiredClaims: (project) =>
         Effect.gen(function* () {
           const now = yield* millis(yield* DateTime.now)
           const stale = yield* run(
@@ -692,7 +692,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
               AND ${sql.in("status", CLAIMED)} AND lease_until < ${now} ORDER BY id`,
           )
           for (const { id } of stale) {
-            yield* apply(
+            yield* applyChange(
               project,
               { type: "task.released", payload: { task: id, note: "lease expired" } },
               daemon,

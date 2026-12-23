@@ -1,10 +1,10 @@
 import type { ProjectId, ReviewStatus } from "@agent-os/domain"
 import { Duration, Effect, Exit, Schema } from "effect"
 import { type ActorRef, Event, Machine, State } from "effect-machine"
-import type { ReconcileReport } from "../Reconciler.ts"
+import type { PullRequestSyncReport } from "../PullRequestSync.ts"
 
 export const ReviewState = State({
-  /** One `reconcile` round runs: PRs open, are checked, merge or go back to the agent. */
+  /** One `syncPullRequests` round runs: PRs open, are checked, merge or go back to the agent. */
   CheckingPullRequests: {},
   /** Nothing to do until a task is verified or the next check is due. */
   WaitingForForgeChanges: { secondsToNextCheck: Schema.Int },
@@ -27,7 +27,7 @@ export const ReviewEvent = Event({
 })
 
 /** What the review machine tells its parent, the project run machine. */
-export type ReviewNewsForProjectRun =
+export type ReviewResultForScheduler =
   /** Tasks moved (done, sent back, failed): the parent starts ready tasks now. */
   | { readonly _tag: "TasksChanged" }
   /** The forge access is lost: the parent pauses the project with the reason. */
@@ -35,11 +35,11 @@ export type ReviewNewsForProjectRun =
 
 export interface ReviewOptions {
   readonly project: ProjectId
-  /** One round of the `Reconciler` for the project. */
-  readonly reconcile: Effect.Effect<ReconcileReport, { readonly _tag: string }>
+  /** One round of the `PullRequestSync` for the project. */
+  readonly syncPullRequests: Effect.Effect<PullRequestSyncReport, { readonly _tag: string }>
   /** `review.pollSeconds`, read at each round. */
   readonly pollSeconds: Effect.Effect<number, unknown>
-  readonly tellProjectRun: (news: ReviewNewsForProjectRun) => Effect.Effect<void>
+  readonly tellProjectRun: (news: ReviewResultForScheduler) => Effect.Effect<void>
 }
 
 const FORGE_ACCESS_ERRORS = new Set(["ForgeNotConnected", "ForgeConnectionStoreError"])
@@ -47,7 +47,7 @@ const FORGE_ACCESS_ERRORS = new Set(["ForgeNotConnected", "ForgeConnectionStoreE
 /** The poll interval when `review.pollSeconds` cannot be read. */
 const DEFAULT_POLL_SECONDS = 30
 
-const tasksChangedIn = (report: ReconcileReport) =>
+const tasksChangedIn = (report: PullRequestSyncReport) =>
   report.completedTasks + report.tasksSentBackToAgent + report.failedTasks > 0
 
 const reasonOf = (error: unknown) =>
@@ -56,13 +56,13 @@ const reasonOf = (error: unknown) =>
     : String(error)
 
 /**
- * One `reconcile` round, as the event that ends `CheckingPullRequests`. Uninterruptible: a
+ * One `syncPullRequests` round, as the event that ends `CheckingPullRequests`. Uninterruptible: a
  * `CheckPullRequestsNow` during the round waits for its end, then starts the next round.
  */
 export const checkPullRequests = (options: ReviewOptions) =>
   Effect.gen(function* () {
     const pollSeconds = yield* Effect.orElseSucceed(options.pollSeconds, () => DEFAULT_POLL_SECONDS)
-    const round = yield* Effect.exit(options.reconcile)
+    const round = yield* Effect.exit(options.syncPullRequests)
     if (Exit.isSuccess(round)) {
       return ReviewEvent.PullRequestsChecked({
         tasksChanged: tasksChangedIn(round.value),
@@ -80,7 +80,7 @@ export const checkPullRequests = (options: ReviewOptions) =>
 
 /**
  * The review machine (docs/review.md): a child of the project run machine. It
- * runs `reconcile` at start, when an attempt ends and when the next check is due. It tells the
+ * runs `syncPullRequests` at start, when an attempt ends and when the next check is due. It tells the
  * parent when tasks changed, so dependents start, and when the forge access is lost, so the
  * project pauses. A paused project checks no PR until it resumes.
  */

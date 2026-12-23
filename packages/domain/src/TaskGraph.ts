@@ -16,7 +16,7 @@ export interface PlanNode {
 }
 
 /** An unfinished task of the project (any requirement), already stored with its edges. */
-export interface OpenNode extends PlanNode {
+export interface UnfinishedTask extends PlanNode {
   readonly dependsOn: ReadonlyArray<string>
 }
 
@@ -76,7 +76,10 @@ const distance = (a: string, b: string): number => {
 }
 
 /** Up to 3 known contracts close to `name`. */
-export const closeContracts = (name: string, known: Iterable<string>): ReadonlyArray<string> =>
+export const similarContractNames = (
+  name: string,
+  known: Iterable<string>,
+): ReadonlyArray<string> =>
   [...known]
     .map((k) => ({ k, d: distance(name.toLowerCase(), k.toLowerCase()) }))
     .filter(({ d }) => d <= Math.max(2, Math.floor(name.length / 4)))
@@ -97,7 +100,7 @@ const reachable = (start: string, next: ReadonlyMap<string, ReadonlyArray<string
 }
 
 /** Why `s` and `t` conflict, or `undefined`. Ordering is checked by the caller. */
-export const conflictOf = (s: TaskSpec, t: TaskSpec): string | undefined => {
+export const conflictReasonBetween = (s: TaskSpec, t: TaskSpec): string | undefined => {
   const ws = s.writes.filter((p) => !isAppendFile(p))
   const wt = t.writes.filter((p) => !isAppendFile(p))
   for (const p of ws) {
@@ -117,9 +120,9 @@ export const conflictOf = (s: TaskSpec, t: TaskSpec): string | undefined => {
  * `existingFolders`: folders on `main`; such a folder is a footprint only 3 or more levels deep.
  * `contractsToProvideAgain`: set when the plan replaces a requirement (V8).
  */
-export const derive = (input: {
+export const deriveDependenciesAndConflicts = (input: {
   readonly plan: ReadonlyArray<PlanNode>
-  readonly open: ReadonlyArray<OpenNode>
+  readonly open: ReadonlyArray<UnfinishedTask>
   readonly existingFolders?: ReadonlySet<string>
   readonly contractsToProvideAgain?: ReadonlyArray<ContractToProvideAgain>
 }): Result.Result<DerivedGraph, InvalidPlan> => {
@@ -167,7 +170,7 @@ export const derive = (input: {
     for (const c of new Set(t.spec.needs)) {
       const to = provider.get(c)
       if (to === undefined) {
-        const close = closeContracts(c, provider.keys())
+        const close = similarContractNames(c, provider.keys())
         return invalid(
           `${t.key} needs ${c}, which no task provides` +
             (close.length > 0 ? `; did you mean ${close.join(", ")}?` : ""),
@@ -205,7 +208,7 @@ export const derive = (input: {
     const s = plan[i] as PlanNode
     for (const t of all.slice(i + 1)) {
       if (below.get(s.key)?.has(t.key) || below.get(t.key)?.has(s.key)) continue
-      const reason = conflictOf(s.spec, t.spec)
+      const reason = conflictReasonBetween(s.spec, t.spec)
       if (reason !== undefined) conflicts.push({ a: s.key, b: t.key, reason })
     }
   }
@@ -213,7 +216,9 @@ export const derive = (input: {
 }
 
 /** The transitive reduction, for display: drops an edge when a longer path gives the same order. */
-export const reduce = (edges: ReadonlyArray<GraphEdge>): ReadonlyArray<GraphEdge> => {
+export const dropEdgesImpliedByLongerPaths = (
+  edges: ReadonlyArray<GraphEdge>,
+): ReadonlyArray<GraphEdge> => {
   const next = new Map<string, Array<string>>()
   for (const e of edges) next.set(e.from, [...(next.get(e.from) ?? []), e.to])
   return edges.filter(
@@ -222,7 +227,7 @@ export const reduce = (edges: ReadonlyArray<GraphEdge>): ReadonlyArray<GraphEdge
 }
 
 /** Layers of an acyclic graph: wave 0 waits for nothing, wave n waits only for earlier waves. */
-export const waves = (
+export const groupTasksIntoWaves = (
   keys: ReadonlyArray<string>,
   edges: ReadonlyArray<Pick<GraphEdge, "from" | "to">>,
 ): ReadonlyArray<ReadonlyArray<string>> => {
@@ -250,12 +255,12 @@ export const waves = (
  * with it, so a task with a large footprint is not passed over forever.
  * No deadlock: a task in flight waits for nothing in the graph (its ancestors are `done`).
  */
-export const admitReady = <T extends { readonly spec: TaskSpec }>(
+export const keepReadyTasksWithNoConflict = <T extends { readonly spec: TaskSpec }>(
   candidates: ReadonlyArray<T>,
   inFlight: ReadonlyArray<{ readonly spec: TaskSpec }>,
 ): ReadonlyArray<T> =>
   candidates.filter(
     (t, i) =>
-      inFlight.every((f) => conflictOf(f.spec, t.spec) === undefined) &&
-      candidates.slice(0, i).every((o) => conflictOf(o.spec, t.spec) === undefined),
+      inFlight.every((f) => conflictReasonBetween(f.spec, t.spec) === undefined) &&
+      candidates.slice(0, i).every((o) => conflictReasonBetween(o.spec, t.spec) === undefined),
   )

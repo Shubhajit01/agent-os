@@ -1,7 +1,12 @@
-import { CONTRACT_KINDS, derive, PlanDraftTask, type Requirement } from "@agent-os/domain"
+import {
+  CONTRACT_KINDS,
+  deriveDependenciesAndConflicts,
+  PlanDraftTask,
+  type Requirement,
+} from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Path, Result, Schema } from "effect"
 import { AgentRuntime, agentJsonTurn } from "../../agent/index.ts"
-import { type OpenWork, Planner, type ReplacementContext } from "../Planner.ts"
+import { Planner, type ReplacementContext, type UnfinishedWork } from "../Planner.ts"
 
 /**
  * The agent's answer: `PlanDraft` without its size check, so that no tasks or too many is an
@@ -41,7 +46,7 @@ const replacementLines = (replacement: ReplacementContext): ReadonlyArray<string
  */
 export const planningPrompt = (
   requirement: Requirement,
-  openWork: OpenWork,
+  openWork: UnfinishedWork,
   replacement?: ReplacementContext,
 ): string => {
   const openContracts = [...new Set(openWork.tasks.flatMap((t) => t.spec.provides))].sort()
@@ -96,7 +101,7 @@ export const PlannerAgent = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     return Planner.of({
-      plan: ({ launch, repo, requirement, openWork, replacement }) =>
+      askAgentForTasks: ({ launch, repo, requirement, openWork, replacement }) =>
         Effect.gen(function* () {
           const draft = yield* agentJsonTurn({
             launch,
@@ -116,7 +121,7 @@ export const PlannerAgent = Layer.effect(
               .pipe(Effect.orElseSucceed(() => false))
             if (there) existingFolders.add(folder)
           }
-          const graph = derive({
+          const graph = deriveDependenciesAndConflicts({
             plan: draft.tasks.map(({ key, ...spec }) => ({ key, spec })),
             open: openWork.tasks,
             existingFolders,

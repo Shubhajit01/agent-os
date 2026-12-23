@@ -22,7 +22,7 @@ export const DiscussionsLive = Layer.effect(
         Effect.gen(function* () {
           const open = (yield* state.openDiscussions(project)).find((d) => d.id === id)
           if (open === undefined) return yield* new DiscussionNotFound({ discussion: id })
-          yield* state.apply(
+          yield* state.applyChange(
             project,
             { type: "discussion.resolved", payload: { discussion: id, answer } },
             actor,

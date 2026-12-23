@@ -174,13 +174,13 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     ) STRICT`,
   ]),
   // Review and merge: the PR text from `task.verified` (JSON), and how many times the
-  // Reconciler sent the task back to the agent.
+  // PullRequestSync sent the task back to the agent.
   "7_review": statements([
     `ALTER TABLE tasks ADD COLUMN pull_request_text TEXT`,
     `ALTER TABLE tasks ADD COLUMN rework_rounds INTEGER NOT NULL DEFAULT 0`,
   ]),
   // Change a requirement (slice 8): the link between a requirement and the one it replaces, and
-  // when the Reconciler closed the PR of a discarded task.
+  // when the PullRequestSync closed the PR of a discarded task.
   "8_change": statements([
     `ALTER TABLE requirements ADD COLUMN replaces TEXT`,
     `ALTER TABLE requirements ADD COLUMN replaced_by TEXT`,

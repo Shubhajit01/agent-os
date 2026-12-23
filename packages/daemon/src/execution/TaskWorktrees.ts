@@ -5,17 +5,17 @@ import type { GitError } from "../git/index.ts"
 import type { StateError } from "../state/index.ts"
 
 /** The work tree folder could not be cleared or made (a file error, or outside the home folder). */
-export class WorkspaceFolderError extends Schema.TaggedError<WorkspaceFolderError>()(
+export class TaskWorktreeFolderError extends Schema.TaggedError<TaskWorktreeFolderError>()(
   "WorkspaceFolderError",
   { path: Schema.String, reason: Schema.String },
 ) {}
 
 /** Why a work tree could not be made: no project record, no forge access, a folder, or git. */
-export type WorkspaceError =
-  ProjectNotFound | ForgeAccessError | StateError | GitError | WorkspaceFolderError
+export type TaskWorktreeError =
+  ProjectNotFound | ForgeAccessError | StateError | GitError | TaskWorktreeFolderError
 
 /** The work tree of one attempt. */
-export const Workspace = Schema.Struct({
+export const TaskWorktree = Schema.Struct({
   /** `~/.agent-os/work/<project>/<task>/`: a git worktree of the user's clone. */
   path: Schema.String,
   /** `agent-os/<task>`. */
@@ -34,7 +34,7 @@ export const Workspace = Schema.Struct({
    */
   env: Schema.Record(Schema.String, Schema.String),
 })
-export type Workspace = typeof Workspace.Type
+export type TaskWorktree = typeof TaskWorktree.Type
 
 /**
  * Work trees for task attempts (docs/execution.md, D2). No second clone: each task has
@@ -42,16 +42,19 @@ export type Workspace = typeof Workspace.Type
  * branch, or from the forge's `agent-os/<task>` when an earlier attempt pushed it (a released
  * attempt resumes; a push never needs force).
  */
-export class Workspaces extends Context.Service<
-  Workspaces,
+export class TaskWorktrees extends Context.Service<
+  TaskWorktrees,
   {
     /** Fetches from the forge and adds the work tree (it replaces one left by a crash). */
-    readonly prepare: (project: ProjectId, task: Task) => Effect.Effect<Workspace, WorkspaceError>
-    /** Removes the work tree. The branch stays: the next attempt and the PR use it. */
-    readonly remove: (
+    readonly prepareWorktree: (
       project: ProjectId,
-      workspace: Workspace,
-    ) => Effect.Effect<void, WorkspaceError>
+      task: Task,
+    ) => Effect.Effect<TaskWorktree, TaskWorktreeError>
+    /** Removes the work tree. The branch stays: the next attempt and the PR use it. */
+    readonly removeWorktree: (
+      project: ProjectId,
+      workspace: TaskWorktree,
+    ) => Effect.Effect<void, TaskWorktreeError>
     /**
      * Deletes this device's copies of the task branch `agent-os/<task>` in the user's clone.
      * For a `done` task: its code is on the base branch, and the forge deleted the branch.
@@ -59,6 +62,6 @@ export class Workspaces extends Context.Service<
     readonly deleteTaskBranch: (
       project: ProjectId,
       task: TaskId,
-    ) => Effect.Effect<void, WorkspaceError>
+    ) => Effect.Effect<void, TaskWorktreeError>
   }
->()("@agent-os/daemon/execution/Workspaces") {}
+>()("@agent-os/daemon/execution/TaskWorktrees") {}

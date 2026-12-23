@@ -59,7 +59,7 @@ const withClient = <A, E>(
         PlanningHandlersLive.pipe(
           Layer.provide(
             Layer.succeed(Planning, {
-              plan: (_project, id) =>
+              planRequirement: (_project, id) =>
                 id === R
                   ? Effect.succeed([task])
                   : id === DRAFT

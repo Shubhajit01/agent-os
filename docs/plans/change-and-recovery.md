@@ -6,17 +6,17 @@
 sequenceDiagram
   participant M as DaemonMain
   participant S as ProjectStateStore
-  participant RC as Reconciler
+  participant RC as PullRequestSync
   M->>S: open ~/.agent-os/agent-os.sqlite
   alt migration needed
     S->>S: copy file to agent-os.sqlite.before-<version>, migrate
   end
-  M->>S: expireStale -> task.released
-  M->>RC: reconcile: open PRs for verified tasks, see merges
+  M->>S: releaseTasksWithExpiredClaims -> task.released
+  M->>RC: syncPullRequests: open PRs for verified tasks, see merges
   M->>M: Scheduler.start
 ```
 
-Opening and migrating the database is built. The rest comes with execution and the Reconciler.
+Opening and migrating the database is built. The rest comes with execution and the PullRequestSync.
 
 On `daemon stop`, the daemon also stops the `Scheduler` and applies `task.released` for running tasks.
 
@@ -24,7 +24,7 @@ On `daemon stop`, the daemon also stops the `Scheduler` and applies `task.releas
 
 | Crash happens                                 | State left behind       | Recovery                                                         |
 | --------------------------------------------- | ----------------------- | ---------------------------------------------------------------- |
-| Inside `ProjectStateStore.apply`              | Nothing (rolled back)   | None needed (built)                                              |
+| Inside `ProjectStateStore.applyChange`        | Nothing (rolled back)   | None needed (built)                                              |
 | After `task.claimed`, before the agent starts | Claim, no work          | The lease expires: `task.released`                               |
 | While the agent runs                          | Branch, partial commits | The lease expires; the next attempt continues on the same branch |
 | Failed migration                              | Old file copied         | Copy `agent-os.sqlite.before-<version>` back by hand (built)     |

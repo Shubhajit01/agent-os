@@ -10,7 +10,7 @@ import {
 /**
  * The problems that stop the merge of one PR (M1 to M6 in docs/review.md).
  * Empty: the PR is mergeable with no issues. A closed PR gives only `PullRequestClosed`. A
- * merged PR gives none: the Reconciler applies `task.done` before it asks. With no required
+ * merged PR gives none: the PullRequestSync applies `task.done` before it asks. With no required
  * check, M3 passes (R3).
  */
 export const mergeProblems = (facts: PullRequestFacts): ReadonlyArray<MergeProblem> => {
@@ -73,7 +73,7 @@ const discussionProblems = (facts: PullRequestFacts): ReadonlyArray<MergeProblem
     ? []
     : [{ _tag: "OpenDiscussion", discussions: facts.openDiscussions }]
 
-/** What the Reconciler does next with one open PR. */
+/** What the PullRequestSync does next with one open PR. */
 export const ReviewStep = Schema.Union([
   /** `task.failed` with the note: a person closed the PR with no merge (R8). */
   Schema.TaggedStruct("FailTask", { note: Schema.String }),
@@ -92,14 +92,14 @@ export type ReviewStep = typeof ReviewStep.Type
 export const PULL_REQUEST_CLOSED_NOTE = "PR closed with no merge"
 
 /**
- * The Reconciler's next step for the problems of one open PR. The first that applies wins:
+ * The PullRequestSync's next step for the problems of one open PR. The first that applies wins:
  * 1. A closed PR fails the task.
  * 2. A conflict, a failed required check or a review that asks for changes sends the task back
  *    to the agent. The reason is the first of these; the details hold all of them.
  * 3. A PR behind its base branch gets its branch updated.
  * 4. An old head, a pending check, an open discussion or `review.merge: manual` waits.
  * 5. No problem: merge.
- * The Reconciler fails the task in place of step 2 after `MAX_REWORK_ROUNDS`.
+ * The PullRequestSync fails the task in place of step 2 after `MAX_REWORK_ROUNDS`.
  */
 export const nextReviewStep = (
   problems: ReadonlyArray<MergeProblem>,

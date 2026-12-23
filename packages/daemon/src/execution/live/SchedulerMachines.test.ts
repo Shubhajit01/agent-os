@@ -79,7 +79,7 @@ describe("project run machine", () => {
     interval: "1 hour",
     claimsOnItsOwn,
     reviewMachines: new ReviewMachinesOfProjects(),
-    reviewSteps: { reconcile: Effect.die("unused"), pollSeconds: Effect.succeed(30) },
+    reviewSteps: { syncPullRequests: Effect.die("unused"), pollSeconds: Effect.succeed(30) },
     checksPullRequestsOnItsOwn: false,
   })
   const machine = makeProjectRunMachine(optionsWith(Effect.void, false))
@@ -126,7 +126,7 @@ describe("project run machine", () => {
       attemptsInFlight: new AttemptsInFlight(),
       reviewMachines: new ReviewMachinesOfProjects(),
       reviewSteps: {
-        reconcile: Effect.sync(() => {
+        syncPullRequests: Effect.sync(() => {
           reviewRounds += 1
           return {
             linkedPullRequests: 0,
