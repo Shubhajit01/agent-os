@@ -1,33 +1,24 @@
+import { Schema } from "effect"
 import { findReasonsNotToMerge, type PullRequestToMerge } from "./findReasonsNotToMerge.ts"
+import {
+  GitHubBranchComparison,
+  GitHubCommentThreads,
+  GitHubPullRequest,
+  GitHubReviews,
+} from "./GitHubAnswers.ts"
 
 const repository = "shubhajit01/agent-os"
 
-interface GitHubPullRequest {
-  readonly state: string
-  readonly draft: boolean
-  readonly title: string
-  /** GitHub gives `null` while it still calculates this. */
-  readonly mergeable: boolean | null
-  readonly base: { readonly ref: string }
-  readonly head: { readonly sha: string }
-}
-interface GitHubReview {
-  readonly body: string
-  readonly commit_id: string
-  readonly author_association: string
-}
-interface GitHubCommentThread {
-  readonly is_resolved: boolean
-}
-
-const callGitHub = async <Answer>(...args: ReadonlyArray<string>): Promise<Answer> =>
-  (await Bun.$`gh api ${args}`.quiet().json()) as Answer
+const callGitHub = (...args: ReadonlyArray<string>): Promise<unknown> =>
+  Bun.$`gh api ${args}`.quiet().json()
 
 const readPullRequestWhenMergeabilityIsKnown = async (
   pullRequestPath: string,
 ): Promise<GitHubPullRequest> => {
   for (let attempt = 1; attempt <= 10; attempt++) {
-    const pullRequest = await callGitHub<GitHubPullRequest>(pullRequestPath)
+    const pullRequest = Schema.decodeUnknownSync(GitHubPullRequest)(
+      await callGitHub(pullRequestPath),
+    )
     if (pullRequest.mergeable !== null || pullRequest.state !== "open") return pullRequest
     await Bun.sleep(1000)
   }
@@ -37,38 +28,54 @@ const readPullRequestWhenMergeabilityIsKnown = async (
 const followsConventionalCommits = async (title: string): Promise<boolean> =>
   (await Bun.$`bunx --bun commitlint < ${Buffer.from(title)}`.quiet().nothrow()).exitCode === 0
 
-const readAllReviews = async (pullRequestPath: string): Promise<ReadonlyArray<GitHubReview>> => {
-  const reviews: Array<GitHubReview> = []
+const readAllReviews = async (pullRequestPath: string): Promise<GitHubReviews> => {
+  const reviews: Array<GitHubReviews[number]> = []
   for (let page = 1; ; page++) {
-    const reviewsOnPage = await callGitHub<ReadonlyArray<GitHubReview>>(
-      `${pullRequestPath}/reviews?per_page=100&page=${page}`,
+    const reviewsOnPage = Schema.decodeUnknownSync(GitHubReviews)(
+      await callGitHub(`${pullRequestPath}/reviews?per_page=100&page=${page}`),
     )
     reviews.push(...reviewsOnPage)
     if (reviewsOnPage.length < 100) return reviews
   }
 }
 
+const countUnresolvedCommentThreads = async (pullRequestPath: string): Promise<number> => {
+  const commentThreads = Schema.decodeUnknownSync(GitHubCommentThreads)(
+    await callGitHub(`${pullRequestPath}/ccr/review_threads`),
+  )
+  return commentThreads.filter((thread) => !thread.resolved).length
+}
+
+const countCommitsMissingFromMain = async (commit: string): Promise<number> => {
+  const comparisonWithMain = Schema.decodeUnknownSync(GitHubBranchComparison)(
+    await callGitHub(`repos/${repository}/compare/main...${commit}`),
+  )
+  return comparisonWithMain.behind_by
+}
+
 const describePullRequestToMerge = async (
   pullRequestPath: string,
   pullRequest: GitHubPullRequest,
 ): Promise<PullRequestToMerge> => {
-  const [reviews, commentThreads, comparisonWithMain, titleFollowsConventionalCommits] =
-    await Promise.all([
-      readAllReviews(pullRequestPath),
-      callGitHub<ReadonlyArray<GitHubCommentThread>>(`${pullRequestPath}/ccr/review_threads`),
-      callGitHub<{ readonly behind_by: number }>(
-        `repos/${repository}/compare/main...${pullRequest.head.sha}`,
-      ),
-      followsConventionalCommits(pullRequest.title),
-    ])
+  const [
+    reviews,
+    unresolvedCommentThreads,
+    commitsMissingFromMain,
+    titleFollowsConventionalCommits,
+  ] = await Promise.all([
+    readAllReviews(pullRequestPath),
+    countUnresolvedCommentThreads(pullRequestPath),
+    countCommitsMissingFromMain(pullRequest.head.sha),
+    followsConventionalCommits(pullRequest.title),
+  ])
   return {
     isOpen: pullRequest.state === "open",
     isDraft: pullRequest.draft,
     baseBranch: pullRequest.base.ref,
     latestCommit: pullRequest.head.sha,
     hasMergeConflict: pullRequest.mergeable === false,
-    commitsMissingFromMain: comparisonWithMain.behind_by,
-    unresolvedCommentThreads: commentThreads.filter((thread) => !thread.is_resolved).length,
+    commitsMissingFromMain,
+    unresolvedCommentThreads,
     titleFollowsConventionalCommits,
     reviews: reviews.map((review) => ({
       body: review.body,
@@ -78,7 +85,7 @@ const describePullRequestToMerge = async (
   }
 }
 
-const squashMergeOnlyThisCommit = (pullRequestPath: string, commit: string) =>
+const squashMergeOnlyThisCommit = (pullRequestPath: string, commit: string, commitTitle: string) =>
   callGitHub(
     "-X",
     "PUT",
@@ -87,6 +94,8 @@ const squashMergeOnlyThisCommit = (pullRequestPath: string, commit: string) =>
     "merge_method=squash",
     "-f",
     `sha=${commit}`,
+    "-f",
+    `commit_title=${commitTitle}`,
   )
 
 const pullRequestNumber = Bun.argv[2]
@@ -105,5 +114,9 @@ if (reasonsNotToMerge.length > 0) {
   for (const reason of reasonsNotToMerge) console.error(`- ${reason}`)
   process.exit(1)
 }
-await squashMergeOnlyThisCommit(pullRequestPath, pullRequest.head.sha)
+await squashMergeOnlyThisCommit(
+  pullRequestPath,
+  pullRequest.head.sha,
+  `${pullRequest.title} (#${pullRequestNumber})`,
+)
 console.log(`Merged pull request ${pullRequestNumber} at ${pullRequest.head.sha}.`)

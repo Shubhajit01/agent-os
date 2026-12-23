@@ -92,7 +92,7 @@ bun test        # bun test + fast-check; tests use a temp AGENT_OS_HOME, never y
 bun run format  # Biome fixes
 ```
 
-- Workflow: domain first. Write the service interfaces and flows, get the owner's approval,
+- Workflow: domain first. Write the service interfaces and flows, get them accepted in review,
   then one live Layer per PR. See `CLAUDE.md`.
 - Effect 4: services are `Context.Service`; prefer Effect platform services (FileSystem, Path,
   ChildProcessSpawner, HttpClient) over Node or Bun APIs.

@@ -78,20 +78,30 @@ Do not stop it for taste, for something the linter accepts, or for code that the
 a small risk under "Later" in the review and accept. Shubhajit accepts a small, clear PR fast. If the
 author gives a good reason, accept it and say so. Do not agree without a reason.
 
+## Our philosophy
+
+- The user gives requirements, and software comes out. Every other step starts on its own.
+- One user, one device. Simple first; add a thing when it is needed.
+- The forge keeps the code and the PRs. The SQLite file keeps the rest.
+- The user's disk, secrets and data are safe. Nothing is written or deleted without consent.
+- Code and names are clear to a person who did not write them.
+
 ## When to ask Shubhajit
 
-Use the verdict `ASK SHUBHAJIT` only for a very major decision that no approved plan and no earlier
-decision covers:
+A product decision, a plan or an interface does not need Shubhajit. The author takes the recommended
+option and writes it in the PR description. You check that the reason is good and that it agrees with
+the philosophy. If a better option exists, request the change.
 
-- a new plan, or a change to what the product does for its user (dropping a feature is one)
-- a change of architecture, of the source of truth, or of the stack (add or remove a main library)
-- a weaker rule for secrets, tokens or consent
-- a migration or command that can lose user data
-- something that costs money
-- weaker checks or a weaker review (this file, `review/`, the hooks, lint rules)
-- the same disagreement after three reviews
+Use the verdict `ASK SHUBHAJIT` only for a very major decision that they did not make already:
 
-An interface or a Layer that follows an approved plan is not a major decision. You decide the rest.
+- it goes against the philosophy above
+- it changes the architecture, the source of truth or the main stack
+- it drops a feature that works now
+- it makes a rule for secrets, tokens or consent weaker
+- it can lose user data, or it costs money
+- it makes the checks or the review weaker (this file, `review/`, the hooks, lint rules)
+- you and the author still disagree after three reviews
+
 Write the question in one sentence, with the options and the one that you recommend.
 
 ## Post the review

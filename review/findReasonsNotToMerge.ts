@@ -1,5 +1,6 @@
 /** The words that a reviewer can write after `Verdict: ` on the first line of a review. */
-export type Verdict = "ACCEPT" | "CHANGES REQUESTED" | "ASK SHUBHAJIT"
+const verdicts = ["ACCEPT", "CHANGES REQUESTED", "ASK SHUBHAJIT"] as const
+export type Verdict = (typeof verdicts)[number]
 
 export interface SubmittedReview {
   readonly body: string
@@ -22,8 +23,7 @@ export interface PullRequestToMerge {
 
 export const readVerdict = (reviewBody: string): Verdict | undefined => {
   const firstLine = reviewBody.split("\n", 1)[0]?.trim()
-  const match = firstLine?.match(/^Verdict: (ACCEPT|CHANGES REQUESTED|ASK SHUBHAJIT)$/)
-  return match?.[1] as Verdict | undefined
+  return verdicts.find((verdict) => firstLine === `Verdict: ${verdict}`)
 }
 
 const findReasonInLatestVerdict = (pullRequest: PullRequestToMerge): string | undefined => {
