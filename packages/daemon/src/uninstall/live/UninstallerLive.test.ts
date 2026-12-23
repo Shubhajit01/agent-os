@@ -96,12 +96,12 @@ describe("UninstallerLive", () => {
     })
     expect(calls).toEqual([
       "removeRemote /work/app agent-os",
-      "pruneWorktrees /work/app",
       "removeRemote /work/lib agent-os",
-      "pruneWorktrees /work/lib",
       "remove forge token",
       "remove container",
       "removeHome [forge]",
+      "pruneWorktrees /work/app",
+      "pruneWorktrees /work/lib",
     ])
     expect(report).toEqual({
       cleanedRepos: ["/work/app", "/work/lib"],
@@ -112,7 +112,7 @@ describe("UninstallerLive", () => {
 
   test("removeForgeData: home goes whole", async () => {
     const { calls } = await uninstallOnFakes({ removeForgeData: true, forgeMode: "managed" })
-    expect(calls.at(-1)).toBe("removeHome []")
+    expect(calls).toContain("removeHome []")
   })
 
   test("no saved forge: no token and no container to remove", async () => {
@@ -138,6 +138,6 @@ describe("UninstallerLive", () => {
     expect(report.problems).toHaveLength(2)
     expect(report.problems[0]).toContain('/work/app: remove the git remote "agent-os" by hand')
     expect(report.problems[1]).toContain("remove the Docker container agent-os-gitea by hand")
-    expect(calls.at(-1)).toBe("removeHome [forge]")
+    expect(calls).toContain("removeHome [forge]")
   })
 })

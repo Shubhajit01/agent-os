@@ -14,7 +14,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { DeviceGuard, Home } from "../../device/index.ts"
 import { DockerUnavailable, LocalForgeContainerError } from "../Errors.ts"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
-import { LocalForgeContainer } from "../LocalForgeContainer.ts"
+import { FORGE_DATA_FOLDER, LocalForgeContainer } from "../LocalForgeContainer.ts"
 
 /**
  * The pinned Gitea image: the rootless variant. It runs as the given host user (no root in the
@@ -82,7 +82,7 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
       const path = yield* Path.Path
       const guard = yield* DeviceGuard
       const health = yield* ForgeHealthCheck
-      const dataDir = path.join((yield* Home).root, "forge", "gitea")
+      const dataDir = path.join((yield* Home).root, FORGE_DATA_FOLDER, "gitea")
       const docker = options.docker ?? "docker"
       const name = options.name ?? CONTAINER_NAME
       const port = options.port ?? 3330

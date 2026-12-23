@@ -1,13 +1,15 @@
 import { Effect, FileSystem, Layer, Option, Path } from "effect"
 import { DeviceGuard, Home } from "../../device/index.ts"
-import { CONTAINER_NAME, ForgeConnectionStore, LocalForgeContainer } from "../../forge/index.ts"
+import {
+  CONTAINER_NAME,
+  FORGE_DATA_FOLDER,
+  ForgeConnectionStore,
+  LocalForgeContainer,
+} from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
 import { errorText } from "../../state/index.ts"
 import { Uninstaller } from "../Uninstaller.ts"
-
-/** The home folder entry that holds the forge data: `~/.agent-os/forge`. */
-export const FORGE_DATA_ENTRY = "forge"
 
 /**
  * `Uninstaller` on the live services. Each step before the home removal is best effort: a failure
@@ -24,30 +26,41 @@ export const UninstallerLive = Layer.effect(
     const home = yield* Home
     const path = yield* Path.Path
     const fs = yield* FileSystem.FileSystem
-    const forgeDataFolder = path.join(home.root, FORGE_DATA_ENTRY)
+    const forgeDataFolder = path.join(home.root, FORGE_DATA_FOLDER)
 
     /** Adds `what` and the error to the problems of this uninstall. */
     type NoteProblem = (what: string) => (error: unknown) => Effect.Effect<void>
 
-    const removeForgeRemoteOfEachProject = (noteProblem: NoteProblem) =>
+    const projectClones = (noteProblem: NoteProblem) =>
+      registry.list.pipe(
+        Effect.map((projects) => projects.map(({ record }) => record.repo)),
+        Effect.catch((error) => Effect.as(noteProblem("could not read the projects")(error), [])),
+      )
+
+    const removeForgeRemote = (noteProblem: NoteProblem, repos: ReadonlyArray<string>) =>
       Effect.gen(function* () {
-        const projects = yield* registry.list.pipe(
-          Effect.catch((error) => Effect.as(noteProblem("could not read the projects")(error), [])),
-        )
         const cleanedRepos: Array<string> = []
-        for (const { record } of projects) {
-          yield* Effect.gen(function* () {
-            yield* git.removeRemote(record.repo, FORGE_REMOTE)
-            yield* git.pruneWorktrees(record.repo)
-            cleanedRepos.push(record.repo)
-          }).pipe(
-            Effect.catch(
-              noteProblem(`${record.repo}: remove the git remote "${FORGE_REMOTE}" by hand`),
-            ),
-          )
+        for (const repo of repos) {
+          yield* git
+            .removeRemote(repo, FORGE_REMOTE)
+            .pipe(
+              Effect.andThen(Effect.sync(() => void cleanedRepos.push(repo))),
+              Effect.catch(noteProblem(`${repo}: remove the git remote "${FORGE_REMOTE}" by hand`)),
+            )
         }
         return cleanedRepos
       })
+
+    /** After the home folder is gone: then git sees that the task work trees are gone too. */
+    const forgetRemovedWorktrees = (noteProblem: NoteProblem, repos: ReadonlyArray<string>) =>
+      Effect.forEach(
+        repos,
+        (repo) =>
+          git
+            .pruneWorktrees(repo)
+            .pipe(Effect.catch(noteProblem(`${repo}: run "git worktree prune" by hand`))),
+        { discard: true },
+      )
 
     const savedForge = (noteProblem: NoteProblem) =>
       forgeConnection.get.pipe(
@@ -77,9 +90,11 @@ export const UninstallerLive = Layer.effect(
           const problems: Array<string> = []
           const noteProblem: NoteProblem = (what) => (error) =>
             Effect.sync(() => void problems.push(`${what}: ${errorText(error)}`))
-          const cleanedRepos = yield* removeForgeRemoteOfEachProject(noteProblem)
+          const repos = yield* projectClones(noteProblem)
+          const cleanedRepos = yield* removeForgeRemote(noteProblem, repos)
           yield* removeForgeTokenAndContainer(noteProblem)
-          yield* guard.removeHome(removeForgeData ? [] : [FORGE_DATA_ENTRY])
+          yield* guard.removeHome(removeForgeData ? [] : [FORGE_DATA_FOLDER])
+          yield* forgetRemovedWorktrees(noteProblem, repos)
           const forgeDataKept = yield* Effect.orElseSucceed(fs.exists(forgeDataFolder), () => false)
           return {
             cleanedRepos,
