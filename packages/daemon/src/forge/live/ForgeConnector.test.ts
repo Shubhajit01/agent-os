@@ -81,6 +81,7 @@ const world = (opts: {
           state = "stopped"
           log.push("stop")
         }),
+        remove: Effect.die("unused"),
       }),
       Layer.succeed(ToolProbe, {
         find: (name) =>

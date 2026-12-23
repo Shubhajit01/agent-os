@@ -14,6 +14,7 @@ import { settings } from "./commands/Settings.ts"
 import { setup } from "./commands/Setup.ts"
 import { status } from "./commands/Status.ts"
 import { tasks } from "./commands/Tasks.ts"
+import { uninstall } from "./commands/Uninstall.ts"
 
 /** A command group that calls the daemon: it first restarts a daemon of another version. */
 const withDaemonOfThisVersion = <const Name extends string, Input, ContextInput, E, R>(
@@ -22,8 +23,8 @@ const withDaemonOfThisVersion = <const Name extends string, Input, ContextInput,
 
 /**
  * The `agent-os` command. Each command group has its own file in commands/. `setup`, `daemon`,
- * `status`, `doctor` and `git-credential` do not restart the daemon: they set it up, run it, show
- * its version, or serve a running attempt.
+ * `status`, `doctor`, `git-credential` and `uninstall` do not restart the daemon: they set it up,
+ * run it, show its version, serve a running attempt, or remove it.
  */
 export const agentOs = Command.make("agent-os").pipe(
   Command.withDescription("Agent OS: a local daemon for coding agents."),
@@ -43,5 +44,6 @@ export const agentOs = Command.make("agent-os").pipe(
     status,
     doctor,
     gitCredential,
+    uninstall,
   ]),
 )

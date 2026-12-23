@@ -26,6 +26,16 @@ const SecretStoreForDaemon = SecretStoreLive.pipe(
 
 const HealthLive = ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer))
 
+/** The saved forge connection, with its token in the secret store. Needs `SqlClient`. */
+export const ForgeConnectionStoreLive = ForgeConnectionStoreSqlite.pipe(
+  Layer.provide(SecretStoreForDaemon),
+)
+
+/** The managed forge container (Gitea in Docker), with its health check over `fetch`. */
+export const ManagedForgeContainerLive = GiteaLocalForgeContainerLive.pipe(
+  Layer.provide(HealthLive),
+)
+
 /**
  * The forge services, wired: `ForgeConnector` (slice 2), `ForgeApi` for Gitea (slice 3) and the
  * `ForgeConnectionStore` they share (secrets in the OS secret manager, or files with consent).
@@ -33,6 +43,6 @@ const HealthLive = ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer
  * DeviceGuard, ToolProbe, FileSystem, Path, ChildProcessSpawner.
  */
 export const ForgeLive = Layer.mergeAll(
-  ForgeConnectorLive.pipe(Layer.provide(GiteaLocalForgeContainerLive), Layer.provide(HealthLive)),
+  ForgeConnectorLive.pipe(Layer.provide(ManagedForgeContainerLive), Layer.provide(HealthLive)),
   GiteaForgeApiLive.pipe(Layer.provide(FetchHttpClient.layer)),
-).pipe(Layer.provideMerge(ForgeConnectionStoreSqlite.pipe(Layer.provide(SecretStoreForDaemon))))
+).pipe(Layer.provideMerge(ForgeConnectionStoreLive))

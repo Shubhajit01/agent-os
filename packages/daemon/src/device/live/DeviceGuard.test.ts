@@ -154,6 +154,41 @@ describe("DeviceGuardLive", () => {
     expect(exit._tag).toBe("Success")
   })
 
+  test("removeHome keeps the named entries and removes the rest, the marker too", async () => {
+    await ok((g) => g.setup(consent()))
+    await mkdir(join(root, "forge", "gitea"), { recursive: true })
+    await writeFile(join(root, "forge", "gitea", "app.ini"), "x")
+    await writeFile(join(root, "agent-os.sqlite"), "x")
+    await mkdir(join(root, "work"))
+    await ok((g) => g.removeHome(["forge"]))
+    expect(existsSync(join(root, "forge", "gitea", "app.ini"))).toBe(true)
+    expect(existsSync(join(root, "agent-os.sqlite"))).toBe(false)
+    expect(existsSync(join(root, "work"))).toBe(false)
+    expect(existsSync(join(root, MARKER_FILE))).toBe(false)
+    expect(await ok((g) => g.state)).toBe("foreign")
+  })
+
+  test("removeHome removes the folder when none of the entries to keep exists", async () => {
+    await ok((g) => g.setup(consent()))
+    await writeFile(join(root, "agent-os.sqlite"), "x")
+    await ok((g) => g.removeHome(["forge"]))
+    expect(existsSync(root)).toBe(false)
+  })
+
+  test("removeHome with nothing to keep removes the folder", async () => {
+    await ok((g) => g.setup(consent()))
+    await writeFile(join(root, "agent-os.sqlite"), "x")
+    await ok((g) => g.removeHome([]))
+    expect(existsSync(root)).toBe(false)
+  })
+
+  test("removeHome refuses a folder that Agent OS did not make", async () => {
+    await mkdir(root)
+    await writeFile(join(root, "notes.txt"), "user data")
+    expect(await failTag((g) => g.removeHome([]))).toContain("HomeNotOurs")
+    expect(await readFile(join(root, "notes.txt"), "utf8")).toBe("user data")
+  })
+
   test("allowWrite passes paths in home and refuses the rest", async () => {
     await ok((g) => g.setup(consent()))
     await ok((g) => g.allowWrite(join(root, "prj_X", "cache.sqlite")))

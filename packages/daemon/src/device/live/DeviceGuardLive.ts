@@ -72,6 +72,16 @@ export const DeviceGuardLive = Layer.effect(
     const inside = (target: string, base: string) =>
       target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep)
 
+    const ensureReady = Effect.flatMap(
+      state,
+      (s): Effect.Effect<void, HomeNotSetUp | HomeNotOurs> =>
+        s === "ready"
+          ? Effect.void
+          : s === "missing"
+            ? Effect.fail(new HomeNotSetUp({ root }))
+            : Effect.fail(new HomeNotOurs({ root })),
+    )
+
     return DeviceGuard.of({
       state,
 
@@ -106,15 +116,23 @@ export const DeviceGuardLive = Layer.effect(
           }).pipe(Effect.mapError(guardError))
         }).pipe(Effect.mapError((e) => (e._tag === "SchemaError" ? guardError(e) : e))),
 
-      ensureReady: Effect.flatMap(
-        state,
-        (s): Effect.Effect<void, HomeNotSetUp | HomeNotOurs> =>
-          s === "ready"
-            ? Effect.void
-            : s === "missing"
-              ? Effect.fail(new HomeNotSetUp({ root }))
-              : Effect.fail(new HomeNotOurs({ root })),
-      ),
+      ensureReady,
+
+      removeHome: (keep) =>
+        Effect.gen(function* () {
+          yield* ensureReady
+          const removeEntry = (entry: string) =>
+            fs.remove(path.join(root, entry), { recursive: true }).pipe(Effect.mapError(guardError))
+          if (keep.length === 0) {
+            return yield* fs.remove(root, { recursive: true }).pipe(Effect.mapError(guardError))
+          }
+          const entries = yield* fs.readDirectory(root).pipe(Effect.mapError(guardError))
+          for (const entry of entries.filter((name) => !keep.includes(name))) {
+            yield* removeEntry(entry)
+          }
+          const left = yield* fs.readDirectory(root).pipe(Effect.mapError(guardError))
+          if (left.length === 0) yield* fs.remove(root).pipe(Effect.mapError(guardError))
+        }),
 
       allowWrite: (target) =>
         Effect.gen(function* () {

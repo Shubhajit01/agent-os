@@ -71,6 +71,14 @@ export class DeviceGuard extends Context.Service<
     ) => Effect.Effect<void, HomeNotOurs | RealHomeInTests | GuardError>
     /** Daemon start calls this first. Fails if setup has not run. */
     readonly ensureReady: Effect.Effect<void, HomeNotSetUp | HomeNotOurs | GuardError>
+    /**
+     * For `agent-os uninstall`: removes the home folder, only when its marker shows that Agent OS
+     * made it. Each top-level entry named in `keep` stays (such as `forge`), and so does the folder
+     * then, unless none of them exists. The marker always goes.
+     */
+    readonly removeHome: (
+      keep: ReadonlyArray<string>,
+    ) => Effect.Effect<void, HomeNotSetUp | HomeNotOurs | GuardError>
     /** Every write path goes through this check. */
     readonly allowWrite: (path: string) => Effect.Effect<void, WriteOutsideAllowed>
   }

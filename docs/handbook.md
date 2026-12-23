@@ -343,6 +343,27 @@ another requirement still waits for this one.
 **Code:** `ChangeManager` (`planning/`), `RequirementRefinement.lock`. Full rules:
 [requirements.md](requirements.md).
 
+### Step 13. Remove Agent OS
+
+**You:** `agent-os uninstall`. It shows what goes, and you type `uninstall` to go on (`--yes` for
+scripts). `--remove-forge` also deletes the forge data.
+
+**System:**
+
+1. It stops the daemon, if it runs. Running agents stop.
+2. In each project clone, it removes the git remote `agent-os`. Your branches and your files stay.
+3. It removes the forge token from the OS keychain, and the managed forge container from Docker.
+4. It removes `~/.agent-os` (only if the marker shows that Agent OS made it), but keeps
+   `~/.agent-os/forge`: the code and PRs of the managed forge. With `--remove-forge` that goes too.
+5. In each project clone, git forgets the task work trees, which were in `~/.agent-os/work`.
+6. It lists each step that did not work, with what to do by hand. The other steps still run.
+
+To use a kept forge again: `agent-os setup` (agree to use the folder), then `agent-os forge setup`.
+It makes a new container on the old data.
+
+**Code:** `commands/Uninstall.ts`, `Uninstaller` (`uninstall/`), `DeviceGuard.removeHome`,
+`LocalForgeContainer.remove`, `Git.removeRemote`.
+
 ## Life of a task
 
 ```mermaid

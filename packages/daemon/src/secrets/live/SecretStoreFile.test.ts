@@ -29,6 +29,7 @@ const guardLayer = (checked: string[] = []) =>
     state: Effect.succeed("ready" as const),
     setup: () => Effect.void,
     ensureReady: Effect.void,
+    removeHome: () => Effect.die("unused"),
     allowWrite: (path) => {
       checked.push(path)
       return path.startsWith(`${root}/`)
@@ -96,6 +97,7 @@ describe("SecretStoreFile", () => {
       state: Effect.succeed("ready" as const),
       setup: () => Effect.void,
       ensureReady: Effect.void,
+      removeHome: () => Effect.die("unused"),
       allowWrite: (path) => Effect.fail(new WriteOutsideAllowed({ path })),
     })
     const error = await Effect.runPromise(

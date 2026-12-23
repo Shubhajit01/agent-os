@@ -2,6 +2,9 @@ import type { LocalForgeContainerState } from "@agent-os/domain"
 import { Context, type Effect, type Redacted } from "effect"
 import type { DockerUnavailable, LocalForgeContainerError } from "./Errors.ts"
 
+/** The home folder entry that holds the forge data of every provider: `~/.agent-os/forge`. */
+export const FORGE_DATA_FOLDER = "forge"
+
 /**
  * The forge server that Agent OS runs in a Docker container on this device (managed mode).
  * The interface does not name a forge; the Layer does.
@@ -49,5 +52,10 @@ export class LocalForgeContainer extends Context.Service<
     >
     /** Stops the container. Keeps the container and its data. Only `forge disconnect` calls it. */
     readonly stop: Effect.Effect<void, DockerUnavailable | LocalForgeContainerError>
+    /**
+     * Removes the container, running or not. The data folder stays: `start` later makes a new
+     * container on it. A missing container is not an error. Only `agent-os uninstall` calls it.
+     */
+    readonly remove: Effect.Effect<void, DockerUnavailable | LocalForgeContainerError>
   }
 >()("@agent-os/daemon/forge/LocalForgeContainer") {}

@@ -110,6 +110,7 @@ const layer = () =>
         state: Effect.succeed("ready" as const),
         setup: () => Effect.void,
         ensureReady: Effect.void,
+        removeHome: () => Effect.die("unused"),
         allowWrite: (path) =>
           path.startsWith(`${home}/`)
             ? Effect.void
