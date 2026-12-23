@@ -41,5 +41,5 @@ stateDiagram-v2
    accepted. If it refuses, do what it says. Do not merge in another way.
 6. **Tell Shubhajit** in one or two lines: what merged, the link, and the "Later" points.
 
-Shubhajit approved these merges, and this way to decide, on 2026-12-23. A PR that they put on hold does not merge, also when it
-is accepted.
+Shubhajit approved these merges, and this way to decide, on 2026-12-23. A PR that they
+put on hold does not merge, also when it is accepted.
