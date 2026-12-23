@@ -71,6 +71,14 @@ export class ProjectStateStore extends Context.Service<
     readonly releaseTasksWithExpiredClaims: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
+    /**
+     * Applies `task.released` to each `claimed` or `running` task, whatever its lease. Only for
+     * daemon start, before any attempt: one daemon runs per home, so each claim then belongs to a
+     * daemon that stopped (a crash).
+     */
+    readonly releaseTasksOfStoppedDaemon: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<TaskId>, ChangeError>
 
     // Reads.
 

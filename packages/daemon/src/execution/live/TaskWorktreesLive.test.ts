@@ -184,6 +184,16 @@ describe("TaskWorktreesLive", () => {
     expect(sh(clone, "branch", "--list", `agent-os/${T}`)).toContain(T)
   })
 
+  test("leftover work trees of the listed tasks go; a task with none is no error", async () => {
+    const ws = ok(await run((w) => w.prepareWorktree(P, task)))
+    await writeFile(join(ws.path, "dirty.txt"), "x")
+    const noWorktree = "tsk_01CRZ3NDEKTSV4RRFFQ69G5FAV" as TaskId
+    ok(await run((w) => w.removeLeftoverWorktrees(P, [T, noWorktree])))
+    expect(sh(clone, "worktree", "list")).not.toContain(T)
+    expect(await stat(ws.path).catch(() => "gone")).toBe("gone")
+    expect(sh(clone, "branch", "--list", `agent-os/${T}`)).toContain(T)
+  })
+
   test("an unknown project is ProjectNotFound", async () => {
     const exit = await run((w) =>
       w.prepareWorktree("prj_01BRZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId, task),

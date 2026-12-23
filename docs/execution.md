@@ -46,16 +46,16 @@ a push there.
 
 ## Services
 
-| Service             | Feature     | What it does                                                                                                             |
-| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `Scheduler`         | `execution` | `wake`, `pause`, `resume`, `status`, `claimAndStartReadyTasks`. Live: `SchedulerLive`, a thin wrapper of the machines    |
-| `TaskRunner`        | `execution` | `run(project, task)` gives an `AttemptOutcome`. It applies no final change: the scheduler does                           |
-| `TaskWorktrees`     | `execution` | `prepare(project, task)` gives a worktree on `agent-os/<task>` and the credential env; `remove`                          |
-| `RunLog`            | `agent`     | `write`, `follow`, `attempts`, `prune`. Live: `RunLogFile`                                                               |
-| `Settings`          | `settings`  | `get`, `set` of typed keys (`DeviceSettings`, a Schema per key). Live: `SettingsSqlite`                                  |
-| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `diffNames`, `log`, `remoteHead`, `mergeBase`                                  |
-| `ProjectStateStore` | `state`     | `readyTasks` (R1 to R5), `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `task.started`, `task.footprint.grown` |
-| `AgentRuntime`      | `agent`     | `workspace-write` access in the worktree, an `outputSchema` for the final answer, extra env for the process              |
+| Service             | Feature     | What it does                                                                                                                                            |
+| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Scheduler`         | `execution` | `wake`, `pause`, `resume`, `status`, `claimAndStartReadyTasks`. Live: `SchedulerLive`, a thin wrapper of the machines                                   |
+| `TaskRunner`        | `execution` | `run(project, task)` gives an `AttemptOutcome`. It applies no final change: the scheduler does                                                          |
+| `TaskWorktrees`     | `execution` | `prepare(project, task)` gives a worktree on `agent-os/<task>` and the credential env; `remove`; `removeLeftoverWorktrees`                              |
+| `RunLog`            | `agent`     | `write`, `follow`, `attempts`, `prune`. Live: `RunLogFile`                                                                                              |
+| `Settings`          | `settings`  | `get`, `set` of typed keys (`DeviceSettings`, a Schema per key). Live: `SettingsSqlite`                                                                 |
+| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `diffNames`, `log`, `remoteHead`, `mergeBase`                                                                 |
+| `ProjectStateStore` | `state`     | `readyTasks` (R1 to R5), `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, `task.started`, `task.footprint.grown` |
+| `AgentRuntime`      | `agent`     | `workspace-write` access in the worktree, an `outputSchema` for the final answer, extra env for the process                                             |
 
 ## Ready rule
 
@@ -109,6 +109,19 @@ stateDiagram-v2
 
 An attempt runs `TaskRunner.runAttempt`, applies the change for how it ended, and wakes the project
 or not. After an error the retry waits for the next round.
+
+## Start after a crash
+
+At daemon start, before the first round of a project, `SchedulerLive` recovers it
+(`recoverFromStoppedDaemon`):
+
+1. `releaseTasksOfStoppedDaemon` applies `task.released` to each `claimed` or `running` task, with
+   the note "the daemon stopped during the attempt". Only one daemon runs per home, so these claims
+   belong to a daemon that crashed. The tasks do not wait for the lease to end.
+2. `removeLeftoverWorktrees` removes the work trees that remain of `done`, `failed` and `discarded`
+   tasks. A released task keeps its work tree: `prepare` replaces it at the next attempt.
+
+A failure here is only logged: the rounds still start.
 
 | End                       | Change                                                           | Wakes the project |
 | ------------------------- | ---------------------------------------------------------------- | ----------------- |

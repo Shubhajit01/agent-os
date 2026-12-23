@@ -638,6 +638,24 @@ export const ProjectStateStoreSqlite = Layer.effect(
 
     const daemon: Actor = { kind: "daemon", id: device.deviceId }
 
+    /** Applies `task.released` with `note` to each task that `selectTasks` gives; returns them. */
+    const releaseTasks = (
+      project: ProjectId,
+      selectTasks: Effect.Effect<ReadonlyArray<{ readonly id: TaskId }>, unknown>,
+      note: string,
+    ) =>
+      Effect.gen(function* () {
+        const tasks = yield* run(selectTasks)
+        for (const { id } of tasks) {
+          yield* applyChange(
+            project,
+            { type: "task.released", payload: { task: id, note } },
+            daemon,
+          )
+        }
+        return tasks.map((task) => task.id)
+      })
+
     return ProjectStateStore.of({
       applyChange,
 
@@ -687,19 +705,21 @@ export const ProjectStateStoreSqlite = Layer.effect(
       releaseTasksWithExpiredClaims: (project) =>
         Effect.gen(function* () {
           const now = yield* millis(yield* DateTime.now)
-          const stale = yield* run(
+          return yield* releaseTasks(
+            project,
             sql<{ id: TaskId }>`SELECT id FROM tasks WHERE project_id = ${project}
               AND ${sql.in("status", CLAIMED)} AND lease_until < ${now} ORDER BY id`,
+            "lease expired",
           )
-          for (const { id } of stale) {
-            yield* applyChange(
-              project,
-              { type: "task.released", payload: { task: id, note: "lease expired" } },
-              daemon,
-            )
-          }
-          return stale.map((r) => r.id)
         }),
+
+      releaseTasksOfStoppedDaemon: (project) =>
+        releaseTasks(
+          project,
+          sql<{ id: TaskId }>`SELECT id FROM tasks WHERE project_id = ${project}
+            AND ${sql.in("status", CLAIMED)} ORDER BY id`,
+          "the daemon stopped during the attempt",
+        ),
 
       requirement: (project, id) =>
         requirementRow(project, id).pipe(

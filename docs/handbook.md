@@ -114,7 +114,9 @@ writes nowhere else on your computer. If the folder has other files and no marke
 4. It opens the SQLite file. If the database needs a migration, it copies the file first
    (`agent-os.sqlite.before-<n>`), then migrates.
 5. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
-6. It starts one **project run machine** for each known project (see step 9).
+6. For each known project, it gives back the tasks that a crashed daemon left `claimed` or
+   `running` (`task.released`), and removes the work trees of ended tasks. Then it starts one
+   **project run machine** for the project (see step 9).
 7. It listens for RPC calls on `~/.agent-os/daemon.sock`.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
@@ -359,7 +361,7 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).               |
 | Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.   |
 | What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`. |
-| What if the daemon crashes?          | Claims expire and tasks go back to `planned`. A merged PR is seen at the next round.        |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.   |
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                            |
 | Why did my project pause?            | `agent-os scheduler` shows the reason. Fix it, then `agent-os scheduler resume`.            |
 | How do I see what an agent did?      | `agent-os logs <task>` (add `-a <n>` for an older attempt).                                 |

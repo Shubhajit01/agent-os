@@ -4,7 +4,7 @@ The Core state: plain SQLite tables in one file for all projects, `~/.agent-os/a
 (a `project_id` column on each row). Nothing in the clone.
 
 - `ProjectStateStore`: one service with plain functions: `apply` a change, `transaction`, `claim`,
-  `extendClaim`, `releaseTasksWithExpiredClaims`, and the reads (ready tasks, history). Before a migration the
+  `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, and the reads (ready tasks, history). Before a migration the
   live Layer copies the file; there is no backup service.
 
 - Docs: [docs/state.md](../../../../docs/state.md)
