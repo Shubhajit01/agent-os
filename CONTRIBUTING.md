@@ -48,6 +48,13 @@ Code is grouped by feature. See [docs/folder-layout.md](docs/folder-layout.md): 
 feature, interfaces at its root, live Layers in `live/`, tests next to the code. Lint checks the
 rules.
 
+## Keep the handbook up to date
+
+[docs/handbook.md](docs/handbook.md) tells the flow of Agent OS in plain words, from the user's view.
+A PR that changes a flow must update the handbook in the same PR. A flow change is a new or changed
+command, RPC, step, status, change name, rule that a user sees, or the name of a service or state
+that the handbook names. Also update the KB page of the feature ([docs/README.md](docs/README.md)).
+
 ## Readable code
 
 Code must read on its own. Do not write comments to explain it.

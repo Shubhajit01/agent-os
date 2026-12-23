@@ -8,6 +8,8 @@
   Do not write live Layers without approval. Read docs/overview.md first; plans are in docs/plans.
 - Layout: feature folders; interfaces at the feature root, live Layers in `live/`, tests next to
   the code, other features only through `index.ts`. Read docs/folder-layout.md before adding files.
+- Handbook: a PR that changes a flow (command, RPC, step, status, change name, or a name the
+  handbook uses) must update docs/handbook.md and the feature's KB page in the same PR.
 - Checks: `bun run check` and `bun test` must pass.
 - Lint rules from past lessons: see lint/README.md. Allow an exception only with a `biome-ignore` reason.
 - Commits and PR titles: Conventional Commits, `type(scope): subject`. CI checks them.
