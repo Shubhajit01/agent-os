@@ -11,7 +11,7 @@ The `PullRequestSync` keeps the forge and the Core state in step:
 5. It closes the open PR of a discarded task ([requirements.md](requirements.md), "Change a
    requirement").
 
-Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `execution/live/ReviewMachine.ts`,
+Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `execution/live/ProjectRunMachine.ts`,
 `domain/Review.ts`, `domain/MergeProblems.ts`, and the PR calls of `ForgeApi`.
 
 ## What the user does
@@ -20,9 +20,9 @@ Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `
 | --------------------------------------- | ------------------ | ---------------------------------------------------------------------- |
 | none                                    |                    | PRs open, merge, and dependents start on their own                     |
 | `agent-os tasks`                        | `task.list`        | Each task with its PR number and link, and how many times it went back |
-| `agent-os scheduler status`             | `scheduler.status` | Also the state of the review machine (`review`)                        |
+| `agent-os scheduler status`             | `scheduler.status` | Also the PR side of the project run machine (`review`)                 |
 | `agent-os settings set review.merge …`  | `settings.set`     | `auto` (default) or `manual` (a person merges in the forge)            |
-| `agent-os scheduler pause`              | `scheduler.pause`  | Also pauses the review machine: no PR opens, no merge                  |
+| `agent-os scheduler pause`              | `scheduler.pause`  | No round runs, so no PR opens and nothing merges                       |
 | Forge web UI: "Request changes" on a PR |                    | M5 fails: the task goes back to the agent with the review comments     |
 
 ## Rules
@@ -37,9 +37,9 @@ Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `
 | R7  | Rework rounds                    | `MAX_REWORK_ROUNDS` is 3, counted in `rework_rounds` (not the attempt count). The next need fails the task.                                                                                 |
 | R8  | A person closes the PR           | `task.failed` with the note "PR closed with no merge". The requirement then fails.                                                                                                          |
 | R9  | PR title and body                | The agent gives `pullRequestTitle` in `RunOutcome` (Conventional Commits, checked by the runner). `task.verified` stores the title and the body (summary and criteria with evidence).       |
-| R10 | Where the `PullRequestSync` runs | In the review machine, a child of the project run machine.                                                                                                                                  |
-| R11 | When it runs                     | When the review machine starts, when an attempt ends, and every `review.pollSeconds` (default 30, minimum 5).                                                                               |
-| R12 | Forge errors                     | A `ForgeApiError`: the review machine waits `review.pollSeconds` and tries again. No forge connection or token: the project pauses with the reason.                                         |
+| R10 | Where the `PullRequestSync` runs | In each round of the project run machine, before ready tasks start.                                                                                                                         |
+| R11 | When it runs                     | In each round: at start, on a wake (for example when an attempt ends), and every `review.pollSeconds` (default 30, minimum 5).                                                              |
+| R12 | Forge errors                     | A `ForgeApiError`: the next round tries again. No forge connection or token: the project pauses with the reason.                                                                            |
 | R13 | Proof of a merge                 | The forge's `merged` state and merge commit only.                                                                                                                                           |
 | R14 | Clean up after `done`            | After `task.done`, `TaskWorktrees.deleteTaskBranch` deletes the local branch `agent-os/<task>` and its remote-tracking ref. An error is only logged. The work tree goes after each attempt. |
 
@@ -65,32 +65,19 @@ A human approval is not a check. With `review.merge: manual`, a person merges in
 `UpdatePullRequestBranch` (behind), `WaitForChange` (old head, pending check, open discussion,
 `manual`), else `MergePullRequest`. The `PullRequestSync` only reads the facts and acts.
 
-## Review machine
+## When the PRs are checked
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> CheckingPullRequests
-  CheckingPullRequests --> WaitingForForgeChanges: PullRequestsChecked
-  CheckingPullRequests --> CheckingPullRequests: CheckPullRequestsNow
-  WaitingForForgeChanges --> CheckingPullRequests: CheckPullRequestsNow, NextCheckIsDue
-  CheckingPullRequests --> ForgeUnreachable: ForgeFailed
-  ForgeUnreachable --> CheckingPullRequests: CheckPullRequestsNow, NextCheckIsDue
-  CheckingPullRequests --> Paused: Pause, ForgeAccessLost
-  WaitingForForgeChanges --> Paused: Pause
-  ForgeUnreachable --> Paused: Pause
-  Paused --> CheckingPullRequests: Resume
-```
+There is no machine of its own for the review. Each round of the project run machine
+([execution.md](execution.md#state-machine)) runs `syncPullRequests(project)` first, then starts
+ready tasks. So tasks that a merge makes ready start in the same round.
 
-- In `CheckingPullRequests` it runs `syncPullRequests(project)` once. The round reads
-  `review.pollSeconds` and puts it in `PullRequestsChecked` (or `ForgeFailed`).
-- `WaitingForForgeChanges` and `ForgeUnreachable` have a timeout of that many seconds. It sends
-  `NextCheckIsDue`. Leaving the state stops it.
-- The project run machine starts the review machine as a child when it starts. It sends
-  `CheckPullRequestsNow` when an attempt ends, and `Pause` and `Resume` with its own.
-- The child tells the parent `TasksChanged` (the parent wakes and starts ready tasks) and
-  `ForgeAccessLost` (the parent pauses the project with the reason).
-- `scheduler.status` gives the state as `ReviewStatus`.
+- A `ForgeApiError` is logged; the round still starts ready tasks, and the next round tries again.
+  `scheduler.status` shows it as `ForgeUnreachable`.
+- No forge connection or token (`ForgeNotConnected`, `ForgeConnectionStoreError`): the round starts
+  no task and the project pauses with the reason.
+- `scheduler.status` gives the state of the project run machine as `ReviewStatus`:
+  `CheckingPullRequests` during a round, `WaitingForForgeChanges` or `ForgeUnreachable` between
+  rounds, `Paused`.
 
 ## One step for each task
 
@@ -135,7 +122,7 @@ agent merges the base branch with the message `chore: merge <base>`. The reasons
 | After the merge, before `task.done`             | Merged PR, `in_review` | The next check sees `merged` and applies `task.done`                               |
 | A person merges while the daemon is off         | Merged PR              | The first round at start-up applies `task.done`                                    |
 | After the rebase call, before CI finishes       | New head, M3 pending   | M3 waits for the checks of the new head                                            |
-| Forge down                                      | Verified tasks wait    | Agents keep running; the review machine tries again later                          |
+| Forge down                                      | Verified tasks wait    | Agents keep running; the next round tries again                                    |
 | A merge lands just after the task was discarded | Merged PR, `discarded` | The code is on `main`; the task stays `discarded`, and only `pr.closed` is applied |
 | The task is discarded while its PR opens        | Open PR, no link       | The link is refused in its transaction; the PR closes in the same round            |
 | After the PR, before `pr.linked`, then discard  | Open PR, `discarded`   | Known limit: nothing links the PR, so a person closes it                           |

@@ -23,8 +23,8 @@ export interface PullRequestSyncReport {
 
 /**
  * Brings the Core state and the forge in line, driven by task status (no outbox).
- * docs/review.md. The review machine, a child of the project run machine, calls
- * it at start-up, on `task.verified` and every `review.pollSeconds`.
+ * docs/review.md. Each round of the scheduler's project run machine calls it first, then starts
+ * ready tasks: at start-up, on a wake and every `review.pollSeconds`.
  * - A task `verified`: find a PR on its branch `agent-os/<task>`, open one only if there is
  *   none, then apply `pr.linked`. So a crash never makes a second PR (invariant 9).
  * - A task `in_review`: read its `PullRequestFacts`. Merged: `task.done`. Closed: `task.failed`.
@@ -32,7 +32,7 @@ export interface PullRequestSyncReport {
  *   branch, send the task back to the agent, or wait.
  * - A task `discarded` with a PR not closed yet (slice 8): close the PR with a comment if it is
  *   still open, delete the local branch, and apply `pr.closed`.
- * The review machine does not call it while the project is paused.
+ * No round runs while the project is paused.
  */
 export class PullRequestSync extends Context.Service<
   PullRequestSync,

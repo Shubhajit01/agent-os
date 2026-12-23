@@ -3,10 +3,11 @@ import { Context, type Effect } from "effect"
 
 /**
  * Runs ready tasks with no command from the user (docs/execution.md, D1). The live
- * Layer starts one project run machine per project with the daemon. To start ready tasks it runs
+ * Layer starts one project run machine (XState) per project with the daemon. Each round checks
+ * the PRs (`PullRequestSync`), then, to start ready tasks, it runs
  * `releaseTasksWithExpiredClaims`, `readyTasks` (R1 to R5), and `claim` while fewer than `execution.parallel`
  * attempts run on this device, then a `TaskRunner` attempt per claim. After an attempt it applies
- * the final change (D7). It starts ready tasks on `wake` and every 30 s.
+ * the final change (D7). It runs a round on `wake` and every `review.pollSeconds`.
  */
 export class Scheduler extends Context.Service<
   Scheduler,

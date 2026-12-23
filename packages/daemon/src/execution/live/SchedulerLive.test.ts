@@ -14,7 +14,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Deferred, Effect, Exit, Layer } from "effect"
 import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
-import { ForgeNotConnected } from "../../forge/index.ts"
+import { ForgeApiError, ForgeNotConnected } from "../../forge/index.ts"
 import { GitError } from "../../git/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
@@ -92,6 +92,8 @@ const run = <A, E>(
     readonly tasks?: number
     readonly parallel?: number
     readonly claimsOnItsOwn?: boolean
+    /** The fake PR check of each round; with none, rounds check no PR. */
+    readonly syncPullRequests?: PullRequestSync["Service"]["syncPullRequestsOfProject"]
   } = {},
 ) =>
   Effect.runPromise(
@@ -105,16 +107,18 @@ const run = <A, E>(
       )
       const layer = makeSchedulerLive({
         claimsOnItsOwn: options.claimsOnItsOwn ?? false,
-        checksPullRequestsOnItsOwn: false,
-        interval: "1 hour",
+        checksPullRequestsOnItsOwn: options.syncPullRequests !== undefined,
       }).pipe(
         Layer.provide([
           runner.layer,
-          Layer.succeed(PullRequestSync, { syncPullRequestsOfProject: () => Effect.die("unused") }),
+          Layer.succeed(PullRequestSync, {
+            syncPullRequestsOfProject: options.syncPullRequests ?? (() => Effect.die("unused")),
+          }),
           Layer.succeed(Settings, {
             get: Effect.succeed({
               ...DEFAULT_SETTINGS,
               "execution.parallel": options.parallel ?? 2,
+              "review.pollSeconds": 3600,
             }),
             set: () => Effect.die("unused"),
           }),
@@ -348,6 +352,54 @@ describe("SchedulerLive", () => {
       { parallel: 1, tasks: 1, claimsOnItsOwn: true },
     )
     expect(result).toEqual([T(1)])
+  })
+
+  test("on its own: a round checks the PRs, then starts ready tasks even if the forge did not answer", async () => {
+    const seen: Array<string> = []
+    const result = await run(
+      ({ scheduler, started }) =>
+        Effect.gen(function* () {
+          yield* scheduler.wake(P)
+          yield* Effect.sleep("50 millis")
+          return { started: [...started], status: yield* scheduler.status(P) }
+        }),
+      {
+        tasks: 1,
+        claimsOnItsOwn: true,
+        syncPullRequests: () =>
+          Effect.suspend(() => {
+            seen.push("check PRs")
+            return Effect.fail(
+              new ForgeApiError({ operation: "list", reason: "timeout", retryable: true }),
+            )
+          }),
+      },
+    )
+    expect(seen.length).toBeGreaterThanOrEqual(1)
+    expect(result.started).toEqual([T(1)])
+    expect(result.status.review).toEqual({
+      _tag: "ForgeUnreachable",
+      reason: expect.stringContaining("timeout"),
+      secondsToNextTry: 3600,
+    })
+  })
+
+  test("on its own: a lost forge access pauses the project and starts no task", async () => {
+    const result = await run(
+      ({ scheduler, started }) =>
+        Effect.gen(function* () {
+          yield* scheduler.wake(P)
+          yield* Effect.sleep("50 millis")
+          return { started: [...started], status: yield* scheduler.status(P) }
+        }),
+      {
+        tasks: 1,
+        claimsOnItsOwn: true,
+        syncPullRequests: () => Effect.fail(new ForgeNotConnected()),
+      },
+    )
+    expect(result.started).toEqual([])
+    expect(result.status).toMatchObject({ paused: true, review: { _tag: "Paused" } })
   })
 
   test("reasonOf: the tag, and the text when there is one", () => {

@@ -14,8 +14,8 @@
     "@effect/platform-bun": "4.2.1",
     "@effect/sql-sqlite-bun": "4.2.1",
     "effect": "4.2.1",
-    "effect-machine": "0.32.2",
     "ulid": "^3.0.2",
+    "xstate": "5.33.5",
     "zod": "^4"
   }
 }
