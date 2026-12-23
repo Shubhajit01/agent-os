@@ -81,7 +81,7 @@ const run = <A, E>(
   options: { readonly noAgent?: boolean; readonly hooks?: Hooks } = {},
 ) => {
   const answers = Array.isArray(answer) ? [...answer] : [answer as Answer]
-  const calls: Array<Parameters<Planner["Service"]["plan"]>[0]> = []
+  const calls: Array<Parameters<Planner["Service"]["askAgentForTasks"]>[0]> = []
   return body.pipe(
     Effect.provide(
       PlanningLive.pipe(
@@ -89,7 +89,7 @@ const run = <A, E>(
         Layer.provideMerge(ProjectStateStoreSqlite),
         Layer.provide([
           Layer.succeed(Planner, {
-            plan: (input) =>
+            askAgentForTasks: (input) =>
               Effect.gen(function* () {
                 calls.push(input)
                 const during = options.hooks?.duringPlan
@@ -135,7 +135,7 @@ const run = <A, E>(
 const requirement = (lock = true, id: RequirementId = R) =>
   Effect.gen(function* () {
     const s = yield* ProjectStateStore
-    yield* s.apply(
+    yield* s.applyChange(
       P,
       {
         type: "requirement.created",
@@ -144,7 +144,7 @@ const requirement = (lock = true, id: RequirementId = R) =>
       me,
     )
     if (!lock) return
-    yield* s.apply(
+    yield* s.applyChange(
       P,
       {
         type: "requirement.shaped",
@@ -155,7 +155,7 @@ const requirement = (lock = true, id: RequirementId = R) =>
       },
       me,
     )
-    yield* s.apply(P, { type: "requirement.locked", payload: { requirement: id } }, me)
+    yield* s.applyChange(P, { type: "requirement.locked", payload: { requirement: id } }, me)
   })
 
 describe("PlanningLive", () => {
@@ -166,7 +166,7 @@ describe("PlanningLive", () => {
       Effect.gen(function* () {
         yield* requirement()
         const p = yield* Planning
-        const tasks = yield* p.plan(P, R)
+        const tasks = yield* p.planRequirement(P, R)
         const s = yield* ProjectStateStore
         return {
           tasks,
@@ -204,7 +204,7 @@ describe("PlanningLive", () => {
       Effect.gen(function* () {
         const p = yield* Planning
         yield* requirement(false)
-        const draft = yield* Effect.flip(p.plan(P, R))
+        const draft = yield* Effect.flip(p.planRequirement(P, R))
         return { draft }
       }),
     )
@@ -216,8 +216,8 @@ describe("PlanningLive", () => {
       Effect.gen(function* () {
         const p = yield* Planning
         yield* requirement()
-        yield* p.plan(P, R)
-        return yield* Effect.flip(p.plan(P, R))
+        yield* p.planRequirement(P, R)
+        return yield* Effect.flip(p.planRequirement(P, R))
       }),
     )
     expect(again.result).toMatchObject({ _tag: "RequirementNotLocked", status: "planned" })
@@ -230,20 +230,20 @@ describe("PlanningLive", () => {
       run(
         { tasks: [task("t1")] },
         Effect.gen(function* () {
-          return yield* Effect.flip((yield* Planning).plan(unknown, R))
+          return yield* Effect.flip((yield* Planning).planRequirement(unknown, R))
         }),
       ),
       run(
         { tasks: [task("t1")] },
         Effect.gen(function* () {
-          return yield* Effect.flip((yield* Planning).plan(P, R))
+          return yield* Effect.flip((yield* Planning).planRequirement(P, R))
         }),
       ),
       run(
         { tasks: [task("t1")] },
         Effect.gen(function* () {
           yield* requirement()
-          return yield* Effect.flip((yield* Planning).plan(P, R))
+          return yield* Effect.flip((yield* Planning).planRequirement(P, R))
         }),
         { noAgent: true },
       ),
@@ -251,7 +251,7 @@ describe("PlanningLive", () => {
         new InvalidPlan({ reason: "cycle between t1, t2" }),
         Effect.gen(function* () {
           yield* requirement()
-          return yield* Effect.flip((yield* Planning).plan(P, R))
+          return yield* Effect.flip((yield* Planning).planRequirement(P, R))
         }),
       ),
     ])
@@ -273,7 +273,7 @@ describe("PlanningLive", () => {
         const s = yield* ProjectStateStore
         yield* requirement(true, R2)
         yield* requirement(true, R3)
-        yield* s.apply(
+        yield* s.applyChange(
           P,
           {
             type: "task.planned",
@@ -293,7 +293,7 @@ describe("PlanningLive", () => {
           me,
         )
         yield* requirement()
-        return yield* (yield* Planning).plan(P, R)
+        return yield* (yield* Planning).planRequirement(P, R)
       }),
     )
     expect(result[0]?.dependsOn).toEqual([O])
@@ -313,7 +313,7 @@ const WAITING = `tsk_${ulid(8)}` as TaskId
 const plannedTask = (id: TaskId, requirementId: RequirementId, key: string, needs: Array<string>) =>
   Effect.gen(function* () {
     const s = yield* ProjectStateStore
-    yield* s.apply(
+    yield* s.applyChange(
       P,
       {
         type: "task.planned",
@@ -334,7 +334,7 @@ const lockedChangeOf = (old: RequirementId) =>
     const s = yield* ProjectStateStore
     const changes = yield* ChangeManager
     const change = yield* changes.startChange(P, old, "Login by link" as RequirementText)
-    yield* s.apply(
+    yield* s.applyChange(
       P,
       {
         type: "requirement.shaped",
@@ -347,7 +347,11 @@ const lockedChangeOf = (old: RequirementId) =>
     )
     yield* s.transaction(
       Effect.gen(function* () {
-        yield* s.apply(P, { type: "requirement.locked", payload: { requirement: change.id } }, me)
+        yield* s.applyChange(
+          P,
+          { type: "requirement.locked", payload: { requirement: change.id } },
+          me,
+        )
         yield* changes.discardWorkOfReplacedRequirement(P, yield* s.requirement(P, change.id))
       }),
     )
@@ -361,7 +365,7 @@ const oldRequirementWithAWaitingTask = Effect.gen(function* () {
   yield* requirement(true, WAITING_REQUIREMENT)
   yield* plannedTask(OLD_AUTH, OLD, "auth", [])
   yield* plannedTask(WAITING, WAITING_REQUIREMENT, "billing", ["auth"])
-  yield* s.apply(P, { type: "task.edge.added", payload: { from: WAITING, to: OLD_AUTH } }, me)
+  yield* s.applyChange(P, { type: "task.edge.added", payload: { from: WAITING, to: OLD_AUTH } }, me)
 })
 
 /** A change of OLD is locked: OLD_AUTH is discarded. Returns the change. */
@@ -374,7 +378,7 @@ const endTask = (id: TaskId, how: "done" | "failed") =>
   Effect.gen(function* () {
     const s = yield* ProjectStateStore
     yield* s.claim(P, id, "10 minutes")
-    yield* s.apply(
+    yield* s.applyChange(
       P,
       how === "done"
         ? { type: "task.done", payload: { task: id, result: { kind: "no-change", note: "" } } }
@@ -390,7 +394,7 @@ describe("PlanningLive: a replacement (slice 8)", () => {
       Effect.gen(function* () {
         const s = yield* ProjectStateStore
         const change = yield* lockedChangeOfOldWithAWaitingTask
-        const planned = yield* (yield* Planning).plan(P, change)
+        const planned = yield* (yield* Planning).planRequirement(P, change)
         return { planned, waiting: yield* s.task(P, WAITING) }
       }),
     )
@@ -409,7 +413,7 @@ describe("PlanningLive: a replacement (slice 8)", () => {
       Effect.gen(function* () {
         const s = yield* ProjectStateStore
         const change = yield* lockedChangeOfOldWithAWaitingTask
-        const error = yield* Effect.flip((yield* Planning).plan(P, change))
+        const error = yield* Effect.flip((yield* Planning).planRequirement(P, change))
         return {
           error,
           waiting: yield* s.task(P, WAITING),
@@ -438,15 +442,15 @@ describe("PlanningLive: one plan per project at a time", () => {
           Deferred.succeed(started, undefined),
           Deferred.await(finish),
         )
-        const first = yield* Effect.forkChild(p.plan(P, R))
+        const first = yield* Effect.forkChild(p.planRequirement(P, R))
         yield* Deferred.await(started)
-        const second = yield* Effect.flip(p.plan(P, R))
+        const second = yield* Effect.flip(p.planRequirement(P, R))
         yield* requirement(true, R2)
-        const otherRequirement = yield* Effect.flip(p.plan(P, R2))
+        const otherRequirement = yield* Effect.flip(p.planRequirement(P, R2))
         yield* Deferred.succeed(finish, undefined)
         const planned = yield* Fiber.join(first)
         delete hooks.duringPlan
-        const third = yield* Effect.flip(p.plan(P, R))
+        const third = yield* Effect.flip(p.planRequirement(P, R))
         return {
           second,
           otherRequirement,
@@ -471,8 +475,8 @@ describe("PlanningLive: one plan per project at a time", () => {
       Effect.gen(function* () {
         yield* requirement()
         const p = yield* Planning
-        const first = yield* Effect.flip(p.plan(P, R))
-        const second = yield* p.plan(P, R)
+        const first = yield* Effect.flip(p.planRequirement(P, R))
+        const second = yield* p.planRequirement(P, R)
         return { first, second: second.length }
       }),
     )
@@ -489,11 +493,11 @@ describe("PlanningLive: one plan per project at a time", () => {
         const p = yield* Planning
         const started = yield* Deferred.make<void>()
         hooks.duringPlan = Effect.andThen(Deferred.succeed(started, undefined), Effect.never)
-        const first = yield* Effect.forkChild(p.plan(P, R))
+        const first = yield* Effect.forkChild(p.planRequirement(P, R))
         yield* Deferred.await(started)
         yield* Fiber.interrupt(first)
         delete hooks.duringPlan
-        const again = yield* p.plan(P, R)
+        const again = yield* p.planRequirement(P, R)
         return { again: again.length }
       }),
       { hooks },
@@ -509,7 +513,7 @@ describe("PlanningLive: one plan per project at a time", () => {
         yield* requirement()
         const s = yield* ProjectStateStore
         const other = `tsk_${ulid(8)}` as TaskId
-        hooks.duringPlan = s.apply(
+        hooks.duringPlan = s.applyChange(
           P,
           {
             type: "task.planned",
@@ -522,7 +526,7 @@ describe("PlanningLive: one plan per project at a time", () => {
           },
           me,
         )
-        const error = yield* Effect.flip((yield* Planning).plan(P, R))
+        const error = yield* Effect.flip((yield* Planning).planRequirement(P, R))
         return { error, tasks: (yield* s.tasks(P)).map((t) => t.id), other }
       }),
       { hooks },
@@ -541,7 +545,7 @@ describe("PlanningLive: one plan per project at a time", () => {
         yield* requirement()
         const s = yield* ProjectStateStore
         const other = `tsk_${ulid(8)}` as TaskId
-        hooks.duringPlan = s.apply(
+        hooks.duringPlan = s.applyChange(
           P,
           {
             type: "task.planned",
@@ -554,7 +558,7 @@ describe("PlanningLive: one plan per project at a time", () => {
           },
           me,
         )
-        const error = yield* Effect.flip((yield* Planning).plan(P, R))
+        const error = yield* Effect.flip((yield* Planning).planRequirement(P, R))
         return {
           error,
           tasks: (yield* s.tasks(P)).map((t) => t.id),
@@ -579,7 +583,7 @@ describe("PlanningLive: a change of a change, a failed provider, an old path (sl
         const s = yield* ProjectStateStore
         const firstChange = yield* lockedChangeOfOldWithAWaitingTask
         const secondChange = yield* lockedChangeOf(firstChange)
-        const planned = yield* (yield* Planning).plan(P, secondChange)
+        const planned = yield* (yield* Planning).planRequirement(P, secondChange)
         return { planned, waiting: yield* s.task(P, WAITING) }
       }),
     )
@@ -596,7 +600,7 @@ describe("PlanningLive: a change of a change, a failed provider, an old path (sl
         const s = yield* ProjectStateStore
         const firstChange = yield* lockedChangeOfOldWithAWaitingTask
         const secondChange = yield* lockedChangeOf(firstChange)
-        const error = yield* Effect.flip((yield* Planning).plan(P, secondChange))
+        const error = yield* Effect.flip((yield* Planning).planRequirement(P, secondChange))
         return { error, waiting: yield* s.task(P, WAITING) }
       }),
     )
@@ -629,7 +633,7 @@ describe("PlanningLive: a change of a change, a failed provider, an old path (sl
         yield* oldRequirementWithAWaitingTask
         yield* endTask(OLD_AUTH, "failed")
         const change = yield* lockedChangeOf(OLD)
-        const [newAuth] = yield* (yield* Planning).plan(P, change)
+        const [newAuth] = yield* (yield* Planning).planRequirement(P, change)
         if (newAuth === undefined) throw new Error("one task")
         yield* endTask(newAuth.id, "done")
         return {
@@ -664,10 +668,10 @@ describe("PlanningLive: a change of a change, a failed provider, an old path (sl
           [OLD_ZETA, WAITING],
           [NEEDS_ZETA, OLD_ZETA],
         ] as const) {
-          yield* s.apply(P, { type: "task.edge.added", payload: { from, to } }, me)
+          yield* s.applyChange(P, { type: "task.edge.added", payload: { from, to } }, me)
         }
         const change = yield* lockedChangeOf(OLD)
-        const planned = yield* (yield* Planning).plan(P, change)
+        const planned = yield* (yield* Planning).planRequirement(P, change)
         return {
           planned: planned.map((t) => t.spec.title),
           waitingFor: (yield* s.task(P, WAITING)).dependsOn.length,

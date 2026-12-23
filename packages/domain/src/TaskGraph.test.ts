@@ -2,18 +2,18 @@ import { describe, expect, test } from "bun:test"
 import { Result, Schema } from "effect"
 import fc from "fast-check"
 import {
-  admitReady,
   type Contract,
-  conflictOf,
-  derive,
+  conflictReasonBetween,
+  deriveDependenciesAndConflicts,
+  dropEdgesImpliedByLongerPaths,
+  groupTasksIntoWaves,
   isAppendFile,
-  type OpenNode,
+  keepReadyTasksWithNoConflict,
   type PlanNode,
   pathsOverlap,
   RepoPath,
-  reduce,
   type TaskSpec,
-  waves,
+  type UnfinishedTask,
 } from "./index.ts"
 
 interface Facts {
@@ -35,13 +35,13 @@ const spec = (f: Facts): TaskSpec => ({
   writes: (f.writes ?? []) as ReadonlyArray<RepoPath>,
 })
 const node = (key: string, f: Facts): PlanNode => ({ key, spec: spec(f) })
-const open = (key: string, f: Facts, dependsOn: ReadonlyArray<string> = []): OpenNode => ({
+const open = (key: string, f: Facts, dependsOn: ReadonlyArray<string> = []): UnfinishedTask => ({
   key,
   spec: spec(f),
   dependsOn,
 })
 
-const ok = (r: ReturnType<typeof derive>) => {
+const ok = (r: ReturnType<typeof deriveDependenciesAndConflicts>) => {
   if (Result.isFailure(r)) throw new Error(r.failure.reason)
   return r.success
 }
@@ -51,7 +51,7 @@ const toProvideAgain = (contract: string, neededBy: ReadonlyArray<string>) => ({
   neededBy,
 })
 
-const reason = (r: ReturnType<typeof derive>) =>
+const reason = (r: ReturnType<typeof deriveDependenciesAndConflicts>) =>
   Result.isFailure(r) ? r.failure.reason : "no error"
 
 describe("RepoPath and append files", () => {
@@ -121,7 +121,7 @@ describe("TaskGraph.derive: the worked example (docs/planning.md, Example)", () 
   ]
 
   test("edges with reasons, one across requirements; one conflict; the reduction", () => {
-    const graph = ok(derive({ plan, open: openWork }))
+    const graph = ok(deriveDependenciesAndConflicts({ plan, open: openWork }))
     expect(graph.edges.map((e) => `${e.from}->${e.to} ${e.contract}`).sort()).toEqual([
       "b2->b1 schema:TaskEvent",
       "b3->a3 rpc:task.logs",
@@ -132,8 +132,10 @@ describe("TaskGraph.derive: the worked example (docs/planning.md, Example)", () 
     expect(graph.conflicts).toEqual([
       { a: "b2", b: "a3", reason: "both write packages/protocol/src/TaskRpcs.ts" },
     ])
-    expect(reduce(graph.edges).map((e) => `${e.from}->${e.to}`)).not.toContain("b4->b2")
-    expect(waves(["b1", "b2", "b3", "b4", "b5"], graph.edges)).toEqual([
+    expect(
+      dropEdgesImpliedByLongerPaths(graph.edges).map((e) => `${e.from}->${e.to}`),
+    ).not.toContain("b4->b2")
+    expect(groupTasksIntoWaves(["b1", "b2", "b3", "b4", "b5"], graph.edges)).toEqual([
       ["b1", "b5"],
       ["b2"],
       ["b3"],
@@ -144,7 +146,7 @@ describe("TaskGraph.derive: the worked example (docs/planning.md, Example)", () 
 
 describe("TaskGraph.derive: the rules", () => {
   const w = (p: string) => ({ writes: [p] })
-  const cases: Array<[string, ReadonlyArray<PlanNode>, ReadonlyArray<OpenNode>, string]> = [
+  const cases: Array<[string, ReadonlyArray<PlanNode>, ReadonlyArray<UnfinishedTask>, string]> = [
     ["V6 none", [], [], "no tasks"],
     ["V6 too many", Array.from({ length: 31 }, (_, i) => node(`t${i}`, w("a"))), [], "31 tasks"],
     ["key", [node("t1", w("a")), node("t1", w("b"))], [], "duplicate key t1"],
@@ -192,12 +194,12 @@ describe("TaskGraph.derive: the rules", () => {
   ]
   for (const [name, plan, openWork, expected] of cases) {
     test(name, () => {
-      expect(reason(derive({ plan, open: openWork }))).toContain(expected)
+      expect(reason(deriveDependenciesAndConflicts({ plan, open: openWork }))).toContain(expected)
     })
   }
 
   test("V8: the plan must provide each contract that a waiting task needs again", () => {
-    const result = derive({
+    const result = deriveDependenciesAndConflicts({
       plan: [node("t1", w("a"))],
       open: [open("o1", { needs: ["rpc:auth"], ...w("b") })],
       contractsToProvideAgain: [toProvideAgain("rpc:auth", ["o1"])],
@@ -208,7 +210,7 @@ describe("TaskGraph.derive: the rules", () => {
   })
 
   test("V8: the waiting task gets an edge to the new provider; a cycle through it is refused", () => {
-    const provided = derive({
+    const provided = deriveDependenciesAndConflicts({
       plan: [node("t1", { provides: ["rpc:auth"], ...w("a") })],
       open: [open("o1", { needs: ["rpc:auth"], ...w("b") })],
       contractsToProvideAgain: [toProvideAgain("rpc:auth", ["o1"])],
@@ -216,7 +218,7 @@ describe("TaskGraph.derive: the rules", () => {
     expect(Result.getOrThrow(provided).edgesFromWaitingTasks).toEqual([
       { from: "o1", to: "t1", contract: "rpc:auth" as Contract },
     ])
-    const cycle = derive({
+    const cycle = deriveDependenciesAndConflicts({
       plan: [node("t1", { provides: ["rpc:auth"], needs: ["rpc:billing"], ...w("a") })],
       open: [open("o1", { provides: ["rpc:billing"], needs: ["rpc:auth"], ...w("b") })],
       contractsToProvideAgain: [toProvideAgain("rpc:auth", ["o1"])],
@@ -227,11 +229,17 @@ describe("TaskGraph.derive: the rules", () => {
   test("V7: a folder on main must be 3 levels deep", () => {
     const existing = new Set(["src/", "packages/daemon/src/"])
     expect(
-      reason(derive({ plan: [node("t1", w("src/"))], open: [], existingFolders: existing })),
+      reason(
+        deriveDependenciesAndConflicts({
+          plan: [node("t1", w("src/"))],
+          open: [],
+          existingFolders: existing,
+        }),
+      ),
     ).toContain("at least 3 levels deep")
     expect(
       Result.isSuccess(
-        derive({
+        deriveDependenciesAndConflicts({
           plan: [node("t1", w("packages/daemon/src/"))],
           open: [],
           existingFolders: existing,
@@ -240,20 +248,29 @@ describe("TaskGraph.derive: the rules", () => {
     ).toBe(true)
     expect(
       Result.isSuccess(
-        derive({ plan: [node("t1", w("new/"))], open: [], existingFolders: existing }),
+        deriveDependenciesAndConflicts({
+          plan: [node("t1", w("new/"))],
+          open: [],
+          existingFolders: existing,
+        }),
       ),
     ).toBe(true)
   })
 
   test("a step: contract makes an empty footprint valid", () => {
     expect(
-      Result.isSuccess(derive({ plan: [node("t1", { provides: ["step:migrate"] })], open: [] })),
+      Result.isSuccess(
+        deriveDependenciesAndConflicts({
+          plan: [node("t1", { provides: ["step:migrate"] })],
+          open: [],
+        }),
+      ),
     ).toBe(true)
   })
 
   test("conflicts: alters a contract that another uses; ordered tasks never conflict", () => {
     const graph = ok(
-      derive({
+      deriveDependenciesAndConflicts({
         plan: [
           node("t1", { alters: ["service:Git"], writes: ["a.ts"] }),
           node("t2", { uses: ["service:Git"], writes: ["b.ts"] }),
@@ -284,14 +301,14 @@ describe("TaskGraph: properties", () => {
   test("a valid result: acyclic, every edge has a reason, conflicts are unordered pairs", () => {
     fc.assert(
       fc.property(plans, (plan) => {
-        const r = derive({ plan, open: [] })
+        const r = deriveDependenciesAndConflicts({ plan, open: [] })
         if (Result.isFailure(r)) return
         const byKey = new Map(plan.map((t) => [t.key, t.spec]))
         for (const e of r.success.edges) {
           expect(byKey.get(e.to)?.provides).toContain(e.contract)
           expect(byKey.get(e.from)?.needs).toContain(e.contract)
         }
-        const layers = waves(
+        const layers = groupTasksIntoWaves(
           plan.map((t) => t.key),
           r.success.edges,
         )
@@ -311,7 +328,7 @@ describe("TaskGraph: properties", () => {
     fc.assert(
       fc.property(plans, fc.uniqueArray(contract, { maxLength: 3 }), (plan, needed) => {
         const waiting = open("o1", { needs: needed, writes: ["waiting/"] })
-        const r = derive({
+        const r = deriveDependenciesAndConflicts({
           plan,
           open: [waiting],
           contractsToProvideAgain: needed.map((c) => toProvideAgain(c, ["o1"])),
@@ -332,7 +349,7 @@ describe("TaskGraph: properties", () => {
   test("the reduction keeps the same order (transitive closure)", () => {
     fc.assert(
       fc.property(plans, (plan) => {
-        const r = derive({ plan, open: [] })
+        const r = deriveDependenciesAndConflicts({ plan, open: [] })
         if (Result.isFailure(r)) return
         const closure = (edges: ReadonlyArray<{ from: string; to: string }>) => {
           const next = new Map<string, Array<string>>()
@@ -348,7 +365,9 @@ describe("TaskGraph: properties", () => {
           }
           return [...out].sort()
         }
-        expect(closure(reduce(r.success.edges))).toEqual(closure(r.success.edges))
+        expect(closure(dropEdgesImpliedByLongerPaths(r.success.edges))).toEqual(
+          closure(r.success.edges),
+        )
       }),
     )
   })
@@ -356,37 +375,37 @@ describe("TaskGraph: properties", () => {
   test("a conflict is symmetric", () => {
     fc.assert(
       fc.property(facts, facts, (a, b) => {
-        expect(conflictOf(spec(a), spec(b)) === undefined).toBe(
-          conflictOf(spec(b), spec(a)) === undefined,
+        expect(conflictReasonBetween(spec(a), spec(b)) === undefined).toBe(
+          conflictReasonBetween(spec(b), spec(a)) === undefined,
         )
       }),
     )
   })
 })
 
-describe("TaskGraph.admitReady (R4, R5)", () => {
+describe("TaskGraph.keepReadyTasksWithNoConflict (R4, R5)", () => {
   const a = { id: "a", spec: spec({ writes: ["src/a/"] }) }
   const b = { id: "b", spec: spec({ writes: ["src/a/x.ts"] }) }
   const c = { id: "c", spec: spec({ writes: ["src/c.ts"] }) }
   const d = { id: "d", spec: spec({ writes: ["src/index.ts"] }) }
 
   test("R4: a task in flight holds the tasks that conflict with it", () => {
-    expect(admitReady([b, c], [a]).map((t) => t.id)).toEqual(["c"])
+    expect(keepReadyTasksWithNoConflict([b, c], [a]).map((t) => t.id)).toEqual(["c"])
   })
 
   test("R5: the older of two conflicting candidates goes first", () => {
-    expect(admitReady([a, b, c], []).map((t) => t.id)).toEqual(["a", "c"])
+    expect(keepReadyTasksWithNoConflict([a, b, c], []).map((t) => t.id)).toEqual(["a", "c"])
   })
 
   test("R5: an older candidate held by R4 still holds a younger one", () => {
     const flight = { spec: spec({ writes: ["src/a/y.ts"] }) }
-    expect(admitReady([a, b, c], [flight]).map((t) => t.id)).toEqual(["c"])
+    expect(keepReadyTasksWithNoConflict([a, b, c], [flight]).map((t) => t.id)).toEqual(["c"])
   })
 
   test("append files and contracts: alters holds a user, append files hold nothing", () => {
     const user = { id: "u", spec: spec({ uses: ["service:Git"], writes: ["src/u.ts"] }) }
     const alter = { spec: spec({ alters: ["service:Git"], writes: ["src/g.ts", "src/index.ts"] }) }
-    expect(admitReady([user, d], [alter]).map((t) => t.id)).toEqual(["d"])
+    expect(keepReadyTasksWithNoConflict([user, d], [alter]).map((t) => t.id)).toEqual(["d"])
   })
 
   const path = fc.constantFrom("a.ts", "b.ts", "c/", "c/d.ts", "src/index.ts", "e/f/")
@@ -401,12 +420,15 @@ describe("TaskGraph.admitReady (R4, R5)", () => {
   test("properties: no two admitted tasks conflict, none conflicts in flight, the first free one runs", () => {
     fc.assert(
       fc.property(fc.array(task, { maxLength: 8 }), fc.array(task, { maxLength: 3 }), (cs, fl) => {
-        const out = admitReady(cs, fl)
+        const out = keepReadyTasksWithNoConflict(cs, fl)
         for (const [i, t] of out.entries()) {
-          for (const f of fl) expect(conflictOf(f.spec, t.spec)).toBeUndefined()
-          for (const o of out.slice(i + 1)) expect(conflictOf(o.spec, t.spec)).toBeUndefined()
+          for (const f of fl) expect(conflictReasonBetween(f.spec, t.spec)).toBeUndefined()
+          for (const o of out.slice(i + 1))
+            expect(conflictReasonBetween(o.spec, t.spec)).toBeUndefined()
         }
-        const first = cs.find((t) => fl.every((f) => conflictOf(f.spec, t.spec) === undefined))
+        const first = cs.find((t) =>
+          fl.every((f) => conflictReasonBetween(f.spec, t.spec) === undefined),
+        )
         if (first === cs[0] && first !== undefined) expect(out[0]).toBe(first)
       }),
     )

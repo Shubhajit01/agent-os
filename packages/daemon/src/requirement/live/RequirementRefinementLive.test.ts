@@ -173,7 +173,7 @@ const plannedRequirement = (f: RequirementRefinement["Service"]) =>
     const id = yield* draft
     yield* f.chat(P, id, msg("Magic link"))
     yield* f.lock(P, id)
-    yield* state.apply(
+    yield* state.applyChange(
       P,
       {
         type: "task.planned",

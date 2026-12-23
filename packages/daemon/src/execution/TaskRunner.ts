@@ -9,11 +9,11 @@ import type {
 import type { ForgeAccessError } from "../forge/index.ts"
 import type { GitError } from "../git/index.ts"
 import type { ChangeError } from "../state/index.ts"
-import type { WorkspaceError } from "./Workspaces.ts"
+import type { TaskWorktreeError } from "./TaskWorktrees.ts"
 
 /** Why an attempt did not run to its end. The `Scheduler` releases the task (D7). */
 export type AttemptError =
-  | WorkspaceError
+  | TaskWorktreeError
   | ForgeAccessError
   | GitError
   | AgentNotFound
@@ -50,7 +50,7 @@ export type AttemptOutcome =
 export class TaskRunner extends Context.Service<
   TaskRunner,
   {
-    readonly run: (
+    readonly runAttempt: (
       project: ProjectId,
       /** A task claimed by this device. */
       task: Task,

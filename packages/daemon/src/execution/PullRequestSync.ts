@@ -3,13 +3,13 @@ import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
 
-/** What one `reconcile` did, for the log and the tests. */
-export interface ReconcileReport {
+/** What one `syncPullRequests` did, for the log and the tests. */
+export interface PullRequestSyncReport {
   /** Verified tasks that now have a PR (opened, or found by branch): `pr.linked`. */
   readonly linkedPullRequests: number
-  /** Mergeable PRs that the Reconciler merged (`review.merge` is `auto`). */
+  /** Mergeable PRs that the PullRequestSync merged (`review.merge` is `auto`). */
   readonly mergedPullRequests: number
-  /** Merged PRs applied as `task.done`, by the Reconciler or by a person. */
+  /** Merged PRs applied as `task.done`, by the PullRequestSync or by a person. */
   readonly completedTasks: number
   /** PRs behind the base branch with no conflict that the forge updated (R5). */
   readonly updatedPullRequestBranches: number
@@ -17,7 +17,7 @@ export interface ReconcileReport {
   readonly tasksSentBackToAgent: number
   /** Tasks failed: a PR closed with no merge, or a rework need after `MAX_REWORK_ROUNDS`. */
   readonly failedTasks: number
-  /** PRs of discarded tasks that the Reconciler closed, or found closed: `pr.closed`. */
+  /** PRs of discarded tasks that the PullRequestSync closed, or found closed: `pr.closed`. */
   readonly closedPullRequests: number
 }
 
@@ -34,14 +34,14 @@ export interface ReconcileReport {
  *   still open, delete the local branch, and apply `pr.closed`.
  * The review machine does not call it while the project is paused.
  */
-export class Reconciler extends Context.Service<
-  Reconciler,
+export class PullRequestSync extends Context.Service<
+  PullRequestSync,
   {
-    readonly reconcile: (
+    readonly syncPullRequestsOfProject: (
       project: ProjectId,
     ) => Effect.Effect<
-      ReconcileReport,
+      PullRequestSyncReport,
       ProjectNotFound | ForgeApiError | ForgeAccessError | ChangeError | StateError
     >
   }
->()("@agent-os/daemon/execution/Reconciler") {}
+>()("@agent-os/daemon/execution/PullRequestSync") {}

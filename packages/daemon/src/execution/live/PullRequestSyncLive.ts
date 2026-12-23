@@ -19,11 +19,11 @@ import { ForgeApi, type RepoRef } from "../../forge/index.ts"
 import { type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
-import { type ReconcileReport, Reconciler } from "../Reconciler.ts"
-import { Workspaces } from "../Workspaces.ts"
-import { taskBranch } from "./WorkspacesLive.ts"
+import { PullRequestSync, type PullRequestSyncReport } from "../PullRequestSync.ts"
+import { TaskWorktrees } from "../TaskWorktrees.ts"
+import { taskBranch } from "./TaskWorktreesLive.ts"
 
-const NOTHING_DONE: ReconcileReport = {
+const NOTHING_DONE: PullRequestSyncReport = {
   linkedPullRequests: 0,
   mergedPullRequests: 0,
   completedTasks: 0,
@@ -33,7 +33,7 @@ const NOTHING_DONE: ReconcileReport = {
   closedPullRequests: 0,
 }
 
-type ReportCount = keyof ReconcileReport
+type ReportCount = keyof PullRequestSyncReport
 
 const NO_COUNT: ReadonlyArray<ReportCount> = []
 
@@ -56,19 +56,19 @@ const pullRequestTextOf = (task: Task): PullRequestText =>
   task.pullRequestText ?? { title: task.spec.title, body: "" }
 
 /**
- * `Reconciler` on the forge (`ForgeApi`) and the Core state (docs/review.md).
- * Each `reconcile` lists the tasks of the project and does at most one step for each, on the
+ * `PullRequestSync` on the forge (`ForgeApi`) and the Core state (docs/review.md).
+ * Each `syncPullRequests` lists the tasks of the project and does at most one step for each, on the
  * task as it is right before the step: open a PR for a `verified` task, act on the PR of an
  * `in_review` task as `nextReviewStep` says, or close the PR of a `discarded` task. A forge error stops the round; the review machine tries again later.
  */
-export const ReconcilerLive = Layer.effect(
-  Reconciler,
+export const PullRequestSyncLive = Layer.effect(
+  PullRequestSync,
   Effect.gen(function* () {
     const store = yield* ProjectStateStore
     const forge = yield* ForgeApi
     const registry = yield* ProjectRegistry
     const settings = yield* Settings
-    const workspaces = yield* Workspaces
+    const workspaces = yield* TaskWorktrees
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
     const projectRecordOf = (project: ProjectId) =>
@@ -79,10 +79,10 @@ export const ReconcilerLive = Layer.effect(
           : Effect.succeed(found.record)
       })
 
-    const apply = (project: ProjectId, change: Change) => store.apply(project, change, actor)
+    const apply = (project: ProjectId, change: Change) => store.applyChange(project, change, actor)
 
     /** The task as the store has it now: a change of its requirement can discard it any time. */
-    const taskNow = (project: ProjectId, task: Task) =>
+    const readTaskAgain = (project: ProjectId, task: Task) =>
       store.task(project, task.id).pipe(Effect.catchTag("TaskNotFound", (e) => Effect.die(e)))
 
     /** Why the task was discarded, for the PR comment. */
@@ -98,12 +98,12 @@ export const ReconcilerLive = Layer.effect(
 
     const closePullRequestOfDiscardedTaskOnForge = (
       project: ProjectId,
-      where: ProjectForge,
+      projectForge: ProjectForge,
       task: Task,
       number: TaskPr["number"],
     ) =>
       Effect.flatMap(discardReasonOf(project, task), (comment) =>
-        forge.closePullRequest(where.repo, { number, comment }),
+        forge.closePullRequest(projectForge.repo, { number, comment }),
       )
 
     /**
@@ -117,7 +117,7 @@ export const ReconcilerLive = Layer.effect(
     ) =>
       store.transaction(
         Effect.gen(function* () {
-          if ((yield* taskNow(project, task)).status === "discarded") {
+          if ((yield* readTaskAgain(project, task)).status === "discarded") {
             return "TaskWasDiscarded" as const
           }
           yield* apply(project, {
@@ -132,25 +132,39 @@ export const ReconcilerLive = Layer.effect(
      * Finds the PR on the task branch, or opens one, then links it (no outbox). A task discarded
      * while its PR opened takes no link: its PR closes here, as no later round would see it.
      */
-    const openPullRequestForVerifiedTask = (project: ProjectId, where: ProjectForge, task: Task) =>
+    const openPullRequestForVerifiedTask = (
+      project: ProjectId,
+      projectForge: ProjectForge,
+      task: Task,
+    ) =>
       Effect.gen(function* () {
-        const branches = { base: where.baseBranch, branch: taskBranch(task.id) }
-        const found = yield* forge.findPullRequestByBranch(where.repo, branches)
+        const branches = { base: projectForge.baseBranch, branch: taskBranch(task.id) }
+        const found = yield* forge.findPullRequestByBranch(projectForge.repo, branches)
         const pullRequest = Option.isSome(found)
           ? found.value
-          : yield* forge.openPullRequest(where.repo, {
+          : yield* forge.openPullRequest(projectForge.repo, {
               ...branches,
               text: pullRequestTextOf(task),
             })
         const linked = yield* linkPullRequestUnlessTaskWasDiscarded(project, task, pullRequest)
         if (linked === "PullRequestLinked") return ["linkedPullRequests"] as const
-        yield* closePullRequestOfDiscardedTaskOnForge(project, where, task, pullRequest.number)
+        yield* closePullRequestOfDiscardedTaskOnForge(
+          project,
+          projectForge,
+          task,
+          pullRequest.number,
+        )
         return ["closedPullRequests"] as const
       })
 
-    const factsOfPullRequest = (project: ProjectId, where: ProjectForge, task: Task, pr: TaskPr) =>
+    const factsOfPullRequest = (
+      project: ProjectId,
+      projectForge: ProjectForge,
+      task: Task,
+      pr: TaskPr,
+    ) =>
       Effect.gen(function* () {
-        const fromForge = yield* forge.readPullRequestFacts(where.repo, {
+        const fromForge = yield* forge.readPullRequestFacts(projectForge.repo, {
           number: pr.number,
           branch: taskBranch(task.id),
         })
@@ -180,7 +194,7 @@ export const ReconcilerLive = Layer.effect(
       Effect.gen(function* () {
         const completed = yield* store.transaction(
           Effect.gen(function* () {
-            if ((yield* taskNow(project, task)).status === "discarded") return false
+            if ((yield* readTaskAgain(project, task)).status === "discarded") return false
             yield* apply(project, {
               type: "task.done",
               payload: { task: task.id, result: { kind: "merged", commit: mergeCommit } },
@@ -217,7 +231,7 @@ export const ReconcilerLive = Layer.effect(
     /** Merges with the PR head that was checked, then reads the merge commit back. */
     const mergeAndCompleteTask = (
       project: ProjectId,
-      where: ProjectForge,
+      projectForge: ProjectForge,
       task: Task,
       facts: PullRequestFacts,
     ) =>
@@ -225,50 +239,50 @@ export const ReconcilerLive = Layer.effect(
         // Read again: reading the facts took a forge call, and a discard may have landed in it.
         // The merge call itself stays a short window: a discard in it leaves merged code of a
         // discarded task on the base branch, and completeMergedTask leaves the task discarded.
-        if ((yield* taskNow(project, task)).status !== "in_review") return NO_COUNT
-        yield* forge.squashMergePullRequest(where.repo, {
+        if ((yield* readTaskAgain(project, task)).status !== "in_review") return NO_COUNT
+        yield* forge.squashMergePullRequest(projectForge.repo, {
           number: facts.number,
           expectedHead: facts.pullRequestHead,
           text: pullRequestTextOf(task),
         })
-        const after = yield* forge.readPullRequestFacts(where.repo, {
+        const factsAfterMerge = yield* forge.readPullRequestFacts(projectForge.repo, {
           number: facts.number,
           branch: taskBranch(task.id),
         })
-        if (after.state !== "merged" || after.mergeCommit === undefined) {
+        if (factsAfterMerge.state !== "merged" || factsAfterMerge.mergeCommit === undefined) {
           return ["mergedPullRequests"] as const
         }
         return [
           "mergedPullRequests" as const,
-          ...(yield* completeMergedTask(project, task, after.mergeCommit)),
+          ...(yield* completeMergedTask(project, task, factsAfterMerge.mergeCommit)),
         ]
       })
 
     /** One step for the PR of an `in_review` task; gives what it counts in the report. */
     const reviewPullRequestOfTask = (
       project: ProjectId,
-      where: ProjectForge,
+      projectForge: ProjectForge,
       mergeMode: MergeMode,
       task: Task,
       pr: TaskPr,
     ) =>
       Effect.gen(function* () {
-        const facts = yield* factsOfPullRequest(project, where, task, pr)
+        const facts = yield* factsOfPullRequest(project, projectForge, task, pr)
         if (facts.state === "merged") {
           if (facts.mergeCommit === undefined) return NO_COUNT
           return yield* completeMergedTask(project, task, facts.mergeCommit)
         }
-        const step = nextReviewStep(mergeProblems(facts), mergeMode)
-        switch (step._tag) {
+        const nextStep = nextReviewStep(mergeProblems(facts), mergeMode)
+        switch (nextStep._tag) {
           case "FailTask":
-            return yield* failTask(project, task, step.note)
+            return yield* failTask(project, task, nextStep.note)
           case "SendTaskBackToAgent":
-            return yield* sendTaskBackOrFailIt(project, task, step)
+            return yield* sendTaskBackOrFailIt(project, task, nextStep)
           case "UpdatePullRequestBranch":
-            yield* forge.rebasePullRequestBranchOnBase(where.repo, facts.number)
+            yield* forge.rebasePullRequestBranchOnBase(projectForge.repo, facts.number)
             return ["updatedPullRequestBranches"] as const
           case "MergePullRequest":
-            return yield* mergeAndCompleteTask(project, where, task, facts)
+            return yield* mergeAndCompleteTask(project, projectForge, task, facts)
           case "WaitForChange":
             return NO_COUNT
         }
@@ -280,17 +294,17 @@ export const ReconcilerLive = Layer.effect(
      */
     const closePullRequestOfDiscardedTask = (
       project: ProjectId,
-      where: ProjectForge,
+      projectForge: ProjectForge,
       task: Task,
       pr: TaskPr,
     ) =>
       Effect.gen(function* () {
-        const facts = yield* forge.readPullRequestFacts(where.repo, {
+        const facts = yield* forge.readPullRequestFacts(projectForge.repo, {
           number: pr.number,
           branch: taskBranch(task.id),
         })
         if (facts.state === "open") {
-          yield* closePullRequestOfDiscardedTaskOnForge(project, where, task, pr.number)
+          yield* closePullRequestOfDiscardedTaskOnForge(project, projectForge, task, pr.number)
         }
         yield* apply(project, { type: "pr.closed", payload: { task: task.id } })
         yield* deleteBranchOfEndedTask(project, task)
@@ -298,38 +312,44 @@ export const ReconcilerLive = Layer.effect(
       })
 
     /** The one step for a task: by its status. Other statuses have nothing on the forge. */
-    const stepForTask = (
+    const syncPullRequestOfTask = (
       project: ProjectId,
-      where: ProjectForge,
+      projectForge: ProjectForge,
       mergeMode: MergeMode,
       task: Task,
     ) => {
-      if (task.status === "verified") return openPullRequestForVerifiedTask(project, where, task)
+      if (task.status === "verified")
+        return openPullRequestForVerifiedTask(project, projectForge, task)
       if (task.status === "in_review" && task.pr !== undefined) {
-        return reviewPullRequestOfTask(project, where, mergeMode, task, task.pr)
+        return reviewPullRequestOfTask(project, projectForge, mergeMode, task, task.pr)
       }
       if (task.status === "discarded" && task.pr !== undefined && task.pr.closedAt === undefined) {
-        return closePullRequestOfDiscardedTask(project, where, task, task.pr)
+        return closePullRequestOfDiscardedTask(project, projectForge, task, task.pr)
       }
       return Effect.succeed(NO_COUNT)
     }
 
-    const reconcile = (project: ProjectId) =>
+    const syncPullRequestsOfProject = (project: ProjectId) =>
       Effect.gen(function* () {
         const record = yield* projectRecordOf(project)
         if (record.forge.pushedAt === undefined) return NOTHING_DONE
-        const where = projectForgeOf(record)
+        const projectForge = projectForgeOf(record)
         const mergeMode = (yield* settings.get)["review.merge"]
         const report: Record<ReportCount, number> = { ...NOTHING_DONE }
         for (const listed of yield* store.tasks(project)) {
-          const task = yield* taskNow(project, listed)
-          for (const count of yield* stepForTask(project, where, mergeMode, task)) {
+          const task = yield* readTaskAgain(project, listed)
+          for (const count of yield* syncPullRequestOfTask(
+            project,
+            projectForge,
+            mergeMode,
+            task,
+          )) {
             report[count] += 1
           }
         }
-        return report satisfies ReconcileReport
+        return report satisfies PullRequestSyncReport
       })
 
-    return Reconciler.of({ reconcile })
+    return PullRequestSync.of({ syncPullRequestsOfProject })
   }),
 )

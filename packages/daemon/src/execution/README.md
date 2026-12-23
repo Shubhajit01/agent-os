@@ -16,16 +16,16 @@ Run tasks and keep the world in step.
   `ProjectStateStore.claim`). Live: `TaskRunnerLive` (`live/`): work tree, the default agent
   (`workspace-write`), heartbeat raced with the turn, run log, then the checks (answer, criteria,
   clean tree, Conventional Commits, branch pushed at `HEAD`, diff against `writes`).
-- `Workspaces`: a git worktree of the project's repo per task, on branch `agent-os/<task>`.
-  Live: `WorkspacesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
+- `TaskWorktrees`: a git worktree of the project's repo per task, on branch `agent-os/<task>`.
+  Live: `TaskWorktreesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
   the agent's git gets a credential helper scoped to the forge URL, never a token.
-- `Reconciler`: repair after a crash.
+- `PullRequestSync`: repair after a crash.
 - `SchedulerHandlers.ts`: handlers for `SchedulerRpcs` (`scheduler.status`, `pause`, `resume`).
 - `TaskAttemptHandlers.ts`: handlers for `TaskRpcs` (`task.logs`, `task.gitCredential`).
   `task.gitCredential` answers only while this device holds the claim, and only for the host of
   the project's forge. Both handler files are transport-free.
 
 - Docs: [docs/execution.md](../../../../docs/execution.md), [docs/review.md](../../../../docs/review.md).
-- Writes to disk: `WorkspacesLive`: work trees in `~/.agent-os/work/<project>/<task>/` (through git;
+- Writes to disk: `TaskWorktreesLive`: work trees in `~/.agent-os/work/<project>/<task>/` (through git;
   folders after `DeviceGuard.allowWrite`), and `.git/worktrees` of the user's repo.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

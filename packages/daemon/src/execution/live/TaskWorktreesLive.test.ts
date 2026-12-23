@@ -10,8 +10,8 @@ import { DeviceGuard, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { GitCli } from "../../git/index.ts"
 import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
-import { Workspaces } from "../Workspaces.ts"
-import { credentialEnv, makeWorkspacesLive, taskBranch, WORK_DIR } from "./WorkspacesLive.ts"
+import { TaskWorktrees } from "../TaskWorktrees.ts"
+import { credentialEnv, makeTaskWorktreesLive, taskBranch, WORK_DIR } from "./TaskWorktreesLive.ts"
 
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const T = "tsk_01ARZ3NDEKTSV4RRFFQ69G5FAV" as TaskId
@@ -63,7 +63,7 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 const task = { id: T } as Task
 
 const layer = () =>
-  makeWorkspacesLive({ credentialHelper: (p, t) => ["agent-os", "git-credential", p, t] }).pipe(
+  makeTaskWorktreesLive({ credentialHelper: (p, t) => ["agent-os", "git-credential", p, t] }).pipe(
     Layer.provide([
       GitCli,
       Layer.succeed(ForgeApi, {
@@ -119,21 +119,21 @@ const layer = () =>
     Layer.provide(BunServices.layer),
   )
 
-const run = <A, E>(body: (w: Workspaces["Service"]) => Effect.Effect<A, E>) =>
-  Effect.runPromiseExit(Effect.flatMap(Workspaces, body).pipe(Effect.provide(layer())))
+const run = <A, E>(body: (w: TaskWorktrees["Service"]) => Effect.Effect<A, E>) =>
+  Effect.runPromiseExit(Effect.flatMap(TaskWorktrees, body).pipe(Effect.provide(layer())))
 
 const ok = <A, E>(exit: Exit.Exit<A, E>) => {
   if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
   return exit.value
 }
 
-describe("WorkspacesLive", () => {
+describe("TaskWorktreesLive", () => {
   test("a new task: a work tree on agent-os/<task> from the forge's main; the user's clone is untouched", async () => {
     await writeFile(join(clone, "wip.txt"), "the user's own change")
     const status = sh(clone, "status", "--porcelain")
     const head = sh(clone, "rev-parse", "HEAD")
     const main = sh(bare, "rev-parse", "main")
-    const ws = ok(await run((w) => w.prepare(P, task)))
+    const ws = ok(await run((w) => w.prepareWorktree(P, task)))
     expect(ws.path).toBe(join(home, WORK_DIR, P, T))
     expect(ws.branch).toBe(taskBranch(T))
     expect(ws.base).toBe(main)
@@ -158,34 +158,36 @@ describe("WorkspacesLive", () => {
     await commit(other, "b.txt")
     sh(other, "push", "-q", "origin", "main")
 
-    const ws = ok(await run((w) => w.prepare(P, task)))
+    const ws = ok(await run((w) => w.prepareWorktree(P, task)))
     expect(sh(ws.path, "rev-parse", "HEAD")).toBe(tip)
     expect(ws.base).toBe(fork)
   })
 
   test("leftovers of a crash go first: a work tree with changes, or a plain folder", async () => {
-    const first = ok(await run((w) => w.prepare(P, task)))
+    const first = ok(await run((w) => w.prepareWorktree(P, task)))
     await writeFile(join(first.path, "dirty.txt"), "x")
-    const again = ok(await run((w) => w.prepare(P, task)))
+    const again = ok(await run((w) => w.prepareWorktree(P, task)))
     expect(sh(again.path, "status", "--porcelain")).toBe("")
 
-    ok(await run((w) => w.remove(P, again)))
+    ok(await run((w) => w.removeWorktree(P, again)))
     await mkdir(again.path, { recursive: true })
     await writeFile(join(again.path, "junk"), "x")
-    const third = ok(await run((w) => w.prepare(P, task)))
+    const third = ok(await run((w) => w.prepareWorktree(P, task)))
     expect(sh(third.path, "status", "--porcelain")).toBe("")
   })
 
   test("remove: the work tree and its folder go; the branch stays", async () => {
-    const ws = ok(await run((w) => w.prepare(P, task)))
-    ok(await run((w) => w.remove(P, ws)))
+    const ws = ok(await run((w) => w.prepareWorktree(P, task)))
+    ok(await run((w) => w.removeWorktree(P, ws)))
     expect(sh(clone, "worktree", "list")).not.toContain(T)
     expect(await stat(ws.path).catch(() => "gone")).toBe("gone")
     expect(sh(clone, "branch", "--list", `agent-os/${T}`)).toContain(T)
   })
 
   test("an unknown project is ProjectNotFound", async () => {
-    const exit = await run((w) => w.prepare("prj_01BRZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId, task))
+    const exit = await run((w) =>
+      w.prepareWorktree("prj_01BRZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId, task),
+    )
     expect(Exit.isFailure(exit) && String(exit.cause)).toContain("ProjectNotFound")
   })
 })

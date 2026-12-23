@@ -25,7 +25,7 @@ export const RequirementsLive = Layer.effect(
         Effect.gen(function* () {
           yield* projects.get(project)
           const id = RequirementId.make(yield* ids.make("requirement"))
-          yield* state.apply(
+          yield* state.applyChange(
             project,
             { type: "requirement.created", payload: { requirement: id, text } },
             actor,

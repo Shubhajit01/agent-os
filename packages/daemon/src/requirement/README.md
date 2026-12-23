@@ -14,5 +14,5 @@ Requirements, their refinement chat, and the questions about them.
 - Live: `RequirementsLive`, `DiscussionsLive` (`live/`), on `ProjectStateStore`, wired in
   `PlatformLive`; `RequirementRefinementLive` (one `read-only` agent session per turn); the Unix socket server serves `RequirementRpcs` and
   `RequirementRefinementRpcs`.
-- Writes to disk: only through `ProjectStateStore.apply` (SQLite).
+- Writes to disk: only through `ProjectStateStore.applyChange` (SQLite).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

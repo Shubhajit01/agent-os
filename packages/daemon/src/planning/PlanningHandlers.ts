@@ -16,7 +16,7 @@ export const PlanningHandlersLive = PlanningRpcs.toLayer(
     const scheduler = yield* Scheduler
     return {
       "requirement.plan": ({ project, requirement }) =>
-        planning.plan(project, requirement).pipe(
+        planning.planRequirement(project, requirement).pipe(
           Effect.tap(() => scheduler.wake(project)),
           Effect.mapError(toPlanningApiError),
         ),

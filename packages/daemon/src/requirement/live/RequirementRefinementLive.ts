@@ -96,7 +96,7 @@ export const RequirementRefinementLive = Layer.effect(
           yield* draft(project, id)
           // Before the user's message is stored: no agent means no turn at all.
           const agent = yield* agents.default
-          yield* state.apply(
+          yield* state.applyChange(
             project,
             { type: "requirement.message", payload: { requirement: id, role: "user", text } },
             actor,
@@ -116,7 +116,7 @@ export const RequirementRefinementLive = Layer.effect(
           }).pipe(Effect.provideService(AgentRuntime, runtime))
           yield* state.transaction(
             Effect.gen(function* () {
-              yield* state.apply(
+              yield* state.applyChange(
                 project,
                 {
                   type: "requirement.message",
@@ -125,7 +125,7 @@ export const RequirementRefinementLive = Layer.effect(
                 actor,
               )
               if (turn.structured !== undefined) {
-                yield* state.apply(
+                yield* state.applyChange(
                   project,
                   {
                     type: "requirement.shaped",
@@ -153,7 +153,7 @@ export const RequirementRefinementLive = Layer.effect(
           }
           yield* state.transaction(
             Effect.gen(function* () {
-              yield* state.apply(
+              yield* state.applyChange(
                 project,
                 { type: "requirement.locked", payload: { requirement: id } },
                 actor,

@@ -1,14 +1,14 @@
 import {
-  derive,
+  deriveDependenciesAndConflicts,
   FinalTaskStatus,
   type GraphEdge,
-  type OpenNode,
   PlanInProgress,
   type ProjectId,
   type Requirement,
   type RequirementId,
   RequirementNotLocked,
   type TaskId,
+  type UnfinishedTask,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
 import { Effect, Layer, Option, Result } from "effect"
@@ -18,7 +18,7 @@ import { IdGenerator } from "../../ids/index.ts"
 import { Projects } from "../../project/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { ChangeManager } from "../ChangeManager.ts"
-import { type OpenWork, Planner, type ReplacementContext } from "../Planner.ts"
+import { Planner, type ReplacementContext, type UnfinishedWork } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
 
 /**
@@ -49,7 +49,7 @@ export const PlanningLive = Layer.effect(
      * lock is enough; the checks again in the transaction are the safety net.
      */
     const running = new Set<ProjectId>()
-    const exclusive = <A, E, R>(
+    const onePlanAtATimeForProject = <A, E, R>(
       project: ProjectId,
       body: Effect.Effect<A, E, R>,
     ): Effect.Effect<A, E | PlanInProgress, R> =>
@@ -78,7 +78,7 @@ export const PlanningLive = Layer.effect(
       Effect.map(state.tasks(project), (tasks) =>
         tasks
           .filter((t) => t.requirementId !== id && !FINAL.has(t.status))
-          .map((t): OpenNode => ({ key: t.id, spec: t.spec, dependsOn: t.dependsOn })),
+          .map((t): UnfinishedTask => ({ key: t.id, spec: t.spec, dependsOn: t.dependsOn })),
       )
 
     const replacementContextOf = (project: ProjectId, requirement: Requirement) =>
@@ -100,7 +100,7 @@ export const PlanningLive = Layer.effect(
             t.spec.provides.includes(edge.contract),
         )
         for (const provider of unsuccessfulProviders) {
-          yield* state.apply(
+          yield* state.applyChange(
             project,
             { type: "task.edge.removed", payload: { from: edge.from as TaskId, to: provider.id } },
             actor,
@@ -117,20 +117,20 @@ export const PlanningLive = Layer.effect(
         : { contractsToProvideAgain: replacement.contractsToProvideAgain }
 
     return Planning.of({
-      plan: (project, id) =>
-        exclusive(
+      planRequirement: (project, id) =>
+        onePlanAtATimeForProject(
           project,
           Effect.gen(function* () {
             const { path } = yield* projects.get(project)
             const requirement = yield* locked(project, id)
-            const openWork: OpenWork = {
+            const openWork: UnfinishedWork = {
               tasks: yield* openTasks(project, id),
               requirements: (yield* state.requirements(project)).filter(
                 (r) => r.status === "locked" && r.id !== id,
               ),
             }
             const agent = yield* agents.default
-            const draft = yield* planner.plan({
+            const draft = yield* planner.askAgentForTasks({
               launch: agent.launch,
               repo: path,
               requirement,
@@ -147,7 +147,7 @@ export const PlanningLive = Layer.effect(
             const storePlannedTasks = Effect.forEach(
               nodes,
               (node) =>
-                state.apply(
+                state.applyChange(
                   project,
                   {
                     type: "task.planned",
@@ -166,7 +166,7 @@ export const PlanningLive = Layer.effect(
               Effect.forEach(
                 edges,
                 (edge) =>
-                  state.apply(
+                  state.applyChange(
                     project,
                     {
                       type: "task.edge.added",
@@ -180,7 +180,7 @@ export const PlanningLive = Layer.effect(
               Effect.gen(function* () {
                 // Again inside the transaction, with the open work as it is now (V1).
                 yield* locked(project, id)
-                const graph = derive({
+                const graph = deriveDependenciesAndConflicts({
                   plan: nodes,
                   open: yield* openTasks(project, id),
                   ...contractsToProvideAgainOf(yield* replacementContextOf(project, requirement)),

@@ -91,7 +91,7 @@ export const Change = Schema.Union([
   /** Back to `planned` and the claim cleared: the lease expired, or the attempt gave up. */
   def("task.released", { task: TaskId, note: Schema.optionalKey(Schema.String) }),
   // Result
-  /** Stores the PR text that the Reconciler opens the PR with. */
+  /** Stores the PR text that the PullRequestSync opens the PR with. */
   def("task.verified", { task: TaskId, pullRequest: PullRequestText }),
   /** Sets `pr_number` and `pr_url`; status `in_review`. Found again by branch after a crash. */
   def("pr.linked", { task: TaskId, pr: Schema.Int, url: Schema.String }),
@@ -104,7 +104,7 @@ export const Change = Schema.Union([
   }),
   def("task.failed", { task: TaskId, note: Schema.String }),
   /**
-   * The Reconciler sends the task back to the agent: `in_review` to `planned`. The PR and the
+   * The PullRequestSync sends the task back to the agent: `in_review` to `planned`. The PR and the
    * branch stay; the next attempt resumes the branch. At most `MAX_REWORK_ROUNDS` times.
    */
   def("task.rework.needed", { task: TaskId, ...ReworkRequest.fields }),
@@ -114,7 +114,7 @@ export const Change = Schema.Union([
    */
   def("task.discarded", { task: TaskId }),
   /**
-   * The Reconciler closed the open PR of a discarded task. Sets `pr.closedAt`; the status stays
+   * The PullRequestSync closed the open PR of a discarded task. Sets `pr.closedAt`; the status stays
    * `discarded`. The one change a final task takes: it records the forge, not the task.
    */
   def("pr.closed", { task: TaskId }),

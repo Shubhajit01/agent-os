@@ -135,7 +135,7 @@ const checkStateOf = (status: CommitStatusState): RequiredCheck["state"] => {
 /**
  * The required checks of a base branch (its status check context patterns) on a head commit.
  * A pattern with no status yet is `pending`; with several statuses, a failure wins, then pending.
- * `warning` counts as a failure: the Reconciler merges only on a clean result.
+ * `warning` counts as a failure: the PullRequestSync merges only on a clean result.
  */
 export const requiredChecksOf = (
   contextPatterns: ReadonlyArray<string>,
@@ -218,7 +218,7 @@ export const reviewCommentText = (comment: Gitea.PullReviewComment) =>
  *
  * Slice 3: `getRepo` (`repoGet`; 404 is `None`), `createRepo` (`createCurrentUserRepo`, no
  * auto-init, so the first push sets the content), `gitAuth` (token user and token).
- * Slice 7: the PR calls of the `Reconciler`. The required checks come from the base branch's
+ * Slice 7: the PR calls of the `PullRequestSync`. The required checks come from the base branch's
  * effective protection (`repoGetBranch`), so a branch with no protection has none.
  */
 export const GiteaForgeApiLive = Layer.effect(

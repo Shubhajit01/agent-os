@@ -13,9 +13,9 @@ export const DeviceSettings = Schema.Struct({
   "execution.leaseSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(30)),
   /** How often the runner moves the lease on. Less than the lease. */
   "execution.heartbeatSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
-  /** Who merges a mergeable PR: the Reconciler (`auto`) or a person in the forge (`manual`). */
+  /** Who merges a mergeable PR: the PullRequestSync (`auto`) or a person in the forge (`manual`). */
   "review.merge": MergeMode,
-  /** How often the Reconciler checks the PRs of a project with the forge. */
+  /** How often the PullRequestSync checks the PRs of a project with the forge. */
   "review.pollSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
 })
 export type DeviceSettings = typeof DeviceSettings.Type

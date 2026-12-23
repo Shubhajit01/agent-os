@@ -37,7 +37,7 @@ export type ForgeAccessError = ForgeNotConnected | ForgeConnectionStoreError
  * The forge's own API, used after the connection exists (slices 3 and 6). It uses the saved
  * connection (`ForgeConnectionStore`): the URL, and the token for every call. Provider port
  * (ADR-7). The forge holds code and PRs only (docs/state.md). Adapters: fake (tests),
- * Gitea (Phase 1), GitHub (later). The PR calls are for the `Reconciler`
+ * Gitea (Phase 1), GitHub (later). The PR calls are for the `PullRequestSync`
  * (docs/review.md).
  */
 export class ForgeApi extends Context.Service<

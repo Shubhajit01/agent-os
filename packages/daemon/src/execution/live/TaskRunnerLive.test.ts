@@ -38,7 +38,7 @@ import {
   outsideFootprint,
   TaskRunnerLive,
 } from "./TaskRunnerLive.ts"
-import { makeWorkspacesLive } from "./WorkspacesLive.ts"
+import { makeTaskWorktreesLive } from "./TaskWorktreesLive.ts"
 
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const R = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
@@ -118,7 +118,7 @@ const work =
 const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds = 60) =>
   TaskRunnerLive.pipe(
     Layer.provide(
-      makeWorkspacesLive({ credentialHelper: () => ["true"] }).pipe(
+      makeTaskWorktreesLive({ credentialHelper: () => ["true"] }).pipe(
         Layer.provide(
           Layer.succeed(ProjectRegistry, {
             save: () => Effect.die("unused"),
@@ -248,7 +248,7 @@ const run = <A, E>(
   return Effect.runPromiseExit(
     Effect.gen(function* () {
       const store = yield* ProjectStateStore
-      const apply = (c: Parameters<typeof store.apply>[1]) => store.apply(P, c, me)
+      const apply = (c: Parameters<typeof store.applyChange>[1]) => store.applyChange(P, c, me)
       yield* apply({
         type: "requirement.created",
         payload: { requirement: R, text: "x" as RequirementText },
@@ -280,7 +280,7 @@ const run = <A, E>(
 
 const outcomeOf = async (behaviour: Behaviour, footprints = [["src/"]]) => {
   const exit = await run(behaviour, footprints, (runner, store) =>
-    Effect.flatMap(store.task(P, T(1)), (t) => runner.run(P, t)),
+    Effect.flatMap(store.task(P, T(1)), (t) => runner.runAttempt(P, t)),
   )
   if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
   return exit.value.value as AttemptOutcome
@@ -290,7 +290,7 @@ describe("TaskRunnerLive", () => {
   test("committed, pushed, in the footprint: Verified at the forge's head; the run logs; the work tree goes", async () => {
     const exit = await run(work(["src/a.ts"]), [["src/"]], (runner, store) =>
       Effect.gen(function* () {
-        const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+        const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
         return { outcome, task: yield* store.task(P, T(1)) }
       }),
     )
@@ -382,7 +382,7 @@ describe("TaskRunnerLive", () => {
       [["src/"]],
       (runner, store) =>
         Effect.gen(function* () {
-          const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+          const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
           return { outcome, writes: (yield* store.task(P, T(1))).spec.writes }
         }),
     )
@@ -398,7 +398,7 @@ describe("TaskRunnerLive", () => {
       (runner, store) =>
         Effect.gen(function* () {
           yield* store.claim(P, T(2), "10 minutes")
-          const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+          const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
           return { outcome, writes: (yield* store.task(P, T(1))).spec.writes }
         }),
     )
@@ -417,10 +417,14 @@ describe("TaskRunnerLive", () => {
       [["src/"]],
       (runner, store) =>
         Effect.gen(function* () {
-          const fiber = yield* Effect.forkChild(runner.run(P, yield* store.task(P, T(1))))
+          const fiber = yield* Effect.forkChild(runner.runAttempt(P, yield* store.task(P, T(1))))
           yield* Effect.sleep("150 millis")
           const running = (yield* store.task(P, T(1))).status
-          yield* store.apply(P, { type: "task.released", payload: { task: T(1), note: "x" } }, me)
+          yield* store.applyChange(
+            P,
+            { type: "task.released", payload: { task: T(1), note: "x" } },
+            me,
+          )
           return { running, end: yield* Effect.exit(Fiber.join(fiber)) }
         }),
       0.05,
@@ -458,8 +462,9 @@ describe("TaskRunnerLive: a task sent back to the agent", () => {
     })
     const exit = await run(firstWorkThenRework, [["src/"]], (runner, store) =>
       Effect.gen(function* () {
-        const apply = (change: Parameters<typeof store.apply>[1]) => store.apply(P, change, me)
-        yield* runner.run(P, yield* store.task(P, T(1)))
+        const apply = (change: Parameters<typeof store.applyChange>[1]) =>
+          store.applyChange(P, change, me)
+        yield* runner.runAttempt(P, yield* store.task(P, T(1)))
         yield* apply({
           type: "task.verified",
           payload: { task: T(1), pullRequest: { title: "feat(app): add it", body: "" } },
@@ -471,7 +476,7 @@ describe("TaskRunnerLive: a task sent back to the agent", () => {
         })
         yield* moveBaseBranchOnTheForge
         yield* store.claim(P, T(1), "10 minutes")
-        const outcome = yield* runner.run(P, yield* store.task(P, T(1)))
+        const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
         return { outcome, task: yield* store.task(P, T(1)) }
       }),
     )

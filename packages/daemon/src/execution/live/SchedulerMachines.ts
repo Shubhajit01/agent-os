@@ -14,8 +14,8 @@ import {
   type ReviewActor,
   ReviewEvent,
   type ReviewMachinesOfProjects,
-  type ReviewNewsForProjectRun,
   type ReviewOptions,
+  type ReviewResultForScheduler,
 } from "./ReviewMachine.ts"
 
 /** D7: an attempt that ends with an agent error is released; at this attempt it fails instead. */
@@ -123,22 +123,25 @@ export interface ProjectRunOptions {
 
 /** What the review machine needs from the device. */
 export interface ReviewSteps {
-  readonly reconcile: ReviewOptions["reconcile"]
+  readonly syncPullRequests: ReviewOptions["syncPullRequests"]
   readonly pollSeconds: ReviewOptions["pollSeconds"]
 }
 
 /** Starts an attempt machine as a child of the project run actor; gives the child's actor. */
-export type SpawnChild = (
+export type StartAttemptMachine = (
   id: string,
   machine: ReturnType<typeof makeAttemptMachine>,
 ) => Effect.Effect<AttemptActor, unknown>
 
 /**
- * `expireStale`, then claim ready tasks (R1 to R5) and start an attempt machine as a child for
+ * `releaseTasksWithExpiredClaims`, then claim ready tasks (R1 to R5) and start an attempt machine as a child for
  * each, while fewer than `execution.parallel` attempts run on this device. Gives the count of
  * attempts it started.
  */
-export const claimAndStartReadyTasks = (options: ProjectRunOptions, spawnChild: SpawnChild) =>
+export const claimAndStartReadyTasks = (
+  options: ProjectRunOptions,
+  spawnChild: StartAttemptMachine,
+) =>
   options.oneClaimRoundAtATime(
     Effect.gen(function* () {
       const steps = options.claimSteps
@@ -162,7 +165,7 @@ export const claimAndStartReadyTasks = (options: ProjectRunOptions, spawnChild: 
     ),
   )
 
-const startAttempt = (options: ProjectRunOptions, task: Task, spawnChild: SpawnChild) =>
+const startAttempt = (options: ProjectRunOptions, task: Task, spawnChild: StartAttemptMachine) =>
   Effect.gen(function* () {
     options.attemptsInFlight.add(options.project, {
       task: task.id,
@@ -177,10 +180,11 @@ const startAttempt = (options: ProjectRunOptions, task: Task, spawnChild: SpawnC
   })
 
 /** Tells the parent what the review machine found: a wake, or a pause of the project. */
-const tellProjectRunAbout = (options: ProjectRunOptions) => (news: ReviewNewsForProjectRun) =>
-  news._tag === "TasksChanged"
-    ? options.sendToProject(ProjectRunEvent.Wake)
-    : options.sendToProject(ProjectRunEvent.DeviceProblem({ reason: news.reason }))
+const forwardReviewResultToScheduler =
+  (options: ProjectRunOptions) => (news: ReviewResultForScheduler) =>
+    news._tag === "TasksChanged"
+      ? options.sendToProject(ProjectRunEvent.Wake)
+      : options.sendToProject(ProjectRunEvent.DeviceProblem({ reason: news.reason }))
 
 const startReviewMachineAsChild = (
   options: ProjectRunOptions,
@@ -193,7 +197,7 @@ const startReviewMachineAsChild = (
         makeReviewMachine({
           project: options.project,
           ...options.reviewSteps,
-          tellProjectRun: tellProjectRunAbout(options),
+          tellProjectRun: forwardReviewResultToScheduler(options),
         }),
       ),
     )
@@ -322,7 +326,7 @@ export const AttemptState = State({
   GaveUp: {},
   /** An error of the device; the task is released and the project paused. */
   DeviceProblem: {},
-  /** Another device or `expireStale` took the claim; nothing to apply. */
+  /** Another device or `releaseTasksWithExpiredClaims` took the claim; nothing to apply. */
   ClaimLost: {},
 })
 

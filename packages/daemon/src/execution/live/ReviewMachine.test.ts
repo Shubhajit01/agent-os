@@ -3,18 +3,18 @@ import type { ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { Machine } from "effect-machine"
 import { ForgeApiError, ForgeNotConnected } from "../../forge/index.ts"
-import type { ReconcileReport } from "../Reconciler.ts"
+import type { PullRequestSyncReport } from "../PullRequestSync.ts"
 import {
   makeReviewMachine,
   ReviewEvent,
   ReviewMachinesOfProjects,
-  type ReviewNewsForProjectRun,
+  type ReviewResultForScheduler,
   ReviewState,
 } from "./ReviewMachine.ts"
 
 const PROJECT = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 
-const report = (changed: Partial<ReconcileReport> = {}): ReconcileReport => ({
+const report = (changed: Partial<PullRequestSyncReport> = {}): PullRequestSyncReport => ({
   linkedPullRequests: 0,
   mergedPullRequests: 0,
   completedTasks: 0,
@@ -25,7 +25,7 @@ const report = (changed: Partial<ReconcileReport> = {}): ReconcileReport => ({
   ...changed,
 })
 
-type Round = Effect.Effect<ReconcileReport, ForgeApiError | ForgeNotConnected>
+type Round = Effect.Effect<PullRequestSyncReport, ForgeApiError | ForgeNotConnected>
 
 /**
  * Runs a review machine whose rounds come from `rounds`, one per check (the last one repeats),
@@ -38,11 +38,11 @@ const runReviewMachine = (
     readonly waitFor: (state: { readonly _tag: string }) => Effect.Effect<unknown>
   }) => Effect.Effect<void>,
 ) => {
-  const news: Array<ReviewNewsForProjectRun> = []
+  const news: Array<ReviewResultForScheduler> = []
   let roundsRun = 0
   const machine = makeReviewMachine({
     project: PROJECT,
-    reconcile: Effect.suspend(() => {
+    syncPullRequests: Effect.suspend(() => {
       const round = rounds[Math.min(roundsRun, rounds.length - 1)] ?? Effect.succeed(report())
       roundsRun += 1
       return round

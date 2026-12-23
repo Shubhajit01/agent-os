@@ -23,11 +23,11 @@ import {
   ProjectStateStore,
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
-import { Reconciler } from "../Reconciler.ts"
+import { PullRequestSync } from "../PullRequestSync.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 
-type AttemptError = Effect.Error<ReturnType<TaskRunner["Service"]["run"]>>
+type AttemptError = Effect.Error<ReturnType<TaskRunner["Service"]["runAttempt"]>>
 
 import { finalChange, makeSchedulerLive, reasonOf } from "./SchedulerLive.ts"
 
@@ -58,7 +58,7 @@ const makeRunner = Effect.gen(function* () {
     finish: (task: TaskId, result: Result) =>
       Effect.flatMap(deferred(task), (d) => Effect.asVoid(Deferred.done(d, result))),
     layer: Layer.succeed(TaskRunner, {
-      run: (_project, task) =>
+      runAttempt: (_project, task) =>
         Effect.gen(function* () {
           started.push(task.id)
           const d = yield* deferred(task.id)
@@ -110,7 +110,7 @@ const run = <A, E>(
       }).pipe(
         Layer.provide([
           runner.layer,
-          Layer.succeed(Reconciler, { reconcile: () => Effect.die("unused") }),
+          Layer.succeed(PullRequestSync, { syncPullRequestsOfProject: () => Effect.die("unused") }),
           Layer.succeed(Settings, {
             get: Effect.succeed({
               ...DEFAULT_SETTINGS,
@@ -130,7 +130,7 @@ const run = <A, E>(
       )
       return yield* Effect.gen(function* () {
         const s = yield* ProjectStateStore
-        const apply = (c: Parameters<typeof s.apply>[1]) => s.apply(P, c, me)
+        const apply = (c: Parameters<typeof s.applyChange>[1]) => s.applyChange(P, c, me)
         yield* apply({
           type: "requirement.created",
           payload: { requirement: R, text: "x" as RequirementText },

@@ -73,8 +73,8 @@ const seed = Effect.gen(function* () {
       createdAt: DateTime.makeUnsafe("2026-12-16T00:00:00Z"),
       forge: { provider: "gitea", url: "http://forge", owner: "me", name: id, branch: "main" },
     })
-    const apply = (change: Parameters<typeof state.apply>[1]) =>
-      state.apply(id, change, { kind: "daemon", id: DEVICE })
+    const apply = (change: Parameters<typeof state.applyChange>[1]) =>
+      state.applyChange(id, change, { kind: "daemon", id: DEVICE })
     yield* apply({
       type: "requirement.created",
       payload: { requirement: R, text: "Login" as RequirementText },
