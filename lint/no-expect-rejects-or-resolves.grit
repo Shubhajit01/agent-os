@@ -1,0 +1,10 @@
+// Bun 1.4.5 can lose the output or the exit of a running child process while a test waits on
+// expect(promise).rejects or .resolves (oven-sh/bun#50427), so the test hangs. Bun 1.5.0 fixes it.
+language js
+
+or {
+  `expect($args).rejects`,
+  `expect($args).resolves`
+} as $matcher where {
+  register_diagnostic(span=$matcher, message="Await the promise first, then use a plain matcher: expect(promise).rejects and .resolves can make a test hang.")
+}

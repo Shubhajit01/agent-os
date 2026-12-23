@@ -41,6 +41,10 @@
       "includes": ["**/*.test.ts"]
     },
     {
+      "path": "./lint/no-expect-rejects-or-resolves.grit",
+      "includes": ["**/*.test.ts", "**/fixtures/**"]
+    },
+    {
       "path": "./lint/feature-boundary.grit",
       "includes": ["packages/*/src/**"]
     },

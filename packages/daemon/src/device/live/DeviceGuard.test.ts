@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
+import { existsSync } from "node:fs"
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -83,7 +84,7 @@ describe("DeviceGuardLive", () => {
   test("a new device is missing, and start is refused before setup", async () => {
     expect(await ok((g) => g.state)).toBe("missing")
     expect(await failTag((g) => g.ensureReady)).toContain("HomeNotSetUp")
-    await expect(stat(root)).rejects.toThrow()
+    expect(existsSync(root)).toBe(false)
   })
 
   test("setup makes the folder (0700) and a JSON marker (0600) with the consent", async () => {
@@ -141,7 +142,7 @@ describe("DeviceGuardLive", () => {
       env: { NODE_ENV: "test", HOME: base },
     })
     expect(tag).toContain("RealHomeInTests")
-    await expect(stat(realHome)).rejects.toThrow()
+    expect(existsSync(realHome)).toBe(false)
   })
 
   test("outside tests, the real $HOME/.agent-os is allowed", async () => {

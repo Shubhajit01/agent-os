@@ -98,6 +98,12 @@ const files: Record<string, string> = {
     "export const t = TestClock",
     "export const x = Effect.runSync(Effect.void)",
   ].join("\n"),
+  "packages/demo/src/thing/ExpectRejects.test.ts": [
+    'import { expect } from "bun:test"',
+    "await expect(Promise.reject(1)).rejects.toBe(1)",
+    "await expect(Promise.resolve(1)).resolves.toBe(1)",
+    "expect(await Promise.resolve(1)).toBe(1)",
+  ].join("\n"),
   "packages/demo/src/thing/live/NoClock.test.ts": [
     'import { Effect } from "effect"',
     'import { readFile } from "node:fs/promises"',
@@ -215,6 +221,10 @@ describe("lint rules", () => {
 
   test("tests: no Effect.runSync in a file that uses TestClock", () => {
     expect(rulesIn("Clock.test.ts")).toEqual(["plugin"])
+  })
+
+  test("tests: no expect(promise).rejects or .resolves", () => {
+    expect(rulesIn("ExpectRejects.test.ts")).toEqual(["plugin", "plugin"])
   })
 
   test("tests and fixtures are out of scope for the src rules", () => {

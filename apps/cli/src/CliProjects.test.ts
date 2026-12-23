@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite"
 import { describe, expect } from "bun:test"
-import { mkdir, realpath, stat, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { mkdir, realpath, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { compiledCli } from "./fixtures/cliJourney.ts"
@@ -47,7 +48,7 @@ describe("agent-os CLI: init, projects, req, discuss", () => {
       const noForge = await cliAt(repo, undefined, "init", "--yes")
       expect(noForge.code).toBe(1)
       expect(noForge.text).toContain("No forge is connected. Run: agent-os forge setup")
-      await expect(stat(join(repo, ".agent-os"))).rejects.toThrow()
+      expect(existsSync(join(repo, ".agent-os"))).toBe(false)
 
       const bad = await cli("projects", "forget", "nope")
       expect(bad.code).toBe(1)
