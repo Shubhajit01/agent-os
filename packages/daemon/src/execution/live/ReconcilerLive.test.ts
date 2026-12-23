@@ -402,3 +402,93 @@ describe("ReconcilerLive", () => {
     })
   })
 })
+
+describe("ReconcilerLive: a requirement cancelled during a round", () => {
+  const cancelRequirement = (store: ProjectStateStore["Service"]) =>
+    Effect.gen(function* () {
+      for (const n of [1, 2]) {
+        yield* store.apply(P, { type: "task.discarded", payload: { task: T(n) } }, me)
+      }
+      yield* store.apply(P, { type: "requirement.cancelled", payload: { requirement: R } }, me)
+    }).pipe(Effect.orDie)
+
+  test("while the PR of a verified task opens: the PR closes with a comment, with no link", async () => {
+    const result = await run(({ reconcile, store, forge, verify }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        forge.beforeNextCall("openPullRequest", cancelRequirement(store))
+        const report = counts(yield* reconcile)
+        const again = counts(yield* reconcile)
+        return {
+          report,
+          again,
+          state: forge.pullRequestNumbered(1).state,
+          closeCalls: forge.calls.filter((call) => call.startsWith("closePullRequest")).length,
+          task: yield* store.task(P, T(1)),
+        }
+      }),
+    )
+    expect(result).toMatchObject({
+      report: { closedPullRequests: 1 },
+      again: {},
+      state: "closed",
+      closeCalls: 1,
+      task: { status: "discarded" },
+    })
+    expect(result.task.pr).toBeUndefined()
+  })
+
+  test("while the facts of a mergeable PR are read: no merge; the next round closes the PR", async () => {
+    const result = await run(({ reconcile, store, forge, verify }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* reconcile
+        forge.beforeNextCall("readPullRequestFacts", cancelRequirement(store))
+        const report = counts(yield* reconcile)
+        const stateAfterRound = forge.pullRequestNumbered(1).state
+        const nextReport = counts(yield* reconcile)
+        return {
+          report,
+          stateAfterRound,
+          nextReport,
+          state: forge.pullRequestNumbered(1).state,
+          merges: forge.calls.filter((call) => call.startsWith("squashMerge")).length,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      report: {},
+      stateAfterRound: "open",
+      nextReport: { closedPullRequests: 1 },
+      state: "closed",
+      merges: 0,
+    })
+  })
+
+  test("while a PR merges: the task stays discarded; the next round only applies pr.closed", async () => {
+    const result = await run(({ reconcile, store, forge, verify }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* reconcile
+        forge.beforeNextCall("squashMergePullRequest", cancelRequirement(store))
+        const report = counts(yield* reconcile)
+        const nextReport = counts(yield* reconcile)
+        const task = yield* store.task(P, T(1))
+        return {
+          report,
+          nextReport,
+          status: task.status,
+          closed: task.pr?.closedAt !== undefined,
+          closeCalls: forge.calls.filter((call) => call.startsWith("closePullRequest")).length,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      report: { mergedPullRequests: 1 },
+      nextReport: { closedPullRequests: 1 },
+      status: "discarded",
+      closed: true,
+      closeCalls: 0,
+    })
+  })
+})

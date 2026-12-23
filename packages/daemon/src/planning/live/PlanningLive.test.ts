@@ -328,38 +328,60 @@ const plannedTask = (id: TaskId, requirementId: RequirementId, key: string, need
     )
   })
 
-/**
- * OLD has OLD_AUTH (provides rpc:auth); WAITING of another requirement needs it. Then a change
- * of OLD is locked: OLD_AUTH is discarded. Returns the change.
- */
-const lockedChangeOfOldWithAWaitingTask = Effect.gen(function* () {
+/** Starts a change of `old`, shapes it and locks it: the unfinished work of `old` is discarded. */
+const lockedChangeOf = (old: RequirementId) =>
+  Effect.gen(function* () {
+    const s = yield* ProjectStateStore
+    const changes = yield* ChangeManager
+    const change = yield* changes.startChange(P, old, "Login by link" as RequirementText)
+    yield* s.apply(
+      P,
+      {
+        type: "requirement.shaped",
+        payload: {
+          requirement: change.id,
+          structured: { goal: "link", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+        },
+      },
+      me,
+    )
+    yield* s.transaction(
+      Effect.gen(function* () {
+        yield* s.apply(P, { type: "requirement.locked", payload: { requirement: change.id } }, me)
+        yield* changes.discardWorkOfReplacedRequirement(P, yield* s.requirement(P, change.id))
+      }),
+    )
+    return change.id
+  })
+
+/** OLD has OLD_AUTH (provides rpc:auth); WAITING of another requirement waits for it. */
+const oldRequirementWithAWaitingTask = Effect.gen(function* () {
   const s = yield* ProjectStateStore
-  const changes = yield* ChangeManager
   yield* requirement(true, OLD)
   yield* requirement(true, WAITING_REQUIREMENT)
   yield* plannedTask(OLD_AUTH, OLD, "auth", [])
   yield* plannedTask(WAITING, WAITING_REQUIREMENT, "billing", ["auth"])
   yield* s.apply(P, { type: "task.edge.added", payload: { from: WAITING, to: OLD_AUTH } }, me)
-  const change = yield* changes.startChange(P, OLD, "Login by link" as RequirementText)
-  yield* s.apply(
-    P,
-    {
-      type: "requirement.shaped",
-      payload: {
-        requirement: change.id,
-        structured: { goal: "link", acceptanceCriteria: [], constraints: [], outOfScope: [] },
-      },
-    },
-    me,
-  )
-  yield* s.transaction(
-    Effect.gen(function* () {
-      yield* s.apply(P, { type: "requirement.locked", payload: { requirement: change.id } }, me)
-      yield* changes.discardWorkOfReplacedRequirement(P, yield* s.requirement(P, change.id))
-    }),
-  )
-  return change.id
 })
+
+/** A change of OLD is locked: OLD_AUTH is discarded. Returns the change. */
+const lockedChangeOfOldWithAWaitingTask = Effect.gen(function* () {
+  yield* oldRequirementWithAWaitingTask
+  return yield* lockedChangeOf(OLD)
+})
+
+const endTask = (id: TaskId, how: "done" | "failed") =>
+  Effect.gen(function* () {
+    const s = yield* ProjectStateStore
+    yield* s.claim(P, id, "10 minutes")
+    yield* s.apply(
+      P,
+      how === "done"
+        ? { type: "task.done", payload: { task: id, result: { kind: "no-change", note: "" } } }
+        : { type: "task.failed", payload: { task: id, note: "checks failed" } },
+      me,
+    )
+  })
 
 describe("PlanningLive: a replacement (slice 8)", () => {
   test("the planner gets the replacement; the waiting task waits for the new provider", async () => {
@@ -546,5 +568,117 @@ describe("PlanningLive: one plan per project at a time", () => {
     expect((result.error as { reason: string }).reason).toContain("rpc:t1 has two providers")
     expect(result.tasks).toEqual([result.other])
     expect(result.status).toBe("locked")
+  })
+})
+
+describe("PlanningLive: a change of a change, a failed provider, an old path (slice 8)", () => {
+  test("a change of a change never planned: the newest plan provides it, the waiting task moves", async () => {
+    const { result, calls } = await run(
+      { tasks: [task("auth")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        const firstChange = yield* lockedChangeOfOldWithAWaitingTask
+        const secondChange = yield* lockedChangeOf(firstChange)
+        const planned = yield* (yield* Planning).plan(P, secondChange)
+        return { planned, waiting: yield* s.task(P, WAITING) }
+      }),
+    )
+    expect(calls[0]?.replacement?.contractsToProvideAgain).toEqual([
+      { contract: "rpc:auth" as Contract, neededBy: [WAITING] },
+    ])
+    expect(result.waiting.dependsOn).toEqual(result.planned.map((t) => t.id))
+  })
+
+  test("a change of a change never planned: a plan without the contract is InvalidPlan", async () => {
+    const { result } = await run(
+      { tasks: [task("other")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        const firstChange = yield* lockedChangeOfOldWithAWaitingTask
+        const secondChange = yield* lockedChangeOf(firstChange)
+        const error = yield* Effect.flip((yield* Planning).plan(P, secondChange))
+        return { error, waiting: yield* s.task(P, WAITING) }
+      }),
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidPlan" })
+    expect(result.waiting.dependsOn).toEqual([OLD_AUTH])
+  })
+
+  test("cancel of a change never planned while a task waits: RequirementHasDependents", async () => {
+    const { result } = await run(
+      { tasks: [task("other")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        const change = yield* lockedChangeOfOldWithAWaitingTask
+        const error = yield* Effect.flip((yield* ChangeManager).cancel(P, change))
+        return { error, status: (yield* s.requirement(P, change)).status }
+      }),
+    )
+    expect(result.error).toMatchObject({
+      _tag: "RequirementHasDependents",
+      dependents: [WAITING],
+    })
+    expect(result.status).toBe("locked")
+  })
+
+  test("a failed provider: the change provides it again; the waiting task is ready after it", async () => {
+    const { result, calls } = await run(
+      { tasks: [task("auth")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        yield* oldRequirementWithAWaitingTask
+        yield* endTask(OLD_AUTH, "failed")
+        const change = yield* lockedChangeOf(OLD)
+        const [newAuth] = yield* (yield* Planning).plan(P, change)
+        if (newAuth === undefined) throw new Error("one task")
+        yield* endTask(newAuth.id, "done")
+        return {
+          waiting: yield* s.task(P, WAITING),
+          newAuth: newAuth.id,
+          ready: (yield* s.readyTasks(P)).map((t) => t.id),
+        }
+      }),
+    )
+    expect(calls[0]?.replacement?.contractsToProvideAgain).toEqual([
+      { contract: "rpc:auth" as Contract, neededBy: [WAITING] },
+    ])
+    expect(result.waiting.dependsOn).toEqual([result.newAuth])
+    expect(result.ready).toEqual([WAITING])
+  })
+
+  test("an old path through a discarded task makes no cycle: the plan is stored", async () => {
+    const OLD_ZETA = `tsk_${ulid(3)}` as TaskId
+    const NEEDS_ZETA = `tsk_${ulid(6)}` as TaskId
+    const { result } = await run(
+      { tasks: [task("auth", ["gamma"]), task("zeta")] },
+      Effect.gen(function* () {
+        const s = yield* ProjectStateStore
+        yield* requirement(true, OLD)
+        yield* requirement(true, WAITING_REQUIREMENT)
+        yield* plannedTask(OLD_AUTH, OLD, "auth", [])
+        yield* plannedTask(WAITING, WAITING_REQUIREMENT, "beta", ["auth"])
+        yield* plannedTask(OLD_ZETA, OLD, "zeta", ["beta"])
+        yield* plannedTask(NEEDS_ZETA, WAITING_REQUIREMENT, "gamma", ["zeta"])
+        for (const [from, to] of [
+          [WAITING, OLD_AUTH],
+          [OLD_ZETA, WAITING],
+          [NEEDS_ZETA, OLD_ZETA],
+        ] as const) {
+          yield* s.apply(P, { type: "task.edge.added", payload: { from, to } }, me)
+        }
+        const change = yield* lockedChangeOf(OLD)
+        const planned = yield* (yield* Planning).plan(P, change)
+        return {
+          planned: planned.map((t) => t.spec.title),
+          waitingFor: (yield* s.task(P, WAITING)).dependsOn.length,
+          zetaWaitingFor: (yield* s.task(P, NEEDS_ZETA)).dependsOn.length,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      planned: ["Task auth", "Task zeta"],
+      waitingFor: 1,
+      zetaWaitingFor: 1,
+    })
   })
 })
