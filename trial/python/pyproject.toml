@@ -1,0 +1,11 @@
+[project]
+name = "agent-os-trial"
+version = "0.0.0"
+description = "Trial: req lock and one agent run in Python, to compare styles. Not for merge."
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+strict = true
