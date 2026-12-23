@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { existsSync } from "node:fs"
 import { chmod, mkdtemp, realpath, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -201,7 +202,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     await run((s) => s.requirements(P))
     await run((s) => s.requirements(P))
     expect(migrationIds()).toEqual(Object.keys(MIGRATIONS).map((_, i) => ({ id: i + 1 })))
-    await expect(stat(join(home, `${STATE_FILE}.before-2`))).rejects.toThrow()
+    expect(existsSync(join(home, `${STATE_FILE}.before-2`))).toBe(false)
   })
 
   test("only this user can read the file and its WAL files (0600), also a file made before", async () => {
