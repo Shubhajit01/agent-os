@@ -1,9 +1,9 @@
 import { ApiError, DaemonServedRpcs, ForgeRepoNameTaken } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { Cause, type Duration, Effect, Layer, Option, Stream } from "effect"
+import { Cause, type Duration, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Home } from "../../device/index.ts"
-import { socketAnswers } from "../../lifecycle/index.ts"
+import { livePidInPidFile, socketAnswers } from "../../lifecycle/index.ts"
 import { DaemonClient, DaemonNotRunning, DaemonUnreachable } from "../DaemonClient.ts"
 
 type Client = RpcClient.FromGroup<typeof DaemonServedRpcs, RpcClientError.RpcClientError>
@@ -11,7 +11,7 @@ type Client = RpcClient.FromGroup<typeof DaemonServedRpcs, RpcClientError.RpcCli
 export interface DaemonClientUnixSocketOptions {
   /** Limit for one call. Default 5 seconds. */
   readonly callTimeout?: Duration.Input
-  /** Limit for the daemon to stop after `daemon.shutdown`. Default 5 seconds. */
+  /** Limit for the daemon to stop (its attempts too) after `daemon.shutdown`. Default 30 seconds. */
   readonly stopTimeout?: Duration.Input
   /** Limit for `forge.setup`, which can pull the Gitea image. Default 10 minutes. */
   readonly setupTimeout?: Duration.Input
@@ -35,9 +35,10 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
     DaemonClient,
     Effect.gen(function* () {
       const home = yield* Home
+      const fs = yield* FileSystem.FileSystem
       const socketPath = home.socketPath
       const callTimeout = options.callTimeout ?? "5 seconds"
-      const stopTimeout = options.stopTimeout ?? "5 seconds"
+      const stopTimeout = options.stopTimeout ?? "30 seconds"
       const setupTimeout = options.setupTimeout ?? "10 minutes"
       const initTimeout = options.initTimeout ?? "10 minutes"
       const agentAddTimeout = options.agentAddTimeout ?? "1 minute"
@@ -141,8 +142,19 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
           }),
         )
 
+      const daemonHoldsLock = Effect.map(
+        livePidInPidFile(home.pidPath).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
+        (livePid) => livePid !== undefined,
+      )
+
+      /**
+       * The daemon closes its socket first, then stops its attempts, and removes its pid file
+       * last. A new daemon is refused while it holds the lock, so the wait ends only then.
+       */
       const waitUntilStopped = Effect.gen(function* () {
-        while (yield* socketAnswers(socketPath)) yield* Effect.sleep("25 millis")
+        while ((yield* socketAnswers(socketPath)) || (yield* daemonHoldsLock)) {
+          yield* Effect.sleep("25 millis")
+        }
       }).pipe(
         Effect.timeoutOrElse({
           duration: stopTimeout,

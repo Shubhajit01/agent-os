@@ -104,7 +104,8 @@ writes nowhere else on your computer. If the folder has other files and no marke
 
 ### Step 3. Start the daemon
 
-**You:** `agent-os daemon start`. Later `agent-os status` and `agent-os daemon stop`.
+**You:** `agent-os daemon start`. Later `agent-os status`, `agent-os daemon stop` and
+`agent-os daemon restart`.
 
 **System:**
 
@@ -116,15 +117,22 @@ writes nowhere else on your computer. If the folder has other files and no marke
    daemon does not start (`DatabaseFromNewerAgentOs`): install the newer agent-os, or go back to
    the copy made before that migration (the message gives the steps, and all changes after the
    copy are lost).
-5. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
-6. For each known project, it gives back the tasks that a crashed daemon left `claimed` or
+5. For each known project, it gives back the tasks that a crashed daemon left `claimed` or
    `running` (`task.released`), and removes the work trees of ended tasks. Then it starts one
    **project run machine** for the project (see step 9).
+6. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
 7. It listens for RPC calls on `~/.agent-os/daemon.sock`.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
+`daemon restart` is stop, then start.
 
-**Code:** `commands/Daemon.ts`, `DaemonProcess`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
+**New agent-os binary:** the commands that call the daemon (all but `setup`, `daemon`, `status`,
+`doctor` and `git-credential`) first compare the daemon's version (`daemon.status`) with their own.
+If they differ, the command says so, restarts the daemon, and then runs. So after an upgrade you
+run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary (today:
+`cd apps/cli && bun run build`). The check works only when `VERSION` changes, so a release bumps it.
+
+**Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `Root.ts`, `DaemonProcess`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
 (this file joins all Layers together).
 
 ### Step 4. Connect a forge

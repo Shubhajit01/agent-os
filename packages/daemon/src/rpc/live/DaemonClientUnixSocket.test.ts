@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import * as Net from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -43,6 +43,16 @@ const run = <A, E>(
     ),
   )
 
+/** Process 1 (init) is always alive, and it is not this daemon: the daemon leaves its pid file. */
+const pidOfAnotherLiveProcess = 1
+
+/** The pid of a process that has exited: a pid file with it is stale. */
+const pidOfExitedProcess = async () => {
+  const exited = Bun.spawn(["true"])
+  await exited.exited
+  return exited.pid
+}
+
 const startServer = Effect.gen(function* () {
   const fiber = yield* Effect.forkDetach(serveDaemon.pipe(Effect.provide(env(root))))
   const client = yield* DaemonClient
@@ -81,6 +91,55 @@ describe("DaemonClientUnixSocket", () => {
       }),
       // doctor starts a process per tool, and the daemon starts the forge container and the
       // scheduler at the same time: on a 2-core CI runner one call can pass 2 seconds.
+      "10 seconds",
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+  })
+
+  test("shutdown waits until the pid file is gone, also when the stop is slow", async () => {
+    await setup(root)
+    const pidPath = join(root, "daemon.pid")
+    let slowStopEndedAt = 0
+    const exit = await run(
+      Effect.gen(function* () {
+        const client = yield* DaemonClient
+        const fiber = yield* startServer
+        yield* Effect.promise(() => writeFile(pidPath, `${pidOfAnotherLiveProcess}\n`))
+        const slowStop = yield* Effect.forkDetach(
+          Effect.gen(function* () {
+            while (yield* client.isRunning) yield* Effect.sleep("5 millis")
+            yield* Effect.sleep("300 millis")
+            yield* Effect.promise(() => rm(pidPath, { force: true }))
+            slowStopEndedAt = Date.now()
+          }),
+        )
+        yield* client.shutdown
+        const shutdownEndedAt = Date.now()
+        yield* Fiber.await(slowStop)
+        yield* Fiber.await(fiber)
+        return shutdownEndedAt
+      }),
+      "10 seconds",
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    if (Exit.isSuccess(exit)) expect(exit.value).toBeGreaterThanOrEqual(slowStopEndedAt)
+  })
+
+  test("shutdown does not wait for a stale pid file of a process that has exited", async () => {
+    await setup(root)
+    const stalePid = await pidOfExitedProcess()
+    const exit = await run(
+      Effect.gen(function* () {
+        const client = yield* DaemonClient
+        const fiber = yield* startServer
+        yield* Effect.promise(() => writeFile(join(root, "daemon.pid"), `${stalePid}\n`))
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+      }).pipe(
+        Effect.provide(
+          makeDaemonClientUnixSocket({ stopTimeout: "2 seconds" }).pipe(Layer.provide(env(root))),
+        ),
+      ),
       "10 seconds",
     )
     expect(Exit.isSuccess(exit)).toBe(true)

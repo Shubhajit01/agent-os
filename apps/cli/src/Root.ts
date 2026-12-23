@@ -1,6 +1,6 @@
 import { Command } from "effect/cli"
 import { agent } from "./commands/Agents.ts"
-import { daemon } from "./commands/Daemon.ts"
+import { daemon, restartDaemonOfOtherVersion } from "./commands/Daemon.ts"
 import { discuss } from "./commands/Discuss.ts"
 import { doctor } from "./commands/Doctor.ts"
 import { forge } from "./commands/Forge.ts"
@@ -15,22 +15,31 @@ import { setup } from "./commands/Setup.ts"
 import { status } from "./commands/Status.ts"
 import { tasks } from "./commands/Tasks.ts"
 
-/** The `agent-os` command. Each command group has its own file in commands/. */
+/** A command group that calls the daemon: it first restarts a daemon of another version. */
+const withDaemonOfThisVersion = <const Name extends string, Input, ContextInput, E, R>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+) => Command.provideEffectDiscard(command, restartDaemonOfOtherVersion)
+
+/**
+ * The `agent-os` command. Each command group has its own file in commands/. `setup`, `daemon`,
+ * `status`, `doctor` and `git-credential` do not restart the daemon: they set it up, run it, show
+ * its version, or serve a running attempt.
+ */
 export const agentOs = Command.make("agent-os").pipe(
   Command.withDescription("Agent OS: a local daemon for coding agents."),
   Command.withSubcommands([
     setup,
     daemon,
-    forge,
-    init,
-    projects,
-    agent,
-    req,
-    tasks,
-    scheduler,
-    logs,
-    discuss,
-    settings,
+    withDaemonOfThisVersion(forge),
+    withDaemonOfThisVersion(init),
+    withDaemonOfThisVersion(projects),
+    withDaemonOfThisVersion(agent),
+    withDaemonOfThisVersion(req),
+    withDaemonOfThisVersion(tasks),
+    withDaemonOfThisVersion(scheduler),
+    withDaemonOfThisVersion(logs),
+    withDaemonOfThisVersion(discuss),
+    withDaemonOfThisVersion(settings),
     status,
     doctor,
     gitCredential,

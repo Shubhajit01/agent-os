@@ -11,7 +11,7 @@ Knowledge base (how it works), and plans (what is next): [docs/README.md](docs/R
 
 | Slice               | State                                                                                                          |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1. Install, start   | Done: `setup`, `daemon start/run/stop`, `status`, `doctor` over Effect RPC (Unix socket)                       |
+| 1. Install, start   | Done: `setup`, `daemon start/run/stop/restart`, `status`, `doctor` over Effect RPC (Unix socket)               |
 | 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent     |
 | 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                              |
 | 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                           |

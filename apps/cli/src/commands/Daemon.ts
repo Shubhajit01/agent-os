@@ -1,9 +1,34 @@
-import { DaemonClient, DaemonProcess, runDaemon } from "@agent-os/daemon"
+import { DaemonClient, DaemonProcess, runDaemon, VERSION } from "@agent-os/daemon"
 import { Console, Effect } from "effect"
 import { Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 
-// agent-os daemon start | stop | run
+/** Stops the daemon if it runs (its attempts give their tasks back), then starts it again. */
+const restartDaemon = Effect.gen(function* () {
+  const client = yield* DaemonClient
+  if (yield* client.isRunning) yield* client.shutdown
+  return yield* (yield* DaemonProcess).start
+})
+
+/**
+ * Restarts a daemon that runs another agent-os version, so that the CLI and the daemon have the
+ * same RPCs. After the user puts in a new binary, the old daemon would keep running otherwise.
+ */
+export const restartDaemonOfOtherVersion = withExplain(
+  Effect.gen(function* () {
+    const client = yield* DaemonClient
+    if (!(yield* client.isRunning)) return
+    const daemonVersion = (yield* client.status).version
+    if (daemonVersion === VERSION) return
+    yield* Console.log(
+      `The daemon runs agent-os ${daemonVersion}, and this is agent-os ${VERSION}. Restarting the daemon.`,
+    )
+    const restarted = yield* restartDaemon
+    yield* Console.log(`The daemon started again (pid ${restarted.pid}).`)
+  }),
+)
+
+// agent-os daemon start | stop | restart | run
 const start = Command.make("start", {}, () =>
   withExplain(
     Effect.gen(function* () {
@@ -28,11 +53,20 @@ const stop = Command.make("stop", {}, () =>
   ),
 ).pipe(Command.withDescription("Stop the daemon."))
 
+const restart = Command.make("restart", {}, () =>
+  withExplain(
+    Effect.gen(function* () {
+      const restarted = yield* restartDaemon
+      yield* Console.log(`The daemon started again (pid ${restarted.pid}).`)
+    }),
+  ),
+).pipe(Command.withDescription("Stop the daemon, then start it (after a new agent-os binary)."))
+
 const run = Command.make("run", {}, () => runDaemon).pipe(
   Command.withDescription("Run the daemon in the foreground (start uses this)."),
 )
 
 export const daemon = Command.make("daemon").pipe(
-  Command.withDescription("Start, stop or run the local daemon."),
-  Command.withSubcommands([start, stop, run]),
+  Command.withDescription("Start, stop, restart or run the local daemon."),
+  Command.withSubcommands([start, stop, restart, run]),
 )

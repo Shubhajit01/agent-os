@@ -29,6 +29,26 @@ export const processAlive = (pid: number): boolean => {
   }
 }
 
+/** The pid in the pid file at `pidPath`, if the file holds one. */
+const readPidFile = (pidPath: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(pidPath)).pipe(
+    Effect.map((text) => {
+      const pid = Number.parseInt(text.trim(), 10)
+      return Number.isInteger(pid) && pid > 0 ? pid : undefined
+    }),
+    Effect.orElseSucceed(() => undefined),
+  )
+
+/**
+ * The pid in the pid file at `pidPath` when that process is alive: it holds the single-instance
+ * lock. `undefined` when there is no pid file, or it is stale. One rule for `acquire` and for a
+ * client that waits until the daemon has exited.
+ */
+export const livePidInPidFile = (pidPath: string) =>
+  Effect.map(readPidFile(pidPath), (pid) =>
+    pid !== undefined && processAlive(pid) ? pid : undefined,
+  )
+
 const SIGNALS = ["SIGINT", "SIGTERM"] as const
 
 /**
@@ -47,13 +67,7 @@ export const LifecycleLive = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const scope = yield* Effect.scope
 
-    const readPid: Effect.Effect<number | undefined> = fs.readFileString(home.pidPath).pipe(
-      Effect.map((text) => {
-        const pid = Number.parseInt(text.trim(), 10)
-        return Number.isInteger(pid) && pid > 0 ? pid : undefined
-      }),
-      Effect.orElseSucceed(() => undefined),
-    )
+    const readPid = readPidFile(home.pidPath).pipe(Effect.provideService(FileSystem.FileSystem, fs))
 
     const removeFile = (path: string): Effect.Effect<void> =>
       // biome-ignore lint/plugin/fs-write-via-guard: pid file and socket in home; runs after guard.ensureReady (PlatformLive)
@@ -123,8 +137,10 @@ export const LifecycleLive = Layer.effect(
           yield* removeFile(home.socketPath)
           return
         }
-        const pid = yield* readPid
-        if (pid !== undefined && processAlive(pid)) return yield* refuse(pid)
+        const livePid = yield* livePidInPidFile(home.pidPath).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+        )
+        if (livePid !== undefined) return yield* refuse(livePid)
         yield* removeFile(home.pidPath)
       }
       return yield* refuse(yield* readPid)
