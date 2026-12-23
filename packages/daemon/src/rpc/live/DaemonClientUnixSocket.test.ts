@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import * as Net from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -84,6 +84,36 @@ describe("DaemonClientUnixSocket", () => {
       "10 seconds",
     )
     expect(Exit.isSuccess(exit)).toBe(true)
+  })
+
+  test("shutdown waits until the pid file is gone, also when the stop is slow", async () => {
+    await setup(root)
+    const pidPath = join(root, "daemon.pid")
+    let slowStopEndedAt = 0
+    const exit = await run(
+      Effect.gen(function* () {
+        const client = yield* DaemonClient
+        const fiber = yield* startServer
+        // Another pid in the file: the daemon leaves it, as if its stop were still running.
+        yield* Effect.promise(() => writeFile(pidPath, "1\n"))
+        const slowStop = yield* Effect.forkDetach(
+          Effect.gen(function* () {
+            while (yield* client.isRunning) yield* Effect.sleep("5 millis")
+            yield* Effect.sleep("300 millis")
+            yield* Effect.promise(() => rm(pidPath, { force: true }))
+            slowStopEndedAt = Date.now()
+          }),
+        )
+        yield* client.shutdown
+        const shutdownEndedAt = Date.now()
+        yield* Fiber.await(slowStop)
+        yield* Fiber.await(fiber)
+        return shutdownEndedAt
+      }),
+      "10 seconds",
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    if (Exit.isSuccess(exit)) expect(exit.value).toBeGreaterThanOrEqual(slowStopEndedAt)
   })
 
   test("something on the socket that does not reply gives DaemonUnreachable", async () => {
