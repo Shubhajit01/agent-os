@@ -1,7 +1,7 @@
 import type {
   DaemonCallError,
   DaemonStartFailed,
-  DatabaseNewerThanDaemon,
+  DatabaseFromNewerAgentOs,
   GuardError,
   HomeNotOurs,
   HomeNotSetUp,
@@ -21,7 +21,7 @@ type Known =
   | HomeNotSetUp
   | HomeNotOurs
   | GuardError
-  | DatabaseNewerThanDaemon
+  | DatabaseFromNewerAgentOs
   | ApiError
 
 const DATABASE_NEXT_STEP =
@@ -136,7 +136,7 @@ const explain = (socketPath: string, root: string) => (error: Known) => {
       )
     case "GuardError":
       return userError(`Cannot check ${root}: ${error.message}`, error)
-    case "DatabaseNewerThanDaemon":
+    case "DatabaseFromNewerAgentOs":
       return userError(`${error.message}\nThe database files are in ${root}.`, error)
     case "ApiError":
       return userError(explainApiError(error, root), error)
@@ -150,7 +150,7 @@ const KNOWN = new Set<string>([
   "HomeNotSetUp",
   "HomeNotOurs",
   "GuardError",
-  "DatabaseNewerThanDaemon",
+  "DatabaseFromNewerAgentOs",
   "ApiError",
 ])
 const isKnown = (e: unknown): e is Known =>

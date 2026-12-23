@@ -7,19 +7,23 @@ export class StateError extends Schema.TaggedError<StateError>()("StateError", {
 
 /**
  * A newer agent-os migrated the database, and this older one does not know its last migrations.
- * The daemon does not start, so old code never reads new tables.
+ * Neither the daemon nor the CLI opens it, so old code never reads new tables.
  */
-export class DatabaseNewerThanDaemon extends Schema.TaggedError<DatabaseNewerThanDaemon>()(
-  "DatabaseNewerThanDaemon",
+export class DatabaseFromNewerAgentOs extends Schema.TaggedError<DatabaseFromNewerAgentOs>()(
+  "DatabaseFromNewerAgentOs",
   {
     /** The last migration in the file. */
     databaseMigration: Schema.Int,
     /** The last migration that this agent-os knows. */
-    daemonMigration: Schema.Int,
+    knownMigration: Schema.Int,
   },
 ) {
   override get message() {
-    return `A newer agent-os changed the database (migration ${this.databaseMigration}; this agent-os knows ${this.daemonMigration}). Nothing was changed. Install the newer agent-os, or copy the file agent-os.sqlite.before-<n> back.`
+    return [
+      `A newer agent-os changed the database (migration ${this.databaseMigration}; this agent-os knows up to ${this.knownMigration}). Nothing was changed.`,
+      "Install the newer agent-os again.",
+      `Or, to go back to this agent-os: stop the daemon, replace agent-os.sqlite with agent-os.sqlite.before-<n> (the smallest n above ${this.knownMigration}), and remove agent-os.sqlite-wal and agent-os.sqlite-shm. All changes made after that copy are lost. If no such copy exists, you cannot go back.`,
+    ].join("\n")
   }
 }
 

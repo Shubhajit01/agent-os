@@ -3,7 +3,7 @@ import { Effect, FileSystem, Layer, Path } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient } from "effect/sql"
 import { DeviceGuard, Home } from "../../device/index.ts"
-import { DatabaseNewerThanDaemon, stateError } from "../Errors.ts"
+import { DatabaseFromNewerAgentOs, stateError } from "../Errors.ts"
 import { MIGRATIONS } from "./migrations.ts"
 
 /** The one SQLite file of this device, for all projects: `~/.agent-os/agent-os.sqlite`. */
@@ -15,7 +15,7 @@ export const STATE_FILE = "agent-os.sqlite"
  * `ForgeConnectionStoreSqlite`, the secret backend choice). On open: `DeviceGuard.allowWrite`,
  * mode 0600 (the -wal and -shm files follow it), WAL mode and a 5 s busy timeout (client options), foreign keys on, then `SqliteMigrator` runs `migrations.ts`. Before it migrates a
  * file that has data, it copies it with `VACUUM INTO agent-os.sqlite.before-<version>`. A file
- * that a newer agent-os migrated fails with `DatabaseNewerThanDaemon`, and nothing is changed.
+ * that a newer agent-os migrated fails with `DatabaseFromNewerAgentOs`, and nothing is changed.
  * `migrations` is for tests. Needs `Home`, `DeviceGuard`, `FileSystem` and `Path`.
  */
 export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
@@ -45,9 +45,9 @@ export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIO
         Effect.orElseSucceed(() => 0),
       )
       if (done > latest) {
-        return yield* new DatabaseNewerThanDaemon({
+        return yield* new DatabaseFromNewerAgentOs({
           databaseMigration: done,
-          daemonMigration: latest,
+          knownMigration: latest,
         })
       }
       if (done > 0 && done < latest) {
@@ -61,7 +61,7 @@ export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIO
       return sql
     }).pipe(
       Effect.mapError((error) =>
-        error instanceof DatabaseNewerThanDaemon ? error : stateError(error),
+        error instanceof DatabaseFromNewerAgentOs ? error : stateError(error),
       ),
     ),
   )

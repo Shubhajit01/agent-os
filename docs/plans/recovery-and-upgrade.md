@@ -17,7 +17,7 @@ remove Agent OS from the computer.
 | PR steps cut by a crash                   | `PullRequestSync` finds the PR by branch at the next round                                           |
 | A work tree left by a crash               | `TaskWorktrees.prepare` removes it before the next attempt                                           |
 | Claims and work trees of a crashed daemon | Released and removed at the next start (G1, G2): [execution.md](../execution.md#start-after-a-crash) |
-| A database that a newer agent-os migrated | Refused: `DatabaseNewerThanDaemon` (G3): [state.md](../state.md)                                     |
+| A database that a newer agent-os migrated | Refused: `DatabaseFromNewerAgentOs` (G3): [state.md](../state.md)                                    |
 
 ## Gaps and the fix for each
 

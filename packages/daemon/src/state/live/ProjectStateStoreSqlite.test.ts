@@ -282,7 +282,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     copy.close()
   })
 
-  test("a database that a newer agent-os migrated: DatabaseNewerThanDaemon, and nothing changes", async () => {
+  test("a database that a newer agent-os migrated: DatabaseFromNewerAgentOs, and nothing changes", async () => {
     await run((s) =>
       apply(s, {
         type: "requirement.created",
@@ -302,7 +302,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
       () => "opened",
       (error: unknown) => String(error),
     )
-    expect(older).toContain("DatabaseNewerThanDaemon")
+    expect(older).toContain("DatabaseFromNewerAgentOs")
     expect(migrationIds()).toHaveLength(known + 1)
     await expect(stat(join(home, `${STATE_FILE}.before-${known}`))).rejects.toThrow()
   })
