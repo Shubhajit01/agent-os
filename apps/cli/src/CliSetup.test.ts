@@ -1,5 +1,6 @@
 import { describe, expect } from "bun:test"
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { compiledCli } from "./fixtures/cliJourney.ts"
 
@@ -16,12 +17,12 @@ describe("agent-os CLI: setup, daemon, forge", () => {
       const early = await cli("daemon", "start")
       expect(early.code).toBe(1)
       expect(early.text).toContain("Run: agent-os setup")
-      await expect(stat(home)).rejects.toThrow()
+      expect(existsSync(home)).toBe(false)
 
       const noTty = await cli("setup")
       expect(noTty.code).toBe(1)
       expect(noTty.text).toContain("agent-os setup --yes")
-      await expect(stat(home)).rejects.toThrow()
+      expect(existsSync(home)).toBe(false)
 
       expect((await cli("setup", "--yes")).text).toContain("is set up")
       expect((await cli("daemon", "start")).text).toContain("The daemon started")

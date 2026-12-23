@@ -18,6 +18,7 @@ Scope: `packages/*/src` and `apps/*/src`, except where noted. Tests (`*.test.ts`
 | `plugin/no-live-in-interface`: feature root files never import `./live/`              | packages src | Interfaces stay free of live code. Only `live/`, `index.ts`, `main/` and tests wire Layers.                                                                                            |
 | Approved list in `rules.test.ts` (`APPROVED`)                                         | src          | Only listed modules (all in `live/`) may suppress `fs-write-via-guard` or `no-real-home`. A new one needs a change to the list.                                                        |
 | `plugin/no-runsync-with-testclock`                                                    | tests        | `TestClock.adjust` and `setTime` are async; `Effect.runSync` fails. Use `Effect.runPromise`.                                                                                           |
+| `plugin/no-expect-rejects-or-resolves`: no `expect(promise).rejects` or `.resolves`   | tests        | In Bun 1.4.5 they can lose the output or exit of a running child process, so the test hangs. Await the promise first. Remove this rule when all machines have Bun 1.5.0.               |
 
 ## Exceptions
 

@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm, stat } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
@@ -94,8 +95,8 @@ describe("DaemonServerUnixSocket", () => {
         expect(Exit.isSuccess(exit)).toBe(true)
       }),
     )
-    await expect(stat(socket())).rejects.toThrow()
-    await expect(stat(join(root, "daemon.pid"))).rejects.toThrow()
+    expect(existsSync(socket())).toBe(false)
+    expect(existsSync(join(root, "daemon.pid"))).toBe(false)
   })
 
   test("refuses to start before setup (device guard)", async () => {
