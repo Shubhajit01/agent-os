@@ -480,7 +480,7 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
       expect(task).toMatchObject({ status: "planned" })
       expect(task.claimedBy).toBeUndefined()
     }
-    expect(result.tasks[1]).toMatchObject({ note: "the daemon stopped during the attempt" })
+    expect(result.tasks[1]).toMatchObject({ note: "the daemon stopped" })
     expect(result.ready).toEqual([T(1), T(2), T(3)])
   })
 

@@ -116,7 +116,7 @@ At daemon start, before the first round of a project, `SchedulerLive` recovers i
 (`recoverFromStoppedDaemon`):
 
 1. `releaseTasksOfStoppedDaemon` applies `task.released` to each `claimed` or `running` task, with
-   the note "the daemon stopped during the attempt". Only one daemon runs per home, so these claims
+   the note "the daemon stopped". Only one daemon runs per home, so these claims
    belong to a daemon that crashed. The tasks do not wait for the lease to end.
 2. `removeLeftoverWorktrees` removes the work trees that remain of `done`, `failed` and `discarded`
    tasks. A released task keeps its work tree: `prepare` replaces it at the next attempt.

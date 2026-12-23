@@ -718,7 +718,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
           project,
           sql<{ id: TaskId }>`SELECT id FROM tasks WHERE project_id = ${project}
             AND ${sql.in("status", CLAIMED)} ORDER BY id`,
-          "the daemon stopped during the attempt",
+          "the daemon stopped",
         ),
 
       requirement: (project, id) =>

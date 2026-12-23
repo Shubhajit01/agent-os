@@ -121,6 +121,62 @@ describe("DaemonServerUnixSocket", () => {
     )
   })
 
+  test("a second daemon that is refused does not release the tasks of the running one", async () => {
+    await setup(root)
+    const P = `prj_01JF${"0".repeat(21)}1` as ProjectId
+    const R = `req_01JF${"0".repeat(21)}1`
+    const T = `tsk_01JF${"0".repeat(21)}1` as TaskId
+    const forge = {
+      provider: "gitea",
+      url: "http://forge",
+      owner: "me",
+      name: "app",
+      branch: "main",
+    }
+    const spec = { title: "t", instructions: "", acceptanceCriteria: [], provides: [], needs: [] }
+    const status = await Effect.runPromise(
+      Effect.gen(function* () {
+        const first = yield* start
+        const db = new Database(join(root, "agent-os.sqlite"))
+        db.run("INSERT INTO projects (id, repo, name, created_at, forge) VALUES (?, ?, ?, ?, ?)", [
+          P,
+          "/work/app",
+          "app",
+          new Date(0).toISOString(),
+          JSON.stringify(forge),
+        ])
+        db.run(
+          "INSERT INTO requirements (project_id, id, version, text, status) VALUES (?, ?, 1, 'r', 'planned')",
+          [P, R],
+        )
+        db.run(
+          `INSERT INTO tasks (project_id, id, requirement_id, requirement_version, spec, status,
+            claimed_by, lease_until, attempts) VALUES (?, ?, ?, 1, ?, 'running', ?, ?, 1)`,
+          [
+            P,
+            T,
+            R,
+            JSON.stringify({ ...spec, uses: [], alters: [], writes: [] }),
+            "dmn_01JF0000000000000000000001",
+            Date.now() + 3_600_000,
+          ],
+        )
+        db.close()
+        const second = yield* Effect.exit(serveDaemon.pipe(Effect.provide(env(root))))
+        expect(String(second)).toContain("DaemonAlreadyRunning")
+        const check = new Database(join(root, "agent-os.sqlite"))
+        const row = check.query("SELECT status FROM tasks WHERE id = ?").get(T) as {
+          status: string
+        }
+        check.close()
+        yield* withClient((c) => c["daemon.shutdown"]())
+        yield* Fiber.await(first)
+        return row.status
+      }),
+    )
+    expect(status).toBe("running")
+  })
+
   test("serves the slice 5 and 5b requirement and discussion RPCs end to end", async () => {
     await setup(root)
     const P = `prj_01JF${"0".repeat(21)}1` as ProjectId
