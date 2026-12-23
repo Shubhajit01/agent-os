@@ -3,6 +3,10 @@ import { Rpc, RpcGroup } from "effect/rpc"
 
 // Step 1-2: install, start
 export const DaemonStatus = Schema.Struct({
+  /**
+   * The CLI compares it with its own version and restarts a daemon of another version. So keep
+   * `daemon.status` and this field the same in every version.
+   */
   version: Schema.String,
   pid: Schema.Int,
   startedAt: Schema.DateTimeUtcFromString,

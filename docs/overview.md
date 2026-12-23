@@ -30,18 +30,18 @@ flowchart LR
 
 ## User journey
 
-| #   | Step                 | Command                                                | Doc                                |
-| --- | -------------------- | ------------------------------------------------------ | ---------------------------------- |
-| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`               | here                               |
-| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop`     | here                               |
-| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)         | [forge.md](forge.md)               |
-| 4   | Init a project       | `agent-os init` in a git repo                          | [projects.md](projects.md)         |
-| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)            | [agents.md](agents.md)             |
-| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`             | [requirements.md](requirements.md) |
-| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`             | [planning.md](planning.md)         |
-| 8   | Tasks run            | on their own; `agent-os scheduler`, `logs`, `settings` | [execution.md](execution.md)       |
-| 9   | Review and merge     | on their own; PRs in the forge                         | [review.md](review.md)             |
-| 10  | Change a requirement | `agent-os req change <id>`, `req cancel <id>`          | [requirements.md](requirements.md) |
+| #   | Step                 | Command                                                       | Doc                                |
+| --- | -------------------- | ------------------------------------------------------------- | ---------------------------------- |
+| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`                      | here                               |
+| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop`, `restart` | here                               |
+| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)                | [forge.md](forge.md)               |
+| 4   | Init a project       | `agent-os init` in a git repo                                 | [projects.md](projects.md)         |
+| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)                   | [agents.md](agents.md)             |
+| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`                    | [requirements.md](requirements.md) |
+| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`                    | [planning.md](planning.md)         |
+| 8   | Tasks run            | on their own; `agent-os scheduler`, `logs`, `settings`        | [execution.md](execution.md)       |
+| 9   | Review and merge     | on their own; PRs in the forge                                | [review.md](review.md)             |
+| 10  | Change a requirement | `agent-os req change <id>`, `req cancel <id>`                 | [requirements.md](requirements.md) |
 
 Not built yet: recovery and upgrade. See [plans/](plans/README.md).
 
@@ -90,7 +90,7 @@ Every use case is one RPC in `DaemonRpcs`. A CLI command is one file in `apps/cl
 
 | Area         | CLI                                                                  | RPC                                                               |
 | ------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Daemon       | `daemon start`, `daemon stop`, `status`, `doctor`                    | `daemon.status`, `daemon.shutdown`, `daemon.doctor`               |
+| Daemon       | `daemon start`, `daemon stop`, `daemon restart`, `status`, `doctor`  | `daemon.status`, `daemon.shutdown`, `daemon.doctor`               |
 | Forge        | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                 |
 | Projects     | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`                  |
 | Agents       | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                         |
@@ -137,7 +137,8 @@ On `daemon start`, the daemon:
 5. Serves RPC on `~/.agent-os/daemon.sock`.
 
 `daemon stop` calls `daemon.shutdown`. The daemon removes its pid file and socket and exits. A managed
-Gitea keeps running, so other tools can use it.
+Gitea keeps running, so other tools can use it. `daemon restart` is stop, then start. A command that
+calls the daemon restarts a daemon of another version first (see the handbook, step 3).
 
 ## Device guard
 
