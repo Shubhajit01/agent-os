@@ -49,6 +49,12 @@ export const RequirementFromRow = row(requirementColumns)
 /** A whole `requirements` row, for inserts. */
 export const RequirementRow = row({ ...projectId, ...requirementColumns })
 
+/** A `requirements` row as Drizzle reads it (camelCase keys), decoded to a `Requirement`. */
+export const RequirementFromDrizzleRow = Schema.Struct(requirementColumns)
+
+/** A whole `requirements` row as Drizzle inserts it (camelCase keys). */
+export const RequirementDrizzleRow = Schema.Struct({ ...projectId, ...requirementColumns })
+
 // requirement_messages
 
 /** A `requirement_messages` row, decoded to a `RequirementMessage`. */
@@ -56,6 +62,16 @@ export const RequirementMessageFromRow = row(RequirementMessage.fields)
 
 /** A whole `requirement_messages` row, for inserts. */
 export const RequirementMessageRow = row({
+  ...projectId,
+  requirementId: RequirementId,
+  ...RequirementMessage.fields,
+})
+
+/** A `requirement_messages` row as Drizzle reads it, decoded to a `RequirementMessage`. */
+export const RequirementMessageFromDrizzleRow = Schema.Struct(RequirementMessage.fields)
+
+/** A whole `requirement_messages` row as Drizzle inserts it. */
+export const RequirementMessageDrizzleRow = Schema.Struct({
   ...projectId,
   requirementId: RequirementId,
   ...RequirementMessage.fields,

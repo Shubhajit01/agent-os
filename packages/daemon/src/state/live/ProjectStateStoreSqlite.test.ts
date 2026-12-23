@@ -17,6 +17,7 @@ import type {
   TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
+import { getTableConfig } from "drizzle-orm/sqlite-core"
 import { ConfigProvider, Effect, Exit, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -38,6 +39,7 @@ import { MIGRATIONS } from "./migrations.ts"
 import { ProjectStateStoreSqlite } from "./ProjectStateStoreSqlite.ts"
 import { TABLES } from "./rows.ts"
 import { makeStateDatabaseSqlite, STATE_FILE } from "./StateDatabaseSqlite.ts"
+import { discussions, requirementMessages, requirements, tasks } from "./tables.ts"
 
 const PULL_REQUEST = { title: "feat: do it", body: "did it" }
 
@@ -286,7 +288,8 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     const before = Object.fromEntries(
       Object.entries(MIGRATIONS).filter(([id]) => Number.parseInt(id, 10) < 4),
     )
-    await run((s) => s.requirements(P), before)
+    // Only opens the file: discussions has the same columns since 1_core_state.
+    await run((s) => s.openDiscussions(P), before)
     const db = new Database(join(home, STATE_FILE))
     db.run(`INSERT INTO agents VALUES
       ('agt_1', 'claude', 'claude-agent-acp', '["--x"]', 1, NULL, NULL, '2026-12-16T10:00:00Z', 1)`)
@@ -584,6 +587,62 @@ describe("ProjectStateStoreSqlite: guards", () => {
     )
     expect(result[0]).toMatchObject({ _tag: "CycleDetected", path: [T(1), T(3), T(2), T(1)] })
     expect(result[1]).toMatchObject({ _tag: "CycleDetected" })
+  })
+
+  test("each Drizzle table names only real columns; requirements and their messages name all", async () => {
+    await run((s) => s.requirements(P))
+    const db = new Database(join(home, STATE_FILE), { readonly: true })
+    const realColumns = (table: string) =>
+      db
+        .query<{ name: string }, []>(`SELECT name FROM pragma_table_info('${table}')`)
+        .all()
+        .map((c) => c.name)
+        .sort()
+    const drizzleColumns = (table: typeof requirements | typeof requirementMessages) =>
+      getTableConfig(table)
+        .columns.map((c) => c.name)
+        .sort()
+    for (const table of [requirements, requirementMessages]) {
+      expect(drizzleColumns(table)).toEqual(realColumns(getTableConfig(table).name))
+    }
+    for (const table of [tasks, discussions]) {
+      const { name, columns } = getTableConfig(table)
+      expect(realColumns(name)).toEqual(expect.arrayContaining(columns.map((c) => c.name)))
+    }
+    db.close()
+  })
+
+  test("a Drizzle write joins the transaction: a later bad change rolls it back", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        const error = yield* failure(
+          s.transaction(
+            Effect.gen(function* () {
+              yield* apply(s, {
+                type: "requirement.created",
+                payload: { requirement: R, text: "Login" as RequirementText },
+              })
+              yield* apply(s, {
+                type: "requirement.message",
+                payload: { requirement: R, role: "user", text: "Hi" as RequirementMessageText },
+              })
+              yield* apply(s, {
+                type: "requirement.locked",
+                payload: { requirement: R },
+              })
+            }),
+          ),
+        )
+        return {
+          error,
+          requirements: yield* s.requirements(P),
+          messages: yield* s.messages(P, R),
+        }
+      }),
+    )
+    expect(result.error).toMatchObject({ _tag: "InvalidChange", change: "requirement.locked" })
+    expect(result.requirements).toEqual([])
+    expect(result.messages).toEqual([])
   })
 
   test("a plan in a transaction: a bad change rolls back all of it", async () => {

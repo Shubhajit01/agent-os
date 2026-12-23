@@ -13,6 +13,7 @@
     "@agentclientprotocol/sdk": "2.15.0",
     "@effect/platform-bun": "4.2.1",
     "@effect/sql-sqlite-bun": "4.2.1",
+    "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.1",
     "ulid": "^3.0.2",
     "xstate": "5.33.5",

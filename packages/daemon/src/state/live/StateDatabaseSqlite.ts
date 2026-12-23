@@ -1,5 +1,5 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-bun"
-import { Effect, FileSystem, Layer, Path } from "effect"
+import { Context, Effect, FileSystem, Layer, Path } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient } from "effect/sql"
 import { DeviceGuard, Home } from "../../device/index.ts"
@@ -10,7 +10,14 @@ import { MIGRATIONS } from "./migrations.ts"
 export const STATE_FILE = "agent-os.sqlite"
 
 /**
- * The `SqlClient` on `~/.agent-os/agent-os.sqlite`, opened once and shared by every Layer that
+ * One client under two names: `SqlClient` for the tagged-template SQL, and `SqliteClient` for
+ * Drizzle (`drizzle-orm/effect-sqlite-bun` asks for it). Both join the same transactions.
+ */
+const asBothClients = (client: SqliteClient.SqliteClient & SqlClient.SqlClient) =>
+  Context.make(SqlClient.SqlClient, client).pipe(Context.add(SqliteClient.SqliteClient, client))
+
+/**
+ * The `SqlClient` (and the same `SqliteClient`) on `~/.agent-os/agent-os.sqlite`, opened once and shared by every Layer that
  * keeps state on this device (`ProjectStateStoreSqlite`, `DeviceIdentitySqlite`, `ProjectRegistrySqlite`,
  * `ForgeConnectionStoreSqlite`, the secret backend choice). On open: `DeviceGuard.allowWrite`,
  * mode 0600 (the -wal and -shm files follow it), WAL mode and a 5 s busy timeout (client options), foreign keys on, then `SqliteMigrator` runs `migrations.ts`. Before it migrates a
@@ -18,8 +25,7 @@ export const STATE_FILE = "agent-os.sqlite"
  * `migrations` is for tests. Needs `Home`, `DeviceGuard`, `FileSystem` and `Path`.
  */
 export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
-  Layer.effect(
-    SqlClient.SqlClient,
+  Layer.effectContext(
     Effect.gen(function* () {
       const home = yield* Home
       const guard = yield* DeviceGuard
@@ -51,7 +57,7 @@ export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIO
       yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord(migrations) }).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
       )
-      return sql
+      return asBothClients(sql)
     }).pipe(Effect.mapError(stateError)),
   )
 
@@ -63,14 +69,13 @@ export const StateDatabaseSqlite = makeStateDatabaseSqlite()
  * guard: only for tests of the Layers that keep state in it.
  */
 export const makeStateDatabaseForTests = (filename = ":memory:") =>
-  Layer.effect(
-    SqlClient.SqlClient,
+  Layer.effectContext(
     Effect.gen(function* () {
       const sql = yield* SqliteClient.make({ filename }).pipe(Effect.provide(Reactivity.layer))
       yield* sql`PRAGMA foreign_keys = ON`
       yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord(MIGRATIONS) }).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
       )
-      return sql
+      return asBothClients(sql)
     }).pipe(Effect.mapError(stateError)),
   )

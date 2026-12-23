@@ -24,6 +24,9 @@ import {
   type TaskStatus,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
+import { SqliteClient } from "@effect/sql-sqlite-bun"
+import { and, eq, max, notInArray } from "drizzle-orm"
+import * as Drizzle from "drizzle-orm/effect-sqlite-bun"
 import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { DeviceIdentity } from "../../device/index.ts"
@@ -38,16 +41,17 @@ import {
   HistoryRow,
   LeaseColumn,
   PullRequestTextColumn,
-  RequirementFromRow,
-  RequirementMessageFromRow,
-  RequirementMessageRow,
-  RequirementRow,
+  RequirementDrizzleRow,
+  RequirementFromDrizzleRow,
+  RequirementMessageDrizzleRow,
+  RequirementMessageFromDrizzleRow,
   SpecColumn,
   StructuredColumn,
   TASK_COLUMNS,
   TaskFromRow,
   TaskRow,
 } from "./rows.ts"
+import { relations, requirementMessages, requirements, tasks } from "./tables.ts"
 
 const FINAL: ReadonlyArray<TaskStatus> = FinalTaskStatus.literals
 const CLAIMED: ReadonlyArray<TaskStatus> = ClaimedTaskStatus.literals
@@ -102,12 +106,18 @@ export const deleteProjectState = (project: ProjectId) =>
  * `rows.ts` map rows to domain models both ways: `SqlSchema` decodes every query result and
  * encodes every insert with them. Each write is one transaction. Needs `SqlClient` and
  * `DeviceIdentity` (the holder of claims).
+ * TRIAL (2026-12-23): the requirement part (requirements and their chat messages) builds its
+ * queries with Drizzle (`tables.ts`), so it reads like Prisma. Drizzle runs on the same client,
+ * so its queries join the same transactions. The rest is still SQL.
  */
 export const ProjectStateStoreSqlite = Layer.effect(
   ProjectStateStore,
   Effect.gen(function* () {
     const device = yield* DeviceIdentity
     const sql = yield* SqlClient.SqlClient
+    const db = yield* Drizzle.makeWithDefaults({ relations }).pipe(
+      Effect.provideService(SqliteClient.SqliteClient, yield* SqliteClient.SqliteClient),
+    )
     const run = <A>(effect: Effect.Effect<A, unknown>) => Effect.mapError(effect, stateError)
 
     /** A time in the `lease_until` encoding. */
@@ -141,14 +151,22 @@ export const ProjectStateStoreSqlite = Layer.effect(
     const findTask = (project: ProjectId, id: string) =>
       Effect.map(taskRows(project, "AND t.id = ?", [id]), (rows) => rows[0])
 
-    const findRequirement = SqlSchema.findOneOption({
-      Request: ProjectAndId,
-      Result: RequirementFromRow,
-      execute: (r) =>
-        sql`SELECT * FROM requirements WHERE project_id = ${r.project} AND id = ${r.id}`,
-    })
+    const decodeRequirement = Schema.decodeUnknownEffect(RequirementFromDrizzleRow)
+    const decodeRequirements = Schema.decodeUnknownEffect(Schema.Array(RequirementFromDrizzleRow))
+    const decodeMessages = Schema.decodeUnknownEffect(
+      Schema.Array(RequirementMessageFromDrizzleRow),
+    )
+
+    /** The requirement, or undefined when the project has no requirement with this ID. */
     const requirementRow = (project: ProjectId, id: string) =>
-      findRequirement({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
+      Effect.gen(function* () {
+        const row = yield* db.query.requirements.findFirst({ where: { projectId: project, id } })
+        return row === undefined ? undefined : yield* decodeRequirement(row)
+      }).pipe(run)
+
+    /** The `where` of a write to one requirement. */
+    const isRequirement = (project: ProjectId, id: string) =>
+      and(eq(requirements.projectId, project), eq(requirements.id, id))
 
     const findDiscussion = SqlSchema.findOneOption({
       Request: ProjectAndId,
@@ -159,10 +177,11 @@ export const ProjectStateStoreSqlite = Layer.effect(
     const discussionRow = (project: ProjectId, id: string) =>
       findDiscussion({ project, id }).pipe(run, Effect.map(Option.getOrUndefined))
 
-    const insertRequirement = SqlSchema.void({
-      Request: RequirementRow,
-      execute: (row) => sql`INSERT INTO requirements ${sql.insert(row)}`,
-    })
+    const insertRequirement = (row: typeof RequirementDrizzleRow.Type) =>
+      Effect.gen(function* () {
+        const values = yield* Schema.encodeEffect(RequirementDrizzleRow)(row)
+        yield* db.insert(requirements).values(values)
+      })
     const insertTask = SqlSchema.void({
       Request: TaskRow,
       execute: (row) => sql`INSERT INTO tasks ${sql.insert(row)}`,
@@ -179,22 +198,28 @@ export const ProjectStateStoreSqlite = Layer.effect(
       Request: HistoryRow,
       execute: (row) => sql`INSERT INTO history ${sql.insert(row)}`,
     })
-    const listRequirements = SqlSchema.findAll({
-      Request: Schema.String,
-      Result: RequirementFromRow,
-      execute: (project) =>
-        sql`SELECT * FROM requirements WHERE project_id = ${project} ORDER BY id`,
-    })
-    const insertMessage = SqlSchema.void({
-      Request: RequirementMessageRow,
-      execute: (row) => sql`INSERT INTO requirement_messages ${sql.insert(row)}`,
-    })
-    const listMessages = SqlSchema.findAll({
-      Request: ProjectAndId,
-      Result: RequirementMessageFromRow,
-      execute: (r) => sql`SELECT * FROM requirement_messages
-          WHERE project_id = ${r.project} AND requirement_id = ${r.id} ORDER BY seq`,
-    })
+    const listRequirements = (project: ProjectId) =>
+      Effect.gen(function* () {
+        const rows = yield* db.query.requirements.findMany({
+          where: { projectId: project },
+          orderBy: { id: "asc" },
+        })
+        return yield* decodeRequirements(rows)
+      }).pipe(run)
+    const insertMessage = (row: typeof RequirementMessageDrizzleRow.Type) =>
+      Effect.gen(function* () {
+        const values = yield* Schema.encodeEffect(RequirementMessageDrizzleRow)(row)
+        yield* db.insert(requirementMessages).values(values)
+      })
+    /** The chat of one requirement, oldest first, through the `messages` relation. */
+    const listMessages = (project: ProjectId, requirement: RequirementId) =>
+      Effect.gen(function* () {
+        const found = yield* db.query.requirements.findFirst({
+          where: { projectId: project, id: requirement },
+          with: { messages: { orderBy: { seq: "asc" } } },
+        })
+        return yield* decodeMessages(found?.messages ?? [])
+      }).pipe(run)
     const listOpenDiscussions = SqlSchema.findAll({
       Request: Schema.String,
       Result: DiscussionFromRow,
@@ -252,35 +277,32 @@ export const ProjectStateStoreSqlite = Layer.effect(
      */
     const refreshRequirement = (project: ProjectId, id: string) =>
       Effect.gen(function* () {
-        const req = yield* requirementRow(project, id)
+        const req = yield* db.query.requirements.findFirst({
+          where: { projectId: project, id },
+          with: {
+            discussions: { columns: { id: true }, where: { status: "open" } },
+            tasks: {
+              columns: { status: true, requirementVersion: true },
+              where: { status: { ne: "discarded" } },
+            },
+          },
+        })
         if (req === undefined || FINAL_REQUIREMENT.includes(req.status)) return
-        const [open] = yield* run(
-          sql<{ n: number }>`SELECT count(*) AS n FROM discussions
-            WHERE project_id = ${project} AND requirement_id = ${id} AND status = 'open'`,
-        )
-        const [tasks] = yield* run(
-          sql<{ n: number; done: number; failed: number }>`SELECT count(*) AS n,
-              coalesce(sum(status = 'done'), 0) AS done,
-              coalesce(sum(status = 'failed'), 0) AS failed
-            FROM tasks WHERE project_id = ${project} AND requirement_id = ${id}
-              AND requirement_version = ${req.version} AND status <> 'discarded'`,
-        )
+        const currentTasks = req.tasks.filter((task) => task.requirementVersion === req.version)
         const status: RequirementStatus =
-          (open?.n ?? 0) > 0
+          req.discussions.length > 0
             ? "blocked"
-            : (tasks?.failed ?? 0) > 0
+            : currentTasks.some((task) => task.status === "failed")
               ? "failed"
-              : (tasks?.n ?? 0) > 0
-                ? tasks?.n === tasks?.done
+              : currentTasks.length > 0
+                ? currentTasks.every((task) => task.status === "done")
                   ? "done"
                   : "planned"
-                : req.lockedAt !== undefined
+                : req.lockedAt !== null
                   ? "locked"
                   : "draft"
-        yield* run(
-          sql`UPDATE requirements SET status = ${status} WHERE project_id = ${project} AND id = ${id}`,
-        )
-      })
+        yield* db.update(requirements).set({ status }).where(isRequirement(project, id))
+      }).pipe(run)
 
     const write = (
       project: ProjectId,
@@ -324,13 +346,18 @@ export const ProjectStateStoreSqlite = Layer.effect(
       /** Discard comes first: a requirement ends only with no unfinished task left. */
       const refuseUnfinishedTasksOf = (id: string) =>
         Effect.gen(function* () {
-          const [unfinished] = yield* run(
-            sql<{ n: number }>`SELECT count(*) AS n FROM tasks
-              WHERE project_id = ${project} AND requirement_id = ${id}
-                AND status NOT IN ('done', 'failed', 'discarded')`,
+          const unfinished = yield* run(
+            db.$count(
+              tasks,
+              and(
+                eq(tasks.projectId, project),
+                eq(tasks.requirementId, id),
+                notInArray(tasks.status, ["done", "failed", "discarded"]),
+              ),
+            ),
           )
-          if ((unfinished?.n ?? 0) > 0) {
-            return yield* invalid(`requirement ${id} has ${unfinished?.n} unfinished tasks`)
+          if (unfinished > 0) {
+            return yield* invalid(`requirement ${id} has ${unfinished} unfinished tasks`)
           }
         })
       const endTask = (id: string, status: TaskStatus, note: string | null) =>
@@ -362,8 +389,15 @@ export const ProjectStateStoreSqlite = Layer.effect(
             const { requirement, role, text } = change.payload
             yield* draftRequirement(requirement)
             const [last] = yield* run(
-              sql<{ seq: number | null }>`SELECT max(seq) AS seq FROM requirement_messages
-                WHERE project_id = ${project} AND requirement_id = ${requirement}`,
+              db
+                .select({ seq: max(requirementMessages.seq) })
+                .from(requirementMessages)
+                .where(
+                  and(
+                    eq(requirementMessages.projectId, project),
+                    eq(requirementMessages.requirementId, requirement),
+                  ),
+                ),
             )
             yield* run(
               insertMessage({
@@ -381,8 +415,12 @@ export const ProjectStateStoreSqlite = Layer.effect(
             const { requirement, structured } = change.payload
             yield* draftRequirement(requirement)
             const json = yield* run(Schema.encodeEffect(StructuredColumn)(structured))
-            yield* run(sql`UPDATE requirements SET structured = ${json}
-              WHERE project_id = ${project} AND id = ${requirement}`)
+            yield* run(
+              db
+                .update(requirements)
+                .set({ structured: json })
+                .where(isRequirement(project, requirement)),
+            )
             return
           }
           case "requirement.locked": {
@@ -394,8 +432,12 @@ export const ProjectStateStoreSqlite = Layer.effect(
             const at = yield* run(
               Schema.encodeEffect(Schema.DateTimeUtcFromString)(yield* DateTime.now),
             )
-            yield* run(sql`UPDATE requirements SET locked_at = ${at}
-              WHERE project_id = ${project} AND id = ${requirement}`)
+            yield* run(
+              db
+                .update(requirements)
+                .set({ lockedAt: at })
+                .where(isRequirement(project, requirement)),
+            )
             yield* refreshRequirement(project, requirement)
             return
           }
@@ -409,16 +451,24 @@ export const ProjectStateStoreSqlite = Layer.effect(
                 `requirement ${by} is not a locked replacement of ${requirement}`,
               )
             }
-            yield* run(sql`UPDATE requirements SET status = 'replaced', replaced_by = ${by}
-              WHERE project_id = ${project} AND id = ${requirement}`)
+            yield* run(
+              db
+                .update(requirements)
+                .set({ status: "replaced", replacedBy: by })
+                .where(isRequirement(project, requirement)),
+            )
             return
           }
           case "requirement.cancelled": {
             const { requirement } = change.payload
             yield* requirementThatCanBeReplaced(requirement)
             yield* refuseUnfinishedTasksOf(requirement)
-            yield* run(sql`UPDATE requirements SET status = 'cancelled'
-              WHERE project_id = ${project} AND id = ${requirement}`)
+            yield* run(
+              db
+                .update(requirements)
+                .set({ status: "cancelled" })
+                .where(isRequirement(project, requirement)),
+            )
             return
           }
           case "discussion.opened": {
@@ -709,7 +759,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
           ),
         ),
 
-      requirements: (project) => run(listRequirements(project)),
+      requirements: listRequirements,
 
       task: (project, id) =>
         findTask(project, id).pipe(
@@ -723,7 +773,7 @@ export const ProjectStateStoreSqlite = Layer.effect(
 
       readyTasks,
 
-      messages: (project, requirement) => run(listMessages({ project, id: requirement })),
+      messages: listMessages,
 
       openDiscussions: (project) => run(listOpenDiscussions(project)),
 
