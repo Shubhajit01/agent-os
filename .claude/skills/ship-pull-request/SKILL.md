@@ -25,8 +25,9 @@ stateDiagram-v2
    description as that list asks. Not a draft: a draft means "on hold".
 2. **Start the reviewer.** Start the `pull-request-reviewer` agent with the PR number and nothing
    else: no reasons, no hints. Always start a new one, never a fork of yourself. If the agent is not in
-   your list, start a `general-purpose` agent with model `opus` in its own worktree, and tell it to
-   follow `.claude/agents/pull-request-reviewer.md` for that PR number.
+   your list, start a `general-purpose` agent with model `opus`, and tell it to follow
+   `.claude/agents/pull-request-reviewer.md` for that PR number. Commit your work first, and do not
+   touch the checkout until the reviewer is done.
 3. **CHANGES REQUESTED.** Fix each comment, or answer it with a reason. Do not agree without a check.
    Reply in each thread with what you did. Do not resolve threads: the reviewer does. Push, then go to
    step 2.
