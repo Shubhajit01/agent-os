@@ -9,25 +9,25 @@ remove Agent OS from the computer.
 
 ## What is built already
 
-| Case                                     | What happens today                                                |
-| ---------------------------------------- | ----------------------------------------------------------------- |
-| Crash inside `applyChange`               | Rolled back (one transaction)                                     |
-| Stale pid file or socket after a crash   | `Lifecycle.acquire` removes them                                  |
-| A migration is needed                    | The file is copied to `agent-os.sqlite.before-<n>`, then migrated |
-| PR steps cut by a crash                  | `PullRequestSync` finds the PR by branch at the next round        |
-| A work tree left by a crash              | `TaskWorktrees.prepare` removes it before the next attempt        |
-| A task claim of a dead daemon            | Released when its lease ends (5 minutes) at a round               |
+| Case                                   | What happens today                                                |
+| -------------------------------------- | ----------------------------------------------------------------- |
+| Crash inside `applyChange`             | Rolled back (one transaction)                                     |
+| Stale pid file or socket after a crash | `Lifecycle.acquire` removes them                                  |
+| A migration is needed                  | The file is copied to `agent-os.sqlite.before-<n>`, then migrated |
+| PR steps cut by a crash                | `PullRequestSync` finds the PR by branch at the next round        |
+| A work tree left by a crash            | `TaskWorktrees.prepare` removes it before the next attempt        |
+| A task claim of a dead daemon          | Released when its lease ends (5 minutes) at a round               |
 
 ## Gaps and the fix for each
 
-| #   | Gap                                                                                                        | Fix                                                                                                                                                                                  |
-| --- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| G1  | After a crash, `claimed` and `running` tasks wait up to 5 minutes for the lease to end.                     | At start, before the project run machines start, release every `claimed` and `running` task (`task.released`). Only one daemon runs per home (process lock), so no other holder exists. |
-| G2  | Work tree folders of tasks that are `done`, `failed` or `discarded` can stay in `~/.agent-os/work` after a crash. | At start, remove each work tree folder whose task does not run, then `git worktree prune` in each project clone. Branches stay.                                                    |
-| G3  | An older binary opens a database that a newer binary migrated. The migrator does nothing, and old code reads new tables. | Refuse to start: `DatabaseNewerThanDaemon { database, daemon }`. The message says: install the newer binary, or copy `agent-os.sqlite.before-<n>` back.                     |
-| G4  | After the user puts in a new binary, the old daemon keeps running. The CLI and daemon can have different RPCs. | The CLI reads `status.version` first. If it is not the CLI's version, it stops and says `agent-os daemon restart`. New command `daemon restart` = stop, then start.            |
-| G5  | No `agent-os upgrade`.                                                                                       | Wait for a release pipeline (there are no releases now, version `0.0.0`). Today: build the new binary, then `agent-os daemon restart`. The handbook says this.               |
-| G6  | No `agent-os uninstall`.                                                                                     | Stop the daemon; remove the secrets from the OS keychain; remove each `<repo>/.agent-os` link; remove `~/.agent-os` (only with the marker file). The forge container and its data stay, unless `--remove-forge`. The user types the word `uninstall` to confirm. |
+| #   | Gap                                                                                                                      | Fix                                                                                                                                                                                                                                                              |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1  | After a crash, `claimed` and `running` tasks wait up to 5 minutes for the lease to end.                                  | At start, before the project run machines start, release every `claimed` and `running` task (`task.released`). Only one daemon runs per home (process lock), so no other holder exists.                                                                          |
+| G2  | Work tree folders of tasks that are `done`, `failed` or `discarded` can stay in `~/.agent-os/work` after a crash.        | At start, remove each work tree folder whose task does not run, then `git worktree prune` in each project clone. Branches stay.                                                                                                                                  |
+| G3  | An older binary opens a database that a newer binary migrated. The migrator does nothing, and old code reads new tables. | Refuse to start: `DatabaseNewerThanDaemon { database, daemon }`. The message says: install the newer binary, or copy `agent-os.sqlite.before-<n>` back.                                                                                                          |
+| G4  | After the user puts in a new binary, the old daemon keeps running. The CLI and daemon can have different RPCs.           | The CLI reads `status.version` first. If it is not the CLI's version, it stops and says `agent-os daemon restart`. New command `daemon restart` = stop, then start.                                                                                              |
+| G5  | No `agent-os upgrade`.                                                                                                   | Wait for a release pipeline (there are no releases now, version `0.0.0`). Today: build the new binary, then `agent-os daemon restart`. The handbook says this.                                                                                                   |
+| G6  | No `agent-os uninstall`.                                                                                                 | Stop the daemon; remove the secrets from the OS keychain; remove each `<repo>/.agent-os` link; remove `~/.agent-os` (only with the marker file). The forge container and its data stay, unless `--remove-forge`. The user types the word `uninstall` to confirm. |
 
 ### Start-up order (G1, G2)
 
