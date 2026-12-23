@@ -56,6 +56,14 @@ export class TaskWorktrees extends Context.Service<
       workspace: TaskWorktree,
     ) => Effect.Effect<void, TaskWorktreeError>
     /**
+     * Removes the work trees and folders that remain of these tasks, such as those of a crash.
+     * A task with no work tree left costs no git call. The branches stay.
+     */
+    readonly removeLeftoverWorktrees: (
+      project: ProjectId,
+      tasks: ReadonlyArray<TaskId>,
+    ) => Effect.Effect<void, TaskWorktreeError>
+    /**
      * Deletes this device's copies of the task branch `agent-os/<task>` in the user's clone.
      * For a `done` task: its code is on the base branch, and the forge deleted the branch.
      */

@@ -47,6 +47,7 @@ export interface TaskWorktreesOptions {
  *   `agent-os/<task>` (an earlier attempt pushed), the work tree starts from it and `base` is the
  *   merge base; else from the base branch. A work tree or folder left by a crash goes first.
  * - `remove`: removes the work tree and its folder. The branch stays.
+ * - `removeLeftoverWorktrees`: the same for each listed task whose folder still exists.
  * - `deleteTaskBranch`: deletes the local branch and its remote-tracking ref.
  * The user's own work tree, index and `HEAD` are not touched. Folder writes pass
  * `DeviceGuard.allowWrite`; git writes the work tree itself.
@@ -157,6 +158,17 @@ export const makeTaskWorktreesLive = (options: TaskWorktreesOptions = {}) =>
           Effect.gen(function* () {
             const rec = yield* record(project)
             yield* clear(rec.repo, workspace.path)
+          }),
+
+        removeLeftoverWorktrees: (project, tasks) =>
+          Effect.gen(function* () {
+            const rec = yield* record(project)
+            for (const task of tasks) {
+              const dir = path.join(root, project, task)
+              if (yield* Effect.orElseSucceed(fs.exists(dir), () => false)) {
+                yield* clear(rec.repo, dir)
+              }
+            }
           }),
 
         deleteTaskBranch: (project, task) =>

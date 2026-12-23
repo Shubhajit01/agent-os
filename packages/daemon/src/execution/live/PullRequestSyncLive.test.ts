@@ -105,6 +105,7 @@ const run = <A>(
       Layer.succeed(TaskWorktrees, {
         prepareWorktree: () => Effect.die("unused"),
         removeWorktree: () => Effect.die("unused"),
+        removeLeftoverWorktrees: () => Effect.die("unused"),
         deleteTaskBranch: (_project, task) =>
           Effect.sync(() => void deletedTaskBranches.push(task)),
       }),

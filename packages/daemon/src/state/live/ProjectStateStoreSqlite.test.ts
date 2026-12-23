@@ -463,6 +463,28 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result[1]).toMatchObject({ _tag: "TaskNotClaimable", status: "planned" })
   })
 
+  test("daemon start: releaseTasksOfStoppedDaemon releases claimed and running tasks before their lease ends", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 3)
+        yield* s.claim(P, T(1), "5 minutes")
+        yield* s.claim(P, T(2), "5 minutes")
+        yield* apply(s, { type: "task.started", payload: { task: T(2), attempt: 1 } })
+        const released = yield* s.releaseTasksOfStoppedDaemon(P)
+        const tasks = yield* s.tasks(P)
+        const ready = (yield* s.readyTasks(P)).map((t) => t.id)
+        return { released, tasks, ready }
+      }),
+    )
+    expect(result.released).toEqual([T(1), T(2)])
+    for (const task of result.tasks) {
+      expect(task).toMatchObject({ status: "planned" })
+      expect(task.claimedBy).toBeUndefined()
+    }
+    expect(result.tasks[1]).toMatchObject({ note: "the daemon stopped" })
+    expect(result.ready).toEqual([T(1), T(2), T(3)])
+  })
+
   test("an expired lease: releaseTasksWithExpiredClaims releases the task, and it is ready again", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {

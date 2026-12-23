@@ -156,7 +156,7 @@ tasks are discarded first, in the same transaction.
 
 ## Interfaces
 
-`ProjectStateStore` is one service: `applyChange`, `transaction`, `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, and
+`ProjectStateStore` is one service: `applyChange`, `transaction`, `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, and
 reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`, `history`). Errors:
 `StateError`; `ChangeError` = `InvalidChange | CycleDetected | StateError`.
 
