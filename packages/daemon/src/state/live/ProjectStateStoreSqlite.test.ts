@@ -305,7 +305,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     )
     expect(older).toContain("DatabaseFromNewerAgentOs")
     expect(migrationIds()).toHaveLength(known + 1)
-    await expect(stat(join(home, `${STATE_FILE}.before-${known}`))).rejects.toThrow()
+    expect(existsSync(join(home, `${STATE_FILE}.before-${known}`))).toBe(false)
   })
 
   test("4_agent_drivers: an agent row of 3_agents becomes an ACP launch", async () => {
