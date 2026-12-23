@@ -128,8 +128,9 @@ On stop, the daemon first stops all running attempts and gives their tasks back,
 
 **New agent-os binary:** the commands that call the daemon (all but `setup`, `daemon`, `status`,
 `doctor` and `git-credential`) first compare the daemon's version (`daemon.status`) with their own.
-If they differ, the command says so, restarts the daemon, and then runs. So after an upgrade you
-run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary (today:
+If they differ, the command says so, restarts the daemon, and then runs. Two commands at the same
+time are fine: the second one waits for the stop and uses the daemon that the first one started.
+So after an upgrade you run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary (today:
 `cd apps/cli && bun run build`). The check works only when `VERSION` changes, so a release bumps it.
 
 **Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `Root.ts`, `DaemonProcess`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
@@ -356,7 +357,9 @@ scripts). `--remove-forge` also deletes the forge data.
 4. It removes `~/.agent-os` (only if the marker shows that Agent OS made it), but keeps
    `~/.agent-os/forge`: the code and PRs of the managed forge. With `--remove-forge` that goes too.
 5. In each project clone, git forgets the task work trees, which were in `~/.agent-os/work`.
-6. It lists each step that did not work, with what to do by hand. The other steps still run.
+6. It lists each step that did not work, with what to do by hand. The other steps still run. For
+   example, files that the forge container wrote can belong to another user: then you delete what
+   is left of the folder yourself (this can need `sudo`). Agent OS never asks for more rights.
 
 To use a kept forge again: `agent-os setup` (agree to use the folder), then `agent-os forge setup`.
 It makes a new container on the old data.

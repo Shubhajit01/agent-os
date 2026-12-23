@@ -1,11 +1,14 @@
 import { Context, type Effect } from "effect"
-import type { GuardError, HomeNotOurs, HomeNotSetUp } from "../device/index.ts"
+import type { HomeNotOurs, HomeNotSetUp } from "../device/index.ts"
 
 /** What `uninstall` did, for the CLI to show. */
 export interface UninstallReport {
   /** The project clones whose `agent-os` remote went. */
   readonly cleanedRepos: ReadonlyArray<string>
-  /** Each step that did not work, in words with what to do by hand. Home removal still ran. */
+  /**
+   * Each step that did not work, in words with what to do by hand. A failed step does not stop
+   * the next ones; a home folder that cannot be removed in full is a problem too.
+   */
   readonly problems: ReadonlyArray<string>
   /** The folder that keeps the forge data (code and PRs), when one is left. */
   readonly forgeDataKeptIn?: string
@@ -24,6 +27,6 @@ export class Uninstaller extends Context.Service<
   {
     readonly uninstall: (options: {
       readonly removeForgeData: boolean
-    }) => Effect.Effect<UninstallReport, HomeNotSetUp | HomeNotOurs | GuardError>
+    }) => Effect.Effect<UninstallReport, HomeNotSetUp | HomeNotOurs>
   }
 >()("@agent-os/daemon/uninstall/Uninstaller") {}

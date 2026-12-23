@@ -10,21 +10,30 @@ const restartDaemon = Effect.gen(function* () {
   return yield* (yield* DaemonProcess).start
 })
 
+/** True when a daemon answers and runs another agent-os version. */
+const daemonRunsOtherVersion = Effect.gen(function* () {
+  const client = yield* DaemonClient
+  if (!(yield* client.isRunning)) return false
+  return (yield* client.status).version !== VERSION
+})
+
 /**
  * Restarts a daemon that runs another agent-os version, so that the CLI and the daemon have the
  * same RPCs. After the user puts in a new binary, the old daemon would keep running otherwise.
+ * Two commands can do this at the same time: `shutdown` waits for a daemon that the other command
+ * already stops, and `start` reports a daemon that the other command started first.
  */
 export const restartDaemonOfOtherVersion = withExplain(
   Effect.gen(function* () {
-    const client = yield* DaemonClient
-    if (!(yield* client.isRunning)) return
-    const daemonVersion = (yield* client.status).version
-    if (daemonVersion === VERSION) return
+    if (!(yield* daemonRunsOtherVersion)) return
+    yield* Console.log(`The daemon runs another agent-os version. Restarting it as ${VERSION}.`)
+    yield* (yield* DaemonClient).shutdown
+    const started = yield* (yield* DaemonProcess).start
     yield* Console.log(
-      `The daemon runs agent-os ${daemonVersion}, and this is agent-os ${VERSION}. Restarting the daemon.`,
+      started.alreadyRunning
+        ? `Another command restarted the daemon (pid ${started.pid}).`
+        : `The daemon started again (pid ${started.pid}).`,
     )
-    const restarted = yield* restartDaemon
-    yield* Console.log(`The daemon started again (pid ${restarted.pid}).`)
   }),
 )
 

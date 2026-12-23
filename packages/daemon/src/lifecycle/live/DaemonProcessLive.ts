@@ -2,7 +2,7 @@ import { type Duration, Effect, FileSystem, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { DeviceGuard, Home } from "../../device/index.ts"
 import { DaemonProcess, DaemonStartFailed } from "../DaemonProcess.ts"
-import { socketAnswers } from "./LifecycleLive.ts"
+import { livePidInPidFile, socketAnswers } from "./LifecycleLive.ts"
 
 export interface DaemonProcessOptions {
   /** The command that runs the daemon in the foreground, e.g. `["agent-os", "daemon", "run"]`. */
@@ -102,6 +102,25 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
         return handle
       })
 
+      const livePidOfOtherStart = livePidInPidFile(home.pidPath).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+      )
+
+      /** The daemon that answers now: ours, or one that another command started first. */
+      const answeringDaemon = (ourPid: number) =>
+        Effect.map(readPid, (pid) => ({ pid, alreadyRunning: pid !== ourPid }))
+
+      const waitForOtherStart = (ourPid: number) =>
+        Effect.gen(function* () {
+          while (!(yield* socketAnswers(home.socketPath))) {
+            if ((yield* livePidOfOtherStart) === undefined) {
+              return yield* failed("the daemon that another command started exited")
+            }
+            yield* Effect.sleep("25 millis")
+          }
+          return yield* answeringDaemon(ourPid)
+        })
+
       const start = Effect.gen(function* () {
         yield* guard.ensureReady
         if (yield* socketAnswers(home.socketPath)) {
@@ -109,17 +128,24 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
         }
         const handle = yield* spawnDaemon
 
+        /**
+         * Waits until a daemon answers. Ours can exit because another start took the lock first
+         * (two commands restart at once): then the other daemon answers, and nothing failed.
+         */
         const wait = Effect.gen(function* () {
           while (true) {
-            if (yield* socketAnswers(home.socketPath)) return
+            if (yield* socketAnswers(home.socketPath)) return yield* answeringDaemon(handle.pid)
             if (!(yield* handle.isRunning.pipe(Effect.orElseSucceed(() => true)))) {
+              if ((yield* livePidOfOtherStart) !== undefined) {
+                return yield* waitForOtherStart(handle.pid)
+              }
               const code = yield* handle.exitCode.pipe(Effect.orElseSucceed(() => -1))
               return yield* failed("the daemon exited at start", code)
             }
             yield* Effect.sleep("25 millis")
           }
         })
-        yield* wait.pipe(
+        const started = yield* wait.pipe(
           Effect.timeoutOrElse({
             duration: startTimeout,
             // Do not leave a daemon that never answered running in the background.
@@ -129,7 +155,7 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
               ),
           }),
         )
-        return { pid: handle.pid, alreadyRunning: false }
+        return started
       })
 
       return DaemonProcess.of({ start })

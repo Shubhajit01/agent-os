@@ -60,7 +60,8 @@ export class DaemonClient extends Context.Service<
     /**
      * Asks the daemon to stop and waits until it has exited: the socket no longer answers, and its
      * pid file names no live process (the file goes last, after the attempts stop). Then a new
-     * daemon can start.
+     * daemon can start. A daemon that is already stopping (another command asked) is waited for,
+     * and no daemon at all is no error.
      */
     readonly shutdown: Effect.Effect<void, DaemonCallError>
     /**

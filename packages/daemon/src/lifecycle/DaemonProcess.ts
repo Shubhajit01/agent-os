@@ -14,7 +14,10 @@ export class DaemonStartFailed extends Schema.TaggedError<DaemonStartFailed>()(
 
 export interface DaemonStarted {
   readonly pid: number
-  /** True when a daemon already answered: nothing was started. */
+  /**
+   * True when another daemon answers: one that ran already, or one that another command started
+   * at the same time (ours then exits, because that one took the lock).
+   */
   readonly alreadyRunning: boolean
 }
 

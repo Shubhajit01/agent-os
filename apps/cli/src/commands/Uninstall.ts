@@ -80,7 +80,11 @@ const showReport = (report: UninstallReport) =>
         `The forge data stays in ${report.forgeDataKeptIn}. Delete it yourself if you do not need it. To use it again: agent-os setup (agree to use the folder), then agent-os forge setup.`,
       )
     }
-    yield* Console.log("Agent OS is removed from this device.")
+    yield* Console.log(
+      report.problems.length === 0
+        ? "Agent OS is removed from this device."
+        : "Agent OS is removed from this device, except the steps above that were not done.",
+    )
   })
 
 // agent-os uninstall [--remove-forge] [--yes]
