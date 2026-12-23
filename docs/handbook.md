@@ -112,7 +112,10 @@ writes nowhere else on your computer. If the folder has other files and no marke
 2. It starts `agent-os daemon run` in the background and waits for the socket.
 3. The daemon takes a process lock, so only one daemon runs (`Lifecycle.acquire`).
 4. It opens the SQLite file. If the database needs a migration, it copies the file first
-   (`agent-os.sqlite.before-<n>`), then migrates.
+   (`agent-os.sqlite.before-<n>`), then migrates. If a newer agent-os already migrated it, the
+   daemon does not start (`DatabaseFromNewerAgentOs`): install the newer agent-os, or go back to
+   the copy made before that migration (the message gives the steps, and all changes after the
+   copy are lost).
 5. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
 6. For each known project, it gives back the tasks that a crashed daemon left `claimed` or
    `running` (`task.released`), and removes the work trees of ended tasks. Then it starts one

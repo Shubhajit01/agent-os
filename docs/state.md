@@ -95,6 +95,14 @@ sequenceDiagram
 Migrations run when the daemon starts. Before a migration, the store copies the file to
 `agent-os.sqlite.before-<version>`. That is the only backup. Restore is a manual file copy.
 
+A file with a migration that this agent-os does not know (a newer agent-os migrated it) fails with
+`DatabaseFromNewerAgentOs`, and nothing is changed. The message gives two ways:
+
+- Install the newer agent-os again.
+- Go back: stop the daemon, replace `agent-os.sqlite` with `agent-os.sqlite.before-<n>` (the smallest
+  `n` above the last migration this agent-os knows), and remove `agent-os.sqlite-wal` and
+  `agent-os.sqlite-shm`. All changes after that copy are lost. With no such copy, there is no way back.
+
 ## Changes (`domain/Changes.ts`)
 
 | Group       | Changes                                                                                                                                                                    |

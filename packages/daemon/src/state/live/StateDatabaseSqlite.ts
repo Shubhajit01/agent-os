@@ -3,7 +3,7 @@ import { Effect, FileSystem, Layer, Path } from "effect"
 import { Reactivity } from "effect/reactivity"
 import { SqlClient } from "effect/sql"
 import { DeviceGuard, Home } from "../../device/index.ts"
-import { stateError } from "../Errors.ts"
+import { DatabaseFromNewerAgentOs, stateError } from "../Errors.ts"
 import { MIGRATIONS } from "./migrations.ts"
 
 /** The one SQLite file of this device, for all projects: `~/.agent-os/agent-os.sqlite`. */
@@ -14,7 +14,8 @@ export const STATE_FILE = "agent-os.sqlite"
  * keeps state on this device (`ProjectStateStoreSqlite`, `DeviceIdentitySqlite`, `ProjectRegistrySqlite`,
  * `ForgeConnectionStoreSqlite`, the secret backend choice). On open: `DeviceGuard.allowWrite`,
  * mode 0600 (the -wal and -shm files follow it), WAL mode and a 5 s busy timeout (client options), foreign keys on, then `SqliteMigrator` runs `migrations.ts`. Before it migrates a
- * file that has data, it copies it with `VACUUM INTO agent-os.sqlite.before-<version>`.
+ * file that has data, it copies it with `VACUUM INTO agent-os.sqlite.before-<version>`. A file
+ * that a newer agent-os migrated fails with `DatabaseFromNewerAgentOs`, and nothing is changed.
  * `migrations` is for tests. Needs `Home`, `DeviceGuard`, `FileSystem` and `Path`.
  */
 export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIONS) =>
@@ -43,6 +44,12 @@ export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIO
         Effect.map((rows) => rows[0]?.n ?? 0),
         Effect.orElseSucceed(() => 0),
       )
+      if (done > latest) {
+        return yield* new DatabaseFromNewerAgentOs({
+          databaseMigration: done,
+          knownMigration: latest,
+        })
+      }
       if (done > 0 && done < latest) {
         const copy = `${file}.before-${latest}`
         yield* guard.allowWrite(copy)
@@ -52,7 +59,11 @@ export const makeStateDatabaseSqlite = (migrations: typeof MIGRATIONS = MIGRATIO
         Effect.provideService(SqlClient.SqlClient, sql),
       )
       return sql
-    }).pipe(Effect.mapError(stateError)),
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof DatabaseFromNewerAgentOs ? error : stateError(error),
+      ),
+    ),
   )
 
 /** The state database with the shipped migrations. */
