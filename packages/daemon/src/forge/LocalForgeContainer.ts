@@ -49,5 +49,10 @@ export class LocalForgeContainer extends Context.Service<
     >
     /** Stops the container. Keeps the container and its data. Only `forge disconnect` calls it. */
     readonly stop: Effect.Effect<void, DockerUnavailable | LocalForgeContainerError>
+    /**
+     * Removes the container, running or not. The data folder stays: `start` later makes a new
+     * container on it. A missing container is not an error. Only `agent-os uninstall` calls it.
+     */
+    readonly remove: Effect.Effect<void, DockerUnavailable | LocalForgeContainerError>
   }
 >()("@agent-os/daemon/forge/LocalForgeContainer") {}

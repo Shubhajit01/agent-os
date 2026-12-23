@@ -49,6 +49,10 @@ export class Git extends Context.Service<
     ) => Effect.Effect<Option.Option<string>, GitError>
     /** Adds the remote. The caller checks `remoteUrl` first; this never changes a remote. */
     readonly addRemote: (repo: string, name: string, url: string) => Effect.Effect<void, GitError>
+    /** Removes the remote and its remote-tracking refs. A missing remote is not an error. */
+    readonly removeRemote: (repo: string, name: string) => Effect.Effect<void, GitError>
+    /** Forgets the work trees of `repo` whose folders are gone (`git worktree prune`). */
+    readonly pruneWorktrees: (repo: string) => Effect.Effect<void, GitError>
     /**
      * Pushes refspecs to a remote. Never with `--force`: a refspec with `+` is a defect.
      * A non-fast-forward fails with `PushRejected`, so a push never removes commits on the forge.

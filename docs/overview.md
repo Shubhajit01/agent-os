@@ -30,20 +30,19 @@ flowchart LR
 
 ## User journey
 
-| #   | Step                 | Command                                                       | Doc                                |
-| --- | -------------------- | ------------------------------------------------------------- | ---------------------------------- |
-| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`                      | here                               |
-| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop`, `restart` | here                               |
-| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)                | [forge.md](forge.md)               |
-| 4   | Init a project       | `agent-os init` in a git repo                                 | [projects.md](projects.md)         |
-| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)                   | [agents.md](agents.md)             |
-| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`                    | [requirements.md](requirements.md) |
-| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`                    | [planning.md](planning.md)         |
-| 8   | Tasks run            | on their own; `agent-os scheduler`, `logs`, `settings`        | [execution.md](execution.md)       |
-| 9   | Review and merge     | on their own; PRs in the forge                                | [review.md](review.md)             |
-| 10  | Change a requirement | `agent-os req change <id>`, `req cancel <id>`                 | [requirements.md](requirements.md) |
-
-Not built yet: recovery and upgrade. See [plans/](plans/README.md).
+| #   | Step                 | Command                                                        | Doc                                |
+| --- | -------------------- | -------------------------------------------------------------- | ---------------------------------- |
+| 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`                       | here                               |
+| 2   | Start the daemon     | `agent-os setup`, `daemon start`, `status`, `stop`, `restart`  | here                               |
+| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)                 | [forge.md](forge.md)               |
+| 4   | Init a project       | `agent-os init` in a git repo                                  | [projects.md](projects.md)         |
+| 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)                    | [agents.md](agents.md)             |
+| 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`                     | [requirements.md](requirements.md) |
+| 7   | Plan it              | `agent-os req plan <id>`, `agent-os tasks`                     | [planning.md](planning.md)         |
+| 8   | Tasks run            | on their own; `agent-os scheduler`, `logs`, `settings`         | [execution.md](execution.md)       |
+| 9   | Review and merge     | on their own; PRs in the forge                                 | [review.md](review.md)             |
+| 10  | Change a requirement | `agent-os req change <id>`, `req cancel <id>`                  | [requirements.md](requirements.md) |
+| 11  | Remove Agent OS      | `agent-os uninstall` (`--remove-forge` deletes the forge data) | [handbook.md](handbook.md)         |
 
 ## Modules and services
 
@@ -74,6 +73,7 @@ disk writes.
 | execution   | `Scheduler`, `TaskRunner`                 | use case                            |
 | execution   | `TaskWorktrees`                           | infra (git worktrees)               |
 | agent       | `RunLog`                                  | infra (JSONL run logs)              |
+| uninstall   | `Uninstaller`                             | use case (`agent-os uninstall`)     |
 
 Rules:
 

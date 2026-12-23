@@ -95,6 +95,7 @@ const run = <A, E>(
               state: Effect.succeed("ready" as const),
               setup: () => Effect.void,
               ensureReady: Effect.void,
+              removeHome: () => Effect.die("unused"),
               allowWrite: (path) =>
                 path.startsWith(`${root}/`)
                   ? Effect.void
@@ -185,6 +186,7 @@ describe("GiteaLocalForgeContainerLive (fake docker)", () => {
                 state: Effect.succeed("ready" as const),
                 setup: () => Effect.void,
                 ensureReady: Effect.void,
+                removeHome: () => Effect.die("unused"),
                 allowWrite: () => Effect.void,
               }),
             ]),
@@ -406,6 +408,7 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
                     state: Effect.succeed("ready" as const),
                     setup: () => Effect.void,
                     ensureReady: Effect.void,
+                    removeHome: () => Effect.die("unused"),
                     allowWrite: () => Effect.void,
                   }),
                 ]),

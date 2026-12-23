@@ -53,6 +53,8 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
         w.log.push(`addRemote ${name}`)
         w.remotes.set(name, url)
       }),
+    removeRemote: () => Effect.die("unused"),
+    pruneWorktrees: () => Effect.die("unused"),
     push: ({ remote, refspecs, auth }) =>
       failing("push")
         ? Effect.fail(new GitError({ command: "git push", exitCode: 128, stderr: "down" }))

@@ -252,6 +252,9 @@ export const makeGiteaLocalForgeContainer = (options: GiteaContainerOptions = {}
         stop: Effect.flatMap(state, (now) =>
           now === "running" ? Effect.asVoid(must("stop", ["stop", name])) : Effect.void,
         ),
+        remove: Effect.flatMap(state, (now) =>
+          now === "absent" ? Effect.void : Effect.asVoid(must("remove", ["rm", "--force", name])),
+        ),
       })
     }),
   )

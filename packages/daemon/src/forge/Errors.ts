@@ -35,7 +35,17 @@ export class DockerUnavailable extends Schema.TaggedError<DockerUnavailable>()(
 export class LocalForgeContainerError extends Schema.TaggedError<LocalForgeContainerError>()(
   "LocalForgeContainerError",
   {
-    step: Schema.Literals(["inspect", "pull", "create", "start", "ready", "user", "token", "stop"]),
+    step: Schema.Literals([
+      "inspect",
+      "pull",
+      "create",
+      "start",
+      "ready",
+      "user",
+      "token",
+      "stop",
+      "remove",
+    ]),
     reason: Schema.String,
   },
 ) {}

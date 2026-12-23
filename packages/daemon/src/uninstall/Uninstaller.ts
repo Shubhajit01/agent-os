@@ -1,0 +1,28 @@
+import { Context, type Effect } from "effect"
+import type { GuardError, HomeNotOurs, HomeNotSetUp } from "../device/index.ts"
+
+/** What `uninstall` did, for the CLI to show. */
+export interface UninstallReport {
+  /** The project clones whose `agent-os` remote went. */
+  readonly cleanedRepos: ReadonlyArray<string>
+  /** Each step that did not work, in words with what to do by hand. Home removal still ran. */
+  readonly problems: ReadonlyArray<string>
+  /** The folder that keeps the forge data (code and PRs), when one is left. */
+  readonly forgeDataKeptIn?: string
+}
+
+/**
+ * Removes Agent OS from this device, for `agent-os uninstall`. The daemon must be stopped first.
+ * In order: the `agent-os` git remote of each project clone (the task branches stay: they are the
+ * user's code), the forge token in the OS keychain, the managed forge container (its data folder
+ * stays), then the home folder through `DeviceGuard.removeHome`. With `removeForgeData`, the
+ * forge data folder goes too, and with it the code and PRs in the forge.
+ */
+export class Uninstaller extends Context.Service<
+  Uninstaller,
+  {
+    readonly uninstall: (options: {
+      readonly removeForgeData: boolean
+    }) => Effect.Effect<UninstallReport, HomeNotSetUp | HomeNotOurs | GuardError>
+  }
+>()("@agent-os/daemon/uninstall/Uninstaller") {}

@@ -92,6 +92,15 @@ describe("GitCli: repo facts", () => {
     const again = await withGitExit((g) => g.addRemote(repo, "agent-os", "http://x/y.git"))
     expect(Exit.isFailure(again)).toBe(true)
   })
+
+  test("removeRemote removes it, and a second time is no error; pruneWorktrees runs", async () => {
+    const repo = await newRepo("remove-remote")
+    await withGit((g) => g.addRemote(repo, "agent-os", "http://127.0.0.1:3330/me/r.git"))
+    await withGit((g) => g.removeRemote(repo, "agent-os"))
+    expect(await withGit((g) => g.remoteUrl(repo, "agent-os"))).toEqual(Option.none())
+    await withGit((g) => g.removeRemote(repo, "agent-os"))
+    await withGit((g) => g.pruneWorktrees(repo))
+  })
 })
 
 describe("GitCli: push", () => {

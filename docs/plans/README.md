@@ -3,17 +3,19 @@
 Work that is not built yet. The rest of `docs/` describes what the code does today. When a plan is
 built, move its content into the matching KB page and delete the plan.
 
-| Plan                                               | What it adds                                                     | Depends on                |
-| -------------------------------------------------- | ---------------------------------------------------------------- | ------------------------- |
-| [recovery-and-upgrade.md](recovery-and-upgrade.md) | Slice 9: start-up recovery, upgrade, uninstall                   | [review.md](../review.md) |
-| [agent-sdk-drivers.md](agent-sdk-drivers.md)       | Drivers for the Claude Code and Codex SDKs behind `AgentRuntime` | [agents.md](../agents.md) |
-| [phase-2.md](phase-2.md)                           | Web control plane, devices over WebRTC, state off the device     | all of the above          |
+| Plan                                         | What it adds                                                     | Depends on                |
+| -------------------------------------------- | ---------------------------------------------------------------- | ------------------------- |
+| [agent-sdk-drivers.md](agent-sdk-drivers.md) | Drivers for the Claude Code and Codex SDKs behind `AgentRuntime` | [agents.md](../agents.md) |
+| [phase-2.md](phase-2.md)                     | Web control plane, devices over WebRTC, state off the device     | all of the above          |
 
 Later, with no plan yet:
 
 - Forge webhooks in place of the review poll (Phase 2).
 - Stacked branches: start a dependent when its provider is mergeable, not merged.
 - A GitHub `ForgeApi` adapter.
+- `agent-os upgrade`: self-update from GitHub Releases. It needs a release pipeline first.
+- A seeded simulation that checks all 9 invariants through crashes. Each crash case has its own
+  test now.
 
 Open questions:
 

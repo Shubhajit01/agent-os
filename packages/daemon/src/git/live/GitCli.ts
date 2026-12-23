@@ -162,6 +162,15 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         addRemote: (repo, name, url) =>
           Effect.asVoid(must(repo, ["remote", "add", "--", name, url])),
 
+        removeRemote: (repo, name) =>
+          Effect.gen(function* () {
+            const args = ["remote", "remove", "--", name]
+            const r = yield* run(repo, args)
+            if (r.code !== 0 && !NO_SUCH_REMOTE.test(r.stderr)) return yield* fail(args, r)
+          }),
+
+        pruneWorktrees: (repo) => Effect.asVoid(must(repo, ["worktree", "prune"])),
+
         push: ({ repo, remote, refspecs, auth }) =>
           Effect.gen(function* () {
             if (refspecs.some((r) => r.startsWith("+"))) {
