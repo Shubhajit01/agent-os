@@ -170,6 +170,10 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         agentRemove: (name) => callApiOnly((c) => c["agent.remove"]({ name })),
         requirementAdd: (project, text) =>
           callApiOnly((c) => c["requirement.add"]({ project, text })),
+        requirementChange: (project, requirement, text) =>
+          callApiOnly((c) => c["requirement.change"]({ project, requirement, text })),
+        requirementCancel: (project, requirement) =>
+          callApiOnly((c) => c["requirement.cancel"]({ project, requirement })),
         requirementList: (project) => callApiOnly((c) => c["requirement.list"]({ project })),
         requirementGet: (project, requirement) =>
           callApiOnly((c) => c["requirement.get"]({ project, requirement })),

@@ -7,19 +7,38 @@ import {
   RequirementDetail,
   RequirementId,
   RequirementText,
+  TaskId,
 } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Steps 6 and 7: requirements and their questions (slice 5). `requirement.change` and
-// `requirement.cancel` come with slice 8 (`ChangeManager`).
+// Steps 6 and 7: requirements and their questions (slice 5); change and cancel (slice 8).
+
+/** The unfinished tasks that `requirement.cancel` discarded. */
+export const DiscardedWork = Schema.Struct({ discarded: Schema.Array(TaskId) })
+export type DiscardedWork = typeof DiscardedWork.Type
 
 export const RequirementRpcs = RpcGroup.make(
   /** `agent-os req add "<text>"`. */
   Rpc.make("requirement.add", {
     payload: { project: ProjectId, text: RequirementText },
     success: Requirement,
+    error: ApiError,
+  }),
+  /**
+   * `agent-os req change <old> "<change>"`: a new draft that replaces `requirement` when it is
+   * locked. The CLI then sends the text as the first chat turn.
+   */
+  Rpc.make("requirement.change", {
+    payload: { project: ProjectId, requirement: RequirementId, text: RequirementText },
+    success: Requirement,
+    error: ApiError,
+  }),
+  /** `agent-os req cancel <id>`: discards the unfinished tasks; status `cancelled`. */
+  Rpc.make("requirement.cancel", {
+    payload: { project: ProjectId, requirement: RequirementId },
+    success: DiscardedWork,
     error: ApiError,
   }),
   /** `agent-os req list`. */

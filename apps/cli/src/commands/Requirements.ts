@@ -14,7 +14,17 @@ import { userError, withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
 import { taskLine } from "./Tasks.ts"
 
-const line = (r: Requirement) => `${r.id}  ${r.status}  v${r.version}  ${r.text}`
+/** How a requirement links to the one it replaces, or to the one that replaced it. */
+const replacementLinks = (r: Requirement) =>
+  [
+    ...(r.replaces === undefined ? [] : [`replaces ${r.replaces}`]),
+    ...(r.replacedBy === undefined ? [] : [`replaced by ${r.replacedBy}`]),
+  ].join(", ")
+
+const line = (r: Requirement) => {
+  const links = replacementLinks(r)
+  return `${r.id}  ${r.status}  v${r.version}  ${r.text}${links === "" ? "" : `  (${links})`}`
+}
 
 /** The structured form, one item per line. */
 const structuredLines = (form: StructuredRequirement) => {
@@ -81,6 +91,54 @@ const requirementId = (id: string) =>
     ? Effect.succeed(id)
     : Effect.fail(userError(`Not a requirement ID: ${id}`))
 
+// agent-os req change <id> "<what changes>" [--no-chat]
+const change = Command.make(
+  "change",
+  { id: Argument.String("id"), text: Argument.String("text"), noChat },
+  ({ id, text, noChat }) =>
+    withExplain(
+      Effect.gen(function* () {
+        const old = yield* requirementId(id)
+        if (!Schema.is(RequirementText)(text)) return yield* userError("The change is empty.")
+        const project = yield* currentProject
+        const draft = yield* (yield* DaemonClient).requirementChange(project, old, text)
+        yield* Console.log(
+          `Added ${draft.id} (${draft.status}). It replaces ${old} when you lock it; until then ${old} runs on.`,
+        )
+        if (noChat) {
+          return yield* Console.log(
+            `Refine it with the agent: agent-os req chat ${draft.id} "<text>"`,
+          )
+        }
+        yield* chatTurn(project, draft.id, text as string as RequirementMessageText).pipe(
+          Effect.tapError(() =>
+            Console.error(`The draft is saved. Try again: agent-os req chat ${draft.id} "<text>"`),
+          ),
+        )
+      }),
+    ),
+).pipe(
+  Command.withDescription(
+    "Change a locked requirement: a new draft that replaces it when you lock the draft.",
+  ),
+)
+
+// agent-os req cancel <id>
+const cancel = Command.make("cancel", { id: Argument.String("id") }, ({ id }) =>
+  withExplain(
+    Effect.gen(function* () {
+      const valid = yield* requirementId(id)
+      const { discarded } = yield* (yield* DaemonClient).requirementCancel(
+        yield* currentProject,
+        valid,
+      )
+      yield* Console.log(
+        `Cancelled ${valid}. Discarded ${discarded.length} unfinished ${discarded.length === 1 ? "task" : "tasks"}; done tasks stay.`,
+      )
+    }),
+  ),
+).pipe(Command.withDescription("Cancel a requirement: its unfinished tasks are discarded."))
+
 // agent-os req chat <id> "<text>"
 const chat = Command.make(
   "chat",
@@ -122,7 +180,13 @@ const lock = Command.make("lock", { id: Argument.String("id") }, ({ id }) =>
       const valid = yield* requirementId(id)
       const locked = yield* (yield* DaemonClient).requirementLock(yield* currentProject, valid)
       yield* Console.log(
-        `Locked ${locked.id}. It never changes now; for a change, add a new requirement.`,
+        [
+          `Locked ${locked.id}. It never changes now. For a change: agent-os req change ${locked.id} "<what changes>"`,
+          ...(locked.replaces === undefined
+            ? []
+            : [`It replaces ${locked.replaces}: its unfinished tasks are discarded.`]),
+          `Plan it: agent-os req plan ${locked.id}`,
+        ].join("\n"),
       )
     }),
   ),
@@ -172,6 +236,7 @@ const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
       yield* Console.log(
         [
           `${r.id} (${r.status}, version ${r.version})`,
+          ...(replacementLinks(r) === "" ? [] : [replacementLinks(r)]),
           r.text,
           ...(r.structured === undefined ? [] : structuredLines(r.structured)),
           `Progress: ${d.progress.done} of ${d.progress.total} tasks done`,
@@ -196,7 +261,7 @@ const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
 // agent-os req: the list
 export const req = Command.make("req", {}, () => withExplain(list)).pipe(
   Command.withDescription(
-    "Add, refine, lock, plan, list and show the requirements of this project.",
+    "Add, refine, lock, plan, change, cancel, list and show the requirements of this project.",
   ),
-  Command.withSubcommands([add, chat, log, lock, plan, listCommand, show]),
+  Command.withSubcommands([add, chat, log, lock, plan, change, cancel, listCommand, show]),
 )

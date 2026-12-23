@@ -23,6 +23,7 @@ import type {
 import type {
   ApiError,
   DaemonStatus,
+  DiscardedWork,
   ForgeRepoNameTaken,
   ForgeTarget,
   ProjectSummary,
@@ -95,6 +96,17 @@ export class DaemonClient extends Context.Service<
       project: ProjectId,
       text: RequirementText,
     ) => Effect.Effect<Requirement, DaemonCallError | ApiError>
+    /** `agent-os req change` (slice 8): a new draft that replaces `requirement`. */
+    readonly requirementChange: (
+      project: ProjectId,
+      requirement: RequirementId,
+      text: RequirementText,
+    ) => Effect.Effect<Requirement, DaemonCallError | ApiError>
+    /** `agent-os req cancel` (slice 8). */
+    readonly requirementCancel: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<DiscardedWork, DaemonCallError | ApiError>
     readonly requirementList: (
       project: ProjectId,
     ) => Effect.Effect<ReadonlyArray<Requirement>, DaemonCallError | ApiError>
