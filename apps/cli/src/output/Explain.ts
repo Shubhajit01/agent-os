@@ -1,6 +1,7 @@
 import type {
   DaemonCallError,
   DaemonStartFailed,
+  DatabaseNewerThanDaemon,
   GuardError,
   HomeNotOurs,
   HomeNotSetUp,
@@ -15,7 +16,13 @@ export const userError = (message: string, cause?: unknown) =>
   new CliError.UserError({ cause, userMessage: message })
 
 type Known =
-  DaemonCallError | DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError | ApiError
+  | DaemonCallError
+  | DaemonStartFailed
+  | HomeNotSetUp
+  | HomeNotOurs
+  | GuardError
+  | DatabaseNewerThanDaemon
+  | ApiError
 
 const DATABASE_NEXT_STEP =
   "Nothing was changed. If another agent-os command is running, wait and run this command again. If not, check the free disk space and that you own the file."
@@ -129,6 +136,8 @@ const explain = (socketPath: string, root: string) => (error: Known) => {
       )
     case "GuardError":
       return userError(`Cannot check ${root}: ${error.message}`, error)
+    case "DatabaseNewerThanDaemon":
+      return userError(`${error.message}\nThe database files are in ${root}.`, error)
     case "ApiError":
       return userError(explainApiError(error, root), error)
   }
@@ -141,6 +150,7 @@ const KNOWN = new Set<string>([
   "HomeNotSetUp",
   "HomeNotOurs",
   "GuardError",
+  "DatabaseNewerThanDaemon",
   "ApiError",
 ])
 const isKnown = (e: unknown): e is Known =>

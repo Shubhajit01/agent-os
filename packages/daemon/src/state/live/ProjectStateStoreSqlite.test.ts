@@ -282,6 +282,31 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     copy.close()
   })
 
+  test("a database that a newer agent-os migrated: DatabaseNewerThanDaemon, and nothing changes", async () => {
+    await run((s) =>
+      apply(s, {
+        type: "requirement.created",
+        payload: { requirement: R, text: "Login" as RequirementText },
+      }),
+    )
+    const known = Object.keys(MIGRATIONS).length
+    const newer = {
+      ...MIGRATIONS,
+      [`${known + 1}_newer`]: Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`CREATE TABLE newer (id TEXT PRIMARY KEY) STRICT`
+      }),
+    }
+    await run((s) => s.requirements(P), newer)
+    const older = await run((s) => s.requirements(P)).then(
+      () => "opened",
+      (error: unknown) => String(error),
+    )
+    expect(older).toContain("DatabaseNewerThanDaemon")
+    expect(migrationIds()).toHaveLength(known + 1)
+    await expect(stat(join(home, `${STATE_FILE}.before-${known}`))).rejects.toThrow()
+  })
+
   test("4_agent_drivers: an agent row of 3_agents becomes an ACP launch", async () => {
     const before = Object.fromEntries(
       Object.entries(MIGRATIONS).filter(([id]) => Number.parseInt(id, 10) < 4),
