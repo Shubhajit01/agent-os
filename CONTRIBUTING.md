@@ -42,6 +42,18 @@ Add `!` after the type or scope for a breaking change.
 
 No Node needed.
 
+## Review and merge
+
+One Claude opens the PR, and another one reviews it in the owner's place. The owner is asked only for
+very major decisions.
+
+- [ship-pull-request](.claude/skills/ship-pull-request/SKILL.md): the author's steps.
+- [pull-request-reviewer](.claude/agents/pull-request-reviewer.md): what the reviewer looks for, what
+  stops a PR, and when to ask the owner.
+- `bun run merge-accepted-pull-request <n>`: merges the PR if the latest verdict accepts its latest
+  commit, the branch has all of `main`, no comment is open, and the title is right. The rules are in
+  `review/findReasonsNotToMerge.ts`.
+
 ## Where code goes
 
 Code is grouped by feature. See [docs/folder-layout.md](docs/folder-layout.md): one folder per

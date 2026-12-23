@@ -38,5 +38,5 @@
       }
     ]
   },
-  "include": ["test-preload.ts", "lint", "packages/*/src", "apps/*/src"]
+  "include": ["test-preload.ts", "lint", "review", "packages/*/src", "apps/*/src"]
 }
