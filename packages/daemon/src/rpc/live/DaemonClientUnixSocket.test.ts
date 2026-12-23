@@ -43,6 +43,16 @@ const run = <A, E>(
     ),
   )
 
+/** Process 1 (init) is always alive, and it is not this daemon: the daemon leaves its pid file. */
+const pidOfAnotherLiveProcess = 1
+
+/** The pid of a process that has exited: a pid file with it is stale. */
+const pidOfExitedProcess = async () => {
+  const exited = Bun.spawn(["true"])
+  await exited.exited
+  return exited.pid
+}
+
 const startServer = Effect.gen(function* () {
   const fiber = yield* Effect.forkDetach(serveDaemon.pipe(Effect.provide(env(root))))
   const client = yield* DaemonClient
@@ -94,8 +104,7 @@ describe("DaemonClientUnixSocket", () => {
       Effect.gen(function* () {
         const client = yield* DaemonClient
         const fiber = yield* startServer
-        // Another pid in the file: the daemon leaves it, as if its stop were still running.
-        yield* Effect.promise(() => writeFile(pidPath, "1\n"))
+        yield* Effect.promise(() => writeFile(pidPath, `${pidOfAnotherLiveProcess}\n`))
         const slowStop = yield* Effect.forkDetach(
           Effect.gen(function* () {
             while (yield* client.isRunning) yield* Effect.sleep("5 millis")
@@ -114,6 +123,26 @@ describe("DaemonClientUnixSocket", () => {
     )
     expect(Exit.isSuccess(exit)).toBe(true)
     if (Exit.isSuccess(exit)) expect(exit.value).toBeGreaterThanOrEqual(slowStopEndedAt)
+  })
+
+  test("shutdown does not wait for a stale pid file of a process that has exited", async () => {
+    await setup(root)
+    const stalePid = await pidOfExitedProcess()
+    const exit = await run(
+      Effect.gen(function* () {
+        const client = yield* DaemonClient
+        const fiber = yield* startServer
+        yield* Effect.promise(() => writeFile(join(root, "daemon.pid"), `${stalePid}\n`))
+        yield* client.shutdown
+        yield* Fiber.await(fiber)
+      }).pipe(
+        Effect.provide(
+          makeDaemonClientUnixSocket({ stopTimeout: "2 seconds" }).pipe(Layer.provide(env(root))),
+        ),
+      ),
+      "10 seconds",
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
   })
 
   test("something on the socket that does not reply gives DaemonUnreachable", async () => {

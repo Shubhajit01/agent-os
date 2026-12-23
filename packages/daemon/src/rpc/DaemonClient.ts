@@ -59,7 +59,8 @@ export class DaemonClient extends Context.Service<
     readonly doctor: Effect.Effect<ReadonlyArray<ToolCheck>, DaemonCallError>
     /**
      * Asks the daemon to stop and waits until it has exited: the socket no longer answers, and its
-     * pid file is gone (it goes last, after the attempts stop). Then a new daemon can start.
+     * pid file names no live process (the file goes last, after the attempts stop). Then a new
+     * daemon can start.
      */
     readonly shutdown: Effect.Effect<void, DaemonCallError>
     /**

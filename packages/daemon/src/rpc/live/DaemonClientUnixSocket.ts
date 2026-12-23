@@ -3,7 +3,7 @@ import { BunServices, BunSocket } from "@effect/platform-bun"
 import { Cause, type Duration, Effect, FileSystem, Layer, Option, Stream } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Home } from "../../device/index.ts"
-import { socketAnswers } from "../../lifecycle/index.ts"
+import { livePidInPidFile, socketAnswers } from "../../lifecycle/index.ts"
 import { DaemonClient, DaemonNotRunning, DaemonUnreachable } from "../DaemonClient.ts"
 
 type Client = RpcClient.FromGroup<typeof DaemonServedRpcs, RpcClientError.RpcClientError>
@@ -142,14 +142,17 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
           }),
         )
 
-      const pidFileExists = Effect.orElseSucceed(fs.exists(home.pidPath), () => false)
+      const daemonHoldsLock = Effect.map(
+        livePidInPidFile(home.pidPath).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
+        (livePid) => livePid !== undefined,
+      )
 
       /**
        * The daemon closes its socket first, then stops its attempts, and removes its pid file
-       * last. A new daemon is refused while that pid file is there, so the wait ends only then.
+       * last. A new daemon is refused while it holds the lock, so the wait ends only then.
        */
       const waitUntilStopped = Effect.gen(function* () {
-        while ((yield* socketAnswers(socketPath)) || (yield* pidFileExists)) {
+        while ((yield* socketAnswers(socketPath)) || (yield* daemonHoldsLock)) {
           yield* Effect.sleep("25 millis")
         }
       }).pipe(
