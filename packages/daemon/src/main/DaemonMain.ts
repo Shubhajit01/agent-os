@@ -31,22 +31,32 @@ import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
 /**
+ * `LifecycleLive` that has taken the single-instance lock. It is built before the state database
+ * opens, so a second daemon on the same home stops here: it migrates nothing and releases no task.
+ */
+const LifecycleWithSingleInstanceLock = Layer.effectDiscard(
+  Effect.flatMap(Lifecycle, (lifecycle) => lifecycle.acquire),
+).pipe(Layer.provideMerge(LifecycleLive))
+
+/**
  * The platform services of slice 1, the forge services of slice 2, the project services of
  * slice 3, the agents of slice 4, the requirement services of slices 5 and 5b, the planning of
  * slice 6a, the task runs of slice 6b (the `Scheduler` starts its loops when built) and the PRs
  * and merges of slice 7 (`PullRequestSyncLive`), for a given
  * Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
- * until `ensureReady` passes. Then the state database opens (and migrates) once; every Layer
+ * until `ensureReady` passes. Then this daemon takes the single-instance lock. Then the state
+ * database opens (and migrates) once; every Layer
  * that keeps state on the device uses it, the Core state `ProjectStateStore` too.
  */
 export const PlatformLive = Layer.unwrap(
   Effect.gen(function* () {
     const guard = yield* DeviceGuard
     yield* guard.ensureReady
-    const base = Layer.mergeAll(DeviceIdentitySqlite, LifecycleLive, ToolProbeLive).pipe(
+    const base = Layer.mergeAll(DeviceIdentitySqlite, ToolProbeLive).pipe(
       Layer.provideMerge(IdGeneratorLive),
       Layer.provideMerge(StateDatabaseSqlite),
+      Layer.provideMerge(LifecycleWithSingleInstanceLock),
     )
     return Layer.mergeAll(
       RequirementsLive,

@@ -16,7 +16,7 @@ import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApiError, ForgeNotConnected } from "../../forge/index.ts"
 import { GitError } from "../../git/index.ts"
-import { ProjectRegistry } from "../../project/index.ts"
+import { type ListedProject, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import {
   makeStateDatabaseForTests,
@@ -26,6 +26,7 @@ import {
 import { PullRequestSync } from "../PullRequestSync.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
+import { TaskWorktrees } from "../TaskWorktrees.ts"
 
 type AttemptError = Effect.Error<ReturnType<TaskRunner["Service"]["runAttempt"]>>
 
@@ -87,6 +88,7 @@ const run = <A, E>(
     readonly store: ProjectStateStore["Service"]
     readonly finish: (task: TaskId, result: Result) => Effect.Effect<void>
     readonly started: ReadonlyArray<TaskId>
+    readonly removedLeftoverWorktrees: ReadonlyArray<TaskId>
   }) => Effect.Effect<A, E>,
   options: {
     readonly tasks?: number
@@ -94,18 +96,23 @@ const run = <A, E>(
     readonly claimsOnItsOwn?: boolean
     /** The fake PR check of each round; with none, rounds check no PR. */
     readonly syncPullRequests?: PullRequestSync["Service"]["syncPullRequestsOfProject"]
+    /** Runs on the planned tasks before the scheduler starts, as a daemon that stopped did. */
+    readonly beforeDaemonStart?: (
+      store: ProjectStateStore["Service"],
+    ) => Effect.Effect<void, unknown>
   } = {},
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const runner = yield* makeRunner
+      const removedLeftoverWorktrees: Array<TaskId> = []
       const store = ProjectStateStoreSqlite.pipe(
         Layer.provide(
           Layer.succeed(DeviceIdentity, { deviceId: DEVICE, name: "t", createdAt: new Date(0) }),
         ),
         Layer.provideMerge(makeStateDatabaseForTests()),
       )
-      const layer = makeSchedulerLive({
+      const schedulerLayer = makeSchedulerLive({
         claimsOnItsOwn: options.claimsOnItsOwn ?? false,
         checksPullRequestsOnItsOwn: options.syncPullRequests !== undefined,
       }).pipe(
@@ -113,6 +120,13 @@ const run = <A, E>(
           runner.layer,
           Layer.succeed(PullRequestSync, {
             syncPullRequestsOfProject: options.syncPullRequests ?? (() => Effect.die("unused")),
+          }),
+          Layer.succeed(TaskWorktrees, {
+            prepareWorktree: () => Effect.die("unused"),
+            removeWorktree: () => Effect.die("unused"),
+            removeLeftoverWorktrees: (_project, tasks) =>
+              Effect.sync(() => void removedLeftoverWorktrees.push(...tasks)),
+            deleteTaskBranch: () => Effect.die("unused"),
           }),
           Layer.succeed(Settings, {
             get: Effect.succeed({
@@ -125,11 +139,14 @@ const run = <A, E>(
           Layer.succeed(ProjectRegistry, {
             save: () => Effect.die("unused"),
             forget: () => Effect.die("unused"),
-            list: Effect.succeed([]),
+            list: Effect.succeed(
+              options.beforeDaemonStart === undefined
+                ? []
+                : [{ record: { id: P } } as ListedProject],
+            ),
           }),
           Layer.succeed(DeviceIdentity, { deviceId: DEVICE, name: "t", createdAt: new Date(0) }),
         ]),
-        Layer.provideMerge(store),
         Layer.provide(BunServices.layer),
       )
       return yield* Effect.gen(function* () {
@@ -158,24 +175,28 @@ const run = <A, E>(
             },
           })
         }
-        const scheduler = yield* Scheduler
-        return yield* body({
-          scheduler,
-          store: s,
-          // Settles the attempt, then waits until the scheduler has applied its end.
-          finish: (task, result) =>
-            Effect.gen(function* () {
-              yield* runner.finish(task, result)
-              for (let i = 0; i < 200; i++) {
-                const { inFlight } = yield* scheduler.status(P)
-                if (!inFlight.some((a) => a.task === task)) return
-                yield* Effect.sleep("5 millis")
-              }
-              return yield* Effect.die(`the attempt of ${task} did not end`)
-            }),
-          started: runner.started,
-        })
-      }).pipe(Effect.provide(layer))
+        if (options.beforeDaemonStart !== undefined) yield* options.beforeDaemonStart(s)
+        return yield* Effect.gen(function* () {
+          const scheduler = yield* Scheduler
+          return yield* body({
+            scheduler,
+            store: s,
+            // Settles the attempt, then waits until the scheduler has applied its end.
+            finish: (task, result) =>
+              Effect.gen(function* () {
+                yield* runner.finish(task, result)
+                for (let i = 0; i < 200; i++) {
+                  const { inFlight } = yield* scheduler.status(P)
+                  if (!inFlight.some((a) => a.task === task)) return
+                  yield* Effect.sleep("5 millis")
+                }
+                return yield* Effect.die(`the attempt of ${task} did not end`)
+              }),
+            started: runner.started,
+            removedLeftoverWorktrees,
+          })
+        }).pipe(Effect.provide(schedulerLayer))
+      }).pipe(Effect.provide(store))
     }),
   )
 
@@ -183,6 +204,31 @@ const statusOf = (store: ProjectStateStore["Service"], n: number) =>
   Effect.map(store.task(P, T(n)), (t) => ({ status: t.status, note: t.note, attempts: t.attempts }))
 
 describe("SchedulerLive", () => {
+  test("daemon start after a crash: claims of the stopped daemon go; work trees of ended tasks go", async () => {
+    const result = await run(
+      ({ store, removedLeftoverWorktrees }) =>
+        Effect.gen(function* () {
+          const tasks = yield* store.tasks(P)
+          return { tasks, removedLeftoverWorktrees }
+        }),
+      {
+        beforeDaemonStart: (store) =>
+          Effect.gen(function* () {
+            const apply = (c: Parameters<typeof store.applyChange>[1]) =>
+              store.applyChange(P, c, me)
+            yield* store.claim(P, T(1), "5 minutes")
+            yield* store.claim(P, T(2), "5 minutes")
+            yield* apply({ type: "task.started", payload: { task: T(2), attempt: 1 } })
+            yield* store.claim(P, T(3), "5 minutes")
+            yield* apply({ type: "task.started", payload: { task: T(3), attempt: 1 } })
+            yield* apply({ type: "task.failed", payload: { task: T(3), note: "x" } })
+          }),
+      },
+    )
+    expect(result.tasks.map((t) => t.status)).toEqual(["planned", "planned", "failed"])
+    expect(result.removedLeftoverWorktrees).toEqual([T(3)])
+  })
+
   test("claiming takes ready tasks up to execution.parallel; status shows them", async () => {
     const result = await run(({ scheduler }) =>
       Effect.gen(function* () {

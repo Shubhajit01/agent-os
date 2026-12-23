@@ -1,10 +1,12 @@
-import type {
-  Change,
-  Actor as ChangeAuthor,
-  ProjectId,
-  ReviewStatus,
-  SchedulerStatus,
-  Task,
+import {
+  type Change,
+  type Actor as ChangeAuthor,
+  FinalTaskStatus,
+  type ProjectId,
+  type ReviewStatus,
+  type SchedulerStatus,
+  type Task,
+  type TaskStatus,
 } from "@agent-os/domain"
 import { DateTime, Duration, Effect, Exit, FiberSet, Layer, Option, Scope, Semaphore } from "effect"
 import { type Actor, createActor, fromPromise } from "xstate"
@@ -15,6 +17,7 @@ import { ProjectStateStore } from "../../state/index.ts"
 import { PullRequestSync } from "../PullRequestSync.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { TaskRunner } from "../TaskRunner.ts"
+import { TaskWorktrees } from "../TaskWorktrees.ts"
 import { type ForgeCheck, projectRunMachine, type RoundResult } from "./ProjectRunMachine.ts"
 import {
   type AttemptSteps,
@@ -65,6 +68,8 @@ const reviewStatusOf = (actor: ProjectRunActor): ReviewStatus => {
       }
 }
 
+const FINAL_TASK_STATUSES: ReadonlySet<TaskStatus> = new Set(FinalTaskStatus.literals)
+
 /**
  * `Scheduler` (docs/execution.md, D1, D6, D7): one XState actor of `projectRunMachine` for each
  * project (each project of `ProjectRegistry`, and a new one at its first `wake`). This Layer gives
@@ -77,6 +82,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
     Effect.gen(function* () {
       const store = yield* ProjectStateStore
       const runner = yield* TaskRunner
+      const worktrees = yield* TaskWorktrees
       const pullRequestSync = yield* PullRequestSync
       const settings = yield* Settings
       const registry = yield* ProjectRegistry
@@ -254,7 +260,29 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         ),
       )
 
+      const removeWorktreesOfEndedTasks = (project: ProjectId) =>
+        Effect.gen(function* () {
+          const tasks = yield* store.tasks(project)
+          const endedTasks = tasks.filter((task) => FINAL_TASK_STATUSES.has(task.status))
+          yield* worktrees.removeLeftoverWorktrees(
+            project,
+            endedTasks.map((task) => task.id),
+          )
+        })
+
+      /** After a crash, before any round: the stopped daemon's claims go, then its work trees. */
+      const recoverFromStoppedDaemon = (project: ProjectId) =>
+        Effect.gen(function* () {
+          yield* store.releaseTasksOfStoppedDaemon(project)
+          yield* removeWorktreesOfEndedTasks(project)
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("scheduler: recovery after a stopped daemon failed", error),
+          ),
+        )
+
       for (const known of yield* Effect.orElseSucceed(registry.list, () => [])) {
+        yield* recoverFromStoppedDaemon(known.record.id)
         yield* projectRunOf(known.record.id)
       }
 

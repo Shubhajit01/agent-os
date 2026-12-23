@@ -6,7 +6,7 @@ import { AgentHandlersLive } from "../../agent/index.ts"
 import { Home } from "../../device/index.ts"
 import { SchedulerHandlersLive, TaskAttemptHandlersLive } from "../../execution/index.ts"
 import { ForgeHandlersLive } from "../../forge/index.ts"
-import { DaemonHandlersLive, Lifecycle } from "../../lifecycle/index.ts"
+import { DaemonHandlersLive } from "../../lifecycle/index.ts"
 import { PlanningHandlersLive } from "../../planning/index.ts"
 import { ProjectHandlersLive } from "../../project/index.ts"
 import {
@@ -16,16 +16,11 @@ import {
 import { SettingsHandlersLive } from "../../settings/index.ts"
 
 /**
- * Start order: the single-instance lock is taken (it removes a stale socket), then the socket
- * listens. `PlatformLive` has already checked the device guard. A failure stops start-up.
+ * The socket listens at `<home>/daemon.sock`. `PlatformLive` has already checked the device guard
+ * and taken the single-instance lock, which removes a stale socket. A failure stops start-up.
  */
 const SocketLive = Layer.unwrap(
-  Effect.gen(function* () {
-    const lifecycle = yield* Lifecycle
-    const home = yield* Home
-    yield* lifecycle.acquire
-    return BunSocketServer.layer({ path: home.socketPath })
-  }),
+  Effect.map(Home, (home) => BunSocketServer.layer({ path: home.socketPath })),
 )
 
 /**
