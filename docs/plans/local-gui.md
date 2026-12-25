@@ -1,0 +1,135 @@
+# Plan: the local GUI
+
+The GUI becomes the main way to use Agent OS on one device. It covers the whole journey in
+[handbook.md](../handbook.md), from the first start to merged code. The CLI stays as it is (thin,
+one RPC per command). This work does not remove it.
+
+- Screen designs (accepted by Shubhajit on 2026-12-25):
+  <https://claude.ai/artifact/HPCQvwb38V6pmiUZb2yzxx>, page "Version 2".
+- UX research (40 questions, the attention model, why chat sits at the center but is not the only
+  view): <https://claude.ai/artifact/VcuWUPa9VynbgMh86sk46N>.
+
+## How it fits
+
+```mermaid
+flowchart LR
+  B[Browser tab: GUI, Solid 2] -- Effect RPC over WebSocket, 127.0.0.1 --> D[Daemon]
+  CLI[agent-os CLI] -- Effect RPC, Unix socket --> D
+  D --> DB[(agent-os.sqlite)]
+  D -- ACP --> A[Coding agent]
+  D -- HTTP + git --> F[Forge]
+```
+
+The daemon serves the GUI files and a WebSocket on `127.0.0.1`. Both transports use the same
+handlers. The GUI uses the same `@agent-os/protocol` schemas, so it is typed end to end.
+
+## The UX model
+
+The user gives requirements, and the rest starts on its own. So the GUI does not ask the user to
+watch work. It routes each event by how much it needs the user:
+
+| Level         | Example                                        | Where it shows                           |
+| ------------- | ---------------------------------------------- | ---------------------------------------- |
+| Blocks work   | An agent asks a question; a task waits for you | "Needs you" on Home, and a desktop alert |
+| Decision soon | A draft is ready to lock                       | "Needs you" on Home, no alert            |
+| Good news     | A requirement merged                           | The one-line summary on Home             |
+| Routine       | A task started, a check passed                 | Activity only                            |
+
+Chat is at the center (the Home composer and the requirement chat), but lists and the task graph
+stay, because the user must see the whole state at a glance.
+
+## Screens
+
+| Screen                 | What the user does                                                                                                 | RPCs (new in bold)                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Home                   | Reads a one-line summary, answers what "Needs you", sees requirements by status, starts a new one in the composer. | requirement.list, discussion.list, discussion.answer, **project.watch**       |
+| Requirement panel      | Chats with the agent on the left; the structured form fills on the right. "Lock and plan".                         | requirement.add/chat/messages/lock/plan, **requirement.chatUpdates**          |
+| Requirements           | All requirements, grouped by what happens next, filtered by project.                                               | requirement.list, **project.watch**                                           |
+| Tasks (list and graph) | All tasks grouped by status; the graph of one requirement with a detail panel and the live log.                    | task.list, task.logs, **task.get**, scheduler.pause/resume, **project.watch** |
+| Permissions            | Picks an autonomy level for each project, sees and revokes the rules they gave.                                    | **permission.\*** (see below)                                                 |
+| Activity               | What changed, when, by whom (the `history` table).                                                                 | **project.history**                                                           |
+| Settings               | Agents, forge, settings, daemon status and version, forget a project.                                              | agent.\*, forge.\*, settings.\*, daemon.status, project.forget                |
+| Add a project (dialog) | Picks a repo folder, then an icon and a color for the sidebar.                                                     | **device.listFolders**, project.init, **project.setLook**                     |
+| Setup (first start)    | Consents to the home folder, checks tools, starts the forge, adds an agent and a project.                          | **setup.status**, **setup.accept**, daemon.doctor, forge.setup, agent.add     |
+
+Setup, Activity and Settings are not drawn in the accepted style yet. Each one is drawn and shown to
+Shubhajit before it is built.
+
+Sidebar: Home, Requirements, Tasks, Permissions, Activity; then Projects (each with its own icon and
+color, and a `/RUNNING` or `/IDLE` tag); then spend this month, Handbook and Settings; then the user
+row. Agents live in Settings.
+
+## Design rules
+
+Shubhajit set these rules on 2026-12-25. They hold for every screen.
+
+- Fonts: Geist and Geist Mono only. No weight above 600.
+- Scale: a hybrid scale on a 4/8 point grid. Text sizes 12, 14, 16, 20, 24, 32, 40. All spacing in
+  steps of 4.
+- Hierarchy comes from type and space, not color. No card-style boxes in dialogs or panels.
+- Never a solid icon tile (a colored square with a white icon). A project shows only its line icon
+  in its own color.
+- Icons: Solar. The sidebar uses the two-tone (duotone) style. A close button is the plain Solar X,
+  never the circled X.
+- Buttons are compact by default: 32 px high, 14 px text. A full-width main action can be 40 px.
+- Inputs look like the requirement chat input: a 1 px light border and a 16 px radius. The Home
+  composer stays as it is.
+- Lists follow the grouped status list (an uppercase status pill, a count, rows below).
+- The task graph follows the Instant.io canvas: white nodes with soft, cool shadows, a color
+  thumbnail that shows the task status, thin gray lines, a dotted canvas.
+
+## Decisions (recommended option first)
+
+| #   | Question                         | Decision                                                                                                                                                                                                                        | Other options                                       |
+| --- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| D1  | What shape is the app?           | A local web app that the daemon serves (Shubhajit chose this on 2026-12-24). `agent-os open` (and `agent-os` with no command) starts the daemon if needed and opens the browser.                                                | A desktop shell. It can wrap the same app later.    |
+| D2  | Transport                        | `DaemonServerWebSocket`: Effect RPC over WebSocket, the same handlers. Browser side: `DaemonClientWebSocket`.                                                                                                                   | HTTP and server-sent events: more code, two shapes. |
+| D3  | Local safety                     | Listen on `127.0.0.1` only. A random token in `<home>/gui-token` (mode 0600). `agent-os open` puts it in the URL fragment once; the page keeps it in `sessionStorage`. The daemon checks Host, Origin and the token on connect. | No token: then any web page could call the daemon.  |
+| D4  | Which RPCs does the GUI get?     | All except `task.gitCredential` (the forge token) and `daemon.shutdown`. A new group `DaemonGuiRpcs`.                                                                                                                           | All RPCs.                                           |
+| D5  | Stack                            | Solid 2, `@solidjs/router` 2, `@ui-sdk/solid` (beta, exact pin) for popups, menus and focus. Own CSS with design tokens. Vite. Task graph: SVG with an `elkjs` layout.                                                          | Tailwind; a component kit.                          |
+| D6  | Live updates                     | A stream RPC `project.watch`: one event for each applied change, with its attention level. The GUI reloads only what the change touches. No polling.                                                                            | Poll every few seconds.                             |
+| D7  | First start (no home folder yet) | The daemon starts in a setup-only mode that serves only `setup.status` and `setup.accept`.                                                                                                                                      | Keep `agent-os setup` in the terminal first.        |
+| D8  | Pick a repo folder               | A read-only RPC `device.listFolders(path)` that lists folders and says which are git repos.                                                                                                                                     | A text box for the path.                            |
+| D9  | Ship                             | `bun build` puts the built GUI files in the one `agent-os` binary.                                                                                                                                                              | A separate download.                                |
+| D10 | Desktop alerts                   | The daemon sends an OS notification for "blocks work" events only. Setup asks before it turns them on.                                                                                                                          | Web Push: needs an internet push service.           |
+
+## New things the daemon needs
+
+- `DaemonServerWebSocket` (static files, token check) next to `DaemonServerUnixSocket`.
+- `DaemonGuiRpcs`: the GUI subset plus the new RPCs.
+- `project.watch`: a stream fed by `ProjectStateStore.applyChange` (a PubSub in the daemon).
+- `requirement.chatUpdates`: the agent's text as it comes during one chat turn. The stored chat
+  stays the same (user messages and final replies only).
+- `project.history`, `task.get`, `device.listFolders`, `setup.status`, `setup.accept`.
+- `project.setLook`: the icon and the color of a project (two columns on `projects`).
+- Spend: token use and cost from ACP `usage_update`, summed for each month.
+- Permissions: an autonomy level for each project (Careful, Balanced as the default, Hands-off),
+  agent permission requests that wait for the user, and the rules the user gave
+  (`permission.list`, `permission.answer`, `permission.revoke`, `project.setAutonomy`). Today
+  `AgentRuntimeAcp` answers every request from the access mode, so this is a new flow. It gets its
+  own interfaces PR, and the handbook changes with it.
+
+## Order of PRs (each through ship-pull-request)
+
+1. Docs: this plan.
+2. Interfaces: `DaemonGuiRpcs`, the new RPC schemas, the `project.watch` event schema. No live code.
+3. `DaemonServerWebSocket`, the token and static files, served next to the Unix socket.
+4. `apps/gui` skeleton: Solid 2, Vite, the ui-sdk skill and docs in the repo, the WebSocket client,
+   the app shell (sidebar), the connection state. A Playwright smoke test against a test daemon.
+5. Live Layers for the new RPCs (watch, history, task.get, listFolders, chatUpdates, setup mode).
+6. Screens: Home and the requirement panel.
+7. Screens: Requirements, Tasks list and graph, task detail, live log.
+8. Interfaces, then Layers, then the screen: Permissions and autonomy levels.
+9. Screens: Setup, Activity, Settings, Add a project (each drawn and shown first).
+10. `agent-os open`, GUI files inside the binary, desktop alerts, handbook update.
+
+## Tests
+
+- Logic (view models, the reducer of watch events) with `bun test` and fast-check.
+- End to end with Playwright against a daemon with the fake agent and the fake forge.
+
+## Open points
+
+- Vite with `vite-plugin-solid` for Solid 2 is on the `next` tag (3.0.0-next). Check in PR 4; if it
+  is not ready, build with `Bun.build` and `babel-preset-solid`.
+- `@ui-sdk/solid` is beta (0.1.0-beta.26). Pin an exact version.
