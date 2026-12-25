@@ -2,6 +2,7 @@ import { AgentRpcs } from "./AgentRpcs.ts"
 import { DaemonCoreRpcs } from "./DaemonCoreRpcs.ts"
 import { DeviceRpcs } from "./DeviceRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
+import { GuiSignInRpcs } from "./GuiSignInRpcs.ts"
 import { PlanningRpcs } from "./PlanningRpcs.ts"
 import { ProjectAppearanceRpcs } from "./ProjectAppearanceRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
@@ -50,12 +51,18 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   RequirementChatTurnRpcs,
   DeviceRpcs,
   SetupRpcs,
+  GuiSignInRpcs,
 ) {}
 
 /**
  * What the local GUI may call over the WebSocket (docs/plans/local-gui.md, D4): the whole API less
- * the forge token (`task.gitCredential`, for git only) and `daemon.shutdown`.
+ * the forge token (`task.gitCredential`, for git only), `daemon.shutdown`, and the sign-in link
+ * (`gui.createSignInLink`: a page that can make its own codes needs none).
  */
-export const rpcsTheGuiNeverGets = ["task.gitCredential", "daemon.shutdown"] as const
+export const rpcsTheGuiNeverGets = [
+  "task.gitCredential",
+  "daemon.shutdown",
+  "gui.createSignInLink",
+] as const
 
 export class DaemonGuiRpcs extends DaemonRpcs.omit(...rpcsTheGuiNeverGets) {}

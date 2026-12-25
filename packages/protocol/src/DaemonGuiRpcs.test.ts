@@ -6,9 +6,10 @@ const tagsOf = (group: { readonly requests: ReadonlyMap<string, unknown> }) => [
 ]
 
 describe("DaemonGuiRpcs", () => {
-  test("the GUI never gets the forge token or the shutdown", () => {
+  test("the GUI never gets the forge token, the shutdown or the sign-in link", () => {
     expect(tagsOf(DaemonGuiRpcs)).not.toContain("task.gitCredential")
     expect(tagsOf(DaemonGuiRpcs)).not.toContain("daemon.shutdown")
+    expect(tagsOf(DaemonGuiRpcs)).not.toContain("gui.createSignInLink")
   })
 
   test("the GUI gets every other RPC of the API", () => {

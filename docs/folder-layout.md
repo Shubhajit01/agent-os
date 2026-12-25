@@ -29,6 +29,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `main`                                                                                 | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                |
 | `forge`                                                                                | `ForgeConnector` and its ports, forge RPC handlers                          |
 | `uninstall`                                                                            | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)      |
+| `gui`                                                                                  | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                   |
 | `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution`, `settings` | Interfaces; no live Layer yet for some                                      |
 
 `src/index.ts` re-exports each feature's `index.ts`. `src/version.ts` is shared.
