@@ -7,7 +7,10 @@
       "!**/node_modules",
       "!**/*.tsbuildinfo",
       "!packages/gitea-client/src/GiteaClient.ts",
-      "!.claude/skills/ui-sdk"
+      "!.claude/skills/ui-sdk",
+      "!.claude/skills/solid-2.0",
+      "!.claude/skills/solid-2.0-cheatsheet",
+      "!.claude/skills/reactivity-diagnostics"
     ]
   },
   "formatter": {
@@ -203,6 +206,134 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/gui/src/features/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "bun": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun.",
+                  "child_process": "Use ChildProcessSpawner from effect/process.",
+                  "fs": "Use FileSystem from effect.",
+                  "fs/promises": "Use FileSystem from effect.",
+                  "net": "Use Socket / SocketServer from @effect/platform-bun.",
+                  "os": "Use an Effect service. Read paths from Home, never os.homedir().",
+                  "path": "Use Path from effect."
+                },
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun, not node:* modules."
+                  },
+                  {
+                    "group": [
+                      "*",
+                      "!effect",
+                      "!effect/**",
+                      "!@effect/**",
+                      "!@agent-os/**",
+                      "!.*",
+                      "!solid-js",
+                      "!solid-js/**",
+                      "!@solidjs/**",
+                      "!@ui-sdk/**",
+                      "!geist/**",
+                      "!node:*",
+                      "!node:*/**"
+                    ],
+                    "message": "The GUI uses Solid, the Solid router, ui-sdk and Effect. Add a new library to this list in biome.json on purpose."
+                  },
+                  {
+                    "group": ["../../*", "../../*/**", "!../../../**"],
+                    "message": "A feature does not import another feature (docs: apps/gui/README.md). Compose features in app/, or move shared code to components/ or lib/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/gui/src/components/**",
+        "apps/gui/src/lib/**",
+        "apps/gui/src/assets/**",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "bun": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun.",
+                  "child_process": "Use ChildProcessSpawner from effect/process.",
+                  "fs": "Use FileSystem from effect.",
+                  "fs/promises": "Use FileSystem from effect.",
+                  "net": "Use Socket / SocketServer from @effect/platform-bun.",
+                  "os": "Use an Effect service. Read paths from Home, never os.homedir().",
+                  "path": "Use Path from effect."
+                },
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**"],
+                    "message": "Use Effect platform services (FileSystem, Path, ChildProcessSpawner, Socket) from @effect/platform-bun, not node:* modules."
+                  },
+                  {
+                    "group": [
+                      "*",
+                      "!effect",
+                      "!effect/**",
+                      "!@effect/**",
+                      "!@agent-os/**",
+                      "!.*",
+                      "!solid-js",
+                      "!solid-js/**",
+                      "!@solidjs/**",
+                      "!@ui-sdk/**",
+                      "!geist/**",
+                      "!node:*",
+                      "!node:*/**"
+                    ],
+                    "message": "The GUI uses Solid, the Solid router, ui-sdk and Effect. Add a new library to this list in biome.json on purpose."
+                  },
+                  {
+                    "group": ["**/features/**", "**/app/**"],
+                    "message": "Shared code (components/, lib/, assets/) does not import features or app: code flows shared -> features -> app."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/gui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "filenameCases": ["kebab-case"],
+                "requireAscii": true
+              }
+            }
+          }
+        }
+      }
     }
-  ]
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
 }

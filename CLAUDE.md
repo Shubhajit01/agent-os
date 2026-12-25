@@ -23,3 +23,6 @@
   it needs "or" or "and then"); a state says what the system does or waits for (`WaitingForWork`),
   and a state is better than a boolean flag. Before you push, read only the names: if one does not
   say what it does without its body, rename it. Details: CONTRIBUTING.md.
+- GUI (`apps/gui` only): bulletproof-react feature folders, kebab-case file names, signals inside
+  named `create...` functions (no raw signals in components), Tailwind with no weight above 600.
+  Read apps/gui/README.md and the Solid 2 and ui-sdk skills before you change it.

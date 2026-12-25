@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, type Scope } from "effect"
-import { type BrowserPage, type ConnectionState, connectToDaemon } from "./DaemonConnection.ts"
+import { type BrowserPage, type ConnectionState, connectToDaemon } from "./connect-to-daemon.ts"
 
 const makeFakePage = (options: {
   fragment: string

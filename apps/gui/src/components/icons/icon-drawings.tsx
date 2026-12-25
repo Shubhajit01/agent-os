@@ -1,6 +1,6 @@
 import type { ProjectIcon } from "@agent-os/domain"
-import { projectIconBodies } from "./projectIcons.ts"
-import { type SolarIconName, solarIcons } from "./solarIcons.ts"
+import { projectIconBodies } from "../../assets/icons/project-icons.ts"
+import { type SolarIconName, solarIcons } from "../../assets/icons/solar-icons.ts"
 
 function IconDrawing(props: { body: string; size: number }) {
   return (

@@ -20,10 +20,12 @@
     "geist": "1.10.0"
   },
   "devDependencies": {
-    "@solidjs/vite-plugin": "3.0.1",
-    "vite": "8.4.6",
     "@agent-os/daemon": "workspace:*",
     "@effect/platform-bun": "4.2.1",
-    "playwright": "1.63.0"
+    "@solidjs/vite-plugin": "3.0.1",
+    "@tailwindcss/vite": "4.3.5",
+    "playwright": "1.63.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.6"
   }
 }
