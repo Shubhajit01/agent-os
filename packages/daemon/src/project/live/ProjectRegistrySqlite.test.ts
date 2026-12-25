@@ -136,4 +136,20 @@ describe("ProjectRegistrySqlite", () => {
   test("list: empty when there is no project", async () => {
     expect(await run((store) => store.list)).toEqual([])
   })
+
+  test("setAppearance: list shows it, a later save keeps it; an unknown project is ProjectNotFound", async () => {
+    await newRepo("app1")
+    const appearance = { icon: "rocket-2", color: "teal" } as const
+    const result = await run((store) =>
+      Effect.gen(function* () {
+        yield* store.save(record(1))
+        yield* store.setAppearance(id(1), appearance)
+        yield* store.save(record(1, true))
+        const unknown = yield* Effect.flip(store.setAppearance(id(2), appearance))
+        return { listed: yield* store.list, unknown }
+      }),
+    )
+    expect(result.listed).toEqual([{ _tag: "Ok", record: { ...record(1, true), appearance } }])
+    expect(result.unknown).toMatchObject({ _tag: "ProjectNotFound", project: id(2) })
+  })
 })

@@ -123,6 +123,7 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
           Layer.succeed(ProjectRegistry, {
             save: () => Effect.die("unused"),
             forget: () => Effect.die("unused"),
+            setAppearance: () => Effect.die("unused"),
             list: Effect.sync(() => [
               {
                 _tag: "Ok" as const,

@@ -21,7 +21,7 @@ below (see [lint/README.md](../lint/README.md)).
 
 | Feature                                                                                | Holds                                                                       |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `device`                                                                               | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`               |
+| `device`                                                                               | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`, `FolderBrowser` |
 | `ids`                                                                                  | `IdGenerator`                                                               |
 | `secrets`                                                                              | `SecretStore` (backends: OS keychain, 0600 files)                           |
 | `sql`                                                                                  | Schema helpers that map domain models to SQLite rows                        |

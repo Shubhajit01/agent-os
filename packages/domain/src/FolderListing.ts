@@ -16,3 +16,4 @@ export const FolderListing = Schema.Struct({
   parent: Schema.optionalKey(Schema.String),
   folders: Schema.Array(FolderEntry),
 })
+export type FolderListing = typeof FolderListing.Type

@@ -48,10 +48,11 @@ const toProject = (repo: string, record: ProjectRecord): Project => ({
   path: repo,
   forge: record.forge,
   status: "ok",
+  ...(record.appearance === undefined ? {} : { appearance: record.appearance }),
 })
 
 /**
- * `Projects`: `agent-os init`, the list, forget. Flows in docs/projects.md.
+ * `Projects`: `agent-os init`, the list, forget, and the icon and color in the GUI. Flows in docs/projects.md.
  *
  * `init` saves its progress in the `projects` table after each step that changes
  * something (record, forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,
@@ -224,6 +225,8 @@ export const ProjectsLive = Layer.effect(
       list: Effect.map(registry.list, (all) => all.map(listed)),
 
       forget: registry.forget,
+
+      setAppearance: registry.setAppearance,
     })
   }),
 )

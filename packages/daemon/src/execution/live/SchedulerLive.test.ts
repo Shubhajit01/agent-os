@@ -142,6 +142,7 @@ const run = <A, E>(
           Layer.succeed(ProjectRegistry, {
             save: () => Effect.die("unused"),
             forget: () => Effect.die("unused"),
+            setAppearance: () => Effect.die("unused"),
             list: Effect.succeed(
               options.beforeDaemonStart === undefined
                 ? []

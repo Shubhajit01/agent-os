@@ -168,6 +168,10 @@ keychain, never in the database, a log or a command line.
 
 Each step saves its result first, so `init` again continues from where it stopped.
 
+In the GUI, the repo picker lists your folders (`device.listFolders`, read-only) and marks the git
+repos. You pick an icon and a color for the project (`project.setAppearance`); the sidebar shows
+them. The GUI screen for this comes in a later PR.
+
 **Code:** `commands/Init.ts`, `Projects`, `ProjectRegistry` (`project/`), `ForgeApi`, `Git`. Full
 rules: [projects.md](projects.md).
 
@@ -422,4 +426,5 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | Run, review, merge | `Scheduler.ts`, `Logs.ts`, `Settings.ts` | `SchedulerRpcs`, `TaskRpcs`, `SettingsRpcs`    | `execution/`, `settings/`               |
 | GUI sign-in        | none yet                                 | `GuiSignInRpcs`                                | `gui/`, `rpc/`                          |
 | GUI live updates   | none                                     | `ProjectStateRpcs`                             | `state/` (`DaemonEvents`)               |
+| GUI repo picker    | none                                     | `DeviceRpcs`                                   | `device/` (`FolderBrowser`)             |
 | All state writes   |                                          |                                                | `state/` (`ProjectStateStore`)          |

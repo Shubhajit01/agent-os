@@ -307,6 +307,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
   "lint/plugin/forget-via-project-registry": [],
   "lint/plugin/no-real-home": [
     "packages/daemon/src/device/live/DeviceGuardLive.ts",
+    "packages/daemon/src/device/live/FolderBrowserLive.ts",
     "packages/daemon/src/device/live/HomeLive.ts",
   ],
 }

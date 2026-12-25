@@ -64,6 +64,14 @@ project's history, newest first. Each page ends with `nextPageBefore` (the posit
 row), which the tab passes as `before` for the next page; rows written at the same time are never
 lost.
 
+## Add a project
+
+- `device.listFolders(path)` is the repo picker. `FolderBrowser` lists the folders in `path` (an
+  absolute path, `~`, or a path from the user's home folder), with `isGitRepo` when a folder has a
+  `.git` entry. No files and no hidden folders. It only reads names; it never opens a file.
+- `project.setAppearance` saves the icon and color the user picked (`ProjectAppearance`) in the
+  project record. `project.list` gives them back; a project with none shows the default icon.
+
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`

@@ -1,4 +1,4 @@
-import type { ProjectId, ProjectNotFound } from "@agent-os/domain"
+import type { ProjectAppearance, ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { GitError, PushRejected } from "../git/index.ts"
@@ -21,6 +21,8 @@ export interface Project {
   readonly forge: ProjectForgeLink | undefined
   /** `missing` when the repo folder is gone: moved or deleted. */
   readonly status: "ok" | "missing"
+  /** The icon and color the GUI shows; not set until the user picks them. */
+  readonly appearance?: ProjectAppearance
 }
 
 export interface InitInput {
@@ -86,5 +88,10 @@ export class Projects extends Context.Service<
      * touched. `agent-os init` again makes a new project ID.
      */
     readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | StateError>
+    /** `ProjectRegistry.setAppearance`: the icon and color in the GUI sidebar. */
+    readonly setAppearance: (
+      id: ProjectId,
+      appearance: ProjectAppearance,
+    ) => Effect.Effect<void, ProjectNotFound | StateError>
   }
 >()("@agent-os/daemon/project/Projects") {}

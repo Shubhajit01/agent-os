@@ -33,6 +33,7 @@ const apiErrorOf = (error: InitError | ProjectNotFound) =>
               get: () => Effect.fail(new ProjectNotFound({ project: id })),
               list: Effect.succeed([]),
               forget: () => Effect.void,
+              setAppearance: () => Effect.void,
             }),
           ),
         ),

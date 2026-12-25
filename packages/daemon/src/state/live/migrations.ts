@@ -186,4 +186,6 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     `ALTER TABLE requirements ADD COLUMN replaced_by TEXT`,
     `ALTER TABLE tasks ADD COLUMN pr_closed_at TEXT`,
   ]),
+  // The local GUI: the icon and color the user picked for a project (JSON), none until then.
+  "9_project_appearance": statements([`ALTER TABLE projects ADD COLUMN appearance TEXT`]),
 }
