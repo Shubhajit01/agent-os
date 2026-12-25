@@ -1,13 +1,13 @@
-import { Context, type Effect, type Redacted, Schema } from "effect"
+import { Context, Duration, type Effect, type Redacted, Schema } from "effect"
 
-/** The code is unknown, was used before, or is older than `SIGN_IN_CODE_LIFETIME_SECONDS`. */
+/** The code is unknown, was used before, or is older than `SIGN_IN_CODE_LIFETIME`. */
 export class SignInCodeNotValid extends Schema.TaggedError<SignInCodeNotValid>()(
   "SignInCodeNotValid",
   {},
 ) {}
 
 /** A sign-in code works for this long, and only once. */
-export const SIGN_IN_CODE_LIFETIME_SECONDS = 60
+export const SIGN_IN_CODE_LIFETIME = Duration.seconds(60)
 
 /**
  * Who may use the GUI over the WebSocket (docs/plans/local-gui.md, D3). `agent-os open` gets a
@@ -18,7 +18,7 @@ export const SIGN_IN_CODE_LIFETIME_SECONDS = 60
 export class GuiSignIn extends Context.Service<
   GuiSignIn,
   {
-    /** A new random code, valid for `SIGN_IN_CODE_LIFETIME_SECONDS`, used once. */
+    /** A new random code, valid for `SIGN_IN_CODE_LIFETIME`, used once. */
     readonly createSignInCode: Effect.Effect<Redacted.Redacted<string>>
     /** Uses up the code and starts a session. The token is valid until the daemon stops. */
     readonly exchangeCodeForSessionToken: (

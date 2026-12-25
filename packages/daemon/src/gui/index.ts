@@ -1,3 +1,3 @@
 // Public API of the gui feature.
-export * from "./GuiListener.ts"
+export * from "./GuiOrigin.ts"
 export * from "./GuiSignIn.ts"

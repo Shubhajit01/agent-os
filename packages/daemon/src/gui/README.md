@@ -3,15 +3,15 @@
 Who may use the local GUI, and where it listens (docs/plans/local-gui.md, D3).
 
 - `GuiSignIn`: one-time sign-in codes and session tokens, in daemon memory only.
-- `GuiListener`: the origin of the GUI server (`http://127.0.0.1:<free port>`).
+- `GuiOrigin`: the origin of the GUI server (`http://127.0.0.1:<free port>`).
 - The server itself is a transport: `DaemonServerWebSocket` in `rpc/`.
 
 How a browser tab signs in:
 
 1. `agent-os open` calls `gui.createSignInLink` over the Unix socket and opens
-   `<origin>/#code=<code>`. The code works once, for 60 seconds.
+   `<origin>/#code=<code>`. The code works once, for `SIGN_IN_CODE_LIFETIME`.
 2. The page sends `POST /session` with `{ "code": "<code>" }` and gets `{ "token": "<token>" }`.
-   It keeps the token in `sessionStorage` and clears the fragment with `history.replaceState`.
+   The server checks Host and Origin here too. The page keeps the token in `sessionStorage` and clears the fragment with `history.replaceState`.
 3. The page opens the WebSocket at `/rpc` with the subprotocol `agent-os.<token>`. The server
    checks Host, Origin and the token before the upgrade.
 4. With no valid code or token, the page shows "Run `agent-os open` to connect".
