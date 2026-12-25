@@ -1,0 +1,100 @@
+import type { JSX } from "@solidjs/web"
+import { Button as UnstyledButton } from "@ui-sdk/solid/button"
+import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
+import { cva, type VariantProps } from "class-variance-authority"
+
+const composerLook = cva("flex flex-col rounded-2xl border border-zinc-200 px-4 pt-4", {
+  variants: {
+    size: {
+      default: "gap-2 pb-2",
+      large: "gap-4 bg-white pb-3 shadow-lg",
+    },
+  },
+  defaultVariants: { size: "default" },
+})
+
+type ComposerSize = VariantProps<typeof composerLook>
+
+/** The box to write a message in: a `ComposerTextBox`, with `ComposerActions` under it. */
+export function Composer(
+  props: ComposerSize & { onSubmit: () => void; class?: string; children: JSX.Element },
+) {
+  return (
+    <form
+      class={[composerLook({ size: props.size }), props.class]}
+      onSubmit={(event) => {
+        event.preventDefault()
+        props.onSubmit()
+      }}
+    >
+      {props.children}
+    </form>
+  )
+}
+
+const textBoxLook = cva("resize-none bg-transparent outline-none", {
+  variants: { size: { default: "text-sm", large: "text-base" } },
+  defaultVariants: { size: "default" },
+})
+
+export function ComposerTextBox(
+  props: ComposerSize & {
+    label: string
+    placeholder: string
+    value: string
+    onValueChange: (value: string) => void
+    /** Enter sends the message, and Shift+Enter starts a new line. */
+    enterSends?: boolean
+    ref?: (textBox: HTMLTextAreaElement) => void
+  },
+) {
+  return (
+    <UnstyledTextarea
+      ref={(textBox) => props.ref?.(textBox)}
+      rows={2}
+      aria-label={props.label}
+      placeholder={props.placeholder}
+      class={textBoxLook({ size: props.size })}
+      value={props.value}
+      onValueChange={(value) => props.onValueChange(value)}
+      {...(props.enterSends ? { submitShortcut: "enter" as const } : {})}
+    />
+  )
+}
+
+export function ComposerActions(props: { children: JSX.Element }) {
+  return <div class="flex flex-wrap items-center gap-2">{props.children}</div>
+}
+
+const sendButtonLook = cva(
+  "focus-ring ml-auto flex items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-50",
+  {
+    variants: { size: { default: "size-9", large: "size-10" } },
+    defaultVariants: { size: "default" },
+  },
+)
+
+/** The round arrow button at the end of the actions. */
+export function ComposerSendButton(props: ComposerSize & { disabled: boolean }) {
+  return (
+    <UnstyledButton
+      type="submit"
+      aria-label="Send"
+      disabled={props.disabled}
+      class={sendButtonLook({ size: props.size })}
+    >
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        stroke-linecap="round"
+      >
+        <path d="M12 19V5M6 11l6-6 6 6" />
+      </svg>
+    </UnstyledButton>
+  )
+}
