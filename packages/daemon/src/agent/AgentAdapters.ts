@@ -39,10 +39,8 @@ export class AdapterInstallFailed extends Schema.TaggedError<AdapterInstallFaile
 export class AgentAdapters extends Context.Service<
   AgentAdapters,
   {
-    /** The folder of start scripts. */
-    readonly commandFolder: string
     /**
-     * `commandFolder`, then the PATH of this process: where the ACP driver, the tool check and
+     * The folder of start scripts (`<home>/tools/bin`), then the PATH of this process: where the ACP driver, the tool check and
      * `needsInstall` look for an adapter command.
      */
     readonly commandSearchPath: string

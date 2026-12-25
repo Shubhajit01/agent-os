@@ -82,7 +82,6 @@ describe("ToolProbeLive", () => {
 
   test("the Layer looks in the adapters folder of Agent OS, then the process PATH", async () => {
     const adapters = Layer.succeed(AgentAdapters, {
-      commandFolder: dir,
       commandSearchPath: `${dir}:${process.env.PATH ?? ""}`,
       needsInstall: () => Effect.succeed(false),
       install: () => Effect.void,

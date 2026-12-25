@@ -25,7 +25,8 @@ A preset's adapter can come from the user (`npm i -g @agentclientprotocol/claude
 from Agent OS, after a yes. `agent.add` for a preset (no `launch`) first asks `AgentAdapters`:
 when the adapter command is in neither `<home>/tools/bin` nor the PATH, it fails with
 `AdapterNotInstalled` (code), unless the payload has `installAdapter: true`. The GUI then shows
-"Install the Claude adapter?"; the CLI says to add `--install-adapter`.
+"Install the Claude adapter?"; the CLI asks yes or no in a terminal, and with no terminal names
+`--install-adapter`.
 
 `AgentAdaptersBun` installs with the Bun that runs Agent OS: `bun add` into `<home>/tools` (the
 `agent-os` binary acts as Bun with `BUN_BE_BUN=1`), then writes a start script (0700) in

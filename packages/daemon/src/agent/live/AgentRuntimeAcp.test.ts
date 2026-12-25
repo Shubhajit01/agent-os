@@ -16,7 +16,6 @@ const fake = (mode: string): AgentLaunch => ({
 
 /** No adapter installed by Agent OS: the search path is the PATH of this process. */
 const NoInstalledAdapters = Layer.succeed(AgentAdapters, {
-  commandFolder: "/no/tools/bin",
   commandSearchPath: process.env.PATH ?? "",
   needsInstall: () => Effect.succeed(false),
   install: () => Effect.void,

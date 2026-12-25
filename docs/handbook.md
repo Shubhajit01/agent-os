@@ -208,8 +208,8 @@ rules: [projects.md](projects.md).
 **System:** It starts the adapter once and does the ACP handshake to prove it works. It saves the
 agent in the `agents` table. The first agent is the default. Agent OS never holds the agent's login.
 
-When the adapter is missing, Agent OS can install it for you: the CLI says to add
-`--install-adapter`, and the GUI asks "Install the Claude adapter?" first. Agent OS then downloads
+When the adapter is missing, Agent OS can install it for you: the CLI asks yes or no (with no
+terminal, add `--install-adapter`), and the GUI asks "Install the Claude adapter?" first. Agent OS then downloads
 it from npm into `~/.agent-os/tools` with its own Bun, and adds the agent. No admin rights.
 
 In the GUI, the Setup page's fourth step has "Add claude" and "Add codex" (`agent.add`). Its last

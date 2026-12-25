@@ -177,7 +177,6 @@ export const makeAgentAdaptersBun = (options: AgentAdaptersBunOptions = {}) =>
         )
 
       return AgentAdapters.of({
-        commandFolder,
         commandSearchPath,
         needsInstall: (name) =>
           Option.match(presetWithPackage(name), {

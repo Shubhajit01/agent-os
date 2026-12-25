@@ -59,14 +59,11 @@ describe("AgentAdaptersBun", () => {
         const before = yield* adapters.needsInstall(claude)
         yield* adapters.install(claude)
         const after = yield* adapters.needsInstall(claude)
-        return { before, after, commandFolder: adapters.commandFolder }
+        return { before, after, commandSearchPath: adapters.commandSearchPath }
       }),
     )
-    expect(result).toEqual({
-      before: true,
-      after: false,
-      commandFolder: join(home, "tools", "bin"),
-    })
+    expect(result).toMatchObject({ before: true, after: false })
+    expect(result.commandSearchPath.startsWith(`${join(home, "tools", "bin")}:`)).toBe(true)
     const startScript = join(home, "tools", "bin", "claude-agent-acp")
     expect((await stat(startScript)).mode & 0o777).toBe(0o700)
     expect(await readFile(startScript, "utf8")).toContain("BUN_BE_BUN=1 exec")
