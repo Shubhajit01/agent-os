@@ -1,9 +1,14 @@
+import { type ForgeStatus, MergeMode } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
-import { createSettingsChange, type SettingsChange } from "../stores/settings-change.ts"
+import {
+  createSettingsChange,
+  type SettingsChange,
+  type SettingsChangeState,
+} from "../stores/settings-change.ts"
 import { agentDetail, presetsNotAdded, startedAgo } from "../utils/settings-words.ts"
 
 const QUIET_BUTTON = "h-8 rounded-lg px-2 text-sm whitespace-nowrap text-zinc-600 hover:bg-zinc-50"
@@ -128,6 +133,12 @@ function CodingAgents(props: {
   )
 }
 
+const forgeHealthInWords = (forge: ForgeStatus): string => {
+  if (!forge.health.reachable) return forge.health.problem ?? "Not reachable"
+  if (!forge.health.authenticated) return forge.health.problem ?? "The forge refuses the token"
+  return `${forge.connection.url} · ${forge.connection.user}`
+}
+
 function Forge(props: {
   overview: SettingsOverview
   change: SettingsChange
@@ -151,9 +162,7 @@ function Forge(props: {
                   aria-hidden="true"
                   class={`size-2 rounded-full ${forge().health.reachable && forge().health.authenticated ? "bg-green-500" : "bg-amber-500"}`}
                 />
-                {forge().health.reachable
-                  ? `${forge().connection.url} · ${forge().connection.user}`
-                  : (forge().health.problem ?? "Not reachable")}
+                {forgeHealthInWords(forge())}
               </span>
             }
           >
@@ -172,6 +181,11 @@ function Forge(props: {
       </Show>
     </SettingsSection>
   )
+}
+
+const MERGE_MODE_LABEL: Record<MergeMode, string> = {
+  auto: "Agent OS, when checks pass",
+  manual: "You, in the forge",
 }
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
@@ -207,16 +221,11 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
         detail="A project at Careful always waits for you (Permissions)"
       >
         <div role="radiogroup" aria-label="Who merges" class="inline-flex gap-1">
-          <For
-            each={[
-              { mode: "auto" as const, label: "Agent OS, when checks pass" },
-              { mode: "manual" as const, label: "You, in the forge" },
-            ]}
-          >
-            {(choice) => (
+          <For each={MergeMode.literals}>
+            {(mode) => (
               <label
                 class={`flex h-8 cursor-pointer items-center rounded-lg px-3 text-sm ${
-                  props.overview.settings["review.merge"] === choice.mode
+                  props.overview.settings["review.merge"] === mode
                     ? "bg-zinc-900 font-medium text-white"
                     : "border border-zinc-200 text-zinc-700"
                 }`}
@@ -225,11 +234,11 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
                   type="radio"
                   name="who-merges"
                   class="sr-only"
-                  checked={props.overview.settings["review.merge"] === choice.mode}
+                  checked={props.overview.settings["review.merge"] === mode}
                   disabled={saving()}
-                  onChange={() => props.change.setMergeMode(choice.mode)}
+                  onChange={() => props.change.setMergeMode(mode)}
                 />
-                {choice.label}
+                {MERGE_MODE_LABEL[mode]}
               </label>
             )}
           </For>
@@ -274,16 +283,21 @@ function Projects(props: {
 }
 
 /** The Settings page: this computer, its agents, its forge, how tasks run, and the projects. */
+const reasonOfFailedSave = (state: SettingsChangeState) =>
+  state._tag === "SaveFailed" ? state.reason : undefined
+
 export function SettingsPageOverview() {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
   const overview = createSettingsOverview(change.savedChangeCount)
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <Show when={change.changeState()._tag === "SaveFailed"}>
-        <span class="text-xs text-red-700" role="alert">
-          The change was not saved. Try again.
-        </span>
+      <Show when={reasonOfFailedSave(change.changeState())}>
+        {(reason) => (
+          <span class="text-xs text-red-700" role="alert">
+            The change was not saved: {reason()}
+          </span>
+        )}
       </Show>
       <ThisComputer overview={overview()} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />

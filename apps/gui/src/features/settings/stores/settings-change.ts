@@ -22,6 +22,14 @@ export interface SettingsChange {
 }
 
 /** Every change the Settings page makes, one at a time. */
+const daemonMessageOf = (error: unknown): string =>
+  typeof error === "object" &&
+  error !== null &&
+  "message" in error &&
+  typeof error.message === "string"
+    ? error.message
+    : String(error)
+
 export function createSettingsChange(): SettingsChange {
   const daemon = useDaemonClient()
   const [changeState, setChangeState] = createSignal<SettingsChangeState>({
@@ -30,12 +38,15 @@ export function createSettingsChange(): SettingsChange {
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
   const save = (request: Effect.Effect<unknown, unknown>) => {
     setChangeState({ _tag: "Saving" })
-    askDaemon(Effect.asVoid(request)).then(
-      () => {
-        setChangeState({ _tag: "NothingToSave" })
-        setSavedChangeCount((count) => count + 1)
-      },
-      (error: unknown) => setChangeState({ _tag: "SaveFailed", reason: String(error) }),
+    void askDaemon(
+      Effect.match(request, {
+        onSuccess: () => {
+          setChangeState({ _tag: "NothingToSave" })
+          setSavedChangeCount((count) => count + 1)
+        },
+        onFailure: (error) =>
+          setChangeState({ _tag: "SaveFailed", reason: daemonMessageOf(error) }),
+      }),
     )
   }
   return {

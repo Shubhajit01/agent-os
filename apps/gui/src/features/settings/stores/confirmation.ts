@@ -5,7 +5,6 @@ export interface Confirmation {
   readonly waitingForSecondPress: Accessor<string | undefined>
   /** First press: ask again. Second press on the same key: do it. */
   readonly press: (key: string, action: () => void) => void
-  readonly cancel: () => void
 }
 
 /** Two presses for an action that cannot be undone, such as Forget or Disconnect. */
@@ -23,6 +22,5 @@ export function createConfirmation(): Confirmation {
       setWaitingForSecondPress(undefined)
       action()
     },
-    cancel: () => setWaitingForSecondPress(undefined),
   }
 }

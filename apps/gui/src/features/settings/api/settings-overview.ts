@@ -1,6 +1,6 @@
 import type { Agent, DeviceSettings, ForgeStatus } from "@agent-os/domain"
 import type { DaemonStatus, ProjectSummary } from "@agent-os/protocol"
-import { Effect, Option } from "effect"
+import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
@@ -19,7 +19,12 @@ const loadSettingsOverview = (daemon: DaemonClient) =>
     {
       daemon: daemon["daemon.status"](),
       agents: daemon["agent.list"](),
-      forge: daemon["forge.status"]().pipe(Effect.option, Effect.map(Option.getOrUndefined)),
+      forge: daemon["forge.status"]().pipe(
+        Effect.catchIf(
+          (error) => error._tag === "ApiError" && error.code === "ForgeNotConnected",
+          () => Effect.succeed(undefined),
+        ),
+      ),
       settings: daemon["settings.get"]({}),
       projects: daemon["project.list"](),
     },
