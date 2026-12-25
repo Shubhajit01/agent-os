@@ -6,7 +6,7 @@ const ENTRIES_EACH_STEP = 50
 export interface EntriesPerProjectLimit {
   /** How many history entries of each project Activity loads. */
   readonly entriesPerProject: Accessor<number>
-  /** The limit can still grow: one page of history holds at most 500 entries. */
+  /** The limit can still grow: one page holds at most `MOST_HISTORY_ENTRIES_IN_ONE_PAGE`. */
   readonly canShowOlder: Accessor<boolean>
   readonly showOlder: () => void
 }

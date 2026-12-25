@@ -6,6 +6,7 @@ import { createProjectChoiceTabs, projectIsShown } from "@/lib/project-choice.ts
 import { type ActivityRow, createActivityFeed } from "../api/activity-feed.ts"
 import { createEntriesPerProjectLimit } from "../stores/entries-per-project-limit.ts"
 import { groupRowsByDay, timeOfDayOf } from "../utils/activity-days.ts"
+import { mergeRowsWithNoGap } from "../utils/history-merge.ts"
 import { ATTENTION_LABEL } from "../utils/history-sentences.ts"
 
 const ATTENTION_DOT_CLASS: Record<AttentionLevel, string> = {
@@ -67,11 +68,14 @@ export function ActivityPageOverview() {
   const limit = createEntriesPerProjectLimit()
   const feed = createActivityFeed(limit.entriesPerProject)
   const tabs = createProjectChoiceTabs()
-  const shownRows = () =>
-    feed().rows.filter((row) => projectIsShown(tabs.projectChoice(), row.project.id))
+  const shownProjects = () =>
+    feed().filter((loaded) => projectIsShown(tabs.projectChoice(), loaded.project.id))
+  const shownRows = () => mergeRowsWithNoGap(shownProjects(), (row) => row.entry.at)
+  const shownProjectsHaveOlderHistory = () =>
+    shownProjects().some((loaded) => loaded.oldestLoadedAtWhenMoreIsOlder !== undefined)
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <ProjectTabs projects={feed().projects} tabs={tabs} />
+      <ProjectTabs projects={feed().map((loaded) => loaded.project)} tabs={tabs} />
       <Show
         when={shownRows().length > 0}
         fallback={<p class="text-sm text-zinc-500">Nothing happened here yet.</p>}
@@ -87,7 +91,7 @@ export function ActivityPageOverview() {
           </For>
         </div>
       </Show>
-      <Show when={feed().hasOlderHistory && limit.canShowOlder()}>
+      <Show when={shownProjectsHaveOlderHistory() && limit.canShowOlder()}>
         <button
           type="button"
           class="h-8 self-start rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50"

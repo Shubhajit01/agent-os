@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
-import { mergeRowsWithNoGap } from "../utils/activity-days.ts"
+import type { LoadedProjectHistory } from "../utils/history-merge.ts"
 import {
   type HistorySentence,
   isShownInActivity,
@@ -20,12 +20,9 @@ export interface ActivityRow {
   readonly attention: AttentionLevel
 }
 
-export interface ActivityFeed {
-  readonly projects: ReadonlyArray<typeof ProjectSummary.Type>
-  /** Every project's rows, newest first, with no gap (`mergeRowsWithNoGap`). */
-  readonly rows: ReadonlyArray<ActivityRow>
-  /** Some project has older history than the rows show. */
-  readonly hasOlderHistory: boolean
+/** What one project loaded, for `mergeRowsWithNoGap` over the projects on screen. */
+export interface ProjectActivity extends LoadedProjectHistory<ActivityRow> {
+  readonly project: typeof ProjectSummary.Type
 }
 
 const loadProjectActivity = (
@@ -52,6 +49,7 @@ const loadProjectActivity = (
       }
       const oldestLoaded = page.entries.at(-1)
       return {
+        project,
         ...(page.nextPageBefore === undefined || oldestLoaded === undefined
           ? {}
           : { oldestLoadedAtWhenMoreIsOlder: oldestLoaded.at }),
@@ -70,26 +68,21 @@ const loadProjectActivity = (
 const loadActivityFeed = (daemon: DaemonClient, entriesPerProject: number) =>
   Effect.gen(function* () {
     const projects = (yield* daemon["project.list"]()).filter((project) => project.status === "ok")
-    const eachProject = yield* Effect.forEach(
+    return yield* Effect.forEach(
       projects,
       (project) => loadProjectActivity(daemon, project, entriesPerProject),
       { concurrency: "unbounded" },
     )
-    return {
-      projects,
-      rows: mergeRowsWithNoGap(eachProject, (row) => row.entry.at),
-      hasOlderHistory: eachProject.some(
-        (project) => project.oldestLoadedAtWhenMoreIsOlder !== undefined,
-      ),
-    }
   })
 
 /**
- * Activity's rows: the newest `entriesPerProject` history entries of each project. They load
+ * Each project's newest `entriesPerProject` history entries, as rows. They load
  * again after each event of `daemon.watch`, and when `entriesPerProject` grows. Read it under
  * `Loading`.
  */
-export function createActivityFeed(entriesPerProject: Accessor<number>): Accessor<ActivityFeed> {
+export function createActivityFeed(
+  entriesPerProject: Accessor<number>,
+): Accessor<ReadonlyArray<ProjectActivity>> {
   const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
   return createMemo(() => {
