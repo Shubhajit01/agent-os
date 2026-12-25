@@ -83,6 +83,7 @@ export const PlatformLive = Layer.unwrap(
         Layer.provide(TaskWorktreesLive),
         Layer.provideMerge(RunLogFile),
         Layer.provideMerge(SettingsSqlite),
+        Layer.provideMerge(PermissionsSqlite),
       ),
     ).pipe(
       Layer.provideMerge(ChangeManagerLive),
