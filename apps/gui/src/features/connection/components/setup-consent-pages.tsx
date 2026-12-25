@@ -1,10 +1,11 @@
+import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For } from "solid-js"
 import type { SetupStatusBeforeReady } from "../api/connect-to-daemon.ts"
 
 const HOME_FOLDER_CONTENTS = [
   "The state of your projects, requirements and tasks (one SQLite file)",
-  "Agent run logs, kept for 14 days",
+  `Agent run logs, kept for ${RUN_LOG_KEPT_FOR_DAYS} days`,
   "The forge data, if Agent OS runs Gitea for you",
 ]
 
@@ -58,7 +59,9 @@ export function SetupConsentPage(props: { home: string; onAccept: () => void }) 
           <For each={HOME_FOLDER_CONTENTS}>{(line) => <li>{line}</li>}</For>
         </ul>
         <span class="text-xs text-zinc-500">
-          Secrets go to the system keychain, not to this folder. Your repos are not changed.
+          Secrets go to the system keychain; only{" "}
+          <code class="font-mono">agent-os setup --file-secrets</code> keeps them in this folder.
+          Your repos are not changed.
         </span>
       </div>
       <div>

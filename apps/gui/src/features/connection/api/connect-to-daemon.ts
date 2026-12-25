@@ -132,7 +132,7 @@ const askSetupStatus = (page: BrowserPage, daemon: DaemonClient) =>
  * `daemon.status`, which the RPC client reports as a defect, so every failure becomes
  * `FullDaemonNotReachedYet`, which the caller retries.
  */
-const tryFullDaemon = (
+const connectToFullDaemonOnce = (
   page: BrowserPage,
   sessionToken: string,
   scope: Scope.Scope,
@@ -153,6 +153,27 @@ const tryFullDaemon = (
   })
 
 /**
+ * Reports each state and keeps the last one, so a closed socket is judged by the state: it is
+ * `ConnectionLost`, except in `FinishingSetup`, where the setup daemon closes its socket on
+ * purpose and failed tries close theirs.
+ */
+const keepLastReportedState = (reportState: (state: ConnectionState) => void) => {
+  let lastReported: ConnectionState = { _tag: "Connecting" }
+  const report = (state: ConnectionState) => {
+    lastReported = state
+    reportState(state)
+  }
+  return {
+    report,
+    reportSocketClosed: () => {
+      if (lastReported._tag !== "FinishingSetup") report({ _tag: "ConnectionLost" })
+    },
+  }
+}
+
+type ConnectionStateReporter = ReturnType<typeof keepLastReportedState>
+
+/**
  * The user's yes: `setup.accept`, then the full daemon, which starts in the same process on the
  * same port, so the tab keeps its session token.
  */
@@ -160,19 +181,20 @@ const finishSetup = (
   page: BrowserPage,
   sessionToken: string,
   setupDaemon: DaemonClient,
-  reportState: (state: ConnectionState) => void,
+  reporter: ConnectionStateReporter,
   scope: Scope.Scope,
 ) =>
   Effect.gen(function* () {
-    reportState({ _tag: "FinishingSetup" })
+    reporter.report({ _tag: "FinishingSetup" })
     yield* setupDaemon["setup.accept"]()
-    let fullDaemonConnected = false
-    const daemon = yield* tryFullDaemon(page, sessionToken, scope, () => {
-      if (fullDaemonConnected) reportState({ _tag: "ConnectionLost" })
-    }).pipe(Effect.retry(FULL_DAEMON_RETRY))
-    fullDaemonConnected = true
-    reportState({ _tag: "Connected", daemon })
-  }).pipe(Effect.catch(() => Effect.sync(() => reportState({ _tag: "ConnectionLost" }))))
+    const daemon = yield* connectToFullDaemonOnce(
+      page,
+      sessionToken,
+      scope,
+      reporter.reportSocketClosed,
+    ).pipe(Effect.retry(FULL_DAEMON_RETRY))
+    reporter.report({ _tag: "Connected", daemon })
+  }).pipe(Effect.catch(() => Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))))
 
 /**
  * Connects the page to the daemon and reports each state, also `ConnectionLost` when the daemon
@@ -184,35 +206,35 @@ export const connectToDaemon = (
   page: BrowserPage,
   reportState: (state: ConnectionState) => void,
   scope: Scope.Scope,
-) =>
-  Effect.gen(function* () {
-    reportState({ _tag: "Connecting" })
+) => {
+  const reporter = keepLastReportedState(reportState)
+  return Effect.gen(function* () {
+    reporter.report({ _tag: "Connecting" })
     const sessionToken = yield* findSessionToken(page)
-    let handingOverToFullDaemon = false
-    const daemon = yield* openDaemonClient(page, sessionToken, scope, () => {
-      if (!handingOverToFullDaemon) reportState({ _tag: "ConnectionLost" })
-    })
+    const daemon = yield* openDaemonClient(page, sessionToken, scope, reporter.reportSocketClosed)
     const setupStatus = yield* askSetupStatus(page, daemon)
     if (setupStatus._tag !== "Ready") {
-      reportState({
+      reporter.report({
         _tag: "SetupNeeded",
         status: setupStatus,
         acceptSetup: () => {
-          handingOverToFullDaemon = true
-          Effect.runFork(finishSetup(page, sessionToken, daemon, reportState, scope))
+          Effect.runFork(
+            Effect.forkIn(finishSetup(page, sessionToken, daemon, reporter, scope), scope),
+          )
         },
       })
       return
     }
     yield* daemon["daemon.status"]().pipe(Effect.mapError(() => new SignInRefused()))
-    reportState({ _tag: "Connected", daemon })
+    reporter.report({ _tag: "Connected", daemon })
   }).pipe(
     Effect.catchTag("SignInRefused", () =>
-      Effect.sync(() => reportState({ _tag: "SignInNeeded" })),
+      Effect.sync(() => reporter.report({ _tag: "SignInNeeded" })),
     ),
     Effect.onExit((exit) =>
       Exit.isFailure(exit)
-        ? Effect.sync(() => reportState({ _tag: "ConnectionLost" }))
+        ? Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))
         : Effect.void,
     ),
   )
+}

@@ -187,8 +187,8 @@ never adopts it.
 The tab asks `setup.status` before anything else; the full daemon serves it too and always answers
 `Ready` (`SetupFinishedHandlersLive`). `WaitingForConsent` shows "Welcome to Agent OS" with the
 folder and what goes in it; `HomeNotOurs` tells the user to run `agent-os setup`. "Make the folder"
-calls `setup.accept`, shows "Setting up", and tries the full daemon every 250 ms for 20 s, each
-time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
+calls `setup.accept`, shows "Setting up", and tries the full daemon about 80 times, 250 ms apart
+(each try waits at most 4 s), each time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
 the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then Home.
 
 ## What the GUI cannot call
