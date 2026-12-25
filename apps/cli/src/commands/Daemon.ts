@@ -1,6 +1,6 @@
 import { DaemonClient, DaemonProcess, runDaemon, VERSION } from "@agent-os/daemon"
 import { Console, Effect } from "effect"
-import { Command } from "effect/cli"
+import { Command, Flag } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 
 /** Stops the daemon if it runs (its attempts give their tasks back), then starts it again. */
@@ -71,7 +71,14 @@ const restart = Command.make("restart", {}, () =>
   ),
 ).pipe(Command.withDescription("Stop the daemon, then start it (after a new agent-os binary)."))
 
-const run = Command.make("run", {}, () => runDaemon).pipe(
+const setup = Flag.Boolean("setup").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "With no home folder yet: wait for setup from the GUI (agent-os open uses this).",
+  ),
+)
+
+const run = Command.make("run", { setup }, ({ setup }) => runDaemon({ setup })).pipe(
   Command.withDescription("Run the daemon in the foreground (start uses this)."),
 )
 

@@ -101,7 +101,14 @@ and prints what is missing. It runs without the daemon.
 **System:** It makes `~/.agent-os` with mode 0700 and writes a marker file `.agent-os-home`. Agent OS
 writes nowhere else on your computer. If the folder has other files and no marker, setup refuses.
 
-**Code:** `commands/Setup.ts`, `DeviceGuard` (`device/`).
+From the GUI: `agent-os daemon run --setup` starts the daemon in setup mode when there is no home
+folder. It keeps its socket and pid lock in a private temp folder and serves only setup and the tool
+check to the GUI. A click on "Set up" is the same yes as the prompt (`setup.accept`). Then the same
+process starts the full daemon, and the GUI tab keeps its session. A folder with other files and no
+marker stays as it is; the page tells you to run `agent-os setup`.
+
+**Code:** `commands/Setup.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
+`runDaemonUntilStopped` (`main/`).
 
 ### Step 3. Start the daemon
 

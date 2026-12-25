@@ -80,6 +80,16 @@ in JSON; the daemon sends only its `reply` field as it grows. The stream ends wi
 `ChatTurnFinished`, after the reply and the structured form are saved. That item is the true reply.
 The CLI uses the same RPC and reads only the last item.
 
+## Setup from the GUI
+
+With no home folder, `agent-os daemon run --setup` starts a setup daemon. Its socket and pid lock are
+in `<TMPDIR>/agent-os-setup-<uid>` (mode 0700, checked at each start). On the socket it serves
+`SetupDaemonServedRpcs`; to the GUI only `setup.status`, `setup.accept` and `daemon.doctor`.
+`setup.accept` makes the home folder with consent `via: "gui"` (`GuiSetup`), replies, then the setup
+daemon stops and the same process starts the full daemon on the same GUI port. Sessions stay, so the
+tab reconnects with its token and gets the full API. `HomeNotOurs`: the folder is not ours; the GUI
+never adopts it.
+
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`

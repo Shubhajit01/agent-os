@@ -2,4 +2,4 @@
 import { BunRuntime } from "@effect/platform-bun"
 import { runDaemon } from "../../../main/index.ts"
 
-BunRuntime.runMain(runDaemon)
+BunRuntime.runMain(runDaemon({ setup: false }))

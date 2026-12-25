@@ -1,9 +1,10 @@
-import { DaemonGuiServedRpcs } from "@agent-os/protocol"
+import { DaemonGuiServedRpcs, SetupDaemonGuiServedRpcs } from "@agent-os/protocol"
 import { BunHttpServer } from "@effect/platform-bun"
 import { Config, Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect"
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
-import { GuiOrigin, GuiSignIn } from "../../gui/index.ts"
+import { GuiOrigin, GuiSignIn, GuiSignInHandlersLive } from "../../gui/index.ts"
+import { SetupDaemonHandlersLive } from "../../lifecycle/index.ts"
 import { DaemonHandlersForEveryTransport } from "./DaemonHandlersForEveryTransport.ts"
 
 /**
@@ -86,18 +87,18 @@ const makeGuiFileServer = Effect.gen(function* () {
 })
 
 /**
- * The daemon's local API for the GUI, over a WebSocket at `/rpc` (Effect RPC, JSON frames), and
- * the sign-in at `POST /session` (gui/README.md), and the built GUI files for any other `GET`.
+ * The GUI server's routes, with the RPC WebSocket at `/rpc` (Effect RPC, JSON frames), the
+ * sign-in at `POST /session` (gui/README.md), and the built GUI files for any other `GET`.
  * Every request must name our Host, so a DNS rebinding page gets nothing; `/session` and `/rpc`
- * must also come from our Origin. The handlers are the ones the Unix socket serves;
- * `DaemonGuiServedRpcs` leaves out `rpcsTheGuiNeverGets`.
+ * must also come from our Origin.
  */
-export const DaemonServerWebSocket = Layer.unwrap(
+const serveGuiWithRpcOverWebSocket = <E, R>(
+  serveRpcOverWebSocket: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+) =>
   Effect.gen(function* () {
     const signIn = yield* GuiSignIn
     const { origin } = yield* GuiOrigin
     const ourHost = new URL(origin).host
-    const serveRpcOverWebSocket = yield* RpcServer.toHttpEffectWebsocket(DaemonGuiServedRpcs)
     const serveGuiFile = yield* makeGuiFileServer
 
     const exchangeCodeForSession = (request: HttpServerRequest.HttpServerRequest) =>
@@ -139,5 +140,29 @@ export const DaemonServerWebSocket = Layer.unwrap(
     })
 
     return HttpServer.serve(Effect.interruptible(answerGuiRequest))
-  }),
+  })
+
+/**
+ * The daemon's local API for the GUI over the GUI server. The handlers are the ones the Unix
+ * socket serves; `DaemonGuiServedRpcs` leaves out `rpcsTheGuiNeverGets`.
+ */
+export const DaemonServerWebSocket = Layer.unwrap(
+  Effect.flatMap(
+    RpcServer.toHttpEffectWebsocket(DaemonGuiServedRpcs),
+    serveGuiWithRpcOverWebSocket,
+  ),
 ).pipe(Layer.provide(DaemonHandlersForEveryTransport), Layer.provide(RpcSerialization.layerJson))
+
+/**
+ * What a daemon in setup mode serves to the GUI over the same GUI server (D7): setup and the
+ * tool check (`SetupDaemonGuiServedRpcs`). The sign-in is the same.
+ */
+export const SetupDaemonServerWebSocket = Layer.unwrap(
+  Effect.flatMap(
+    RpcServer.toHttpEffectWebsocket(SetupDaemonGuiServedRpcs),
+    serveGuiWithRpcOverWebSocket,
+  ),
+).pipe(
+  Layer.provide(Layer.mergeAll(SetupDaemonHandlersLive, GuiSignInHandlersLive)),
+  Layer.provide(RpcSerialization.layerJson),
+)
