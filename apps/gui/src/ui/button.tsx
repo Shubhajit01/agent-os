@@ -65,7 +65,7 @@ export function ButtonLink(
   )
 }
 
-const iconButtonLook = cva(
+export const iconButtonLook = cva(
   "focus-ring inline-flex shrink-0 items-center justify-center text-zinc-500 hover:bg-zinc-100 data-disabled:opacity-50",
   {
     variants: {

@@ -9,6 +9,7 @@ import {
 } from "@ui-sdk/solid/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Show } from "solid-js"
+import { iconButtonLook } from "./button.tsx"
 import { SolarIcon } from "./solar-icon.tsx"
 
 const dialogLook = cva("fixed m-auto rounded-2xl bg-white text-zinc-900 outline-none", {
@@ -77,10 +78,7 @@ export function DialogDescription(props: { children: JSX.Element }) {
 
 export function DialogCloseButton() {
   return (
-    <DialogClose
-      aria-label="Close"
-      class="focus-ring flex size-8 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100"
-    >
+    <DialogClose aria-label="Close" class={iconButtonLook()}>
       <SolarIcon name="close" />
     </DialogClose>
   )

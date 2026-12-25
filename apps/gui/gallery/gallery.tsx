@@ -125,14 +125,13 @@ function MessageComposer() {
       </Composer>
       <Composer class="w-100" size="large" canSend={canSend()} onSend={send}>
         <ComposerTextBox
-          size="large"
           label="Large message"
           placeholder="Say what you want built…"
           value={text()}
           onValueChange={setText}
         />
         <ComposerActions>
-          <ComposerSendButton size="large" />
+          <ComposerSendButton />
         </ComposerActions>
       </Composer>
       <output aria-label="Sent">{sentText()}</output>

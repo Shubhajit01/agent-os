@@ -4,8 +4,6 @@ import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
 import { cva, type VariantProps } from "class-variance-authority"
 import { type Accessor, createContext, useContext } from "solid-js"
 
-const CanSendContext = createContext<Accessor<boolean>>()
-
 const composerLook = cva("flex flex-col rounded-2xl border border-zinc-200 px-4 pt-4", {
   variants: {
     size: {
@@ -17,6 +15,11 @@ const composerLook = cva("flex flex-col rounded-2xl border border-zinc-200 px-4 
 })
 
 type ComposerSize = VariantProps<typeof composerLook>
+
+const ComposerContext = createContext<{
+  canSend: Accessor<boolean>
+  size: Accessor<ComposerSize>
+}>()
 
 /**
  * The box to write a message in: a `ComposerTextBox`, with `ComposerActions` under it. While
@@ -38,7 +41,9 @@ export function Composer(
         if (props.canSend) props.onSend()
       }}
     >
-      <CanSendContext value={() => props.canSend}>{props.children}</CanSendContext>
+      <ComposerContext value={{ canSend: () => props.canSend, size: () => ({ size: props.size }) }}>
+        {props.children}
+      </ComposerContext>
     </form>
   )
 }
@@ -48,24 +53,23 @@ const textBoxLook = cva("resize-none bg-transparent outline-none", {
   defaultVariants: { size: "default" },
 })
 
-export function ComposerTextBox(
-  props: ComposerSize & {
-    label: string
-    placeholder: string
-    value: string
-    onValueChange: (value: string) => void
-    /** Enter sends the message, and Shift+Enter starts a new line. */
-    enterSends?: boolean
-    ref?: (textBox: HTMLTextAreaElement) => void
-  },
-) {
+export function ComposerTextBox(props: {
+  label: string
+  placeholder: string
+  value: string
+  onValueChange: (value: string) => void
+  /** Enter sends the message, and Shift+Enter starts a new line. */
+  enterSends?: boolean
+  ref?: (textBox: HTMLTextAreaElement) => void
+}) {
+  const composer = useContext(ComposerContext)
   return (
     <UnstyledTextarea
       ref={(textBox) => props.ref?.(textBox)}
       rows={2}
       aria-label={props.label}
       placeholder={props.placeholder}
-      class={textBoxLook({ size: props.size })}
+      class={textBoxLook(composer.size())}
       value={props.value}
       onValueChange={(value) => props.onValueChange(value)}
       {...(props.enterSends ? { submitShortcut: "enter" as const } : {})}
@@ -86,14 +90,14 @@ const sendButtonLook = cva(
 )
 
 /** The round arrow button at the end of the actions. */
-export function ComposerSendButton(props: ComposerSize) {
-  const canSend = useContext(CanSendContext)
+export function ComposerSendButton() {
+  const composer = useContext(ComposerContext)
   return (
     <UnstyledButton
       type="submit"
       aria-label="Send"
-      disabled={!canSend()}
-      class={sendButtonLook({ size: props.size })}
+      disabled={!composer.canSend()}
+      class={sendButtonLook(composer.size())}
     >
       <svg
         aria-hidden="true"
