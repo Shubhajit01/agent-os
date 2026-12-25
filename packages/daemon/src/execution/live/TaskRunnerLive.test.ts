@@ -23,7 +23,6 @@ import { AgentRuntime, Agents, RunLog } from "../../agent/index.ts"
 import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { GitCli } from "../../git/index.ts"
-import { Permissions } from "../../permission/index.ts"
 import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import {
@@ -190,31 +189,18 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
       Layer.succeed(AgentRuntime, {
         handshake: () => Effect.die("unused"),
         open: (input) =>
-          (input.answerToolCall === undefined
-            ? Effect.die("the task runner opened a session with no answerer")
-            : Effect.void
-          ).pipe(
-            Effect.as({
-              sessionId: "s",
-              prompt: (prompt) =>
-                Stream.unwrap(
-                  Effect.map(behaviour(input.cwd, prompt), (answer) =>
-                    Stream.fromIterable<AgentUpdate>([
-                      { _tag: "Message", text: "working" },
-                      { _tag: "TurnEnded", stopReason: "end_turn", result: JSON.stringify(answer) },
-                    ]),
-                  ),
+          Effect.succeed({
+            sessionId: "s",
+            prompt: (prompt) =>
+              Stream.unwrap(
+                Effect.map(behaviour(input.cwd, prompt), (answer) =>
+                  Stream.fromIterable<AgentUpdate>([
+                    { _tag: "Message", text: "working" },
+                    { _tag: "TurnEnded", stopReason: "end_turn", result: JSON.stringify(answer) },
+                  ]),
                 ),
-            }),
-          ),
-      }),
-      Layer.succeed(Permissions, {
-        answererForAttempt: () => Effect.succeed(() => Effect.succeed({ _tag: "Allowed" })),
-        overview: () => Effect.die("unused"),
-        answer: () => Effect.die("unused"),
-        revoke: () => Effect.die("unused"),
-        autonomyOf: () => Effect.die("unused"),
-        setAutonomy: () => Effect.die("unused"),
+              ),
+          }),
       }),
       Layer.succeed(RunLog, {
         write: (_p, _t, _a, u) => Effect.sync(() => void log.push(u)),

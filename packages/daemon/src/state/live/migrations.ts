@@ -198,9 +198,9 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       tool_kind TEXT NOT NULL,
       subject_pattern TEXT NOT NULL,
       scope TEXT NOT NULL,
-      given_at TEXT NOT NULL
+      given_at TEXT NOT NULL,
+      UNIQUE (project, verdict, tool_kind, subject_pattern, scope)
     ) STRICT`,
-    `CREATE INDEX permission_rules_project ON permission_rules (project)`,
     `CREATE TABLE project_autonomy (
       project TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
       autonomy TEXT NOT NULL

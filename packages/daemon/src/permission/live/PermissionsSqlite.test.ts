@@ -113,6 +113,22 @@ describe("PermissionsSqlite", () => {
     ])
   })
 
+  test("the same rule given twice is saved once, so one revoke removes it", async () => {
+    const rules = await run(
+      Effect.gen(function* () {
+        const permissions = yield* Permissions
+        const first = yield* Effect.forkChild((yield* openAttempt(T(1))).answer(npm))
+        const second = yield* Effect.forkChild((yield* openAttempt(T(2))).answer(npm))
+        const ids = yield* waitingRequestIds(2)
+        for (const id of ids) yield* permissions.answer(id as PermissionRequestId, "AllowAlways")
+        yield* Fiber.join(first)
+        yield* Fiber.join(second)
+        return (yield* permissions.overview(P)).rules
+      }),
+    )
+    expect(rules.length).toBe(1)
+  })
+
   test("Allow for this task does not reach another task; Deny always denies at once", async () => {
     const result = await run(
       Effect.gen(function* () {

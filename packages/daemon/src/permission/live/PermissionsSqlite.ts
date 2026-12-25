@@ -62,8 +62,17 @@ const ruleOfAnswer = (
 
 const DENIED: ToolCallAnswer = { _tag: "Denied" }
 
-const answerToAgent = (answer: PermissionAnswer): ToolCallAnswer =>
-  answer.startsWith("Allow") ? { _tag: "Allowed" } : { _tag: "Denied" }
+const answerToAgent = (answer: PermissionAnswer): ToolCallAnswer => {
+  switch (answer) {
+    case "AllowOnce":
+    case "AllowForTask":
+    case "AllowAlways":
+      return { _tag: "Allowed" }
+    case "DenyOnce":
+    case "DenyAlways":
+      return DENIED
+  }
+}
 
 /**
  * `Permissions` on the `permission_rules` and `project_autonomy` tables of the state database,
@@ -72,7 +81,8 @@ const answerToAgent = (answer: PermissionAnswer): ToolCallAnswer =>
  *   call waits on it until `answer`, or until the attempt's scope closes (then `Denied`).
  * - A failure to read the rules or the level answers `Denied` and logs a warning: an agent never
  *   gets a call that Agent OS could not check.
- * - A saved rule's pattern is the request's subject as it is; a `*` in it matches any text.
+ * - A saved rule's pattern is the request's subject as it is; a `*` in it matches any text. The
+ *   same rule is saved once (a unique key on the table).
  * Needs `SqlClient` (`StateDatabaseSqlite`), `ProjectRegistry`, `DaemonEvents` and `IdGenerator`.
  */
 export const PermissionsSqlite = Layer.effect(
@@ -92,7 +102,8 @@ export const PermissionsSqlite = Layer.effect(
     })
     const insertRule = SqlSchema.void({
       Request: PermissionRuleRow,
-      execute: (rule) => sql`INSERT INTO permission_rules ${sql.insert(rule)}`,
+      execute: (rule) =>
+        sql`INSERT INTO permission_rules ${sql.insert(rule)} ON CONFLICT DO NOTHING`,
     })
     const autonomyQuery = SqlSchema.findOneOption({
       Request: Schema.String,
@@ -129,7 +140,7 @@ export const PermissionsSqlite = Layer.effect(
       daemonEvents.publish({ _tag: "PermissionRequestsChanged", project })
 
     /** Takes the request out of the waiting list; whether it was still there. */
-    const takeWaitingRequest = (predicate: (waiting: WaitingRequest) => boolean) =>
+    const takeWaitingRequests = (predicate: (waiting: WaitingRequest) => boolean) =>
       Ref.modify(waitingRequests, (all) => [
         all.filter(predicate),
         all.filter((waiting) => !predicate(waiting)),
@@ -153,7 +164,7 @@ export const PermissionsSqlite = Layer.effect(
         yield* announceRequestsChanged(attempt.project)
         return yield* Deferred.await(answer).pipe(
           Effect.ensuring(
-            takeWaitingRequest((waiting) => waiting.request.id === request.id).pipe(
+            takeWaitingRequests((waiting) => waiting.request.id === request.id).pipe(
               Effect.flatMap((taken) =>
                 taken.length > 0 ? announceRequestsChanged(attempt.project) : Effect.void,
               ),
@@ -165,7 +176,7 @@ export const PermissionsSqlite = Layer.effect(
     const answererForAttempt: Permissions["Service"]["answererForAttempt"] = (attempt) =>
       Effect.gen(function* () {
         yield* Effect.addFinalizer(() =>
-          takeWaitingRequest(
+          takeWaitingRequests(
             (waiting) =>
               waiting.request.task === attempt.task && waiting.request.attempt === attempt.attempt,
           ).pipe(
@@ -230,7 +241,7 @@ export const PermissionsSqlite = Layer.effect(
 
     const answer: Permissions["Service"]["answer"] = (requestId, answerOfUser) =>
       Effect.gen(function* () {
-        const [waiting] = yield* takeWaitingRequest((entry) => entry.request.id === requestId)
+        const [waiting] = yield* takeWaitingRequests((entry) => entry.request.id === requestId)
         if (waiting === undefined) {
           return yield* new PermissionRequestNotWaiting({ request: requestId })
         }

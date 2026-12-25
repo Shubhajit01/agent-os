@@ -46,8 +46,8 @@ flowchart TD
 
 ## Waiting requests
 
-A task attempt gets its answerer from `Permissions.answererForAttempt`; the task runner gives it
-to `AgentRuntime.open`. A tool call that waits becomes a `PermissionRequest` in daemon memory:
+`Permissions.answererForAttempt` gives the answerer of one task attempt, for
+`AgentRuntime.open`. A tool call that waits becomes a `PermissionRequest` in daemon memory:
 
 ```mermaid
 sequenceDiagram
@@ -67,7 +67,7 @@ sequenceDiagram
 
 - The answer to the agent is always `allow_once` or `reject_once`, never an `*_always` option:
   the rules stay with Agent OS.
-- The agent waits as long as the user takes. Its claim stays renewed.
+- The agent waits as long as the user takes.
 - When the attempt stops (it ends, is paused, or the daemon stops), its waiting requests end with
   `Denied`. A late `permission.answer` gets `PermissionRequestNotWaiting`.
 - Each change of the waiting requests sends `PermissionRequestsChanged` on `daemon.watch`. A
@@ -93,5 +93,5 @@ text. `permission.revoke` removes a rule. Rules and the level go with their proj
 `permission.revoke`, `permission.setAutonomy`.
 
 Code: `domain/Permission.ts`, `daemon/src/permission/` (`Permissions`, `PermissionsSqlite`,
-`PermissionHandlers`), `agent/live/AgentRuntimeAcp.ts`, `execution/live/TaskRunnerLive.ts`,
+`PermissionHandlers`), `agent/live/AgentRuntimeAcp.ts`,
 `execution/live/PullRequestSyncLive.ts`.
