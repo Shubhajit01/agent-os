@@ -1,7 +1,7 @@
 # Local GUI server
 
 The daemon serves the local GUI next to the Unix socket. The app is in `apps/gui` (Solid 2, Vite,
-`@ui-sdk/solid`). Settings still says "coming soon".
+`@ui-sdk/solid`).
 The plan for the rest is in [plans/local-gui.md](plans/local-gui.md).
 
 ## Where it listens
@@ -121,6 +121,19 @@ older history stopped, so no gap shows (`mergeRowsWithNoGap`). Each row is one s
 (`sentenceOfHistoryEntry`), its time, an attention dot and label (`attentionLevelOfChange`), and
 opens the requirement panel or the task on its graph. Chat messages and plan edges are left out.
 Rows are grouped into days; tabs show all projects or one.
+
+## Settings
+
+The Settings page loads `daemon.status`, `agent.list`, `forge.status` (none when no forge is
+connected), `settings.get` and `project.list`. It loads again after each `daemon.watch` event and
+after each of its own changes, since most of them send no event. It shows this computer (device
+name, daemon version and start, home folder), the agents with Remove and "Add claude" / "Add codex"
+for the presets not added (`agent.add`, `agent.remove`), the forge with Open and Disconnect
+(`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
+(`settings.set review.merge`), and the projects with Forget (`project.forget`). Remove, Disconnect
+and Forget ask once more before they run. Not built yet: restarting the daemon (the GUI never gets
+`daemon.shutdown`), a spend limit, desktop alerts, and the project's icon and color (with Add a
+project).
 
 ## Requirement panel
 
