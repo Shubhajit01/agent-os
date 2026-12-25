@@ -56,4 +56,6 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
  * What the local GUI may call over the WebSocket (docs/plans/local-gui.md, D4): the whole API less
  * the forge token (`task.gitCredential`, for git only) and `daemon.shutdown`.
  */
-export class DaemonGuiRpcs extends DaemonRpcs.omit("task.gitCredential", "daemon.shutdown") {}
+export const rpcsTheGuiNeverGets = ["task.gitCredential", "daemon.shutdown"] as const
+
+export class DaemonGuiRpcs extends DaemonRpcs.omit(...rpcsTheGuiNeverGets) {}
