@@ -26,6 +26,7 @@ import {
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { Git, type GitCommit } from "../../git/index.ts"
+import { Permissions } from "../../permission/index.ts"
 import { FORGE_REMOTE } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
@@ -157,6 +158,7 @@ export const TaskRunnerLive = Layer.effect(
     const forge = yield* ForgeApi
     const settings = yield* Settings
     const store = yield* ProjectStateStore
+    const permissions = yield* Permissions
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
     /** D11: grow the footprint when no task in flight holds an extra path; else the paths. */
@@ -366,6 +368,11 @@ export const TaskRunnerLive = Layer.effect(
           cwd: workspace.path,
           access: "workspace-write",
           env: workspace.env,
+          answerToolCall: yield* permissions.answererForAttempt({
+            project,
+            task: task.id,
+            attempt: task.attempts,
+          }),
         })
         yield* store.applyChange(
           project,

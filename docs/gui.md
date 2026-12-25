@@ -60,6 +60,7 @@ applies the kept events. No change falls between the two.
 - `PermissionRequestsChanged`: a tool call that goes through `Permissions.answererForAttempt`
   started to wait for the user, or a waiting one ended ([permissions.md](permissions.md)). It
   blocks work.
+- `PermissionSettingsChanged`: a rule was saved or revoked, or the autonomy level changed.
 
 `DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
 the daemon never waits for a tab. `project.history` gives the Activity screen one page of a

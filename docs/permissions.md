@@ -1,7 +1,9 @@
 # Permissions
 
 What agents may do in a project. Agent OS answers each tool call of an agent in code; the agent
-never decides for itself. `PermissionRpcs` reads and changes it.
+never decides for itself. `PermissionRpcs` reads and changes it; the GUI's Permissions page shows
+each project's level and rules, and the tool calls that wait. A change of a rule or a level
+publishes `PermissionSettingsChanged` on `daemon.watch`.
 
 ## Autonomy level
 
@@ -47,14 +49,14 @@ flowchart TD
 - A deny rule wins over an allow rule.
 - Work in the worktree: `edit`, `delete`, `move`, `execute`.
 - A session with no answerer uses `answerFromAccessAlone`: no rules, the default level, and
-  `Denied` for `AskTheUser`. Chat, planning and task attempts open their sessions with no
-  answerer.
+  `Denied` for `AskTheUser`. Chat and planning open their sessions with no answerer. Each task
+  attempt gets one from `Permissions.answererForAttempt` (`TaskRunnerLive`).
 
 ## Waiting requests
 
-`Permissions.answererForAttempt` makes the answerer of one task attempt, for
-`AgentRuntime.open`. Through that answerer, a tool call that waits becomes a `PermissionRequest`
-in daemon memory:
+The task runner gives each attempt the answerer from `Permissions.answererForAttempt` for
+`AgentRuntime.open`. A tool call that waits becomes a `PermissionRequest` in daemon memory. The
+GUI shows it under "Agents wait for your answer", on Home and on the Permissions page:
 
 ```mermaid
 sequenceDiagram
@@ -101,4 +103,5 @@ text. `permission.revoke` removes a rule. Rules and the level go with their proj
 
 Code: `domain/Permission.ts`, `daemon/src/permission/` (`Permissions`, `PermissionsSqlite`,
 `PermissionHandlers`), `agent/live/AgentRuntimeAcp.ts`,
-`execution/live/PullRequestSyncLive.ts`.
+`execution/live/TaskRunnerLive.ts`, `execution/live/PullRequestSyncLive.ts`, GUI
+`features/permissions/`.

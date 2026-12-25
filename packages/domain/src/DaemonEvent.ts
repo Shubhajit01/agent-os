@@ -28,10 +28,16 @@ export const PermissionRequestsChanged = Schema.TaggedStruct("PermissionRequests
   project: ProjectId,
 })
 
+/** The user's rules or the autonomy level of a project changed (an answer, a revoke, a level). */
+export const PermissionSettingsChanged = Schema.TaggedStruct("PermissionSettingsChanged", {
+  project: ProjectId,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
 export const DaemonEvent = Schema.Union([
   ProjectChangeApplied,
   SchedulerStatusChanged,
   PermissionRequestsChanged,
+  PermissionSettingsChanged,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type

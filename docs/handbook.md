@@ -294,6 +294,11 @@ Each claim starts one **attempt** in the background, outside the machine.
 1. It makes a git worktree of your clone on branch `agent-os/<task>`, in
    `~/.agent-os/work/<project>/<task>/` (`TaskWorktrees.prepare`). Your own folder is not touched.
 2. It starts the agent in the worktree with **workspace-write** access, and records `task.started`.
+   Each tool call the agent asks for is answered in code (`decideToolCall`): reading and work in
+   the worktree are allowed, a rule you gave decides next, and anything else (network access, for
+   example) waits for your answer under "Agents wait for your answer" (Home or Permissions). The
+   agent waits too. At Hands-off, network access needs no question. Rules:
+   [permissions.md](permissions.md).
 3. It renews the claim (heartbeat) while the agent works. If the claim is lost, the attempt stops.
 4. It sends the task, its facts and its acceptance criteria. The agent writes code, commits with
    Conventional Commits messages, and pushes the branch. The push gets a token from
@@ -419,17 +424,19 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 
 ## Questions you may ask
 
-| Question                             | Answer                                                                                          |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                   |
-| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.       |
-| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.     |
-| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.       |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                |
-| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).        |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.      |
-| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready. |
-| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.              |
+| Question                             | Answer                                                                                                            |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                     |
+| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                         |
+| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                       |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                         |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                  |
+| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).                          |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                        |
+| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                   |
+| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions. |
+| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                           |
 
 ## Where to look in the code
 
