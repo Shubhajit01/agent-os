@@ -13,6 +13,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `packages/daemon`       | The daemon, one folder per feature (below).                                |
 | `packages/gitea-client` | Generated Gitea API client. Do not edit `src/GiteaClient.ts` by hand.      |
 | `apps/cli`              | `main.ts` (wiring), `Root.ts`, `commands/<Command>.ts`, `output/`.         |
+| `apps/gui`              | Browser app: `connection/`, `shell/`, `pages/`, `icons/`; `e2e/` tests.    |
 
 ## Daemon features
 

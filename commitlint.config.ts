@@ -11,7 +11,11 @@ const config: UserConfig = {
       ["feat", "fix", "refactor", "perf", "test", "docs", "build", "ci", "chore", "revert"],
     ],
     // Optional scope. When present, it must be one of these.
-    "scope-enum": [2, "always", ["domain", "protocol", "daemon", "cli", "lint", "deps", "repo"]],
+    "scope-enum": [
+      2,
+      "always",
+      ["domain", "protocol", "daemon", "cli", "gui", "lint", "deps", "repo"],
+    ],
     // Allow names like DaemonClientUnixSocket in the subject.
     "subject-case": [0],
     "header-max-length": [2, "always", 100],

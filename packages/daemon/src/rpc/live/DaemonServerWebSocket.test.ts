@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DaemonCoreRpcs, GuiSignInRpcs, TaskRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
@@ -53,9 +53,21 @@ const callOverUnixSocket = <A, E>(
   )
 
 /** Starts the daemon, gets a sign-in link over the Unix socket, runs `use`, then stops the daemon. */
-const withRunningDaemon = async (use: (signInLink: URL) => Promise<void>) => {
+const withRunningDaemon = async (
+  use: (signInLink: URL) => Promise<void>,
+  environmentVariables: Record<string, string> = {},
+) => {
   await setUpHome(root)
-  const fiber = Effect.runFork(serveDaemon.pipe(Effect.provide(env(root))))
+  const fiber = Effect.runFork(
+    serveDaemon.pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          env(root),
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord(environmentVariables)),
+        ),
+      ),
+    ),
+  )
   try {
     for (let i = 0; i < 100 && !(await Effect.runPromise(socketAnswers(socket()))); i++) {
       await Bun.sleep(20)
@@ -221,4 +233,38 @@ describe("DaemonServerWebSocket", () => {
     })
     expect(Date.now() - started).toBeLessThan(3000)
   }, 30_000)
+
+  test("serves the built GUI files, and a page path gets index.html", async () => {
+    const guiFiles = await mkdtemp(join(tmpdir(), "agent-os-gui-files-"))
+    await mkdir(join(guiFiles, "assets"), { recursive: true })
+    await writeFile(join(guiFiles, "index.html"), "<p>the app</p>")
+    await writeFile(join(guiFiles, "assets", "app.js"), "console.log(1)")
+    await writeFile(join(guiFiles, ".hidden"), "no")
+    try {
+      await withRunningDaemon(
+        async (signInLink) => {
+          const get = (path: string) => fetch(`${signInLink.origin}${path}`)
+          const home = await get("/")
+          expect(await home.text()).toBe("<p>the app</p>")
+          expect(home.headers.get("content-security-policy")).toContain("default-src 'self'")
+          expect(await (await get("/tasks")).text()).toBe("<p>the app</p>")
+          expect(await (await get("/assets/app.js")).text()).toBe("console.log(1)")
+          expect((await get("/.hidden")).status).toBe(404)
+          expect((await get("/assets/missing.js")).status).toBe(404)
+          expect(await (await get("/%2e%2e/%2e%2e/etc/hostname")).text()).toBe("<p>the app</p>")
+        },
+        { AGENT_OS_GUI_FILES: guiFiles },
+      )
+    } finally {
+      await rm(guiFiles, { recursive: true, force: true })
+    }
+  })
+
+  test("without GUI files, a page says how to build them", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const response = await fetch(signInLink.origin)
+      expect(response.status).toBe(404)
+      expect(await response.text()).toContain("AGENT_OS_GUI_FILES")
+    })
+  })
 })

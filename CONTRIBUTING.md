@@ -16,6 +16,7 @@ Scopes (optional; if you write one, use one of these):
 | `protocol` | `packages/protocol`   |
 | `daemon`   | `packages/daemon`     |
 | `cli`      | `apps/cli`            |
+| `gui`      | `apps/gui`            |
 | `lint`     | `lint/`, `biome.json` |
 | `deps`     | dependency updates    |
 | `repo`     | root config, tooling  |

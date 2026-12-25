@@ -1,8 +1,8 @@
 # Local GUI server
 
-The daemon serves the local GUI next to the Unix socket. The GUI pages are not built yet; this page
-describes the server and the sign-in. The plan for the rest is in
-[plans/local-gui.md](plans/local-gui.md).
+The daemon serves the local GUI next to the Unix socket. The app is in `apps/gui` (Solid 2, Vite,
+`@ui-sdk/solid`); so far it has the sidebar and the connection, and each page says "coming soon".
+The plan for the rest is in [plans/local-gui.md](plans/local-gui.md).
 
 ## Where it listens
 
@@ -14,11 +14,21 @@ disk.
 | --------------- | ------------------------------------------------------------- |
 | `POST /session` | Swaps a one-time sign-in code for a session token             |
 | `GET /rpc`      | WebSocket: Effect RPC with JSON frames, `DaemonGuiServedRpcs` |
-| anything else   | 404                                                           |
+| any other `GET` | A file of the built GUI (see below)                           |
 
 Every request must have our `Host`, so a page that points its own name at `127.0.0.1` (DNS
 rebinding) gets nothing. `/session` and `/rpc` must also have our `Origin`, so another web page
 cannot call them.
+
+## The GUI files
+
+`AGENT_OS_GUI_FILES` names the folder of the built GUI (`bun run --cwd apps/gui build` makes
+`apps/gui/dist`). A path that is a file there gets that file. A path that is not a file, such as
+`/tasks`, gets `index.html`, so the app opens on that page. A missing file name (with a dot, such
+as `/assets/missing.js`), a segment that starts with a dot (a dot file, or `..`), or a path that
+leaves the folder gets 404. Every answer has a strict `Content-Security-Policy`:
+only our own scripts, styles, images and WebSocket. Without the variable, the daemon answers 404
+with a line that says how to build the files. PR 10 puts the files inside the binary.
 
 ## How a tab signs in
 
@@ -27,6 +37,11 @@ cannot call them.
 2. The page sends `POST /session` with `{ "code": "<code>" }` and gets `{ "token": "<token>" }`.
    A used, old or unknown code gets 401.
 3. The page opens `/rpc?token=<token>`. A missing or unknown token gets 401 before the upgrade.
+4. The page keeps the token in `sessionStorage` (this tab only) and removes the code from the
+   address. A reload uses the token again; a token the daemon does not know shows "Connect to Agent
+   OS", which says to run `agent-os open`.
+5. When the daemon closes the socket (it stopped), an open tab shows "The daemon stopped
+   answering".
 
 `GuiSignInMemory` keeps codes and tokens in daemon memory only, so a daemon restart ends every
 session. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in

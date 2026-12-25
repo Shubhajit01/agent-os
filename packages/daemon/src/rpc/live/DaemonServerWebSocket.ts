@@ -1,6 +1,6 @@
 import { DaemonGuiServedRpcs } from "@agent-os/protocol"
 import { BunHttpServer } from "@effect/platform-bun"
-import { Effect, Layer, Redacted, Schema } from "effect"
+import { Config, Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect"
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { GuiOrigin, GuiSignIn } from "../../gui/index.ts"
@@ -27,11 +27,70 @@ const SessionRequest = Schema.Struct({ code: Schema.NonEmptyString })
 
 const refuse = (status: 400 | 401 | 403 | 404) => HttpServerResponse.empty({ status })
 
+/** The page may load and connect only to this origin, and no other site may frame it. */
+const GUI_PAGE_HEADERS = {
+  "content-security-policy":
+    "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+}
+
+const NO_GUI_FILES_PAGE =
+  "The GUI files are not installed. Build them with `bun run --cwd apps/gui build` and set AGENT_OS_GUI_FILES to apps/gui/dist."
+
+/** A file name has a dot (`/assets/app.js`); a page of the app has none (`/tasks`). */
+const isAssetPath = (pathname: string) => (pathname.split("/").at(-1) ?? "").includes(".")
+
+/**
+ * A file of the built GUI from the folder in `AGENT_OS_GUI_FILES`. A page path that is not a file
+ * gets `index.html`. A missing asset, a path out of the folder, or a dot file gets 404.
+ */
+const makeGuiFileServer = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const guiFilesFolder = yield* Config.String("AGENT_OS_GUI_FILES").pipe(Config.option)
+
+  const resolveInsideFolder = (folder: string, pathname: string) => {
+    const segments = pathname.split("/").filter((segment) => segment !== "")
+    if (segments.some((segment) => segment.startsWith("."))) return Option.none()
+    const requested = path.resolve(folder, ...segments)
+    return requested === folder || requested.startsWith(folder + path.sep)
+      ? Option.some(requested)
+      : Option.none()
+  }
+
+  const isFile = (filePath: string) =>
+    fileSystem.stat(filePath).pipe(
+      Effect.map((info) => info.type === "File"),
+      Effect.orElseSucceed(() => false),
+    )
+
+  const sendGuiFile = (filePath: string) =>
+    HttpServerResponse.file(filePath).pipe(
+      Effect.map(HttpServerResponse.setHeaders(GUI_PAGE_HEADERS)),
+      Effect.orElseSucceed(() => refuse(404)),
+    )
+
+  return (pathname: string) =>
+    Effect.gen(function* () {
+      if (Option.isNone(guiFilesFolder)) {
+        return HttpServerResponse.text(NO_GUI_FILES_PAGE, { status: 404 })
+      }
+      const folder = path.resolve(guiFilesFolder.value)
+      const requested = resolveInsideFolder(folder, pathname)
+      if (Option.isNone(requested)) return refuse(404)
+      if (yield* isFile(requested.value)) return yield* sendGuiFile(requested.value)
+      if (isAssetPath(pathname)) return refuse(404)
+      return yield* sendGuiFile(path.join(folder, "index.html"))
+    })
+})
+
 /**
  * The daemon's local API for the GUI, over a WebSocket at `/rpc` (Effect RPC, JSON frames), and
- * the sign-in at `POST /session` (gui/README.md). Every request must name our Host, so a DNS
- * rebinding page gets nothing; `/session` and `/rpc` must also come from our Origin. The handlers
- * are the ones the Unix socket serves; `DaemonGuiServedRpcs` leaves out `rpcsTheGuiNeverGets`.
+ * the sign-in at `POST /session` (gui/README.md), and the built GUI files for any other `GET`.
+ * Every request must name our Host, so a DNS rebinding page gets nothing; `/session` and `/rpc`
+ * must also come from our Origin. The handlers are the ones the Unix socket serves;
+ * `DaemonGuiServedRpcs` leaves out `rpcsTheGuiNeverGets`.
  */
 export const DaemonServerWebSocket = Layer.unwrap(
   Effect.gen(function* () {
@@ -39,6 +98,7 @@ export const DaemonServerWebSocket = Layer.unwrap(
     const { origin } = yield* GuiOrigin
     const ourHost = new URL(origin).host
     const serveRpcOverWebSocket = yield* RpcServer.toHttpEffectWebsocket(DaemonGuiServedRpcs)
+    const serveGuiFile = yield* makeGuiFileServer
 
     const exchangeCodeForSession = (request: HttpServerRequest.HttpServerRequest) =>
       Effect.gen(function* () {
@@ -74,6 +134,7 @@ export const DaemonServerWebSocket = Layer.unwrap(
           ? yield* openRpcWebSocket(url.searchParams.get("token"))
           : refuse(403)
       }
+      if (request.method === "GET") return yield* serveGuiFile(url.pathname)
       return refuse(404)
     })
 
