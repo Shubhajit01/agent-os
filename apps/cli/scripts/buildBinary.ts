@@ -1,36 +1,37 @@
-// `bun run --cwd apps/cli build`: one `agent-os` binary with the GUI files inside it (D9).
-// 1. Builds the GUI into apps/gui/dist. 2. Writes build/mainWithGuiFiles.ts, an entry that imports
-// each GUI file with `type: "file"`, so `bun build --compile` puts it in the binary. 3. Compiles.
-import { mkdir, readdir, writeFile } from "node:fs/promises"
-import { join, relative } from "node:path"
+/**
+ * `bun run --cwd apps/cli build`: one `agent-os` binary with the GUI files inside it (D9).
+ *
+ * The script runs only under Bun (it calls `bun build --compile`), so it uses Bun's own APIs:
+ * `Bun.$` to run commands, `Bun.Glob` to list the GUI files, `Bun.write` to write the entry
+ * (it makes the missing folders). Folders are `import.meta.dir` plus fixed relative parts.
+ */
+import { $ } from "bun"
 
-const cliFolder = join(import.meta.dir, "..")
-const guiFolder = join(cliFolder, "..", "gui")
-const guiFilesFolder = join(guiFolder, "dist")
-const entryFolder = join(cliFolder, "build")
-const entryPath = join(entryFolder, "mainWithGuiFiles.ts")
+const cliFolder = `${import.meta.dir}/..`
+const guiFolder = `${cliFolder}/../gui`
+const guiFilesFolder = `${guiFolder}/dist`
+const entryPath = `${cliFolder}/build/mainWithGuiFiles.ts`
+const binaryPath = `${cliFolder}/dist/agent-os`
+const guiFilesFolderSeenFromEntry = "../../gui/dist"
 
-const runOrThrow = (command: ReadonlyArray<string>, cwd: string) => {
-  const result = Bun.spawnSync([...command], { cwd, stdout: "inherit", stderr: "inherit" })
-  if (result.exitCode !== 0) throw new Error(`${command.join(" ")} exited with ${result.exitCode}`)
+const buildGui = () => $`bun run build`.cwd(guiFolder)
+
+const listGuiFiles = async () => {
+  const paths = await Array.fromAsync(
+    new Bun.Glob("**/*").scan({ cwd: guiFilesFolder, onlyFiles: true, dot: true }),
+  )
+  const sortedPaths = paths.map((path) => path.replaceAll("\\", "/")).sort()
+  if (!sortedPaths.includes("index.html")) throw new Error(`${guiFilesFolder} has no index.html`)
+  return sortedPaths
 }
 
-const guiFilePaths = async () =>
-  (await readdir(guiFilesFolder, { recursive: true, withFileTypes: true }))
-    .filter((entry) => entry.isFile())
-    .map((entry) =>
-      relative(guiFilesFolder, join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
-    )
-    .sort()
-
-const entryWithGuiFiles = (paths: ReadonlyArray<string>) => {
-  const importFrom = (path: string) => relative(entryFolder, join(guiFilesFolder, path))
-  return [
+const entryWithGuiFiles = (paths: ReadonlyArray<string>) =>
+  [
     "// Made by apps/cli/scripts/buildBinary.ts. Do not edit.",
     'import { runAgentOs } from "../src/RunAgentOs.ts"',
     ...paths.map(
       (path, i) =>
-        `import guiFile${i} from ${JSON.stringify(importFrom(path))} with { type: "file" }`,
+        `import guiFile${i} from ${JSON.stringify(`${guiFilesFolderSeenFromEntry}/${path}`)} with { type: "file" }`,
     ),
     "",
     "runAgentOs({",
@@ -38,25 +39,17 @@ const entryWithGuiFiles = (paths: ReadonlyArray<string>) => {
     "})",
     "",
   ].join("\n")
-}
 
-runOrThrow(["bun", "run", "build"], guiFolder)
-const paths = await guiFilePaths()
-if (!paths.includes("index.html")) throw new Error(`${guiFilesFolder} has no index.html`)
-await mkdir(entryFolder, { recursive: true })
-await writeFile(entryPath, entryWithGuiFiles(paths))
-runOrThrow(
-  [
-    "bun",
-    "build",
-    "--compile",
-    "--bytecode",
-    "--format",
-    "esm",
-    entryPath,
-    "--outfile",
-    join(cliFolder, "dist", "agent-os"),
-  ],
-  cliFolder,
-)
-console.log(`Built apps/cli/dist/agent-os with ${paths.length} GUI files inside.`)
+const writeEntryWithGuiFiles = (paths: ReadonlyArray<string>) =>
+  Bun.write(entryPath, entryWithGuiFiles(paths))
+
+// Decision: keep `--format esm`. Without it the binary fails at start with
+// "import.meta only valid inside modules". `--bytecode` is not needed; it makes the binary start faster.
+const compileBinaryWithGuiFiles = () =>
+  $`bun build --compile --bytecode --format esm ${entryPath} --outfile ${binaryPath}`.cwd(cliFolder)
+
+await buildGui()
+const guiFilePaths = await listGuiFiles()
+await writeEntryWithGuiFiles(guiFilePaths)
+await compileBinaryWithGuiFiles()
+console.log(`Built apps/cli/dist/agent-os with ${guiFilePaths.length} GUI files inside.`)
