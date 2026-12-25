@@ -3,6 +3,7 @@ import type { Discussion, Requirement, RequirementStatus, Task, TaskStatus } fro
 import type { ProjectSummary } from "@agent-os/protocol"
 import fc from "fast-check"
 import {
+  currentTasksOfRequirement,
   greetingForHour,
   groupRequirements,
   homeSummary,
@@ -33,7 +34,7 @@ const rowWith = (
   project,
   requirement: requirementWith(status),
   openQuestions: [],
-  projectTasks: [],
+  currentTasks: [],
   ...extra,
 })
 
@@ -86,14 +87,15 @@ describe("groupRequirements", () => {
 
 describe("requirementNote and requirementProgress", () => {
   test("they count only the current version's tasks, without discarded ones", () => {
+    const requirement = requirementWith("planned")
     const row = rowWith("planned", {
-      projectTasks: [
+      currentTasks: currentTasksOfRequirement(requirement, [
         taskWith("done"),
         taskWith("running"),
         taskWith("discarded"),
         taskWith("done", "req_1", 0),
         taskWith("done", "req_other"),
-      ],
+      ]),
     })
     expect(requirementNote(row)).toBe("1 task running")
     expect(requirementProgress(row)).toBe("1 of 2 tasks done")
@@ -123,6 +125,7 @@ describe("homeSummary and greetingForHour", () => {
       "1 thing needs you. 1 requirement is moving.",
     )
     expect(homeSummary([rowWith("done")])).toBe("Nothing needs you.")
+    expect(homeSummary([rowWith("failed")])).toBe("1 thing needs you.")
   })
 
   test("the greeting follows the hour", () => {

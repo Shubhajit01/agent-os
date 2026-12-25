@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import type { OpenQuestion } from "../api/requirement-overview.ts"
-import { createOpenQuestionChoice } from "../stores/home-choices.ts"
+import { createExpandedQuestion } from "../stores/expanded-question.ts"
 import { createQuestionAnswer } from "../stores/question-answer.ts"
 
 function QuestionSource(props: { question: OpenQuestion }) {
@@ -22,7 +22,7 @@ function QuestionSource(props: { question: OpenQuestion }) {
   )
 }
 
-function OpenQuestionCard(props: { question: OpenQuestion }) {
+function ExpandedQuestionCard(props: { question: OpenQuestion }) {
   const answer = createQuestionAnswer(props.question.row.project.id, props.question.discussion)
   const textareaId = () => `answer-${props.question.discussion.id}`
   return (
@@ -69,7 +69,7 @@ function OpenQuestionCard(props: { question: OpenQuestion }) {
   )
 }
 
-function FoldedQuestionRow(props: { question: OpenQuestion; onOpen: () => void }) {
+function FoldedQuestionRow(props: { question: OpenQuestion; onExpand: () => void }) {
   return (
     <article class="flex flex-wrap items-center gap-3 border-t border-line py-4">
       <ProjectIcon appearance={props.question.row.project.appearance} size={20} />
@@ -82,7 +82,7 @@ function FoldedQuestionRow(props: { question: OpenQuestion; onOpen: () => void }
       <button
         type="button"
         class="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50"
-        onClick={() => props.onOpen()}
+        onClick={() => props.onExpand()}
       >
         Answer
       </button>
@@ -92,9 +92,13 @@ function FoldedQuestionRow(props: { question: OpenQuestion; onOpen: () => void }
 
 /** The questions the agents asked: the first one open, the others one line each. */
 export function NeedsYouSection(props: { questions: ReadonlyArray<OpenQuestion> }) {
-  const choice = createOpenQuestionChoice()
-  const isOpen = (question: OpenQuestion) =>
-    (choice.openQuestionId() ?? props.questions[0]?.discussion.id) === question.discussion.id
+  const expanded = createExpandedQuestion()
+  const isExpanded = (question: OpenQuestion) => {
+    const chosen = expanded.expandedQuestionId()
+    const chosenIsStillOpen = props.questions.some((q) => q.discussion.id === chosen)
+    const shownInFull = chosenIsStillOpen ? chosen : props.questions[0]?.discussion.id
+    return shownInFull === question.discussion.id
+  }
   return (
     <Show when={props.questions.length > 0}>
       <section aria-labelledby="needs-you-heading" class="flex flex-col gap-4">
@@ -105,15 +109,15 @@ export function NeedsYouSection(props: { questions: ReadonlyArray<OpenQuestion> 
           <For each={props.questions} keyed={(question) => question.discussion.id}>
             {(question) => (
               <Show
-                when={isOpen(question())}
+                when={isExpanded(question())}
                 fallback={
                   <FoldedQuestionRow
                     question={question()}
-                    onOpen={() => choice.openQuestion(question().discussion.id)}
+                    onExpand={() => expanded.expandQuestion(question().discussion.id)}
                   />
                 }
               >
-                <OpenQuestionCard question={question()} />
+                <ExpandedQuestionCard question={question()} />
               </Show>
             )}
           </For>

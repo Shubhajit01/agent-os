@@ -6,8 +6,8 @@ export interface RequirementRow {
   readonly project: typeof ProjectSummary.Type
   readonly requirement: Requirement
   readonly openQuestions: ReadonlyArray<Discussion>
-  /** Every task of the project; the row keeps those of its current version. */
-  readonly projectTasks: ReadonlyArray<Task>
+  /** The tasks of the requirement's current version, without discarded ones. */
+  readonly currentTasks: ReadonlyArray<Task>
 }
 
 /** The groups of Home's requirement list, in the order the page shows them. */
@@ -20,12 +20,15 @@ export interface RequirementGroup {
 
 const GROUP_ORDER: ReadonlyArray<RequirementGroupName> = ["WaitingForYou", "OnTrack", "Done"]
 
-/** The current version's tasks of a requirement, without discarded ones. */
-export const currentTasksOf = (row: RequirementRow): ReadonlyArray<Task> =>
-  row.projectTasks.filter(
+/** The current version's tasks of a requirement, without discarded ones, from all its project's tasks. */
+export const currentTasksOfRequirement = (
+  requirement: Requirement,
+  projectTasks: ReadonlyArray<Task>,
+): ReadonlyArray<Task> =>
+  projectTasks.filter(
     (task) =>
-      task.requirementId === row.requirement.id &&
-      task.requirementVersion === row.requirement.version &&
+      task.requirementId === requirement.id &&
+      task.requirementVersion === requirement.version &&
       task.status !== "discarded",
   )
 
@@ -52,7 +55,7 @@ export const groupRequirements = (
 /** The short line under a requirement's title: what it waits for or does now. */
 export const requirementNote = (row: RequirementRow): string => {
   if (row.openQuestions.length > 0) return "Waits for your answer"
-  const running = currentTasksOf(row).filter(
+  const running = row.currentTasks.filter(
     (task) => task.status === "claimed" || task.status === "running",
   ).length
   switch (row.requirement.status) {
@@ -75,21 +78,24 @@ export const requirementNote = (row: RequirementRow): string => {
 
 /** How far the tasks are: "2 of 5 tasks done", or "Not planned yet". */
 export const requirementProgress = (row: RequirementRow): string => {
-  const tasks = currentTasksOf(row)
+  const tasks = row.currentTasks
   if (tasks.length === 0) return "Not planned yet"
   const done = tasks.filter((task) => task.status === "done").length
   return `${done} of ${tasks.length} tasks done`
 }
 
-/** The line under the greeting: how many things need the user, and how many requirements move. */
+/**
+ * The line under the greeting: how many requirements wait for the user (the "waiting for you"
+ * group), and how many are on track.
+ */
 export const homeSummary = (rows: ReadonlyArray<RequirementRow>): string => {
   if (rows.length === 0) return "No requirements yet. Say what you want built."
-  const questions = rows.reduce((count, row) => count + row.openQuestions.length, 0)
+  const waiting = rows.filter((row) => groupOfRequirement(row) === "WaitingForYou").length
   const moving = rows.filter((row) => groupOfRequirement(row) === "OnTrack").length
   const needsYou =
-    questions === 0
+    waiting === 0
       ? "Nothing needs you."
-      : `${questions} ${questions === 1 ? "thing needs" : "things need"} you.`
+      : `${waiting} ${waiting === 1 ? "thing needs" : "things need"} you.`
   const movingText =
     moving === 0 ? "" : ` ${moving} ${moving === 1 ? "requirement is" : "requirements are"} moving.`
   return needsYou + movingText

@@ -9,6 +9,7 @@ export const Router = createRouter({
   routes: [
     { path: "/", component: HomePage },
     { path: "/requirements", component: comingSoon("Requirements") },
+    { path: "/requirements/:project/:requirement", component: comingSoon("Requirement") },
     { path: "/tasks", component: comingSoon("Tasks") },
     { path: "/permissions", component: comingSoon("Permissions") },
     { path: "/activity", component: comingSoon("Activity") },

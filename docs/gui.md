@@ -69,7 +69,7 @@ lost.
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
 `task.list`, and loads again after each `daemon.watch` event (close events count once). It shows:
 
-- the greeting and one line: how many questions wait, and how many requirements are on track;
+- the greeting and one line: how many requirements wait for the user, and how many are on track;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
 - the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
   (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel.

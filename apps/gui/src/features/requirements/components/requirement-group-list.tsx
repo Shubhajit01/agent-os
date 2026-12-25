@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { createRequirementGroupFolding } from "../stores/home-choices.ts"
+import { createRequirementGroupFolding } from "../stores/requirement-group-folding.ts"
 import {
   type RequirementGroup,
   type RequirementGroupName,
