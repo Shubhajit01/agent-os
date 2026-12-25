@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { Show } from "solid-js"
 
 /** The top of a page: its title, one sentence, and at the right what the user can do first. */
-export function PageHeader(props: { title: string; lead?: string; actions?: JSX.Element }) {
+export function PageHeader(props: { title: string; lead?: JSX.Element; actions?: JSX.Element }) {
   return (
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="flex flex-col gap-2">

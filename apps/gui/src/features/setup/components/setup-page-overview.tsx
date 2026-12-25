@@ -3,6 +3,11 @@ import type { ToolCheck } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button, ButtonLink } from "@/ui/button.tsx"
+import { Field, FieldError } from "@/ui/field.tsx"
+import { Input } from "@/ui/input.tsx"
+import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
 import { createSetupOverview, type SetupOverview } from "../api/setup-overview.ts"
 import { createForgeChoice, type ForgeKind } from "../stores/forge-choice.ts"
 import {
@@ -11,13 +16,6 @@ import {
   type SetupChangeState,
 } from "../stores/setup-change.ts"
 import { type SetupStepState, setupStepStates } from "../utils/setup-steps.ts"
-
-const MAIN_BUTTON =
-  "inline-flex h-8 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium whitespace-nowrap text-white disabled:opacity-40"
-const OUTLINE_BUTTON =
-  "inline-flex h-8 items-center rounded-lg border border-zinc-200 px-3 text-sm font-medium whitespace-nowrap hover:bg-zinc-50 disabled:opacity-40"
-const TEXT_INPUT =
-  "h-12 rounded-2xl border border-zinc-200 px-4 text-base outline-none focus:border-zinc-400"
 
 function StepMark(props: { number: number; state: SetupStepState }) {
   return (
@@ -108,55 +106,43 @@ function ForgeStepForm(props: { change: SetupChange }) {
   const saving = () => props.change.changeState()._tag === "Saving"
   return (
     <div class="flex flex-col gap-4">
-      <fieldset class="flex flex-col">
-        <legend class="sr-only">Forge</legend>
+      <RadioGroup
+        label="Forge"
+        value={choice.kind()}
+        onValueChange={(kind) => choice.pickKind(kind)}
+      >
         <For each={FORGE_KIND_CHOICES}>
           {(option) => (
-            <label class="flex cursor-pointer items-start gap-3 py-3">
-              <input
-                type="radio"
-                name="setup-forge-kind"
-                class="mt-0.5 size-4 accent-zinc-900"
-                checked={choice.kind() === option.kind}
-                onChange={() => choice.pickKind(option.kind)}
-              />
-              <span class="flex flex-col">
-                <span class="text-sm font-medium">{option.title}</span>
-                <span class="text-xs text-zinc-500">{option.detail}</span>
-              </span>
-            </label>
+            <RadioOption value={option.kind} title={option.title} description={option.detail} />
           )}
         </For>
-      </fieldset>
+      </RadioGroup>
       <Show when={choice.kind() === "External"}>
         <div class="flex flex-col gap-3">
-          <input
-            aria-label="Gitea address"
-            placeholder="https://gitea.example.com"
-            class={TEXT_INPUT}
-            value={choice.address()}
-            onInput={(event) => choice.setAddress(event.currentTarget.value)}
-          />
-          <Show when={choice.addressIsInvalid()}>
-            <span class="text-xs text-red-700" role="alert">
+          <Field invalid={choice.addressIsInvalid()}>
+            <Input
+              aria-label="Gitea address"
+              placeholder="https://gitea.example.com"
+              value={choice.address()}
+              onValueChange={(address) => choice.setAddress(address)}
+            />
+            <FieldError>
               Write the address as https://host or https://host/path, with no slash at the end.
-            </span>
-          </Show>
-          <input
+            </FieldError>
+          </Field>
+          <Input
             aria-label="Gitea token"
             type="password"
             autocomplete="off"
             placeholder="Access token"
-            class={TEXT_INPUT}
             value={choice.token()}
-            onInput={(event) => choice.setToken(event.currentTarget.value)}
+            onValueChange={(token) => choice.setToken(token)}
           />
         </div>
       </Show>
       <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class={MAIN_BUTTON}
+        <Button
+          variant="primary"
           disabled={saving() || choice.target() === undefined}
           onClick={() => {
             const target = choice.target()
@@ -164,7 +150,7 @@ function ForgeStepForm(props: { change: SetupChange }) {
           }}
         >
           {forgeButtonLabel(choice.kind(), saving())}
-        </button>
+        </Button>
         <Show when={choice.kind() === "Managed"}>
           <span class="text-xs text-zinc-500">Takes about a minute the first time.</span>
         </Show>
@@ -234,14 +220,9 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         <div class="flex gap-2">
           <For each={presetsNotAdded(props.overview.agents)}>
             {(name) => (
-              <button
-                type="button"
-                class={OUTLINE_BUTTON}
-                disabled={saving()}
-                onClick={() => props.change.addPresetAgent(name)}
-              >
+              <Button disabled={saving()} onClick={() => props.change.addPresetAgent(name)}>
                 Add {name}
-              </button>
+              </Button>
             )}
           </For>
         </div>
@@ -253,22 +234,16 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         detail={DESKTOP_ALERTS_IN_WORDS[props.overview.desktopAlerts]}
       >
         <div class="flex gap-2">
-          <button
-            type="button"
-            class={MAIN_BUTTON}
+          <Button
+            variant="primary"
             disabled={saving()}
             onClick={() => props.change.chooseDesktopAlerts("on")}
           >
             Turn on
-          </button>
-          <button
-            type="button"
-            class={OUTLINE_BUTTON}
-            disabled={saving()}
-            onClick={() => props.change.chooseDesktopAlerts("off")}
-          >
+          </Button>
+          <Button disabled={saving()} onClick={() => props.change.chooseDesktopAlerts("off")}>
             No alerts
-          </button>
+          </Button>
         </div>
       </SetupStep>
     </ol>
@@ -285,11 +260,7 @@ export function SetupPageOverview() {
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
       <Show when={reasonOfFailedStep(change.changeState())}>
-        {(reason) => (
-          <span class="text-sm text-red-700" role="alert">
-            Not saved: {reason()}
-          </span>
-        )}
+        {(reason) => <AlertText>Not saved: {reason()}</AlertText>}
       </Show>
       <SetupSteps overview={overview()} change={change} />
       <div class="flex items-center gap-2 border-t border-zinc-100 pt-2">
@@ -297,9 +268,9 @@ export function SetupPageOverview() {
           Then add your first project with + in the sidebar.
         </span>
         <span class="grow" />
-        <a href="/" class="h-8 px-2 text-sm leading-8 text-zinc-600 hover:text-zinc-900">
+        <ButtonLink href="/" variant="quiet">
           Do the rest later
-        </a>
+        </ButtonLink>
       </div>
     </Loading>
   )

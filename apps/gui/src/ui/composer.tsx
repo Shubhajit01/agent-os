@@ -18,7 +18,7 @@ type ComposerSize = VariantProps<typeof composerLook>
 
 const ComposerContext = createContext<{
   canSend: Accessor<boolean>
-  size: Accessor<ComposerSize>
+  size: Accessor<ComposerSize["size"]>
 }>()
 
 /**
@@ -41,7 +41,7 @@ export function Composer(
         if (props.canSend) props.onSend()
       }}
     >
-      <ComposerContext value={{ canSend: () => props.canSend, size: () => ({ size: props.size }) }}>
+      <ComposerContext value={{ canSend: () => props.canSend, size: () => props.size }}>
         {props.children}
       </ComposerContext>
     </form>
@@ -69,7 +69,7 @@ export function ComposerTextBox(props: {
       rows={2}
       aria-label={props.label}
       placeholder={props.placeholder}
-      class={textBoxLook(composer.size())}
+      class={textBoxLook({ size: composer.size() })}
       value={props.value}
       onValueChange={(value) => props.onValueChange(value)}
       {...(props.enterSends ? { submitShortcut: "enter" as const } : {})}
@@ -97,7 +97,7 @@ export function ComposerSendButton() {
       type="submit"
       aria-label="Send"
       disabled={!composer.canSend()}
-      class={sendButtonLook(composer.size())}
+      class={sendButtonLook({ size: composer.size() })}
     >
       <svg
         aria-hidden="true"

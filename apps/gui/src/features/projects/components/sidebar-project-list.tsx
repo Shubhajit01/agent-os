@@ -1,6 +1,7 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { IconButton } from "@/ui/button.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
 import { createAddProjectDialogOpening } from "../stores/add-project-dialog-opening.ts"
@@ -25,15 +26,9 @@ export function SidebarProjectList() {
         <h2 id="sidebar-projects-heading" class="grow text-xs text-zinc-500">
           Projects
         </h2>
-        <button
-          type="button"
-          aria-label="Add a project"
-          title="Add a project"
-          class="flex size-6 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100"
-          onClick={() => addProjectDialog.show()}
-        >
+        <IconButton label="Add a project" size="small" onClick={() => addProjectDialog.show()}>
           <SolarIcon name="add" size={16} />
-        </button>
+        </IconButton>
       </div>
       <Loading fallback={<p class="px-3 text-zinc-500">Loading projects</p>}>
         <ul class="flex flex-col gap-1">

@@ -2,6 +2,11 @@ import type { FolderEntry } from "@agent-os/domain"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button, IconButton, RowButton } from "@/ui/button.tsx"
+import { Dialog, DialogHeader } from "@/ui/dialog.tsx"
+import { Field, FieldDescription, FieldLabel } from "@/ui/field.tsx"
+import { Input, InputGroup } from "@/ui/input.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createFolderListing, type FolderListingResult } from "../api/folder-listing.ts"
 import {
@@ -11,37 +16,10 @@ import {
   type ProjectAddingState,
 } from "../stores/project-adding.ts"
 
-const QUIET_BUTTON = "h-8 rounded-lg px-3 text-sm text-zinc-600 hover:bg-zinc-100"
-const MAIN_BUTTON =
-  "h-8 rounded-lg bg-zinc-900 px-3 text-sm font-medium whitespace-nowrap text-white disabled:opacity-40"
-
-function DialogHeader(props: { step: string; title: string; onClose: () => void }) {
-  return (
-    <div class="flex items-start gap-4">
-      <div class="flex grow flex-col gap-1">
-        <span class="text-xs text-zinc-500">Add a project · {props.step}</span>
-        <h2 id="add-project-title" class="text-2xl font-semibold tracking-tight">
-          {props.title}
-        </h2>
-      </div>
-      <button
-        type="button"
-        aria-label="Close"
-        class="flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100"
-        onClick={() => props.onClose()}
-      >
-        <SolarIcon name="close" />
-      </button>
-    </div>
-  )
-}
-
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
   return (
     <li>
-      <button
-        type="button"
-        class="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-zinc-50"
+      <RowButton
         onClick={() =>
           props.folder.isGitRepo
             ? props.adding.chooseRepo(props.folder)
@@ -55,7 +33,7 @@ function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAddi
         <Show when={props.folder.isGitRepo}>
           <span class="font-mono text-xs text-zinc-500">git repo</span>
         </Show>
-      </button>
+      </RowButton>
     </li>
   )
 }
@@ -85,10 +63,8 @@ function RepoFolderStep(props: { adding: ProjectAdding }) {
           {(shown) => (
             <div class="flex flex-col gap-2">
               <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label="Up one folder"
-                  class="flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 disabled:opacity-40"
+                <IconButton
+                  label="Up one folder"
                   disabled={shown().parent === undefined}
                   onClick={() => {
                     const parent = shown().parent
@@ -96,7 +72,7 @@ function RepoFolderStep(props: { adding: ProjectAdding }) {
                   }}
                 >
                   <SolarIcon name="folder-up" size={18} />
-                </button>
+                </IconButton>
                 <span class="truncate font-mono text-xs text-zinc-500">{shown().path}</span>
               </div>
               <ul class="flex h-80 flex-col gap-0.5 overflow-y-auto">
@@ -126,15 +102,11 @@ function AddingNote(props: { adding: ProjectAdding }) {
     <Switch fallback={<span class="text-xs text-zinc-500">You can change this later.</span>}>
       <Match when={takenRepo(props.adding.addingState())}>
         {(repo) => (
-          <span class="text-xs text-amber-700" role="alert">
-            {repo()} exists on the forge. Here is a free name.
-          </span>
+          <AlertText tone="warning">{repo()} exists on the forge. Here is a free name.</AlertText>
         )}
       </Match>
       <Match when={props.adding.addingState()._tag === "AddFailed"}>
-        <span class="text-xs text-red-700" role="alert">
-          Not added: {addFailureReason(props.adding.addingState())}
-        </span>
+        <AlertText>Not added: {addFailureReason(props.adding.addingState())}</AlertText>
       </Match>
     </Switch>
   )
@@ -144,46 +116,36 @@ function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
   const adding = () => props.adding.addingState()._tag === "Adding"
   return (
     <div class="flex flex-col gap-8">
-      <div class="flex flex-col gap-2">
-        <label for="add-project-name" class="text-sm font-medium">
-          Name
-        </label>
-        <div class="flex min-h-12 items-center gap-3 rounded-2xl border border-zinc-200 px-4">
+      <Field>
+        <FieldLabel>Name</FieldLabel>
+        <InputGroup>
           <ProjectIcon appearance={props.adding.appearance()} size={20} />
-          <input
-            id="add-project-name"
-            class="h-11 min-w-0 grow bg-transparent outline-none"
-            value={props.adding.name()}
-            onInput={(event) => props.adding.setName(event.currentTarget.value)}
-          />
+          <Input value={props.adding.name()} onValueChange={(name) => props.adding.setName(name)} />
           <span class="truncate font-mono text-xs text-zinc-500">{props.repoPath}</span>
-        </div>
-        <span class="text-xs text-zinc-500">Also the name of its repo on the forge.</span>
-      </div>
+        </InputGroup>
+        <FieldDescription>Also the name of its repo on the forge.</FieldDescription>
+      </Field>
       <ProjectLookPicker
-        name="add-project"
         appearance={props.adding.appearance()}
         onChange={(appearance) => props.adding.setAppearance(appearance)}
       />
       <div class="flex items-center gap-2">
         <AddingNote adding={props.adding} />
         <span class="grow" />
-        <button
-          type="button"
-          class={QUIET_BUTTON}
+        <Button
+          variant="quiet"
           disabled={adding()}
           onClick={() => props.adding.goBackToRepoFolders()}
         >
           Back
-        </button>
-        <button
-          type="button"
-          class={MAIN_BUTTON}
+        </Button>
+        <Button
+          variant="primary"
           disabled={adding() || props.adding.name().trim() === ""}
           onClick={() => props.adding.addProject()}
         >
           {adding() ? "Adding" : "Add project"}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -197,41 +159,25 @@ const chosenRepo = (step: AddProjectStep) => (step._tag === "ChoosingLook" ? ste
  */
 export function AddProjectDialog(props: { onClose: () => void; onAdded: () => void }) {
   const adding = createProjectAdding(() => props.onAdded())
-  const showAsModal = (dialog: HTMLDialogElement) => {
-    requestAnimationFrame(() => {
-      if (!dialog.open) dialog.showModal()
-    })
-  }
   return (
-    <dialog
-      ref={showAsModal}
-      aria-labelledby="add-project-title"
-      class="m-auto w-[min(520px,calc(100%-32px))] rounded-2xl bg-white p-8 text-zinc-900 shadow-2xl backdrop:bg-zinc-900/25"
-      onCancel={(event) => {
-        event.preventDefault()
-        props.onClose()
-      }}
-    >
-      <div class="flex flex-col gap-8">
-        <Switch>
-          <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
-            <DialogHeader step="step 1 of 2" title="Which repo?" onClose={() => props.onClose()} />
-            <RepoFolderStep adding={adding} />
-          </Match>
-          <Match when={chosenRepo(adding.step())}>
-            {(repo) => (
-              <>
-                <DialogHeader
-                  step="step 2 of 2"
-                  title="How it looks in the sidebar"
-                  onClose={() => props.onClose()}
-                />
-                <LookStep adding={adding} repoPath={repo().path} />
-              </>
-            )}
-          </Match>
-        </Switch>
-      </div>
-    </dialog>
+    <Dialog open onClose={() => props.onClose()}>
+      <Switch>
+        <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
+          <DialogHeader overline="Add a project · step 1 of 2" title="Which repo?" />
+          <RepoFolderStep adding={adding} />
+        </Match>
+        <Match when={chosenRepo(adding.step())}>
+          {(repo) => (
+            <>
+              <DialogHeader
+                overline="Add a project · step 2 of 2"
+                title="How it looks in the sidebar"
+              />
+              <LookStep adding={adding} repoPath={repo().path} />
+            </>
+          )}
+        </Match>
+      </Switch>
+    </Dialog>
   )
 }

@@ -1,6 +1,8 @@
 import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
+import { Button } from "@/ui/button.tsx"
+import { PageHeader } from "@/ui/page-header.tsx"
 import type { SetupStatusBeforeReady } from "../api/connect-to-daemon.ts"
 
 const HOME_FOLDER_CONTENTS = [
@@ -34,10 +36,7 @@ function SetupPage(props: { title: string; lead: string; children?: JSX.Element 
   return (
     <main class="mx-auto flex max-w-140 flex-col gap-8 px-8 pt-24 pb-16">
       <AgentOsMark />
-      <div class="flex flex-col gap-2">
-        <h1 class="text-3xl font-semibold tracking-tight">{props.title}</h1>
-        <p class="text-base text-zinc-600">{props.lead}</p>
-      </div>
+      <PageHeader title={props.title} lead={props.lead} />
       {props.children}
     </main>
   )
@@ -65,13 +64,9 @@ export function SetupConsentPage(props: { home: string; onAccept: () => void }) 
         </span>
       </div>
       <div>
-        <button
-          type="button"
-          class="h-8 rounded-lg bg-zinc-900 px-3 text-sm font-medium whitespace-nowrap text-white"
-          onClick={() => props.onAccept()}
-        >
+        <Button variant="primary" onClick={() => props.onAccept()}>
           Make the folder
-        </button>
+        </Button>
       </div>
     </SetupPage>
   )
@@ -106,13 +101,9 @@ export function HomeNotOursPage(props: {
         </span>
       </div>
       <div>
-        <button
-          type="button"
-          class="h-8 rounded-lg bg-zinc-900 px-3 text-sm font-medium whitespace-nowrap text-white"
-          onClick={() => props.onAccept()}
-        >
+        <Button variant="primary" onClick={() => props.onAccept()}>
           Use this folder
-        </button>
+        </Button>
       </div>
     </SetupPage>
   )
