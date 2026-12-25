@@ -5,6 +5,7 @@ import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
+import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
 import {
   everySchedulerIsPaused,
   groupTasks,
@@ -16,30 +17,7 @@ import {
   taskNote,
   workingAgentsText,
 } from "../utils/task-groups.ts"
-
-const GROUP_LABEL: Record<TaskGroupName, string> = {
-  WaitingForYou: "WAITING FOR YOU",
-  Running: "RUNNING",
-  InReview: "IN REVIEW",
-  Planned: "PLANNED",
-  Merged: "MERGED",
-}
-
-const GROUP_PILL_CLASS: Record<TaskGroupName, string> = {
-  WaitingForYou: "bg-orange-50 text-orange-700",
-  Running: "bg-green-50 text-green-700",
-  InReview: "bg-blue-50 text-blue-700",
-  Planned: "bg-zinc-100 text-zinc-600",
-  Merged: "bg-violet-50 text-violet-700",
-}
-
-const GROUP_DOT_CLASS: Record<TaskGroupName, string> = {
-  WaitingForYou: "bg-amber-500",
-  Running: "bg-green-500",
-  InReview: "bg-blue-500",
-  Planned: "bg-zinc-300",
-  Merged: "bg-violet-500",
-}
+import { taskGraphPath } from "../utils/task-paths.ts"
 
 const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_200px_120px]"
 
@@ -66,8 +44,8 @@ function PauseAllButton(props: {
         disabled={busy() || props.schedulers.length === 0}
         onClick={() =>
           everySchedulerIsPaused(props.schedulers)
-            ? pausing.resumeAll(projects())
-            : pausing.pauseAll(projects())
+            ? pausing.resumeProjects(projects())
+            : pausing.pauseProjects(projects())
         }
       >
         {everySchedulerIsPaused(props.schedulers) ? "Resume all" : "Pause all"}
@@ -78,7 +56,10 @@ function PauseAllButton(props: {
 
 function TaskTableRow(props: { row: TaskRow; dotClass: string }) {
   return (
-    <div class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3`}>
+    <a
+      href={taskGraphPath(props.row.project.id, props.row.task.requirementId, props.row.task.id)}
+      class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50`}
+    >
       <span aria-hidden="true" class={`size-2 rounded-full ${props.dotClass}`} />
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
@@ -89,7 +70,7 @@ function TaskTableRow(props: { row: TaskRow; dotClass: string }) {
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}
       </span>
-    </div>
+    </a>
   )
 }
 
@@ -97,7 +78,7 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
   const count = () =>
     `${props.group.rows.length} ${props.group.rows.length === 1 ? "task" : "tasks"}`
   return (
-    <section class="flex flex-col" aria-label={GROUP_LABEL[props.group.name]}>
+    <section class="flex flex-col" aria-label={TASK_GROUP_LOOK[props.group.name].label}>
       <button
         type="button"
         class="flex items-center gap-2 py-2 text-left"
@@ -119,9 +100,9 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
           <path d="M19 9L12 15L5 9" />
         </svg>
         <span
-          class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${GROUP_PILL_CLASS[props.group.name]}`}
+          class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${TASK_GROUP_LOOK[props.group.name].pillClass}`}
         >
-          {GROUP_LABEL[props.group.name]}
+          {TASK_GROUP_LOOK[props.group.name].label}
         </span>
         <span class="text-xs text-zinc-500">· {count()}</span>
       </button>
@@ -133,7 +114,9 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
           <span>Project</span>
         </div>
         <For each={props.group.rows} keyed={(row) => row.task.id}>
-          {(row) => <TaskTableRow row={row()} dotClass={GROUP_DOT_CLASS[props.group.name]} />}
+          {(row) => (
+            <TaskTableRow row={row()} dotClass={TASK_GROUP_LOOK[props.group.name].dotClass} />
+          )}
         </For>
       </Show>
     </section>

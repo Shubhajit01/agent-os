@@ -283,6 +283,25 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("a task row opens its requirement's graph with the task's detail", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Tasks" })
+      .click()
+    await page.getByRole("link", { name: /Add the login form/ }).click()
+    await page.getByRole("heading", { name: "Log in by email" }).waitFor()
+    await page.getByRole("link", { name: /Add the login API/ }).waitFor()
+    const detail = page.getByRole("complementary", { name: "Task" })
+    await detail.getByRole("heading", { name: "Add the login form" }).waitFor()
+    await detail.getByText("It waits for Add the login API to merge.").waitFor()
+    await detail.getByText("No agent worked on this task yet.").waitFor()
+    await page.getByRole("link", { name: /Add the login API/ }).click()
+    await detail.getByRole("heading", { name: "Add the login API" }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()

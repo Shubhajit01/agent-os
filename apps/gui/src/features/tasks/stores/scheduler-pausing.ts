@@ -13,11 +13,11 @@ export type SchedulerPausingState =
 export interface SchedulerPausing {
   readonly pausingState: Accessor<SchedulerPausingState>
   /** `scheduler.pause` for each project: a safety stop. Attempts in flight stop. */
-  readonly pauseAll: (projects: ReadonlyArray<ProjectId>) => void
-  readonly resumeAll: (projects: ReadonlyArray<ProjectId>) => void
+  readonly pauseProjects: (projects: ReadonlyArray<ProjectId>) => void
+  readonly resumeProjects: (projects: ReadonlyArray<ProjectId>) => void
 }
 
-/** "Pause all" and "Resume all" on the Tasks page. The new status comes through `daemon.watch`. */
+/** "Pause all" and "Resume all" on the Tasks page, "Pause" and "Resume" on a graph. The new status comes through `daemon.watch`. */
 export function createSchedulerPausing(): SchedulerPausing {
   const daemon = useDaemonClient()
   const [pausingState, setPausingState] = createSignal<SchedulerPausingState>({ _tag: "Idle" })
@@ -38,7 +38,8 @@ export function createSchedulerPausing(): SchedulerPausing {
 
   return {
     pausingState,
-    pauseAll: (projects) => askEachProject(projects, "scheduler.pause", { _tag: "Pausing" }),
-    resumeAll: (projects) => askEachProject(projects, "scheduler.resume", { _tag: "Resuming" }),
+    pauseProjects: (projects) => askEachProject(projects, "scheduler.pause", { _tag: "Pausing" }),
+    resumeProjects: (projects) =>
+      askEachProject(projects, "scheduler.resume", { _tag: "Resuming" }),
   }
 }

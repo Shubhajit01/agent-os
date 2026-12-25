@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 import type { Discussion, Requirement, RequirementStatus, Task, TaskStatus } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import fc from "fast-check"
+import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
 import {
-  currentTasksOfRequirement,
   greetingForHour,
   groupRequirements,
   homeSummary,

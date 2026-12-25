@@ -1,0 +1,67 @@
+import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
+import { Loading, Show } from "solid-js"
+import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
+import { createSchedulerPausing } from "../stores/scheduler-pausing.ts"
+import { mergedCountText } from "../utils/task-detail.ts"
+import { taskGraphPath } from "../utils/task-paths.ts"
+import { TaskDetailAside } from "./task-detail-aside.tsx"
+import { TaskGraphCanvas } from "./task-graph-canvas.tsx"
+
+/** One requirement's tasks as a graph, with the chosen task's detail on the right. */
+export function RequirementTaskGraphView(props: {
+  project: ProjectId
+  requirement: RequirementId
+  chosenTask: TaskId | undefined
+}) {
+  const graph = createRequirementTaskGraph(props.project, props.requirement)
+  const pausing = createSchedulerPausing()
+  const chosenRow = () => graph().rows.find((row) => row.task.id === props.chosenTask)
+  const requirementTasks = () => graph().rows.map((row) => row.task)
+  return (
+    <Loading fallback={<p class="p-8 text-zinc-500">Loading</p>}>
+      <header class="flex min-h-16 flex-wrap items-center gap-3 border-b border-line px-8">
+        <a href="/tasks" class="text-sm text-zinc-500">
+          Tasks
+        </a>
+        <span aria-hidden="true" class="text-zinc-400">
+          ›
+        </span>
+        <ProjectIcon appearance={graph().project.appearance} />
+        <h1 class="text-sm font-medium">{graph().requirement.text}</h1>
+        <span class="grow" />
+        <span class="text-sm text-zinc-600">{mergedCountText(requirementTasks())}</span>
+        <button
+          type="button"
+          class="flex h-8 items-center rounded-2xl border border-zinc-200 px-3 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50"
+          disabled={
+            pausing.pausingState()._tag === "Pausing" || pausing.pausingState()._tag === "Resuming"
+          }
+          onClick={() =>
+            graph().scheduler.status.paused
+              ? pausing.resumeProjects([props.project])
+              : pausing.pauseProjects([props.project])
+          }
+        >
+          {graph().scheduler.status.paused ? "Resume project" : "Pause project"}
+        </button>
+      </header>
+      <div class="flex min-h-0 grow">
+        <TaskGraphCanvas
+          rows={graph().rows}
+          chosenTask={props.chosenTask}
+          hrefOfTask={(task) => taskGraphPath(props.project, props.requirement, task)}
+        />
+        <Show when={chosenRow()}>
+          {(row) => (
+            <TaskDetailAside
+              project={props.project}
+              row={row()}
+              requirementTasks={requirementTasks()}
+            />
+          )}
+        </Show>
+      </div>
+    </Loading>
+  )
+}
