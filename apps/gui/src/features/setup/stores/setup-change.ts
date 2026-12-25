@@ -1,6 +1,6 @@
 import type { AgentName } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
-import { Effect } from "effect"
+import { Cause, Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
@@ -30,13 +30,13 @@ export function createSetupChange(): SetupChange {
     if (changeState()._tag === "Saving") return
     setChangeState({ _tag: "Saving" })
     void askDaemon(
-      Effect.match(request, {
+      Effect.matchCause(request, {
         onSuccess: () => {
           setChangeState({ _tag: "WaitingForTheUser" })
           setSavedChangeCount((count) => count + 1)
         },
-        onFailure: (error) =>
-          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(error) }),
+        onFailure: (cause) =>
+          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(Cause.squash(cause)) }),
       }),
     )
   }

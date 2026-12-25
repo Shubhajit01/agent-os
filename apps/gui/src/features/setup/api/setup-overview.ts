@@ -4,6 +4,7 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { forgeStatusOrNone } from "@/lib/forge-status.ts"
 
 /** What the Setup page shows. `forge` is `undefined` when no forge is connected. */
 export interface SetupOverview {
@@ -18,12 +19,7 @@ const loadSetupOverview = (daemon: DaemonClient) =>
     {
       daemon: daemon["daemon.status"](),
       tools: daemon["daemon.doctor"](),
-      forge: daemon["forge.status"]().pipe(
-        Effect.catchIf(
-          (error) => error._tag === "ApiError" && error.code === "ForgeNotConnected",
-          () => Effect.succeed(undefined),
-        ),
-      ),
+      forge: forgeStatusOrNone(daemon),
       agents: daemon["agent.list"](),
     },
     { concurrency: "unbounded" },

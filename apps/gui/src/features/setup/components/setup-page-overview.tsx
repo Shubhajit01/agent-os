@@ -97,6 +97,11 @@ const FORGE_KIND_CHOICES: ReadonlyArray<{ kind: ForgeKind; title: string; detail
   },
 ]
 
+const forgeButtonLabel = (kind: ForgeKind, saving: boolean) => {
+  if (kind === "Managed") return saving ? "Starting" : "Start the forge"
+  return saving ? "Connecting" : "Connect"
+}
+
 function ForgeStepForm(props: { change: SetupChange }) {
   const choice = createForgeChoice()
   const saving = () => props.change.changeState()._tag === "Saving"
@@ -131,6 +136,11 @@ function ForgeStepForm(props: { change: SetupChange }) {
             value={choice.address()}
             onInput={(event) => choice.setAddress(event.currentTarget.value)}
           />
+          <Show when={choice.addressIsInvalid()}>
+            <span class="text-xs text-red-700" role="alert">
+              Write the address as https://host or https://host/path, with no slash at the end.
+            </span>
+          </Show>
           <input
             aria-label="Gitea token"
             type="password"
@@ -152,7 +162,7 @@ function ForgeStepForm(props: { change: SetupChange }) {
             if (target !== undefined) props.change.connectForge(target)
           }}
         >
-          {saving() ? "Starting" : choice.kind() === "Managed" ? "Start the forge" : "Connect"}
+          {forgeButtonLabel(choice.kind(), saving())}
         </button>
         <Show when={choice.kind() === "Managed"}>
           <span class="text-xs text-zinc-500">Takes about a minute the first time.</span>
@@ -189,10 +199,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         title="Tools"
         detail={toolsInWords(props.overview.tools)}
       >
-        <p class="text-sm text-zinc-600">
-          Install the missing tools, then run <code class="font-mono">agent-os doctor</code> or
-          reload this page.
-        </p>
+        <p class="text-sm text-zinc-600">Install the missing tools, then reload this page.</p>
       </SetupStep>
       <SetupStep
         number={3}
