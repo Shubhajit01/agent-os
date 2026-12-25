@@ -5,7 +5,7 @@ set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
-ignore="--path-ignore-patterns=apps/cli/src/Cli*.test.ts --path-ignore-patterns=**/GiteaLocalForgeContainer.test.ts"
+ignore="--path-ignore-patterns=apps/cli/src/Cli*.test.ts --path-ignore-patterns=**/GiteaLocalForgeContainer.test.ts --path-ignore-patterns=apps/gui/e2e/**"
 
 # job <name> <command...>: starts the command in the background, output in $logs/<name>.
 jobs_started=""
@@ -24,7 +24,8 @@ job "test-cli-setup" bun test apps/cli/src/CliSetup.test.ts
 job "test-cli-projects" bun test apps/cli/src/CliProjects.test.ts
 job "test-cli-agents" bun test apps/cli/src/CliRefine.test.ts apps/cli/src/CliAgents.test.ts
 job "test-forge-docker" bun test packages/daemon/src/forge/live/GiteaLocalForgeContainer.test.ts
-# shellcheck disable=SC2086 # $ignore is two flags
+job "test-gui-browser" bun test apps/gui/e2e
+# shellcheck disable=SC2086 # $ignore is three flags
 job "test-unit-1" bun test --shard=1/2 $ignore
 # shellcheck disable=SC2086
 job "test-unit-2" bun test --shard=2/2 $ignore

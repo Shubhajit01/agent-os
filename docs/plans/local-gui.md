@@ -137,8 +137,7 @@ Each PR that changes a flow updates docs/handbook.md in the same PR.
 
 ## Open points
 
-- Vite with `vite-plugin-solid` for Solid 2 is on the `next` tag (3.0.0-next). Check in PR 4; if it
-  is not ready, build with `Bun.build` and `babel-preset-solid`.
+- Vite with `vite-plugin-solid` for Solid 2: done in PR 4 with `@solidjs/vite-plugin` 3.0.1.
 - `@ui-sdk/solid` is beta (0.1.0-beta.26). Pin an exact version.
 - Names picked in the interfaces PR: `daemon.watch` (it also carries scheduler events, so it is
   not only about one project), `requirement.chatTurn`, `project.setAppearance`.
