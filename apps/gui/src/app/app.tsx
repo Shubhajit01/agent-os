@@ -1,4 +1,4 @@
-import { ConnectionGate } from "../features/connection/components/connection-gate.tsx"
+import { ConnectionGate } from "@/features/connection/components/connection-gate.tsx"
 import { AppLayout } from "./layout/app-layout.tsx"
 import { Router } from "./router.tsx"
 

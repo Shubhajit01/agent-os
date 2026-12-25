@@ -1,5 +1,5 @@
 import { Match, type ParentProps, Switch } from "solid-js"
-import { DaemonClientContext } from "../../../lib/daemon-client.ts"
+import { DaemonClientContext } from "@/lib/daemon-client.ts"
 import { thisBrowserPage } from "../api/this-browser-page.ts"
 import { createConnectionStore } from "../stores/connection-store.ts"
 import { ConnectionLostPage, SignInNeededPage } from "./sign-in-pages.tsx"

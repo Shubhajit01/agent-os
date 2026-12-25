@@ -1,8 +1,8 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading } from "solid-js"
-import { ProjectIconDrawing } from "../../../components/icons/icon-drawings.tsx"
+import { ProjectIconDrawing } from "@/components/icons/icon-drawings.tsx"
 import { createProjectList } from "../api/project-list.ts"
-import { projectColorClass } from "./project-color.ts"
+import { projectColorClass } from "../utils/project-color-class.ts"
 
 function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
   return (

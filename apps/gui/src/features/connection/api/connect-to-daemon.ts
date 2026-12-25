@@ -2,7 +2,7 @@ import { DaemonGuiServedRpcs } from "@agent-os/protocol"
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
-import type { DaemonClient } from "../../../lib/daemon-client.ts"
+import type { DaemonClient } from "@/lib/daemon-client.ts"
 import { readSignInCodeFromFragment, rpcWebSocketAddress } from "./sign-in-address.ts"
 
 /** Where the page is in connecting to the daemon. */

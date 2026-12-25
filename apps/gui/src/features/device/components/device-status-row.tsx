@@ -1,5 +1,5 @@
 import { Loading } from "solid-js"
-import { SolarIcon } from "../../../components/icons/icon-drawings.tsx"
+import { SolarIcon } from "@/components/icons/icon-drawings.tsx"
 import { createDaemonStatus } from "../api/daemon-status.ts"
 
 /** One line at the bottom of the sidebar: this device's name and a dot for the daemon. */

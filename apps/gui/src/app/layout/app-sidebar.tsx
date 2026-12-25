@@ -1,8 +1,8 @@
 import { For } from "solid-js"
-import type { SolarIconName } from "../../assets/icons/solar-icons.ts"
-import { SolarIcon } from "../../components/icons/icon-drawings.tsx"
-import { DeviceStatusRow } from "../../features/device/components/device-status-row.tsx"
-import { SidebarProjectList } from "../../features/projects/components/sidebar-project-list.tsx"
+import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
+import { SolarIcon } from "@/components/icons/icon-drawings.tsx"
+import { DeviceStatusRow } from "@/features/device/components/device-status-row.tsx"
+import { SidebarProjectList } from "@/features/projects/components/sidebar-project-list.tsx"
 
 const MAIN_PAGES: ReadonlyArray<{ path: string; label: string; icon: SolarIconName }> = [
   { path: "/", label: "Home", icon: "home" },

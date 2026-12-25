@@ -20,18 +20,19 @@ adapted to Solid. Code flows one way: shared code, then features, then `app/`.
 | Folder                | Holds                                                               |
 | --------------------- | ------------------------------------------------------------------- |
 | `app/`                | The app: `app.tsx`, `router.tsx`, `layout/` (sidebar), `routes/`    |
-| `features/<feature>/` | One feature: `api/`, `components/`, `stores/`, and more when needed |
+| `features/<feature>/` | One feature: `api/`, `components/`, `stores/`, `utils/` when needed |
 | `components/`         | Shared components (icons)                                           |
 | `lib/`                | Shared code set up for the app (`daemon-client.ts`)                 |
 | `assets/`             | Static data (Solar icon drawings)                                   |
 | `styles/`             | `app.css`: Tailwind and the theme                                   |
 | `../e2e/`             | Playwright tests: build the app, start a daemon, open Chromium      |
 
-Rules (Biome checks the first three):
+Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 
 - File and folder names are kebab-case: `sidebar-project-list.tsx`.
 - A feature never imports another feature. `app/` puts features together.
 - Shared code (`components/`, `lib/`, `assets/`) never imports a feature or `app/`.
+- An import is `./x`, `../x` inside the same folder or feature, or `@/...` (the `src` folder).
 - No barrel `index.ts` files: import the file itself.
 - A component does not call `createSignal` or reach the daemon itself. It uses a named function
   that owns the signal and says what it holds, such as `createConnectionStore` (in `stores/`) or

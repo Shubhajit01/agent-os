@@ -115,6 +115,30 @@ const files: Record<string, string> = {
     'import { join } from "node:path"',
     "export const x = [Effect.runSync(Effect.void), join]",
   ].join("\n"),
+  "apps/gui/src/features/alpha/api/near-imports.ts": [
+    'import { a } from "./a.ts"',
+    'import { b } from "../components/b.tsx"',
+    'import { c } from "@/features/alpha/stores/c.ts"',
+    'import { d } from "@/lib/d.ts"',
+    'import { e } from "@/components/e.tsx"',
+    "export const ok = [a, b, c, d, e]",
+  ].join("\n"),
+  "apps/gui/src/features/alpha/api/far-imports.ts": [
+    'import { a } from "@/features/beta/api/a.ts"',
+    'import { b } from "@/app/b.tsx"',
+    'import { c } from "../../beta/api/c.ts"',
+    "export const bad = [a, b, c]",
+  ].join("\n"),
+  "apps/gui/src/features/alpha/feature-root-file.ts": [
+    'import { a } from "../beta/a.ts"',
+    "export const bad = a",
+  ].join("\n"),
+  "apps/gui/src/lib/shared-imports.ts": [
+    'import { a } from "@/features/alpha/api/a.ts"',
+    'import { b } from "@/app/b.tsx"',
+    "export const bad = [a, b]",
+  ].join("\n"),
+  "apps/gui/src/lib/CamelCaseName.ts": "export const badName = 1",
 }
 
 interface Diagnostic {
@@ -181,6 +205,23 @@ describe("lint rules", () => {
     expect(rulesIn("thing/Deep.ts")).toEqual(["plugin", "plugin"])
     expect(rulesIn("DeepLive.ts")).toEqual(["plugin"])
     expect(rulesIn("thing/index.ts")).toEqual([])
+  })
+
+  test("gui: near imports are relative or @/ in the same feature or shared code", () => {
+    expect(rulesIn("near-imports.ts")).toEqual([])
+  })
+
+  test("gui: no other feature, no app/ from a feature, no import more than one folder up", () => {
+    expect(rulesIn("far-imports.ts")).toEqual(["plugin", "plugin", "plugin"])
+    expect(rulesIn("feature-root-file.ts")).toEqual(["plugin"])
+  })
+
+  test("gui: shared code imports no feature and no app/", () => {
+    expect(rulesIn("shared-imports.ts")).toEqual(["plugin", "plugin"])
+  })
+
+  test("gui: file names are kebab-case", () => {
+    expect(rulesIn("CamelCaseName.ts")).toEqual(["lint/style/useFilenamingConvention"])
   })
 
   test("src: no Bun or process globals", () => {
