@@ -1,5 +1,6 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { useLocation, useNavigate } from "@solidjs/router"
+import { WaitingToolCallsSection } from "@/features/permissions/components/waiting-tool-calls-section.tsx"
 import { HomeOverview } from "@/features/requirements/components/home-overview.tsx"
 import { NewRequirementComposerBox } from "@/features/requirements/components/new-requirement-composer-box.tsx"
 
@@ -27,7 +28,7 @@ export function HomePage() {
     })
   return (
     <main class="mx-auto flex w-full max-w-215 grow flex-col gap-14 px-8 pt-20 pb-8">
-      <HomeOverview />
+      <HomeOverview toolCallsThatWait={<WaitingToolCallsSection />} />
       <NewRequirementComposerBox
         openNewRequirement={openNewRequirement}
         focusAtStart={location.state?.focusNewRequirementBox === true}

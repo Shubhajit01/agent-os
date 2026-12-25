@@ -21,7 +21,8 @@ import type { StateError } from "../state/index.ts"
  *
  * Waiting requests live in daemon memory: an attempt that stops (also at a restart) ends its
  * requests, since no agent waits for them any more. Rules and levels are rows in the state
- * database. Each change of the waiting requests publishes `PermissionRequestsChanged`.
+ * database. Each change of the waiting requests publishes `PermissionRequestsChanged`; each
+ * change of the rules or the level publishes `PermissionSettingsChanged`.
  */
 export class Permissions extends Context.Service<
   Permissions,

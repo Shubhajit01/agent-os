@@ -178,6 +178,34 @@ describe("PermissionsSqlite", () => {
     expect(result.waiting).toEqual([])
   })
 
+  test("a watching GUI hears when a rule is saved or revoked and when the level changes", async () => {
+    const events = await run(
+      Effect.gen(function* () {
+        const permissions = yield* Permissions
+        const seen: Array<DaemonEvent> = []
+        const watching = yield* Stream.runForEach((yield* DaemonEvents).subscribe, (event) =>
+          Effect.sync(() => void seen.push(event)),
+        ).pipe(Effect.forkChild)
+        yield* Effect.yieldNow
+        const asking = yield* Effect.forkChild((yield* openAttempt(T(1))).answer(npm))
+        const [id] = yield* waitingRequestIds(1)
+        yield* permissions.answer(id as PermissionRequestId, "AllowAlways")
+        yield* Fiber.join(asking)
+        const [rule] = (yield* permissions.overview(P)).rules
+        yield* permissions.revoke(rule?.id as PermissionRuleId)
+        yield* permissions.setAutonomy(P, "Careful")
+        yield* Effect.sleep("5 millis")
+        yield* Fiber.interrupt(watching)
+        return seen.filter((event) => event._tag === "PermissionSettingsChanged")
+      }),
+    )
+    expect(events).toEqual([
+      { _tag: "PermissionSettingsChanged", project: P },
+      { _tag: "PermissionSettingsChanged", project: P },
+      { _tag: "PermissionSettingsChanged", project: P },
+    ])
+  })
+
   test("a watching GUI hears when a request starts to wait and when it is answered", async () => {
     const events = await run(
       Effect.gen(function* () {

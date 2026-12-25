@@ -1,6 +1,7 @@
 import { createRouter } from "@solidjs/router"
 import { ComingSoonPage } from "./routes/coming-soon-page.tsx"
 import { HomePage } from "./routes/home-page.tsx"
+import { PermissionsPage } from "./routes/permissions-page.tsx"
 import { RequirementPanelPage } from "./routes/requirement-panel-page.tsx"
 import { RequirementsPage } from "./routes/requirements-page.tsx"
 import { TaskGraphPage } from "./routes/task-graph-page.tsx"
@@ -16,7 +17,7 @@ export const Router = createRouter({
     { path: "/requirements/:project/:requirement", component: RequirementPanelPage },
     { path: "/tasks", component: TasksPage },
     { path: "/tasks/:project/:requirement/:task?", component: TaskGraphPage },
-    { path: "/permissions", component: comingSoon("Permissions") },
+    { path: "/permissions", component: PermissionsPage },
     { path: "/activity", component: comingSoon("Activity") },
     { path: "/settings", component: comingSoon("Settings") },
   ],

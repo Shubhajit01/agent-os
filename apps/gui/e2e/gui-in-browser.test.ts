@@ -308,6 +308,33 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Permissions shows the project's level and changes it", async () => {
+    await callOverUnixSocket((client) =>
+      client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
+    )
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Permissions" })
+      .click()
+    await page.getByRole("heading", { name: "What agents may do" }).waitFor()
+    await page.getByRole("tab", { name: "shop-api" }).waitFor()
+    const careful = page.getByRole("radio", { name: /Careful/ })
+    const handsOff = page.getByRole("radio", { name: /Hands-off/ })
+    expect(await careful.isChecked()).toBe(true)
+    await page.getByText("Hands-off", { exact: true }).click()
+    await page.waitForFunction(
+      () =>
+        (document.querySelectorAll('input[name="autonomy-level"]')[2] as HTMLInputElement)
+          ?.checked === true,
+    )
+    expect(await handsOff.isChecked()).toBe(true)
+    await page.getByText("No rules yet.", { exact: false }).waitFor()
+    await page.getByText("Chat and planning are read-only.").waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()

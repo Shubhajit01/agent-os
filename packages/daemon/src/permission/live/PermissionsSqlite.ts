@@ -139,6 +139,9 @@ export const PermissionsSqlite = Layer.effect(
     const announceRequestsChanged = (project: ProjectId) =>
       daemonEvents.publish({ _tag: "PermissionRequestsChanged", project })
 
+    const announceSettingsChanged = (project: ProjectId) =>
+      daemonEvents.publish({ _tag: "PermissionSettingsChanged", project })
+
     /** Takes the matching requests out of the waiting list, and gives them. */
     const takeWaitingRequests = (predicate: (waiting: WaitingRequest) => boolean) =>
       Ref.modify(waitingRequests, (all) => [
@@ -237,6 +240,7 @@ export const PermissionsSqlite = Layer.effect(
           scope: rule.scope,
           givenAt: yield* DateTime.now,
         }).pipe(Effect.mapError(stateError))
+        yield* announceSettingsChanged(request.project)
       })
 
     const answer: Permissions["Service"]["answer"] = (requestId, answerOfUser) =>
@@ -253,11 +257,13 @@ export const PermissionsSqlite = Layer.effect(
 
     const revoke: Permissions["Service"]["revoke"] = (rule) =>
       Effect.gen(function* () {
-        const deleted =
-          yield* sql`DELETE FROM permission_rules WHERE id = ${rule} RETURNING id`.pipe(
-            Effect.mapError(stateError),
-          )
-        if (deleted.length === 0) return yield* new PermissionRuleNotFound({ rule })
+        const [deleted] = yield* sql<{
+          project: ProjectId
+        }>`DELETE FROM permission_rules WHERE id = ${rule} RETURNING project`.pipe(
+          Effect.mapError(stateError),
+        )
+        if (deleted === undefined) return yield* new PermissionRuleNotFound({ rule })
+        yield* announceSettingsChanged(deleted.project)
       })
 
     const autonomyOf: Permissions["Service"]["autonomyOf"] = (project) =>
@@ -266,6 +272,7 @@ export const PermissionsSqlite = Layer.effect(
     const setAutonomy: Permissions["Service"]["setAutonomy"] = (project, autonomy) =>
       ensureProjectExists(project).pipe(
         Effect.andThen(upsertAutonomy({ project, autonomy }).pipe(Effect.mapError(stateError))),
+        Effect.andThen(announceSettingsChanged(project)),
       )
 
     return Permissions.of({ answererForAttempt, overview, answer, revoke, autonomyOf, setAutonomy })
