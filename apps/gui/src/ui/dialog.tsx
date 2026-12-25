@@ -31,12 +31,15 @@ export function Dialog(
   props: VariantProps<typeof dialogLook> & {
     open: boolean
     onClose: () => void
+    /** `false` for a dialog with input that a press outside must not lose. */
+    closeOnOutsidePress?: boolean
     children: JSX.Element
   },
 ) {
   return (
     <UnstyledDialog
       open={props.open}
+      closeOnOutsidePress={props.closeOnOutsidePress ?? true}
       onOpenChange={(open) => {
         if (!open) props.onClose()
       }}

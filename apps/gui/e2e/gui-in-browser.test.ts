@@ -368,9 +368,13 @@ describe("the GUI in a browser", () => {
     await computer.getByText("Daemon", { exact: true }).waitFor()
     await page.getByRole("region", { name: "Coding agents" }).getByText("fake").waitFor()
     const running = page.getByRole("region", { name: "Running tasks" })
-    await running.getByText("2", { exact: true }).waitFor()
+    const agentsAtOnce = running.getByRole("textbox", { name: "Agents at once" })
+    expect(await agentsAtOnce.inputValue()).toBe("2")
     await running.getByRole("button", { name: "More" }).click()
-    await running.getByText("3", { exact: true }).waitFor()
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLInputElement>('[aria-label="Agents at once"]')?.value === "3",
+    )
     const desktopAlerts = running.getByRole("switch", { name: "Desktop alerts" })
     expect(await desktopAlerts.getAttribute("aria-checked")).toBe("false")
     await desktopAlerts.click()
@@ -401,12 +405,21 @@ describe("the GUI in a browser", () => {
     await page.goto(await newSignInLink())
     await page.getByRole("button", { name: "Add a project" }).click()
     const dialog = page.getByRole("dialog", { name: "Which repo?" })
+    await page.keyboard.press("Escape")
+    await dialog.waitFor({ state: "detached" })
+    expect(
+      await page
+        .getByRole("button", { name: "Add a project" })
+        .evaluate((opener) => opener === document.activeElement),
+    ).toBe(true)
+    await page.getByRole("button", { name: "Add a project" }).click()
     await dialog.getByRole("button", { name: "code" }).click()
     await dialog.getByRole("button", { name: /shop-api/ }).click()
     const lookDialog = page.getByRole("dialog", { name: "How it looks in the sidebar" })
     expect(await lookDialog.getByLabel("Name").inputValue()).toBe("shop-api")
-    await lookDialog.getByRole("radio", { name: "blue" }).locator("..").click()
-    await lookDialog.getByRole("radio", { name: "rocket-2" }).locator("..").click()
+    await lookDialog.getByRole("radio", { name: "blue" }).click()
+    await lookDialog.getByRole("radio", { name: "rocket-2" }).click()
+    await page.mouse.click(5, 5)
     await lookDialog.getByRole("button", { name: "Add project" }).click()
     await lookDialog
       .getByRole("alert")
@@ -426,7 +439,7 @@ describe("the GUI in a browser", () => {
       .click()
     const projects = page.getByRole("region", { name: "Projects" })
     await projects.getByRole("button", { name: "Icon and color" }).click()
-    await projects.getByRole("radio", { name: "teal" }).locator("..").click()
+    await projects.getByRole("radio", { name: "teal" }).click()
     await projects.getByRole("button", { name: "Save look" }).click()
     await page
       .getByRole("region", { name: "Projects" })

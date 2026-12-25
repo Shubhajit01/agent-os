@@ -65,6 +65,16 @@ export function ButtonLink(
   )
 }
 
+/** One row of a list that the user presses to open or choose it. */
+export function RowButton(props: Omit<UnstyledButtonProps, "class">) {
+  return (
+    <UnstyledButton
+      {...props}
+      class="focus-ring flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-zinc-50"
+    />
+  )
+}
+
 export const iconButtonLook = cva(
   "focus-ring inline-flex shrink-0 items-center justify-center text-zinc-500 hover:bg-zinc-100 data-disabled:opacity-50",
   {
