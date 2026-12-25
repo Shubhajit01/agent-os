@@ -19,7 +19,7 @@ const ANSWER_BUTTONS: ReadonlyArray<{ readonly answer: PermissionAnswer; readonl
 
 function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
   const answer = createToolCallAnswer(props.waiting.request.id)
-  const sending = () => {
+  const answerButtonsOff = () => {
     const tag = answer.answerState()._tag
     return tag === "Sending" || tag === "Sent"
   }
@@ -45,7 +45,7 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
         <button
           type="button"
           class="h-8 rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white disabled:opacity-50"
-          disabled={sending()}
+          disabled={answerButtonsOff()}
           onClick={() => answer.sendAnswer("AllowOnce")}
         >
           Allow once
@@ -55,7 +55,7 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
             <button
               type="button"
               class="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50 disabled:opacity-50"
-              disabled={sending()}
+              disabled={answerButtonsOff()}
               onClick={() => answer.sendAnswer(button.answer)}
             >
               {button.label}
