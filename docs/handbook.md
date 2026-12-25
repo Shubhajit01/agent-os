@@ -108,7 +108,7 @@ process starts the full daemon, and the GUI tab keeps its session. A folder with
 marker stays as it is; the page tells you to run `agent-os setup`.
 
 **Code:** `commands/Setup.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
-`runDaemonUntilStopped` (`main/`).
+`serveDaemonWithSetupMode` (`main/`).
 
 ### Step 3. Start the daemon
 

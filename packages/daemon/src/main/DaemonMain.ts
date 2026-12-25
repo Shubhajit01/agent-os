@@ -183,7 +183,7 @@ const homeFolderIsReady = Effect.map(DeviceGuard, (guard) => guard.state).pipe(
  * ready. The GUI server and its sessions live for the whole process, so a GUI tab keeps its
  * session across the hand-over. Needs Home and the Bun services.
  */
-export const runDaemonUntilStopped = (options: { readonly setup: boolean }) =>
+export const serveDaemonWithSetupMode = (options: { readonly setup: boolean }) =>
   Effect.gen(function* () {
     if (options.setup && !(yield* homeFolderIsReady)) {
       yield* serveSetupDaemon
@@ -194,6 +194,6 @@ export const runDaemonUntilStopped = (options: { readonly setup: boolean }) =>
 
 /** `agent-os daemon run [--setup]`: Home from the environment, real platform. */
 export const runDaemon = (options: { readonly setup: boolean }) =>
-  runDaemonUntilStopped(options).pipe(
+  serveDaemonWithSetupMode(options).pipe(
     Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))),
   )

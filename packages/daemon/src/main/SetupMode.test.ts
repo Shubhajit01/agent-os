@@ -9,7 +9,7 @@ import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { HomeAt } from "../device/index.ts"
 import { socketAnswers } from "../lifecycle/index.ts"
-import { runDaemonUntilStopped } from "./DaemonMain.ts"
+import { serveDaemonWithSetupMode } from "./DaemonMain.ts"
 
 let parent: string
 let home: string
@@ -89,7 +89,7 @@ const signIn = async (signInLink: URL) => {
 
 const startDaemon = (setup: boolean) =>
   Effect.runFork(
-    runDaemonUntilStopped({ setup }).pipe(
+    serveDaemonWithSetupMode({ setup }).pipe(
       Effect.provide(
         Layer.mergeAll(
           HomeAt(home).pipe(Layer.provideMerge(BunServices.layer)),
