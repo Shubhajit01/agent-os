@@ -203,12 +203,44 @@
                       "!solid-js",
                       "!solid-js/**",
                       "!@solidjs/**",
-                      "!@ui-sdk/**",
+                      "!class-variance-authority",
                       "!geist/**",
                       "!node:*",
                       "!node:*/**"
                     ],
-                    "message": "The GUI uses Solid, the Solid router, ui-sdk, Effect and its own @/ files. Add a new library to this list in biome.json on purpose."
+                    "message": "The GUI uses Solid, the Solid router, Effect and its own @/ files. Add a new library to this list in biome.json on purpose."
+                  },
+                  {
+                    "group": ["@ui-sdk/**", "class-variance-authority"],
+                    "message": "ui-sdk and class-variance-authority are only for the design system: use a part from @/ui/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/gui/src/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!@ui-sdk/**",
+                      "!class-variance-authority",
+                      "!solid-js",
+                      "!@solidjs/web",
+                      "!@/assets/**",
+                      "!./**"
+                    ],
+                    "message": "The design system (ui/) knows nothing about Agent OS: it uses only ui-sdk, class-variance-authority, Solid, @/assets/ and its own files."
                   }
                 ]
               }

@@ -73,6 +73,8 @@ Details and the folder table: [apps/gui/README.md](apps/gui/README.md).
 - File and folder names are kebab-case (Biome checks file names, a test checks folder names).
 - Signals live in named functions that say what they hold (`createConnectionStore`,
   `createProjectList`); components do not handle raw signals or call the daemon themselves.
+- Buttons, tabs, inputs, dialogs and other basic parts come from the design system in `@/ui/`. Only
+  `ui/` uses UI SDK and `cva`, and `ui/` knows nothing about Agent OS. Lint checks both.
 - Styles are Tailwind classes. The theme keeps Tailwind's spacing and grid; it adds our fonts and
   colors, and has no font weight above 600.
 

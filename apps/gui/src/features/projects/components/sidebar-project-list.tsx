@@ -1,7 +1,7 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
-import { SolarIcon } from "@/components/icons/icon-drawings.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
 import { createAddProjectDialogOpening } from "../stores/add-project-dialog-opening.ts"
 import { AddProjectDialog } from "./add-project-dialog.tsx"

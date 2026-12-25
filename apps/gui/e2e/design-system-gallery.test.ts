@@ -1,0 +1,176 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { type Browser, chromium, type Page } from "playwright"
+
+const guiFolder = join(import.meta.dir, "..")
+let galleryFiles: string
+let galleryServer: Bun.Server<undefined>
+let browser: Browser
+let page: Page
+let browserProblems: Array<string>
+
+beforeAll(async () => {
+  galleryFiles = await mkdtemp(join(tmpdir(), "agent-os-gallery-"))
+  const build = Bun.spawnSync(
+    [
+      ...["bunx", "vite", "build", "gallery", "--config", "vite.config.ts"],
+      ...["--outDir", galleryFiles, "--emptyOutDir", "--logLevel", "error"],
+    ],
+    { cwd: guiFolder },
+  )
+  if (build.exitCode !== 0) throw new Error(build.stderr.toString())
+  galleryServer = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (request) => {
+      const { pathname } = new URL(request.url)
+      return new Response(Bun.file(join(galleryFiles, pathname === "/" ? "index.html" : pathname)))
+    },
+  })
+  browser = await chromium.launch()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+  await galleryServer?.stop(true)
+  await rm(galleryFiles, { recursive: true, force: true })
+})
+
+beforeEach(async () => {
+  await page?.close()
+  page = await browser.newPage()
+  browserProblems = []
+  page.on("console", (message) => {
+    if (["error", "warning"].includes(message.type())) browserProblems.push(message.text())
+  })
+  page.on("pageerror", (error) => browserProblems.push(error.message))
+  await page.goto(galleryServer.url.href)
+  await page.getByRole("heading", { name: "Agent OS design system" }).waitFor()
+})
+
+const part = (name: string) => page.getByRole("region", { name, exact: true })
+
+describe("the design system in a browser", () => {
+  test("the gallery shows every part with no error in the console", () => {
+    expect(browserProblems).toEqual([])
+  })
+
+  test("a button runs its action from the keyboard, and Tab skips a disabled one", async () => {
+    await part("Button").getByRole("button", { name: "Primary" }).focus()
+    await page.keyboard.press("Enter")
+    await part("Button").getByText("1", { exact: true }).waitFor()
+    await part("Button").getByRole("button", { name: "Large" }).focus()
+    await page.keyboard.press("Tab")
+    const link = part("Button").getByRole("link", { name: "Link" })
+    expect(await link.evaluate((element) => element === document.activeElement)).toBe(true)
+    expect(await link.getAttribute("href")).toBe("#next")
+  })
+
+  test("a field ties its label, description and error to the input", async () => {
+    await part("Field").getByLabel("Name").fill("notes")
+    const address = part("Field").getByLabel("Address")
+    expect(await address.getAttribute("aria-invalid")).toBe("true")
+    const errorId = (await address.getAttribute("aria-describedby")) ?? ""
+    expect(await page.locator(`[id="${errorId}"]`).textContent()).toContain("https://host")
+  })
+
+  test("Enter sends the message, Shift+Enter starts a new line", async () => {
+    const message = part("Composer").getByRole("textbox", { name: "Message", exact: true })
+    await message.fill("Log in")
+    await message.press("Shift+Enter")
+    expect(await message.inputValue()).toBe("Log in\n")
+    await part("Composer").getByText("nothing").waitFor()
+    await message.fill("Log in by email")
+    await message.press("Enter")
+    await part("Composer").locator("output", { hasText: "Log in by email" }).waitFor()
+  })
+
+  test("an empty message is not sent, not with Enter and not with the button", async () => {
+    const message = part("Composer").getByRole("textbox", { name: "Message", exact: true })
+    await message.fill("Log in")
+    await message.press("Enter")
+    await part("Composer").locator("output", { hasText: "Log in" }).waitFor()
+    await message.fill("   ")
+    await message.press("Enter")
+    expect(await part("Composer").locator("output").textContent()).toBe("Log in")
+    const sendButton = part("Composer").getByRole("button", { name: "Send" }).first()
+    expect(await sendButton.isDisabled()).toBe(true)
+  })
+
+  test("arrow keys move in a radio group, a segmented control and tabs", async () => {
+    const balanced = page.getByRole("radio", { name: /Balanced/ })
+    await page.getByRole("radio", { name: /Careful/ }).focus()
+    await page.keyboard.press("ArrowDown")
+    expect(await balanced.isChecked()).toBe(true)
+    await page.getByRole("radio", { name: "orange" }).focus()
+    await page.keyboard.press("ArrowRight")
+    expect(await page.getByRole("radio", { name: "blue" }).isChecked()).toBe(true)
+    await page.getByRole("radio", { name: "Agent OS, when checks pass" }).focus()
+    await page.keyboard.press("ArrowRight")
+    expect(await page.getByRole("radio", { name: "You, in the forge" }).isChecked()).toBe(true)
+    await page.getByRole("tab", { name: "All projects" }).focus()
+    await page.keyboard.press("ArrowRight")
+    await page.getByRole("tabpanel", { name: "shop-api" }).getByText("Rows of shop-api").waitFor()
+  })
+
+  test("a select opens, moves and picks from the keyboard", async () => {
+    await part("Select").getByRole("combobox", { name: "Project" }).focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("option", { name: "notes" }).waitFor()
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
+    await part("Select").getByRole("combobox").getByText("notes").waitFor()
+  })
+
+  test("the number stepper reports a number once it is ready, and never one below the minimum", async () => {
+    const stepper = part("Switch and number stepper")
+    const saved = async () =>
+      Number(await stepper.locator('output[aria-label="Saved agents at once"]').textContent())
+    await stepper.getByRole("button", { name: "More" }).click()
+    expect(await saved()).toBe(3)
+    const typed = stepper.getByRole("textbox", { name: "Agents at once" })
+    await typed.fill("5")
+    expect(await saved()).toBe(3)
+    await typed.press("Enter")
+    expect(await saved()).toBe(5)
+    await typed.fill("0")
+    await typed.press("Enter")
+    expect(await saved()).toBe(1)
+    expect(await typed.inputValue()).toBe("1")
+  })
+
+  test("a switch turns on with a click on its label, and off with Space", async () => {
+    const alerts = page.getByRole("switch", { name: "Desktop alerts" })
+    await page.getByText("Desktop alerts", { exact: true }).click()
+    expect(await alerts.isChecked()).toBe(true)
+    await alerts.press("Space")
+    expect(await alerts.isChecked()).toBe(false)
+  })
+
+  test("a dialog keeps the focus, closes with Escape and gives the focus back", async () => {
+    for (const size of ["dialog", "page dialog"]) {
+      const opener = page.getByRole("button", { name: `Open the ${size}`, exact: true })
+      await opener.click()
+      const dialog = page.getByRole("dialog")
+      await dialog.waitFor()
+      expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(
+        true,
+      )
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "detached" })
+      expect(await opener.evaluate((element) => element === document.activeElement)).toBe(true)
+    }
+  })
+
+  test("a group folds, and says so to a screen reader", async () => {
+    const name = page.getByRole("button", { name: /ON TRACK/ })
+    expect(await name.getAttribute("aria-expanded")).toBe("true")
+    await name.click()
+    await page.getByRole("region", { name: "ON TRACK" }).getByText("Log in by email").waitFor({
+      state: "detached",
+    })
+    expect(await name.getAttribute("aria-expanded")).toBe("false")
+  })
+})

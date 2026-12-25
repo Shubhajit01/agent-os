@@ -1,8 +1,8 @@
 import type { FolderEntry } from "@agent-os/domain"
 import { For, Loading, Match, Show, Switch } from "solid-js"
-import { SolarIcon } from "@/components/icons/icon-drawings.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createFolderListing, type FolderListingResult } from "../api/folder-listing.ts"
 import {
   type AddProjectStep,

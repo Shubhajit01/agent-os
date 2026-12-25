@@ -1,0 +1,349 @@
+import type { JSX } from "@solidjs/web"
+import { createSignal, For } from "solid-js"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button, ButtonLink, IconButton } from "@/ui/button.tsx"
+import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import {
+  Dialog,
+  DialogActions,
+  DialogCloseButton,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/dialog.tsx"
+import { EmptyState } from "@/ui/empty-state.tsx"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field.tsx"
+import { Input, InputGroup } from "@/ui/input.tsx"
+import { Label } from "@/ui/label.tsx"
+import { NumberStepper } from "@/ui/number-stepper.tsx"
+import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
+import { RadioGroup, RadioOption, RadioSwatch, RadioTile } from "@/ui/radio-group.tsx"
+import { SegmentedControl } from "@/ui/segmented-control.tsx"
+import { Select } from "@/ui/select.tsx"
+import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
+import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
+import { Switch } from "@/ui/switch.tsx"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
+
+const PILL_TONES: ReadonlyArray<StatusPillTone> = [
+  "orange",
+  "green",
+  "blue",
+  "violet",
+  "red",
+  "gray",
+]
+const DOT_TONES: ReadonlyArray<StatusDotTone> = [
+  "brand",
+  "amber",
+  "green",
+  "blue",
+  "violet",
+  "gray",
+]
+
+function Example(props: { part: string; children: JSX.Element }) {
+  return (
+    <section aria-label={props.part} class="flex flex-col gap-4 border-t border-line pt-6">
+      <SectionHeading>{props.part}</SectionHeading>
+      <div class="flex flex-wrap items-center gap-4">{props.children}</div>
+    </section>
+  )
+}
+
+function Buttons() {
+  const [pressCount, setPressCount] = createSignal(0)
+  return (
+    <Example part="Button">
+      <Button variant="primary" onClick={() => setPressCount((count) => count + 1)}>
+        Primary
+      </Button>
+      <Button>Outline</Button>
+      <Button variant="quiet">Quiet</Button>
+      <Button variant="danger">Danger</Button>
+      <Button variant="primary" size="large">
+        Large
+      </Button>
+      <Button variant="primary" disabled onClick={() => setPressCount((count) => count + 1)}>
+        Disabled
+      </Button>
+      <ButtonLink href="#next">Link</ButtonLink>
+      <IconButton label="Add">
+        <SolarIcon name="add" />
+      </IconButton>
+      <IconButton label="Add, small" size="small">
+        <SolarIcon name="add" size={16} />
+      </IconButton>
+      <output aria-label="Presses">{pressCount()}</output>
+    </Example>
+  )
+}
+
+function TextFields() {
+  return (
+    <Example part="Field">
+      <Field>
+        <FieldLabel>Name</FieldLabel>
+        <InputGroup>
+          <SolarIcon name="folder" />
+          <Input defaultValue="shop-api" />
+          <span class="font-mono text-xs text-zinc-500">~/code/shop-api</span>
+        </InputGroup>
+        <FieldDescription>Also the name of its repo on the forge.</FieldDescription>
+      </Field>
+      <Field invalid>
+        <FieldLabel>Address</FieldLabel>
+        <Input defaultValue="not an address" />
+        <FieldError>Write the address as https://host.</FieldError>
+      </Field>
+    </Example>
+  )
+}
+
+function MessageComposer() {
+  const [text, setText] = createSignal("")
+  const [sentText, setSentText] = createSignal("nothing")
+  const canSend = () => text().trim() !== ""
+  const send = () => setSentText(text())
+  return (
+    <Example part="Composer">
+      <Composer class="w-100" canSend={canSend()} onSend={send}>
+        <ComposerTextBox
+          label="Message"
+          placeholder="Say what you want built…"
+          value={text()}
+          onValueChange={setText}
+          enterSends
+        />
+        <ComposerActions>
+          <span class="text-xs text-zinc-500">Enter to send</span>
+          <ComposerSendButton />
+        </ComposerActions>
+      </Composer>
+      <Composer class="w-100" size="large" canSend={canSend()} onSend={send}>
+        <ComposerTextBox
+          label="Large message"
+          placeholder="Say what you want built…"
+          value={text()}
+          onValueChange={setText}
+        />
+        <ComposerActions>
+          <ComposerSendButton />
+        </ComposerActions>
+      </Composer>
+      <output aria-label="Sent">{sentText()}</output>
+    </Example>
+  )
+}
+
+function Choices() {
+  const [level, setLevel] = createSignal<"careful" | "balanced">("careful")
+  const [homeFolder, setHomeFolder] = createSignal<"default" | "other">("default")
+  const [color, setColor] = createSignal<"orange" | "blue">("orange")
+  const [icon, setIcon] = createSignal<"home" | "folder">("home")
+  const [whoMerges, setWhoMerges] = createSignal<"auto" | "manual">("auto")
+  const [project, setProject] = createSignal<"shop-api" | "notes">("shop-api")
+  return (
+    <>
+      <Example part="Radio group">
+        <RadioGroup label="Autonomy level" value={level()} onValueChange={setLevel}>
+          <RadioOption
+            value="careful"
+            title="Careful"
+            description="You approve the plan and each merge."
+            size="large"
+          />
+          <RadioOption
+            value="balanced"
+            title="Balanced"
+            note="default"
+            description="Locking is your approval."
+            size="large"
+          />
+        </RadioGroup>
+        <RadioGroup label="Home folder" value={homeFolder()} onValueChange={setHomeFolder}>
+          <RadioOption value="default" title="The usual place" description="~/.agent-os" />
+          <RadioOption value="other" title="Another folder" description="You pick it next." />
+        </RadioGroup>
+        <RadioGroup label="Color" value={color()} onValueChange={setColor} class="flex gap-3">
+          <RadioSwatch value="orange" label="orange" colorClass="bg-orange-500 ring-orange-500" />
+          <RadioSwatch value="blue" label="blue" colorClass="bg-blue-500 ring-blue-500" />
+        </RadioGroup>
+        <RadioGroup label="Icon" value={icon()} onValueChange={setIcon} class="flex gap-1">
+          <RadioTile value="home" label="home" class="w-12">
+            <SolarIcon name="home" />
+          </RadioTile>
+          <RadioTile value="folder" label="folder" class="w-12">
+            <SolarIcon name="folder" />
+          </RadioTile>
+        </RadioGroup>
+      </Example>
+      <Example part="Segmented control">
+        <SegmentedControl
+          label="Who merges"
+          items={[
+            { value: "auto", label: "Agent OS, when checks pass" },
+            { value: "manual", label: "You, in the forge" },
+          ]}
+          value={whoMerges()}
+          onValueChange={setWhoMerges}
+        />
+      </Example>
+      <Example part="Select">
+        <Select
+          label="Project"
+          items={[
+            { value: "shop-api", label: "shop-api" },
+            { value: "notes", label: "notes" },
+          ]}
+          value={project()}
+          onValueChange={setProject}
+        />
+      </Example>
+    </>
+  )
+}
+
+function SwitchAndStepper() {
+  const [alertsAreOn, setAlertsAreOn] = createSignal(false)
+  const [savedAgentsAtOnce, setSavedAgentsAtOnce] = createSignal(2)
+  return (
+    <Example part="Switch and number stepper">
+      <Label for="desktop-alerts">Desktop alerts</Label>
+      <Switch
+        id="desktop-alerts"
+        label="Desktop alerts"
+        checked={alertsAreOn()}
+        onCheckedChange={setAlertsAreOn}
+      />
+      <Switch label="Disabled" checked onCheckedChange={setAlertsAreOn} disabled />
+      <NumberStepper
+        label="Agents at once"
+        value={savedAgentsAtOnce()}
+        min={1}
+        onValueCommit={setSavedAgentsAtOnce}
+      />
+      <output aria-label="Saved agents at once">{savedAgentsAtOnce()}</output>
+    </Example>
+  )
+}
+
+function ProjectTabs() {
+  const [tab, setTab] = createSignal<string | null>("all")
+  return (
+    <Example part="Tabs">
+      <Tabs value={tab()} onValueChange={setTab}>
+        <TabsList aria-label="Project">
+          <TabsTab value="all">All projects</TabsTab>
+          <TabsTab value="shop-api">shop-api</TabsTab>
+        </TabsList>
+        <TabsPanel value={tab() ?? "all"}>Rows of {tab()}</TabsPanel>
+      </Tabs>
+    </Example>
+  )
+}
+
+function Dialogs() {
+  const [openDialog, setOpenDialog] = createSignal<"none" | "default" | "page">("none")
+  const close = () => setOpenDialog("none")
+  return (
+    <Example part="Dialog">
+      <Button onClick={() => setOpenDialog("default")}>Open the dialog</Button>
+      <Button onClick={() => setOpenDialog("page")}>Open the page dialog</Button>
+      <Dialog open={openDialog() === "default"} onClose={close}>
+        <DialogHeader overline="Tools" title="Install the Claude adapter?" />
+        <DialogDescription>
+          Agent OS runs one command on this computer. Nothing else changes.
+        </DialogDescription>
+        <DialogActions>
+          <Button variant="quiet" onClick={close}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={close}>
+            Install
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog open={openDialog() === "page"} onClose={close} size="page">
+        <header class="flex h-14 items-center gap-3 border-b border-line px-5">
+          <div class="min-w-0 grow">
+            <DialogTitle size="small">Log in by email</DialogTitle>
+          </div>
+          <DialogCloseButton />
+        </header>
+      </Dialog>
+    </Example>
+  )
+}
+
+function Groups() {
+  const [isOpen, setIsOpen] = createSignal(true)
+  return (
+    <Example part="Collapsible group">
+      <div class="w-full">
+        <CollapsibleGroup
+          name="ON TRACK"
+          tone="green"
+          count="· 1 requirement"
+          open={isOpen()}
+          onOpenChange={setIsOpen}
+        >
+          <p class="border-t border-zinc-100 px-3 py-4">Log in by email</p>
+        </CollapsibleGroup>
+      </div>
+    </Example>
+  )
+}
+
+function StatusAndFeedback() {
+  return (
+    <>
+      <Example part="Status">
+        <For each={PILL_TONES}>{(tone) => <StatusPill tone={tone}>{tone}</StatusPill>}</For>
+        <For each={DOT_TONES}>{(tone) => <StatusDot tone={tone} label={tone} />}</For>
+        <StatusDot tone="brand" pulsing />
+        <AlertText>Not saved: the daemon did not answer.</AlertText>
+        <AlertText tone="warning">agent-os/shop-api exists on the forge.</AlertText>
+      </Example>
+      <Example part="Loading and empty">
+        <LoadingPlaceholder label="Loading requirements" class="flex w-full flex-col gap-3">
+          <Skeleton class="h-6 w-40" />
+          <Skeleton class="h-14 w-full" />
+        </LoadingPlaceholder>
+        <div class="w-full">
+          <EmptyState
+            icon={<SolarIcon name="folder" size={32} />}
+            title="No project yet"
+            text="A project is a git repo that agents work on. Add one to start."
+            action={<Button variant="primary">Add a project</Button>}
+          />
+        </div>
+      </Example>
+    </>
+  )
+}
+
+/** Every part of the design system on one page, to look at and to test in a browser. */
+export function Gallery() {
+  return (
+    <main class="mx-auto flex max-w-220 flex-col gap-10 px-8 py-16">
+      <PageHeader
+        title="Agent OS design system"
+        lead="The parts in src/ui, in every look they have."
+        actions={<Button variant="primary">The first action</Button>}
+      />
+      <Buttons />
+      <TextFields />
+      <MessageComposer />
+      <Choices />
+      <SwitchAndStepper />
+      <ProjectTabs />
+      <Dialogs />
+      <Groups />
+      <StatusAndFeedback />
+    </main>
+  )
+}

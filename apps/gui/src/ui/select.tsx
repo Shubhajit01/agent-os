@@ -1,0 +1,51 @@
+import {
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+  Select as UnstyledSelect,
+} from "@ui-sdk/solid/select"
+import { For } from "solid-js"
+import { SolarIcon } from "./solar-icon.tsx"
+
+/** One choice from a list that opens on a press. */
+export function Select<Value extends string>(props: {
+  label: string
+  items: ReadonlyArray<{ readonly value: Value; readonly label: string }>
+  value: Value | undefined
+  onValueChange: (value: Value) => void
+}) {
+  return (
+    <UnstyledSelect
+      items={props.items.map((item) => ({ ...item }))}
+      value={props.value ?? null}
+      onValueChange={(value) => {
+        if (value !== null) props.onValueChange(value as Value)
+      }}
+    >
+      <SelectTrigger
+        aria-label={props.label}
+        class="focus-ring flex h-9 items-center gap-2 rounded-2xl border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-100"
+      >
+        <SelectValue />
+        <SolarIcon name="chevron-down" size={14} />
+      </SelectTrigger>
+      <SelectContent class="max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 text-sm text-zinc-900 shadow-lg outline-none">
+        <For each={props.items} keyed={(item) => item.value}>
+          {(item) => (
+            <SelectItem
+              value={item().value}
+              class="flex h-8 cursor-pointer items-center gap-4 rounded-lg px-2 outline-none data-highlighted:bg-zinc-100"
+            >
+              <span class="grow">{item().label}</span>
+              <SelectItemIndicator>
+                <SolarIcon name="check" size={16} />
+              </SelectItemIndicator>
+            </SelectItem>
+          )}
+        </For>
+      </SelectContent>
+    </UnstyledSelect>
+  )
+}
