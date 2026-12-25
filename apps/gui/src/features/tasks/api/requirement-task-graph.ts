@@ -1,0 +1,64 @@
+import type { ProjectId, Requirement, RequirementId } from "@agent-os/domain"
+import type { ProjectSummary } from "@agent-os/protocol"
+import { Effect } from "effect"
+import { type Accessor, createMemo } from "solid-js"
+import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
+import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
+import type { ProjectScheduler, TaskRow } from "../utils/task-groups.ts"
+import { loadTasksOfProject } from "./task-overview.ts"
+
+/** The task graph of one requirement: its current tasks, its project and the scheduler. */
+export interface RequirementTaskGraph {
+  readonly project: typeof ProjectSummary.Type
+  readonly requirement: Requirement
+  /** The current version's tasks, without discarded ones, in planning order. */
+  readonly rows: ReadonlyArray<TaskRow>
+  readonly scheduler: ProjectScheduler
+}
+
+export class RequirementNotFound {
+  readonly _tag = "RequirementNotFound"
+}
+
+const loadRequirementTaskGraph = (
+  daemon: DaemonClient,
+  projectId: ProjectId,
+  requirementId: RequirementId,
+) =>
+  Effect.gen(function* () {
+    const projects = yield* daemon["project.list"]()
+    const project = projects.find((candidate) => candidate.id === projectId)
+    if (project === undefined) return yield* Effect.fail(new RequirementNotFound())
+    const { rows, requirements, scheduler } = yield* loadTasksOfProject(daemon, project)
+    const requirement = requirements.find((candidate) => candidate.id === requirementId)
+    if (requirement === undefined) return yield* Effect.fail(new RequirementNotFound())
+    const currentTaskIds = new Set(
+      currentTasksOfRequirement(
+        requirement,
+        rows.map((row) => row.task),
+      ).map((task) => task.id),
+    )
+    return {
+      project,
+      requirement,
+      rows: rows.filter((row) => currentTaskIds.has(row.task.id)),
+      scheduler,
+    }
+  })
+
+/**
+ * The graph of one requirement's tasks. It loads again after each `daemon.watch` event.
+ * Read it under `Loading`.
+ */
+export function createRequirementTaskGraph(
+  project: ProjectId,
+  requirement: RequirementId,
+): Accessor<RequirementTaskGraph> {
+  const daemon = useDaemonClient()
+  const changeCount = useDaemonChangeCount()
+  return createMemo(() => {
+    changeCount()
+    return askDaemon(loadRequirementTaskGraph(daemon, project, requirement))
+  })
+}

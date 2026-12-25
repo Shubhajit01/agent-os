@@ -18,7 +18,8 @@ const unfinishedDependencyTitles = (task: Task, projectTasks: ReadonlyArray<Task
     return dependency === undefined || dependency.status === "done" ? [] : [dependency.spec.title]
   })
 
-const loadTasksOfProject = (daemon: DaemonClient, project: typeof ProjectSummary.Type) =>
+/** One project's task rows, its requirements and its scheduler. */
+export const loadTasksOfProject = (daemon: DaemonClient, project: typeof ProjectSummary.Type) =>
   Effect.all(
     {
       projectTasks: daemon["task.list"]({ project: project.id }),
@@ -29,6 +30,7 @@ const loadTasksOfProject = (daemon: DaemonClient, project: typeof ProjectSummary
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map(({ projectTasks, requirements, discussions, scheduler }) => ({
+      requirements,
       scheduler: { project: project.id, projectName: project.name, status: scheduler },
       rows: projectTasks.map(
         (task): TaskRow => ({

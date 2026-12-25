@@ -16,6 +16,7 @@ import {
   taskNote,
   workingAgentsText,
 } from "../utils/task-groups.ts"
+import { taskGraphPath } from "../utils/task-paths.ts"
 
 const GROUP_LABEL: Record<TaskGroupName, string> = {
   WaitingForYou: "WAITING FOR YOU",
@@ -66,8 +67,8 @@ function PauseAllButton(props: {
         disabled={busy() || props.schedulers.length === 0}
         onClick={() =>
           everySchedulerIsPaused(props.schedulers)
-            ? pausing.resumeAll(projects())
-            : pausing.pauseAll(projects())
+            ? pausing.resumeProjects(projects())
+            : pausing.pauseProjects(projects())
         }
       >
         {everySchedulerIsPaused(props.schedulers) ? "Resume all" : "Pause all"}
@@ -78,7 +79,10 @@ function PauseAllButton(props: {
 
 function TaskTableRow(props: { row: TaskRow; dotClass: string }) {
   return (
-    <div class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3`}>
+    <a
+      href={taskGraphPath(props.row.project.id, props.row.task.requirementId, props.row.task.id)}
+      class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50`}
+    >
       <span aria-hidden="true" class={`size-2 rounded-full ${props.dotClass}`} />
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
@@ -89,7 +93,7 @@ function TaskTableRow(props: { row: TaskRow; dotClass: string }) {
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}
       </span>
-    </div>
+    </a>
   )
 }
 

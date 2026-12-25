@@ -3,11 +3,8 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
-import {
-  currentTasksOfRequirement,
-  groupOfRequirement,
-  type RequirementRow,
-} from "../utils/requirement-groups.ts"
+import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
+import { groupOfRequirement, type RequirementRow } from "../utils/requirement-groups.ts"
 
 /** An open question of a requirement, with where it comes from. */
 export interface OpenQuestion {
