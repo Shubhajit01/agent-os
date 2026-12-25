@@ -3,6 +3,7 @@
 Who may use the local GUI, and where it listens (docs/plans/local-gui.md, D3).
 
 - `GuiSignIn`: one-time sign-in codes and session tokens, in daemon memory only.
+- `BrowserOpener`: opens a sign-in link in the default browser, through a private page.
 - `GuiOrigin`: the origin of the GUI server (`http://127.0.0.1:<free port>`).
 - `GuiSignInHandlers.ts`: `gui.createSignInLink` (Unix socket only).
 - `live/GuiSignInMemory.ts`: codes and tokens in a `Ref`, random from `crypto.getRandomValues`.
@@ -20,5 +21,5 @@ How a browser tab signs in:
 4. With no valid code or token, the page shows "Run `agent-os open` to connect".
 
 - Docs: [docs/plans/local-gui.md](../../../../docs/plans/local-gui.md).
-- Writes to disk: No.
+- Writes to disk: Yes: `BrowserOpenerSystemCommand` (`open-gui.html` in the setup daemon folder).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

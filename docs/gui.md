@@ -32,6 +32,12 @@ with a line that says how to build the files. PR 10 puts the files inside the bi
 
 ## How a tab signs in
 
+`agent-os open` (or `agent-os` alone) starts the daemon: the full one when the home folder is
+ready, else the setup daemon (`GuiLauncher`, `DaemonProcess.startSetupDaemon`). It asks that
+daemon for the link, then `BrowserOpener` writes `open-gui.html` (mode 0600) in the private setup
+daemon folder and opens it with `open` or `xdg-open`. The page sends the browser on to the link,
+so the code is never on a command line. With no browser, the command prints the link.
+
 1. `gui.createSignInLink` (Unix socket only) makes a code and answers `<origin>/#code=<code>`.
    A code works once, for `SIGN_IN_CODE_LIFETIME` (60 seconds).
 2. The page sends `POST /session` with `{ "code": "<code>" }` and gets `{ "token": "<token>" }`.
@@ -202,7 +208,7 @@ its form. Forge: "Managed Gitea" or "My own Gitea" (address and token, the token
 and sent as `Redacted`), then `forge.setup`. Coding agent: "Add claude" / "Add codex" for the
 presets not added (`agent.add`, the same `presetsNotAdded` as Settings). A failed step shows the
 daemon's message. "Do the rest later" goes to Home. Desktop alerts, the fifth step of the drawing,
-come with `agent-os open` (PR 10).
+come in PR 10c.
 
 ## What the GUI cannot call
 
