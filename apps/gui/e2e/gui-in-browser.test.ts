@@ -351,6 +351,26 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Settings shows this computer and changes how many agents run at once", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    const computer = page.getByRole("region", { name: "This computer" })
+    await computer.getByText("Daemon", { exact: true }).waitFor()
+    await page.getByRole("region", { name: "Coding agents" }).getByText("fake").waitFor()
+    const running = page.getByRole("region", { name: "Running tasks" })
+    await running.getByText("2", { exact: true }).waitFor()
+    await running.getByRole("button", { name: "More" }).click()
+    await running.getByText("3", { exact: true }).waitFor()
+    const projects = page.getByRole("region", { name: "Projects" })
+    await projects.getByRole("button", { name: "Forget" }).click()
+    await projects.getByRole("button", { name: "Forget it?" }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()

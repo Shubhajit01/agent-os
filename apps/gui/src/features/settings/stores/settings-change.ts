@@ -1,0 +1,63 @@
+import type { AgentName, MergeMode, ProjectId } from "@agent-os/domain"
+import { Effect } from "effect"
+import { type Accessor, createSignal } from "solid-js"
+import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+
+/** Where the user's last change on the Settings page is. */
+export type SettingsChangeState =
+  | { readonly _tag: "NothingToSave" }
+  | { readonly _tag: "Saving" }
+  | { readonly _tag: "SaveFailed"; readonly reason: string }
+
+export interface SettingsChange {
+  readonly changeState: Accessor<SettingsChangeState>
+  /** Counts the saved changes: most do not send a `daemon.watch` event, so the page reloads on it. */
+  readonly savedChangeCount: Accessor<number>
+  readonly setAgentsAtOnce: (count: number) => void
+  readonly setMergeMode: (mode: MergeMode) => void
+  readonly addPresetAgent: (name: AgentName) => void
+  readonly removeAgent: (name: AgentName) => void
+  readonly disconnectForge: () => void
+  readonly forgetProject: (project: ProjectId) => void
+}
+
+const daemonMessageOf = (error: unknown): string =>
+  typeof error === "object" &&
+  error !== null &&
+  "message" in error &&
+  typeof error.message === "string"
+    ? error.message
+    : String(error)
+
+/** Every change the Settings page makes, one at a time. */
+export function createSettingsChange(): SettingsChange {
+  const daemon = useDaemonClient()
+  const [changeState, setChangeState] = createSignal<SettingsChangeState>({
+    _tag: "NothingToSave",
+  })
+  const [savedChangeCount, setSavedChangeCount] = createSignal(0)
+  const save = (request: Effect.Effect<unknown, unknown>) => {
+    setChangeState({ _tag: "Saving" })
+    void askDaemon(
+      Effect.match(request, {
+        onSuccess: () => {
+          setChangeState({ _tag: "NothingToSave" })
+          setSavedChangeCount((count) => count + 1)
+        },
+        onFailure: (error) =>
+          setChangeState({ _tag: "SaveFailed", reason: daemonMessageOf(error) }),
+      }),
+    )
+  }
+  return {
+    changeState,
+    savedChangeCount,
+    setAgentsAtOnce: (count) =>
+      save(daemon["settings.set"]({ key: "execution.parallel", value: String(count) })),
+    setMergeMode: (mode) => save(daemon["settings.set"]({ key: "review.merge", value: mode })),
+    addPresetAgent: (name) => save(daemon["agent.add"]({ name })),
+    removeAgent: (name) => save(daemon["agent.remove"]({ name })),
+    disconnectForge: () => save(daemon["forge.disconnect"]()),
+    forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
+  }
+}

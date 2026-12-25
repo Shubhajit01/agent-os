@@ -134,7 +134,7 @@ marker stays as it is; the page tells you to run `agent-os setup`.
    same handlers, less the forge token and the shutdown. A tab gets in only with a one-time
    sign-in code (`gui.createSignInLink`), which it swaps for a session token (see
    [gui.md](gui.md)). Any other path gets a file of the built GUI from the folder in
-   `AGENT_OS_GUI_FILES`. Settings is not built yet. Until `agent-os open` exists, a
+   `AGENT_OS_GUI_FILES`. Until `agent-os open` exists, a
    waiting tool call shows only in the GUI.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
@@ -330,7 +330,7 @@ Each claim starts one **attempt** in the background, outside the machine.
 ### Step 11. Review and merge
 
 **You:** nothing. You can review in the forge. "Request changes" sends the task back to the agent.
-`agent-os settings set review.merge manual` lets you merge by hand. A project at the Careful level
+`agent-os settings set review.merge manual` (or "Who merges" in the GUI's Settings) lets you merge by hand. A project at the Careful level
 always waits for you to merge.
 
 **System:** At the start of each round, `PullRequestSync.syncPullRequests` does at most one step for
