@@ -168,6 +168,7 @@ const SetupDaemonLive = Layer.unwrap(
       SetupDaemonServerWebSocket,
     ).pipe(
       Layer.provideMerge(Layer.mergeAll(GuiSetupLive, ToolProbeLive)),
+      Layer.provideMerge(AgentAdaptersBun),
       Layer.provideMerge(DeviceGuardLive),
       Layer.provideMerge(LifecycleWithSingleInstanceLock.pipe(Layer.provide(setupDaemonHome))),
     )

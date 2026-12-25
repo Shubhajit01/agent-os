@@ -1,16 +1,15 @@
 import { Match, Show, Switch } from "solid-js"
-import type { AdapterInstall, AdapterToInstall } from "@/lib/adapter-install.ts"
+import {
+  type AdapterInstall,
+  type AdapterToInstall,
+  adapterOfInstallState,
+} from "@/lib/adapter-install.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { Dialog, DialogActions, DialogDescription, DialogHeader } from "@/ui/dialog.tsx"
 
 const agentTitle = (adapter: AdapterToInstall) =>
   adapter.agent.charAt(0).toUpperCase() + adapter.agent.slice(1)
-
-const adapterOnOffer = (adapterInstall: AdapterInstall) => {
-  const state = adapterInstall.installState()
-  return state._tag === "NothingToInstall" ? undefined : state.adapter
-}
 
 /**
  * Asks before Agent OS installs a missing ACP adapter, then shows the install. Nothing is
@@ -23,7 +22,7 @@ export function AdapterInstallDialog(props: { adapterInstall: AdapterInstall }) 
     return state._tag === "InstallFailed" ? state.reason : undefined
   }
   return (
-    <Show when={adapterOnOffer(props.adapterInstall)}>
+    <Show when={adapterOfInstallState(props.adapterInstall.installState())}>
       {(adapter) => (
         <Dialog open onClose={() => props.adapterInstall.dropTheOffer()}>
           <DialogHeader title={`Install the ${agentTitle(adapter())} adapter?`} />

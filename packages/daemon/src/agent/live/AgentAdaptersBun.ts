@@ -1,5 +1,16 @@
 import { AGENT_PRESETS, type AgentName } from "@agent-os/domain"
-import { Config, Duration, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
+import {
+  Config,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { DeviceGuard, Home } from "../../device/index.ts"
 import { AdapterInstallFailed, AgentAdapters, NoAdapterToInstall } from "../AgentAdapters.ts"
@@ -63,6 +74,8 @@ export const makeAgentAdaptersBun = (options: AgentAdaptersBunOptions = {}) =>
       const toolsFolder = path.join(home.root, "tools")
       const commandFolder = path.join(toolsFolder, "bin")
       const forgetBunBeBunScript = path.join(toolsFolder, "forget-bun-be-bun.js")
+      const commandSearchPath = `${commandFolder}:${processPath}`
+      const oneInstallAtATime = yield* Semaphore.make(1)
 
       const presetWithPackage = (name: AgentName) => {
         const preset = AGENT_PRESETS[name]
@@ -160,11 +173,12 @@ export const makeAgentAdaptersBun = (options: AgentAdaptersBunOptions = {}) =>
         Effect.sync(
           () =>
             // biome-ignore lint/style/noRestrictedGlobals: Effect has no PATH lookup
-            Bun.which(command, { PATH: `${commandFolder}:${processPath}` }) !== null,
+            Bun.which(command, { PATH: commandSearchPath }) !== null,
         )
 
       return AgentAdapters.of({
         commandFolder,
+        commandSearchPath,
         needsInstall: (name) =>
           Option.match(presetWithPackage(name), {
             onNone: () => Effect.succeed(false),
@@ -180,7 +194,10 @@ export const makeAgentAdaptersBun = (options: AgentAdaptersBunOptions = {}) =>
             const adapterScript = yield* adapterScriptOf(npmPackage, command)
             yield* writeStartScript(npmPackage, command, adapterScript)
             yield* Effect.logInfo(`installed ${npmPackage} in ${toolsFolder}`)
-          }).pipe(Effect.withSpan("AgentAdapters.install", { attributes: { name } })),
+          }).pipe(
+            Semaphore.withPermits(oneInstallAtATime, 1),
+            Effect.withSpan("AgentAdapters.install", { attributes: { name } }),
+          ),
       })
     }),
   )

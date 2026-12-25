@@ -26,6 +26,10 @@ export interface AdapterInstall {
   readonly dropTheOffer: () => void
 }
 
+/** The adapter that the offer is about, while it is open. */
+export const adapterOfInstallState = (state: AdapterInstallState): AdapterToInstall | undefined =>
+  state._tag === "NothingToInstall" ? undefined : state.adapter
+
 /** The daemon's answer to `agent.add` for a preset whose ACP adapter is not installed. */
 export const adapterIsNotInstalled = (error: unknown): boolean =>
   typeof error === "object" &&
@@ -39,10 +43,7 @@ export function createAdapterInstall(onAgentAdded: () => void): AdapterInstall {
   const [installState, setInstallState] = createSignal<AdapterInstallState>({
     _tag: "NothingToInstall",
   })
-  const adapterOnOffer = (): AdapterToInstall | undefined => {
-    const state = installState()
-    return state._tag === "NothingToInstall" ? undefined : state.adapter
-  }
+  const adapterOnOffer = () => adapterOfInstallState(installState())
   return {
     installState,
     askToInstallAdapterOf: (agent) =>

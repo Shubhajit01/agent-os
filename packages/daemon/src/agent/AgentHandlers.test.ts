@@ -60,6 +60,7 @@ const withClient = <A, E>(
           Layer.provide(
             Layer.succeed(AgentAdapters, {
               commandFolder: "/fake/tools/bin",
+              commandSearchPath: "/fake/tools/bin",
               needsInstall: (name) =>
                 Effect.succeed(
                   options.adapterMissing === true && !installedAdapters.includes(name),

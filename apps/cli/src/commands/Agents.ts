@@ -1,7 +1,8 @@
 import { DaemonClient } from "@agent-os/daemon"
 import { AGENT_PRESETS, type Agent, AgentName, launchName } from "@agent-os/domain"
-import { Console, Effect, Option, Schema } from "effect"
-import { Argument, Command, Flag } from "effect/cli"
+import { ApiError } from "@agent-os/protocol"
+import { Console, Effect, Option, Schema, Stdio } from "effect"
+import { Argument, Command, Flag, Prompt } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 
 const NAME_RULE = "lower case letters, digits and -, starting with a letter"
@@ -38,6 +39,35 @@ const installAdapter = Flag.Boolean("install-adapter").pipe(
   ),
 )
 
+const adapterIsNotInstalled = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.code === "AdapterNotInstalled"
+
+/**
+ * The preset's adapter is missing: in a terminal, the same yes or no as `agent-os setup`; with no
+ * terminal, the flag to use. `undefined`: the user said no.
+ */
+const askThenInstallAdapterAndAdd = <E>(
+  name: AgentName,
+  missing: ApiError,
+  installAndAdd: () => Effect.Effect<Agent, E>,
+) =>
+  Effect.gen(function* () {
+    if (!(yield* (yield* Stdio.Stdio).stdinIsTerminal)) {
+      return yield* userError(
+        `${missing.message} To let Agent OS install it in its home folder, run: agent-os agent add ${name} --install-adapter`,
+      )
+    }
+    const yes = yield* Prompt.run(
+      Prompt.Confirm({
+        message: `${missing.message} Install it now? Agent OS downloads it from npm into its home folder.`,
+        initial: false,
+      }),
+    )
+    if (!yes) return undefined
+    yield* Console.log("Installing. This can take a minute.")
+    return yield* installAndAdd()
+  })
+
 // agent-os agent add <name> [--command <cmd>] [--install-adapter] [-- <args>...]
 const add = Command.make(
   "add",
@@ -57,7 +87,17 @@ const add = Command.make(
           onNone: () => undefined,
           onSome: (c) => ({ _tag: "Acp" as const, command: c, args }),
         })
-        const added = yield* (yield* DaemonClient).agentAdd(valid, launch, installAdapter)
+        const client = yield* DaemonClient
+        const added = yield* client
+          .agentAdd(valid, launch, installAdapter)
+          .pipe(
+            Effect.catchIf(adapterIsNotInstalled, (missing) =>
+              askThenInstallAdapterAndAdd(valid, missing, () =>
+                client.agentAdd(valid, launch, true),
+              ),
+            ),
+          )
+        if (added === undefined) return yield* Console.log("Nothing changed.")
         yield* Console.log(
           `Added ${added.name} (${adapter(added)})${added.isDefault ? ", the default agent" : ""}.`,
         )

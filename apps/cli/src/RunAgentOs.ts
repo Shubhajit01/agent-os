@@ -1,4 +1,5 @@
 import {
+  AgentAdaptersBun,
   DaemonClientUnixSocket,
   DeviceGuardLive,
   EmbeddedGuiFiles,
@@ -24,6 +25,7 @@ const CliLive = Layer.mergeAll(DaemonClientUnixSocket, GuiLauncherLive, ToolProb
   Layer.provideMerge(makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) })),
   Layer.provideMerge(makeBrowserOpenerSystemCommand()),
   Layer.provideMerge(SetupDaemonFolderLive),
+  Layer.provideMerge(AgentAdaptersBun),
   Layer.provideMerge(DeviceGuardLive),
   Layer.provideMerge(HomeLive),
   Layer.provideMerge(BunServices.layer),

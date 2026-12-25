@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import fc from "fast-check"
+import { AgentAdapters } from "../../agent/index.ts"
 import { ToolProbe } from "../ToolProbe.ts"
 import { makeToolProbe, parseVersion, ToolProbeLive } from "./ToolProbeLive.ts"
 
@@ -79,13 +80,20 @@ describe("ToolProbeLive", () => {
     expect(performance.now() - start).toBeLessThan(2000)
   })
 
-  test("the Layer uses the process PATH", async () => {
-    const info = await Effect.runPromise(
-      ToolProbe.use((probe) => probe.find("sh")).pipe(
-        Effect.provide(ToolProbeLive.pipe(Layer.provide(BunServices.layer))),
+  test("the Layer looks in the adapters folder of Agent OS, then the process PATH", async () => {
+    const adapters = Layer.succeed(AgentAdapters, {
+      commandFolder: dir,
+      commandSearchPath: `${dir}:${process.env.PATH ?? ""}`,
+      needsInstall: () => Effect.succeed(false),
+      install: () => Effect.void,
+    })
+    const [installed, onPath] = await Effect.runPromise(
+      ToolProbe.use((probe) => Effect.all([probe.find("fake-git"), probe.find("sh")])).pipe(
+        Effect.provide(ToolProbeLive.pipe(Layer.provide([BunServices.layer, adapters]))),
       ),
     )
-    expect(info.path).toBeString()
+    expect(installed.path).toBe(join(dir, "fake-git"))
+    expect(onPath.path).toBeString()
   })
 })
 
