@@ -16,6 +16,7 @@ import { EmptyState } from "@/ui/empty-state.tsx"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
+import { ListRow } from "@/ui/list-row.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
 import { RadioGroup, RadioOption, RadioSwatch, RadioTile } from "@/ui/radio-group.tsx"
@@ -249,6 +250,22 @@ function ProjectTabs() {
   )
 }
 
+function ListRows() {
+  return (
+    <Example part="List row">
+      <div class="w-full">
+        <ListRow href="#task" class="grid-cols-[minmax(0,1fr)_auto]">
+          <span class="text-sm">A row that opens a page</span>
+          <span class="text-xs text-zinc-500">0 of 2 tasks done</span>
+        </ListRow>
+        <ListRow class="grid-cols-[minmax(0,1fr)_auto]">
+          <span class="text-sm">A row with nothing to open</span>
+        </ListRow>
+      </div>
+    </Example>
+  )
+}
+
 function Dialogs() {
   const [openDialog, setOpenDialog] = createSignal<"none" | "default" | "page">("none")
   const close = () => setOpenDialog("none")
@@ -346,6 +363,7 @@ export function Gallery() {
       <ProjectTabs />
       <Dialogs />
       <Groups />
+      <ListRows />
       <StatusAndFeedback />
     </main>
   )

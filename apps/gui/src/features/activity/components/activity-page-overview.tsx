@@ -3,30 +3,28 @@ import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createProjectChoiceTabs, projectIsShown } from "@/lib/project-choice.ts"
+import { Button } from "@/ui/button.tsx"
+import { ListRow } from "@/ui/list-row.tsx"
+import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { type ActivityRow, createActivityFeed } from "../api/activity-feed.ts"
 import { createEntriesPerProjectLimit } from "../stores/entries-per-project-limit.ts"
 import { groupRowsByDay, timeOfDayOf } from "../utils/activity-days.ts"
 import { mergeRowsWithNoGap } from "../utils/history-merge.ts"
 import { ATTENTION_LABEL } from "../utils/history-sentences.ts"
 
-const ATTENTION_DOT_CLASS: Record<AttentionLevel, string> = {
-  blocksWork: "bg-brand",
-  decisionSoon: "bg-amber-500",
-  goodNews: "bg-green-500",
-  routine: "bg-zinc-300",
+const ATTENTION_DOT_TONE: Record<AttentionLevel, StatusDotTone> = {
+  blocksWork: "brand",
+  decisionSoon: "amber",
+  goodNews: "green",
+  routine: "gray",
 }
 
-const ROW_CLASS =
-  "grid min-h-14 grid-cols-[48px_8px_minmax(0,1fr)_auto] items-center gap-4 border-t border-zinc-100 px-3 py-2"
-
-function ActivityRowContent(props: { row: ActivityRow }) {
+/** A row opens what it is about; a row with nothing to open is plain text. */
+function ActivityRowView(props: { row: ActivityRow }) {
   return (
-    <>
+    <ListRow href={props.row.sentence.link} class="grid-cols-[48px_8px_minmax(0,1fr)_auto]">
       <span class="font-mono text-xs text-zinc-500">{timeOfDayOf(props.row.entry.at)}</span>
-      <span
-        aria-hidden="true"
-        class={`size-2 rounded-full ${ATTENTION_DOT_CLASS[props.row.attention]}`}
-      />
+      <StatusDot tone={ATTENTION_DOT_TONE[props.row.attention]} />
       <span class="flex min-w-0 flex-col">
         <span class="flex items-center gap-2 text-sm font-medium">
           <ProjectIcon appearance={props.row.project.appearance} />
@@ -39,27 +37,7 @@ function ActivityRowContent(props: { row: ActivityRow }) {
       <span class="text-xs whitespace-nowrap text-zinc-500">
         {ATTENTION_LABEL[props.row.attention] ?? ""}
       </span>
-    </>
-  )
-}
-
-/** A row opens what it is about; a row with nothing to open is plain text. */
-function ActivityRowView(props: { row: ActivityRow }) {
-  return (
-    <Show
-      when={props.row.sentence.link}
-      fallback={
-        <div class={ROW_CLASS}>
-          <ActivityRowContent row={props.row} />
-        </div>
-      }
-    >
-      {(link) => (
-        <a href={link()} class={`${ROW_CLASS} hover:bg-zinc-50`}>
-          <ActivityRowContent row={props.row} />
-        </a>
-      )}
-    </Show>
+    </ListRow>
   )
 }
 
@@ -75,31 +53,28 @@ export function ActivityPageOverview() {
     shownProjects().some((loaded) => loaded.oldestLoadedAtWhenMoreIsOlder !== undefined)
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <ProjectTabs projects={feed().map((loaded) => loaded.project)} tabs={tabs} />
-      <Show
-        when={shownRows().length > 0}
-        fallback={<p class="text-sm text-zinc-500">Nothing happened here yet.</p>}
-      >
-        <div class="flex flex-col gap-6">
-          <For each={groupRowsByDay(shownRows(), (row) => row.entry.at, new Date())}>
-            {(day) => (
-              <section aria-label={day.name} class="flex flex-col">
-                <h2 class="py-2 text-sm font-semibold text-zinc-600">{day.name}</h2>
-                <For each={day.rows}>{(row) => <ActivityRowView row={row} />}</For>
-              </section>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={shownProjectsHaveOlderHistory() && limit.canShowOlder()}>
-        <button
-          type="button"
-          class="h-8 self-start rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50"
-          onClick={() => limit.showOlder()}
+      <ProjectTabs projects={feed().map((loaded) => loaded.project)} tabs={tabs}>
+        <Show
+          when={shownRows().length > 0}
+          fallback={<p class="text-sm text-zinc-500">Nothing happened here yet.</p>}
         >
-          Show older
-        </button>
-      </Show>
+          <div class="flex flex-col gap-6">
+            <For each={groupRowsByDay(shownRows(), (row) => row.entry.at, new Date())}>
+              {(day) => (
+                <section aria-label={day.name} class="flex flex-col">
+                  <h2 class="py-2 text-sm font-semibold text-zinc-600">{day.name}</h2>
+                  <For each={day.rows}>{(row) => <ActivityRowView row={row} />}</For>
+                </section>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={shownProjectsHaveOlderHistory() && limit.canShowOlder()}>
+          <Button class="self-start" onClick={() => limit.showOlder()}>
+            Show older
+          </Button>
+        </Show>
+      </ProjectTabs>
     </Loading>
   )
 }

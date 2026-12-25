@@ -50,6 +50,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | The user needs to                     | Part                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------ |
 | Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                                     |
+| Read a list, one row each             | `ListRow`; a link with `href`                                            |
 | Open or choose a row of a list        | `RowButton`                                                              |
 | Write one line                        | `Input` in a `Field` with `FieldLabel`, `FieldDescription`, `FieldError` |
 | Write a message                       | `Composer`                                                               |
@@ -65,8 +66,9 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`                       |
 | Know where they are                   | `PageHeader`, `SectionHeading`                                           |
 
-Rules (lint checks the first two):
+Rules (lint checks the first three):
 
+- A screen has no native `<button>`, `<input>`, `<select>`, `<textarea>` or `<dialog>`.
 - Only `ui/` imports `@ui-sdk/*` and `class-variance-authority`. A screen uses a part from `@/ui/`.
 - `ui/` knows nothing about Agent OS: no domain types, no daemon, no feature.
 - A new look is a new variant in the part, not classes from the caller. A `class` prop is only for the
@@ -74,6 +76,8 @@ Rules (lint checks the first two):
 - Before you make a part, look for it in UI SDK (`node_modules/@ui-sdk/solid/docs/README.md`).
 - A new part or variant goes on the gallery page, and its behavior in
   `e2e/design-system-gallery.test.ts`.
+
+Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-system.md).
 
 ## Styles
 

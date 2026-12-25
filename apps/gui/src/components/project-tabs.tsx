@@ -1,51 +1,47 @@
 import type { ProjectId } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
+import type { JSX } from "@solidjs/web"
 import { For } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import type { ProjectChoiceTabs } from "@/lib/project-choice.ts"
+import type { ProjectChoice, ProjectChoiceTabs } from "@/lib/project-choice.ts"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
 
-/** Tabs over a list: "All projects", then one tab for each project. */
+const ALL_PROJECTS = "AllProjects"
+
+const tabOfChoice = (choice: ProjectChoice) =>
+  choice._tag === "OneProject" ? choice.project : ALL_PROJECTS
+
+/** Tabs over a list: "All projects", then one tab for each project. The list is `children`. */
 export function ProjectTabs(props: {
   projects: ReadonlyArray<typeof ProjectSummary.Type>
   tabs: ProjectChoiceTabs
+  children: JSX.Element
 }) {
-  const tabClass = (selected: boolean) =>
-    `-mb-px flex h-10 items-center gap-2 border-b-2 text-sm ${
-      selected ? "border-zinc-900 font-medium text-zinc-900" : "border-transparent text-zinc-500"
-    }`
-  const isChosen = (projectId: ProjectId) => {
-    const choice = props.tabs.projectChoice()
-    return choice._tag === "OneProject" && choice.project === projectId
+  const showTab = (tab: ProjectId | typeof ALL_PROJECTS | null) => {
+    if (tab === null || tab === ALL_PROJECTS) props.tabs.showAllProjects()
+    else props.tabs.showOneProject(tab)
   }
+  const shownTab = () => tabOfChoice(props.tabs.projectChoice())
   return (
-    <div
-      role="tablist"
-      aria-label="Project"
-      class="flex flex-wrap items-end gap-6 border-b border-line"
+    <Tabs
+      class="flex flex-col gap-8"
+      value={shownTab()}
+      onValueChange={(tab) => showTab(tab as ProjectId | typeof ALL_PROJECTS | null)}
     >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={props.tabs.projectChoice()._tag === "AllProjects" ? "true" : "false"}
-        class={tabClass(props.tabs.projectChoice()._tag === "AllProjects")}
-        onClick={() => props.tabs.showAllProjects()}
-      >
-        All projects
-      </button>
-      <For each={props.projects} keyed={(project) => project.id}>
-        {(project) => (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={isChosen(project().id) ? "true" : "false"}
-            class={tabClass(isChosen(project().id))}
-            onClick={() => props.tabs.showOneProject(project().id)}
-          >
-            <ProjectIcon appearance={project().appearance} />
-            {project().name}
-          </button>
-        )}
-      </For>
-    </div>
+      <TabsList aria-label="Project">
+        <TabsTab value={ALL_PROJECTS}>All projects</TabsTab>
+        <For each={props.projects} keyed={(project) => project.id}>
+          {(project) => (
+            <TabsTab value={project().id}>
+              <ProjectIcon appearance={project().appearance} />
+              {project().name}
+            </TabsTab>
+          )}
+        </For>
+      </TabsList>
+      <TabsPanel value={shownTab()} class="flex flex-col gap-8">
+        {props.children}
+      </TabsPanel>
+    </Tabs>
   )
 }

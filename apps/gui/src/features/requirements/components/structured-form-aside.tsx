@@ -1,6 +1,9 @@
 import type { ProjectId, RequirementDetail } from "@agent-os/domain"
 import { For, Match, Show, Switch } from "solid-js"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button } from "@/ui/button.tsx"
+import { StatusDot } from "@/ui/status-dot.tsx"
 import type { LockAndPlan } from "../stores/lock-and-plan.ts"
 import type { PlanApproval } from "../stores/plan-approval.ts"
 import { canLock, canPlan, lockReadinessChecks } from "../utils/lock-readiness.ts"
@@ -40,10 +43,7 @@ function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPl
           <For each={lockReadinessChecks(props.detail)}>
             {(check) => (
               <span class="flex items-center gap-2 text-xs text-zinc-700">
-                <span
-                  aria-hidden="true"
-                  class={`size-2 rounded-full ${check.holds ? "bg-green-600" : "bg-zinc-300"}`}
-                />
+                <StatusDot tone={check.holds ? "green" : "gray"} />
                 {check.label}
               </span>
             )}
@@ -53,21 +53,21 @@ function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPl
       <Show
         when={props.detail.requirement.status === "draft"}
         fallback={
-          <button
-            type="button"
-            class="h-10 rounded-xl bg-zinc-900 text-sm font-medium text-white disabled:opacity-50"
+          <Button
+            variant="primary"
+            size="large"
             disabled={!canPlan(props.detail) || busy()}
             onClick={() => props.lock.planLockedRequirement()}
           >
             <Show when={props.lock.lockAndPlanState()._tag === "Planning"} fallback="Plan">
               The agent plans the tasks
             </Show>
-          </button>
+          </Button>
         }
       >
-        <button
-          type="button"
-          class="h-10 rounded-xl bg-zinc-900 text-sm font-medium text-white disabled:opacity-50"
+        <Button
+          variant="primary"
+          size="large"
           disabled={!canLock(props.detail) || busy()}
           onClick={() => props.lock.lockAndPlan()}
         >
@@ -77,17 +77,17 @@ function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPl
               The agent plans the tasks
             </Match>
           </Switch>
-        </button>
+        </Button>
       </Show>
       <Show when={props.lock.lockAndPlanState()._tag === "Failed"}>
-        <span class="text-xs text-red-700" role="alert">
+        <AlertText>
           <Show
             when={props.detail.requirement.status === "draft"}
             fallback="Planning did not finish. The requirement is locked; press Plan to try again."
           >
             Locking did not finish. Try again.
           </Show>
-        </span>
+        </AlertText>
       </Show>
       <Show when={props.detail.requirement.status === "draft"}>
         <span class="text-xs leading-snug text-zinc-500">
@@ -123,9 +123,9 @@ function PlanApprovalControls(props: {
       >
         See the tasks
       </a>
-      <button
-        type="button"
-        class="h-10 rounded-xl bg-zinc-900 text-sm font-medium text-white disabled:opacity-50"
+      <Button
+        variant="primary"
+        size="large"
         disabled={approvalIsBusy()}
         onClick={() => props.approval.approvePlan()}
       >
@@ -135,11 +135,9 @@ function PlanApprovalControls(props: {
         >
           Approving
         </Show>
-      </button>
+      </Button>
       <Show when={props.approval.planApprovalState()._tag === "Failed"}>
-        <span class="text-xs text-red-700" role="alert">
-          The approval did not finish. Try again.
-        </span>
+        <AlertText>The approval did not finish. Try again.</AlertText>
       </Show>
     </>
   )
