@@ -3,6 +3,7 @@
 Who may use the local GUI, and where it listens (docs/plans/local-gui.md, D3).
 
 - `GuiSignIn`: one-time sign-in codes and session tokens, in daemon memory only.
+- `EmbeddedGuiFiles`: the GUI files inside a compiled binary, given by its entry.
 - `BrowserOpener`: opens a sign-in link in the default browser, through a private page.
 - `GuiOrigin`: the origin of the GUI server (`http://127.0.0.1:<free port>`).
 - `GuiSignInHandlers.ts`: `gui.createSignInLink` (Unix socket only).

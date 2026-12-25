@@ -44,7 +44,7 @@ bun apps/cli/src/main.ts daemon run      # foreground, for debugging
 ```
 
 `AGENT_OS_HOME=/tmp/aos` uses another home folder. One binary: `cd apps/cli && bun run build`
-gives `apps/cli/dist/agent-os`.
+gives `apps/cli/dist/agent-os`, with the GUI inside: `agent-os open` opens it in your browser.
 
 Agent OS never writes to your home folder without consent: only `setup` makes `~/.agent-os`,
 and every write is checked by the device guard (see "Device guard" in [docs/overview.md](docs/overview.md)).

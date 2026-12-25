@@ -3,7 +3,7 @@ import { BunHttpServer } from "@effect/platform-bun"
 import { Config, Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect"
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
-import { GuiOrigin, GuiSignIn, GuiSignInHandlersLive } from "../../gui/index.ts"
+import { EmbeddedGuiFiles, GuiOrigin, GuiSignIn, GuiSignInHandlersLive } from "../../gui/index.ts"
 import { SetupDaemonHandlersLive } from "../../lifecycle/index.ts"
 import { DaemonHandlersForEveryTransport } from "./DaemonHandlersForEveryTransport.ts"
 
@@ -37,34 +37,56 @@ const GUI_PAGE_HEADERS = {
 }
 
 const NO_GUI_FILES_PAGE =
-  "The GUI files are not installed. Build them with `bun run --cwd apps/gui build` and set AGENT_OS_GUI_FILES to apps/gui/dist."
+  "The GUI files are not in this agent-os. Build the binary with `bun run --cwd apps/cli build`, or build them with `bun run --cwd apps/gui build` and set AGENT_OS_GUI_FILES to apps/gui/dist."
 
 /** A file name has a dot (`/assets/app.js`); a page of the app has none (`/tasks`). */
 const isAssetPath = (pathname: string) => (pathname.split("/").at(-1) ?? "").includes(".")
 
+/** Where the GUI files are: none, a folder on disk, or inside this binary. */
+type GuiFilesPlace =
+  | { readonly _tag: "NotInstalled" }
+  | {
+      readonly _tag: "Installed"
+      readonly pathOf: (relativePath: string) => Effect.Effect<Option.Option<string>>
+    }
+
 /**
- * A file of the built GUI from the folder in `AGENT_OS_GUI_FILES`. A page path that is not a file
- * gets `index.html`. A missing asset, a path out of the folder, or a dot file gets 404.
+ * A file of the built GUI: from the folder in `AGENT_OS_GUI_FILES`, else from `EmbeddedGuiFiles`.
+ * A page path that is not a file gets `index.html`. A missing asset, a path out of the folder, or
+ * a dot file gets 404.
  */
 const makeGuiFileServer = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const guiFilesFolder = yield* Config.String("AGENT_OS_GUI_FILES").pipe(Config.option)
-
-  const resolveInsideFolder = (folder: string, pathname: string) => {
-    const segments = pathname.split("/").filter((segment) => segment !== "")
-    if (segments.some((segment) => segment.startsWith("."))) return Option.none()
-    const requested = path.resolve(folder, ...segments)
-    return requested === folder || requested.startsWith(folder + path.sep)
-      ? Option.some(requested)
-      : Option.none()
-  }
+  const embeddedGuiFiles = yield* Effect.serviceOption(EmbeddedGuiFiles)
 
   const isFile = (filePath: string) =>
     fileSystem.stat(filePath).pipe(
       Effect.map((info) => info.type === "File"),
       Effect.orElseSucceed(() => false),
     )
+
+  const fileInFolder = (folder: string) => (relativePath: string) =>
+    Effect.gen(function* () {
+      const requested = path.resolve(folder, relativePath)
+      const isInsideFolder = requested.startsWith(folder + path.sep)
+      return isInsideFolder && (yield* isFile(requested)) ? Option.some(requested) : Option.none()
+    })
+
+  const fileInBinary =
+    (pathInBinaryOf: Readonly<Record<string, string>>) => (relativePath: string) =>
+      Effect.succeed(
+        Option.fromNullishOr(
+          Object.hasOwn(pathInBinaryOf, relativePath) ? pathInBinaryOf[relativePath] : undefined,
+        ),
+      )
+
+  const guiFilesPlace: GuiFilesPlace = Option.isSome(guiFilesFolder)
+    ? { _tag: "Installed", pathOf: fileInFolder(path.resolve(guiFilesFolder.value)) }
+    : Option.isSome(embeddedGuiFiles)
+      ? { _tag: "Installed", pathOf: fileInBinary(embeddedGuiFiles.value.pathInBinaryOf) }
+      : { _tag: "NotInstalled" }
 
   const sendGuiFile = (filePath: string) =>
     HttpServerResponse.file(filePath).pipe(
@@ -74,15 +96,16 @@ const makeGuiFileServer = Effect.gen(function* () {
 
   return (pathname: string) =>
     Effect.gen(function* () {
-      if (Option.isNone(guiFilesFolder)) {
+      if (guiFilesPlace._tag === "NotInstalled") {
         return HttpServerResponse.text(NO_GUI_FILES_PAGE, { status: 404 })
       }
-      const folder = path.resolve(guiFilesFolder.value)
-      const requested = resolveInsideFolder(folder, pathname)
-      if (Option.isNone(requested)) return refuse(404)
-      if (yield* isFile(requested.value)) return yield* sendGuiFile(requested.value)
+      const segments = pathname.split("/").filter((segment) => segment !== "")
+      if (segments.some((segment) => segment.startsWith("."))) return refuse(404)
+      const requested = yield* guiFilesPlace.pathOf(segments.join("/"))
+      if (Option.isSome(requested)) return yield* sendGuiFile(requested.value)
       if (isAssetPath(pathname)) return refuse(404)
-      return yield* sendGuiFile(path.join(folder, "index.html"))
+      const indexPage = yield* guiFilesPlace.pathOf("index.html")
+      return Option.isSome(indexPage) ? yield* sendGuiFile(indexPage.value) : refuse(404)
     })
 })
 

@@ -8,6 +8,7 @@ import { ConfigProvider, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
+import { EmbeddedGuiFiles } from "../../gui/index.ts"
 import { socketAnswers } from "../../lifecycle/index.ts"
 import { serveDaemon } from "../../main/index.ts"
 
@@ -56,6 +57,7 @@ const callOverUnixSocket = <A, E>(
 const withRunningDaemon = async (
   use: (signInLink: URL) => Promise<void>,
   environmentVariables: Record<string, string> = {},
+  embeddedGuiFiles: Layer.Layer<never> = Layer.empty,
 ) => {
   await setUpHome(root)
   const fiber = Effect.runFork(
@@ -64,6 +66,7 @@ const withRunningDaemon = async (
         Layer.mergeAll(
           env(root),
           ConfigProvider.layer(ConfigProvider.fromEnvRecord(environmentVariables)),
+          embeddedGuiFiles,
         ),
       ),
     ),
@@ -257,6 +260,45 @@ describe("DaemonServerWebSocket", () => {
       )
     } finally {
       await rm(guiFiles, { recursive: true, force: true })
+    }
+  })
+
+  test("serves the GUI files inside the binary; AGENT_OS_GUI_FILES wins over them", async () => {
+    const binaryFiles = await mkdtemp(join(tmpdir(), "agent-os-binary-files-"))
+    const folderFiles = await mkdtemp(join(tmpdir(), "agent-os-folder-files-"))
+    await writeFile(join(binaryFiles, "index-x1.html"), "<p>from the binary</p>")
+    await writeFile(join(binaryFiles, "app-x2.js"), "console.log(2)")
+    await writeFile(join(folderFiles, "index.html"), "<p>from the folder</p>")
+    const embedded = Layer.succeed(EmbeddedGuiFiles, {
+      pathInBinaryOf: {
+        "index.html": join(binaryFiles, "index-x1.html"),
+        "assets/app.js": join(binaryFiles, "app-x2.js"),
+      },
+    })
+    try {
+      await withRunningDaemon(
+        async (signInLink) => {
+          const get = (path: string) => fetch(`${signInLink.origin}${path}`)
+          expect(await (await get("/tasks")).text()).toBe("<p>from the binary</p>")
+          const script = await get("/assets/app.js")
+          expect(await script.text()).toBe("console.log(2)")
+          expect(script.headers.get("content-type")).toContain("javascript")
+          expect((await get("/assets/missing.js")).status).toBe(404)
+          expect(await (await get("/constructor")).text()).toBe("<p>from the binary</p>")
+        },
+        {},
+        embedded,
+      )
+      await withRunningDaemon(
+        async (signInLink) => {
+          expect(await (await fetch(signInLink.origin)).text()).toBe("<p>from the folder</p>")
+        },
+        { AGENT_OS_GUI_FILES: folderFiles },
+        embedded,
+      )
+    } finally {
+      await rm(binaryFiles, { recursive: true, force: true })
+      await rm(folderFiles, { recursive: true, force: true })
     }
   })
 
