@@ -335,6 +335,22 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Activity lists what happened, newest first, in days", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Activity" })
+      .click()
+    const today = page.getByRole("region", { name: "Today" })
+    await today.getByText("New requirement: Export tasks as CSV").waitFor()
+    await today.getByText("The agent asked a question on Export tasks as CSV").waitFor()
+    await today.getByText("Needs you").first().waitFor()
+    await today.getByRole("link", { name: /Add the login API was planned/ }).click()
+    await page.getByRole("complementary", { name: "Task" }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()

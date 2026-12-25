@@ -6,6 +6,9 @@ import { ApiError } from "./ApiError.ts"
 // The local GUI follows the Core state as it changes (docs/plans/local-gui.md, D6). Handlers: the
 // `state` feature (`ProjectStateHandlers`), fed by `DaemonEvents`.
 
+/** The most entries one `project.history` page gives. */
+export const MOST_HISTORY_ENTRIES_IN_ONE_PAGE = 500
+
 export const ProjectStateRpcs = RpcGroup.make(
   /**
    * Every event of every project, from now on, until the caller closes the stream. No replay: on
@@ -22,7 +25,9 @@ export const ProjectStateRpcs = RpcGroup.make(
     payload: {
       project: ProjectId,
       before: Schema.optionalKey(HistoryPosition),
-      limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })),
+      limit: Schema.Int.check(
+        Schema.isBetween({ minimum: 1, maximum: MOST_HISTORY_ENTRIES_IN_ONE_PAGE }),
+      ),
     },
     success: HistoryPage,
     error: ApiError,

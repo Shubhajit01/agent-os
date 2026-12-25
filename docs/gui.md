@@ -1,7 +1,7 @@
 # Local GUI server
 
 The daemon serves the local GUI next to the Unix socket. The app is in `apps/gui` (Solid 2, Vite,
-`@ui-sdk/solid`); so far it has the sidebar and the connection, and each page says "coming soon".
+`@ui-sdk/solid`). Settings still says "coming soon".
 The plan for the rest is in [plans/local-gui.md](plans/local-gui.md).
 
 ## Where it listens
@@ -110,6 +110,17 @@ each. A task needed from another requirement draws no line. The header has the m
 "Pause project" or "Resume project". The chosen task's panel says why it waits or runs, lists its
 acceptance criteria, follows the live log of its current attempt (`task.logs` with `attempt`;
 while the attempt runs and has no line yet, it asks again each second) and links its PR.
+
+## Activity
+
+The Activity page loads `project.list`, then for each project one `project.history` page (the
+newest 50 entries; "Show older" asks for 50 more, up to 500) with `requirement.list`, `task.list`
+and `discussion.list` for the names. It loads again after each `daemon.watch` event. Rows of every
+project on screen (the chosen tab) are merged newest first and stop where the first of them with
+older history stopped, so no gap shows (`mergeRowsWithNoGap`). Each row is one sentence for its change
+(`sentenceOfHistoryEntry`), its time, an attention dot and label (`attentionLevelOfChange`), and
+opens the requirement panel or the task on its graph. Chat messages and plan edges are left out.
+Rows are grouped into days; tabs show all projects or one.
 
 ## Requirement panel
 
