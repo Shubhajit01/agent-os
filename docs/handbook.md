@@ -106,8 +106,9 @@ when there is no home folder, or one that is not ours. It keeps its socket, pid 
 private temp folder and serves only setup and the tool check to the GUI. The tab opens on "Welcome to Agent OS", which shows the folder and what goes in
 it. A click on "Make the folder" is the same yes as the prompt (`setup.accept`). Then the same
 process starts the full daemon, and the GUI tab keeps its session: it shows "Setting up" until the
-full daemon answers, then the Setup page (`/setup`). A folder with other files and no
-marker stays as it is; the page tells you to run `agent-os setup`.
+full daemon answers, then the Setup page (`/setup`). For a folder with other files and no marker
+(for example what an uninstall kept), the tab shows "Use this folder for Agent OS?" with what is in
+it. "Use this folder" is the same yes as the adopt prompt of `agent-os setup`; it keeps the files.
 
 **Code:** `commands/Setup.ts`, `commands/Open.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
 `serveDaemonWithSetupMode` (`main/`).
@@ -415,7 +416,8 @@ scripts). `--remove-forge` also deletes the forge data.
    example, files that the forge container wrote can belong to another user: then you delete what
    is left of the folder yourself (this can need `sudo`). Agent OS never asks for more rights.
 
-To use a kept forge again: `agent-os setup` (agree to use the folder), then `agent-os forge setup`.
+To use a kept forge again: `agent-os setup` (agree to use the folder), or `agent-os open` and "Use
+this folder", then `agent-os forge setup` (or the forge step of the Setup page).
 It makes a new container on the old data.
 
 **Code:** `commands/Uninstall.ts`, `Uninstaller` (`uninstall/`), `DeviceGuard.removeHome`,

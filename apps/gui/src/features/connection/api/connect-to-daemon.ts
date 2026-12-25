@@ -14,8 +14,9 @@ export type ConnectionState =
   | { readonly _tag: "Connecting" }
   | { readonly _tag: "Connected"; readonly daemon: DaemonClient }
   /**
-   * The daemon runs in setup mode: no home folder yet. `acceptSetup` is the user's yes
-   * (`setup.accept`); the page then waits for the full daemon in `FinishingSetup`.
+   * The daemon runs in setup mode: no home folder yet, or one that Agent OS did not make.
+   * `acceptSetup` is the user's yes (`setup.accept`, which adopts the folder when the page showed
+   * `HomeNotOurs`); the page then waits for the full daemon in `FinishingSetup`.
    */
   | {
       readonly _tag: "SetupNeeded"
@@ -184,6 +185,7 @@ const PAGE_AFTER_THE_HOME_FOLDER = "/setup"
  * `setupDaemonScope`, before the tab reports `Connected`, so it never connects again.
  */
 const finishSetup = (
+  setupStatus: SetupStatusBeforeReady,
   page: BrowserPage,
   sessionToken: string,
   setupDaemon: DaemonClient,
@@ -193,7 +195,7 @@ const finishSetup = (
 ) =>
   Effect.gen(function* () {
     reporter.report({ _tag: "FinishingSetup" })
-    yield* setupDaemon["setup.accept"]()
+    yield* setupDaemon["setup.accept"]({ adoptExisting: setupStatus._tag === "HomeNotOurs" })
     const daemon = yield* connectToFullDaemonOnce(
       page,
       sessionToken,
@@ -235,7 +237,15 @@ export const connectToDaemon = (
         acceptSetup: () => {
           Effect.runFork(
             Effect.forkIn(
-              finishSetup(page, sessionToken, daemon, firstClientScope, reporter, scope),
+              finishSetup(
+                setupStatus,
+                page,
+                sessionToken,
+                daemon,
+                firstClientScope,
+                reporter,
+                scope,
+              ),
               scope,
             ),
           )

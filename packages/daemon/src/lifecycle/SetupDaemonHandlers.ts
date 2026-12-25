@@ -27,8 +27,8 @@ const SetupHandlersLive = SetupRpcs.toLayer(
     const lifecycle = yield* Lifecycle
     return {
       "setup.status": () => setup.status.pipe(Effect.mapError((e) => toApiError(e, "named"))),
-      "setup.accept": () =>
-        setup.accept.pipe(
+      "setup.accept": (answer) =>
+        setup.accept(answer).pipe(
           Effect.tap(() => stopAfterTheReply(lifecycle)),
           Effect.mapError((e) => toApiError(e, "named")),
         ),

@@ -471,96 +471,112 @@ describe("the GUI in a browser", () => {
   }, 30_000)
 })
 
-describe("setup from the GUI", () => {
-  let setupParent: string
-  let setupHome: string
-  let setupDaemonFiber: Fiber.Fiber<unknown, unknown>
-  const setupDaemonSocket = () =>
-    join(setupParent, `agent-os-setup-${process.getuid?.()}`, "daemon.sock")
-  const fullDaemonSocket = () => join(setupHome, "daemon.sock")
+/** What the home folder holds when the GUI first opens. */
+type HomeBeforeSetup = "NoFolder" | "FolderLeftByUninstall"
 
-  const callSetupDaemon = <A, E>(
-    use: (
-      client: RpcClient.FromGroup<typeof SetupDaemonServedRpcs, RpcClientError.RpcClientError>,
-    ) => Effect.Effect<A, E>,
-  ) =>
-    Effect.runPromise(
-      Effect.flatMap(RpcClient.make(SetupDaemonServedRpcs), use).pipe(
-        Effect.scoped,
-        Effect.provide(
-          RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
-            Layer.provide(RpcSerialization.layerNdjson),
-            Layer.provide(BunSocket.layerNet({ path: setupDaemonSocket() })),
-            Layer.provide(BunServices.layer),
-          ),
-        ),
-      ),
-    )
+const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
+  describe(`setup from the GUI, ${homeBeforeSetup}`, () => {
+    let setupParent: string
+    let setupHome: string
+    let setupDaemonFiber: Fiber.Fiber<unknown, unknown>
+    const setupDaemonSocket = () =>
+      join(setupParent, `agent-os-setup-${process.getuid?.()}`, "daemon.sock")
+    const fullDaemonSocket = () => join(setupHome, "daemon.sock")
 
-  const waitUntilAnswers = async (socketPath: string) => {
-    for (let i = 0; i < 200 && !(await Effect.runPromise(socketAnswers(socketPath))); i++) {
-      await Bun.sleep(20)
-    }
-  }
-
-  beforeAll(async () => {
-    setupParent = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-setup-"))
-    setupHome = join(setupParent, "home")
-    const config = ConfigProvider.fromEnvRecord({
-      AGENT_OS_GUI_FILES: join(guiFolder, "dist"),
-      TMPDIR: setupParent,
-    })
-    setupDaemonFiber = Effect.runFork(
-      serveDaemonWithSetupMode({ setup: true }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            HomeAt(setupHome).pipe(Layer.provideMerge(BunServices.layer)),
-            ConfigProvider.layer(config),
-          ),
-        ),
-      ),
-    )
-    await waitUntilAnswers(setupDaemonSocket())
-  }, 30_000)
-
-  afterAll(async () => {
-    if (await Effect.runPromise(socketAnswers(fullDaemonSocket()))) {
-      await Effect.runPromise(
-        Effect.flatMap(RpcClient.make(DaemonServedRpcs), (client) =>
-          client["daemon.shutdown"](),
-        ).pipe(
+    const callSetupDaemon = <A, E>(
+      use: (
+        client: RpcClient.FromGroup<typeof SetupDaemonServedRpcs, RpcClientError.RpcClientError>,
+      ) => Effect.Effect<A, E>,
+    ) =>
+      Effect.runPromise(
+        Effect.flatMap(RpcClient.make(SetupDaemonServedRpcs), use).pipe(
           Effect.scoped,
           Effect.provide(
             RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
               Layer.provide(RpcSerialization.layerNdjson),
-              Layer.provide(BunSocket.layerNet({ path: fullDaemonSocket() })),
+              Layer.provide(BunSocket.layerNet({ path: setupDaemonSocket() })),
               Layer.provide(BunServices.layer),
             ),
           ),
         ),
       )
+
+    const waitUntilAnswers = async (socketPath: string) => {
+      for (let i = 0; i < 200 && !(await Effect.runPromise(socketAnswers(socketPath))); i++) {
+        await Bun.sleep(20)
+      }
     }
-    await Effect.runPromise(Fiber.await(setupDaemonFiber))
-    await rm(setupParent, { recursive: true, force: true })
+
+    beforeAll(async () => {
+      setupParent = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-setup-"))
+      setupHome = join(setupParent, "home")
+      if (homeBeforeSetup === "FolderLeftByUninstall") {
+        await mkdir(join(setupHome, "forge"), { recursive: true })
+      }
+      const config = ConfigProvider.fromEnvRecord({
+        AGENT_OS_GUI_FILES: join(guiFolder, "dist"),
+        TMPDIR: setupParent,
+      })
+      setupDaemonFiber = Effect.runFork(
+        serveDaemonWithSetupMode({ setup: true }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              HomeAt(setupHome).pipe(Layer.provideMerge(BunServices.layer)),
+              ConfigProvider.layer(config),
+            ),
+          ),
+        ),
+      )
+      await waitUntilAnswers(setupDaemonSocket())
+    }, 30_000)
+
+    afterAll(async () => {
+      if (await Effect.runPromise(socketAnswers(fullDaemonSocket()))) {
+        await Effect.runPromise(
+          Effect.flatMap(RpcClient.make(DaemonServedRpcs), (client) =>
+            client["daemon.shutdown"](),
+          ).pipe(
+            Effect.scoped,
+            Effect.provide(
+              RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+                Layer.provide(RpcSerialization.layerNdjson),
+                Layer.provide(BunSocket.layerNet({ path: fullDaemonSocket() })),
+                Layer.provide(BunServices.layer),
+              ),
+            ),
+          ),
+        )
+      }
+      await Effect.runPromise(Fiber.await(setupDaemonFiber))
+      await rm(setupParent, { recursive: true, force: true })
+    })
+
+    test("a new computer asks before it makes the folder; after the yes the same tab shows the setup steps", async () => {
+      const { url } = await callSetupDaemon((client) => client["gui.createSignInLink"]())
+      const page = await browser.newPage()
+      await page.goto(Redacted.value(url))
+      if (homeBeforeSetup === "NoFolder") {
+        await page.getByRole("heading", { name: "Welcome to Agent OS" }).waitFor()
+        await page.getByText(setupHome, { exact: true }).waitFor()
+        await page.getByRole("button", { name: "Make the folder" }).click()
+      } else {
+        await page.getByRole("heading", { name: "Use this folder for Agent OS?" }).waitFor()
+        await page.getByRole("listitem").filter({ hasText: "forge" }).waitFor()
+        await page.getByRole("button", { name: "Use this folder" }).click()
+      }
+      await page.getByRole("heading", { name: "Set up this computer" }).waitFor({ timeout: 20_000 })
+      expect(new URL(page.url()).pathname).toBe("/setup")
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: "Home folder" })
+        .getByRole("img", { name: "Done" })
+        .waitFor()
+      await page.getByRole("img", { name: "Daemon running" }).waitFor()
+      await page.getByRole("link", { name: "Do the rest later" }).click()
+      await page.getByRole("heading", { name: /^Good / }).waitFor()
+      await page.close()
+    }, 40_000)
   })
 
-  test("a new computer asks before it makes the folder; after the yes the same tab shows the setup steps", async () => {
-    const { url } = await callSetupDaemon((client) => client["gui.createSignInLink"]())
-    const page = await browser.newPage()
-    await page.goto(Redacted.value(url))
-    await page.getByRole("heading", { name: "Welcome to Agent OS" }).waitFor()
-    await page.getByText(setupHome, { exact: true }).waitFor()
-    await page.getByRole("button", { name: "Make the folder" }).click()
-    await page.getByRole("heading", { name: "Set up this computer" }).waitFor({ timeout: 20_000 })
-    expect(new URL(page.url()).pathname).toBe("/setup")
-    await page
-      .getByRole("listitem")
-      .filter({ hasText: "Home folder" })
-      .getByRole("img", { name: "Done" })
-      .waitFor()
-    await page.getByRole("img", { name: "Daemon running" }).waitFor()
-    await page.getByRole("link", { name: "Do the rest later" }).click()
-    await page.getByRole("heading", { name: /^Good / }).waitFor()
-    await page.close()
-  }, 40_000)
-})
+describeSetupFromTheGui("NoFolder")
+describeSetupFromTheGui("FolderLeftByUninstall")
