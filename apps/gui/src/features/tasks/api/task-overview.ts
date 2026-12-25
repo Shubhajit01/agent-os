@@ -10,6 +10,8 @@ import type { ProjectScheduler, TaskRow } from "../utils/task-groups.ts"
 export interface TaskOverview {
   readonly rows: ReadonlyArray<TaskRow>
   readonly schedulers: ReadonlyArray<ProjectScheduler>
+  /** How many projects Agent OS can read; 0 means the user has not added one yet. */
+  readonly readableProjectCount: number
 }
 
 const unfinishedDependencyTitles = (task: Task, projectTasks: ReadonlyArray<Task>) =>
@@ -58,6 +60,7 @@ const loadTaskOverview = (daemon: DaemonClient) =>
     return {
       rows: eachProject.flatMap((project) => project.rows),
       schedulers: eachProject.map((project) => project.scheduler),
+      readableProjectCount: eachProject.length,
     }
   })
 

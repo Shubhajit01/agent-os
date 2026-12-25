@@ -1,6 +1,8 @@
 import { DEFAULT_AUTONOMY_LEVEL, type ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
+import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
@@ -158,7 +160,7 @@ export function PermissionsPageOverview() {
     allPermissions().find((permissions) => permissions.project.id === chosen.pickedProject()) ??
     allPermissions()[0]
   return (
-    <Loading fallback={<p class="text-zinc-500">Loading</p>}>
+    <Loading fallback={<PageSectionsLoading label="Loading permissions" sectionCount={3} />}>
       <Tabs
         class="flex flex-col gap-8"
         value={shownPermissions()?.project.id ?? null}
@@ -183,7 +185,7 @@ export function PermissionsPageOverview() {
         <Show
           when={shownPermissions()}
           fallback={
-            <p class="text-sm text-zinc-500">Add a project to set what its agents may do.</p>
+            <NoProjectYetState text="What agents may do is set for each project. Add a project, a git repo on this computer, first." />
           }
         >
           {(permissions) => (

@@ -1,13 +1,17 @@
-import { For, Loading, Show } from "solid-js"
+import { For, Loading, Match, Show, Switch } from "solid-js"
+import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { Button } from "@/ui/button.tsx"
+import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
@@ -103,6 +107,21 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
   )
 }
 
+function NoTaskYetState() {
+  return (
+    <EmptyState
+      icon={<SolarIcon name="tasks" size={32} />}
+      title="No task yet"
+      text="Tasks come from a requirement's plan. Lock a requirement and plan it, and its tasks show here."
+      action={
+        <ButtonLink variant="outline" href="/requirements">
+          Open requirements
+        </ButtonLink>
+      }
+    />
+  )
+}
+
 /** The Tasks page under its title: agents at work, "Pause all", project tabs and the groups. */
 export function TasksPageOverview() {
   const pausing = createSchedulerPausing()
@@ -113,38 +132,47 @@ export function TasksPageOverview() {
     ...new Map(overview().rows.map((row) => [row.project.id, row.project])).values(),
   ]
   return (
-    <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
-          <StatusDot tone="green" />
-          {workingAgentsText(overview().schedulers)}
-        </span>
-        <span class="grow" />
-        <PauseAllButton schedulers={overview().schedulers} pausing={pausing} />
-      </div>
-      <For each={pausedProjectNotes(overview().schedulers)}>
-        {(note) => (
-          <p class="-mt-4 text-sm text-amber-700" role="status">
-            {note}
-          </p>
-        )}
-      </For>
-      <ProjectTabs projects={projectsWithTasks()} tabs={tabs}>
-        <div class="flex flex-col gap-4">
-          <For
-            each={groupTasks(overview().rows, tabs.projectChoice())}
-            keyed={(group) => group.name}
-          >
-            {(group) => (
-              <TaskGroupSection
-                group={group()}
-                folded={folding.isFolded(group().name)}
-                toggleFolding={() => folding.toggleFolding(group().name)}
-              />
+    <Loading fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}>
+      <Switch>
+        <Match when={overview().readableProjectCount === 0}>
+          <NoProjectYetState text="Tasks come from the requirements of a project, a git repo on this computer. Add one first." />
+        </Match>
+        <Match when={overview().readableProjectCount > 0}>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
+              <StatusDot tone="green" />
+              {workingAgentsText(overview().schedulers)}
+            </span>
+            <span class="grow" />
+            <PauseAllButton schedulers={overview().schedulers} pausing={pausing} />
+          </div>
+          <For each={pausedProjectNotes(overview().schedulers)}>
+            {(note) => (
+              <p class="-mt-4 text-sm text-amber-700" role="status">
+                {note}
+              </p>
             )}
           </For>
-        </div>
-      </ProjectTabs>
+          <Show when={overview().rows.length > 0} fallback={<NoTaskYetState />}>
+            <ProjectTabs projects={projectsWithTasks()} tabs={tabs}>
+              <div class="flex flex-col gap-4">
+                <For
+                  each={groupTasks(overview().rows, tabs.projectChoice())}
+                  keyed={(group) => group.name}
+                >
+                  {(group) => (
+                    <TaskGroupSection
+                      group={group()}
+                      folded={folding.isFolded(group().name)}
+                      toggleFolding={() => folding.toggleFolding(group().name)}
+                    />
+                  )}
+                </For>
+              </div>
+            </ProjectTabs>
+          </Show>
+        </Match>
+      </Switch>
     </Loading>
   )
 }
