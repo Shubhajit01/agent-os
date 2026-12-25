@@ -173,6 +173,20 @@
       "includes": ["apps/gui/src/**", "!**/*.test.ts"],
       "linter": {
         "rules": {
+          "correctness": {
+            "noRestrictedElements": {
+              "level": "error",
+              "options": {
+                "elements": {
+                  "button": "Use Button, IconButton or RowButton from @/ui/button.tsx.",
+                  "dialog": "Use Dialog from @/ui/dialog.tsx.",
+                  "input": "Use Input, RadioGroup, Switch or NumberStepper from @/ui/.",
+                  "select": "Use Select from @/ui/select.tsx.",
+                  "textarea": "Use Composer from @/ui/composer.tsx."
+                }
+              }
+            }
+          },
           "style": {
             "noRestrictedImports": {
               "level": "error",

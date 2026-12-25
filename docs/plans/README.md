@@ -7,6 +7,7 @@ built, move its content into the matching KB page and delete the plan.
 | -------------------------------------------- | ----------------------------------------------------------------- | ----------------------------- |
 | [agent-sdk-drivers.md](agent-sdk-drivers.md) | Drivers for the Claude Code and Codex SDKs behind `AgentRuntime`  | [agents.md](../agents.md)     |
 | [local-gui.md](local-gui.md)                 | The GUI: a browser tab that the daemon serves, its screens, rules | [handbook.md](../handbook.md) |
+| [gui-design-system.md](gui-design-system.md) | More UI SDK parts, and the screen that each one helps             | [local-gui.md](local-gui.md)  |
 | [phase-2.md](phase-2.md)                     | Web control plane, devices over WebRTC, state off the device      | all of the above              |
 
 Later, with no plan yet:

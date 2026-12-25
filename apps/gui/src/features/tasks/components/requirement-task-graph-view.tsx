@@ -2,6 +2,7 @@ import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
+import { Button } from "@/ui/button.tsx"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
 import { createSchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { mergedCountText } from "../utils/task-detail.ts"
@@ -31,9 +32,7 @@ export function RequirementTaskGraphView(props: {
         <h1 class="text-sm font-medium">{graph().requirement.text}</h1>
         <span class="grow" />
         <span class="text-sm text-zinc-600">{mergedCountText(requirementTasks())}</span>
-        <button
-          type="button"
-          class="flex h-8 items-center rounded-2xl border border-zinc-200 px-3 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50"
+        <Button
           disabled={
             pausing.pausingState()._tag === "Pausing" || pausing.pausingState()._tag === "Resuming"
           }
@@ -44,7 +43,7 @@ export function RequirementTaskGraphView(props: {
           }
         >
           {graph().scheduler.status.paused ? "Resume project" : "Pause project"}
-        </button>
+        </Button>
       </header>
       <div class="flex min-h-0 grow">
         <TaskGraphCanvas

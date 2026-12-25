@@ -4,6 +4,11 @@ import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button } from "@/ui/button.tsx"
+import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { ListRow } from "@/ui/list-row.tsx"
+import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
@@ -34,13 +39,9 @@ function PauseAllButton(props: {
   return (
     <>
       <Show when={pausing.pausingState()._tag === "Failed"}>
-        <span class="text-xs text-red-700" role="alert">
-          Not every project changed. Try again.
-        </span>
+        <AlertText>Not every project changed. Try again.</AlertText>
       </Show>
-      <button
-        type="button"
-        class="flex h-8 items-center gap-2 rounded-2xl border border-zinc-200 px-3 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50"
+      <Button
         disabled={busy() || props.schedulers.length === 0}
         onClick={() =>
           everySchedulerIsPaused(props.schedulers)
@@ -49,18 +50,18 @@ function PauseAllButton(props: {
         }
       >
         {everySchedulerIsPaused(props.schedulers) ? "Resume all" : "Pause all"}
-      </button>
+      </Button>
     </>
   )
 }
 
-function TaskTableRow(props: { row: TaskRow; dotClass: string }) {
+function TaskTableRow(props: { row: TaskRow; dotTone: StatusDotTone }) {
   return (
-    <a
+    <ListRow
       href={taskGraphPath(props.row.project.id, props.row.task.requirementId, props.row.task.id)}
-      class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50`}
+      class={ROW_COLUMNS}
     >
-      <span aria-hidden="true" class={`size-2 rounded-full ${props.dotClass}`} />
+      <StatusDot tone={props.dotTone} />
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
         <span class="truncate text-xs text-zinc-500">{taskNote(props.row)}</span>
@@ -70,7 +71,7 @@ function TaskTableRow(props: { row: TaskRow; dotClass: string }) {
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}
       </span>
-    </a>
+    </ListRow>
   )
 }
 
@@ -78,35 +79,14 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
   const count = () =>
     `${props.group.rows.length} ${props.group.rows.length === 1 ? "task" : "tasks"}`
   return (
-    <section class="flex flex-col" aria-label={TASK_GROUP_LOOK[props.group.name].label}>
-      <button
-        type="button"
-        class="flex items-center gap-2 py-2 text-left"
-        aria-expanded={props.folded ? "false" : "true"}
-        onClick={() => props.toggleFolding()}
-      >
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class={`text-zinc-500 ${props.folded ? "-rotate-90" : ""}`}
-        >
-          <path d="M19 9L12 15L5 9" />
-        </svg>
-        <span
-          class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${TASK_GROUP_LOOK[props.group.name].pillClass}`}
-        >
-          {TASK_GROUP_LOOK[props.group.name].label}
-        </span>
-        <span class="text-xs text-zinc-500">· {count()}</span>
-      </button>
-      <Show when={!props.folded && props.group.rows.length > 0}>
+    <CollapsibleGroup
+      name={TASK_GROUP_LOOK[props.group.name].label}
+      tone={TASK_GROUP_LOOK[props.group.name].pillTone}
+      count={`· ${count()}`}
+      open={!props.folded}
+      onOpenChange={() => props.toggleFolding()}
+    >
+      <Show when={props.group.rows.length > 0}>
         <div class={`grid ${ROW_COLUMNS} gap-4 px-3 py-2 text-xs text-zinc-400`}>
           <span />
           <span>Task</span>
@@ -115,11 +95,11 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
         </div>
         <For each={props.group.rows} keyed={(row) => row.task.id}>
           {(row) => (
-            <TaskTableRow row={row()} dotClass={TASK_GROUP_LOOK[props.group.name].dotClass} />
+            <TaskTableRow row={row()} dotTone={TASK_GROUP_LOOK[props.group.name].dotTone} />
           )}
         </For>
       </Show>
-    </section>
+    </CollapsibleGroup>
   )
 }
 
@@ -136,7 +116,7 @@ export function TasksPageOverview() {
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
       <div class="flex flex-wrap items-center gap-3">
         <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
-          <span aria-hidden="true" class="size-2 rounded-full bg-green-600" />
+          <StatusDot tone="green" />
           {workingAgentsText(overview().schedulers)}
         </span>
         <span class="grow" />
@@ -149,18 +129,22 @@ export function TasksPageOverview() {
           </p>
         )}
       </For>
-      <ProjectTabs projects={projectsWithTasks()} tabs={tabs} />
-      <div class="flex flex-col gap-4">
-        <For each={groupTasks(overview().rows, tabs.projectChoice())} keyed={(group) => group.name}>
-          {(group) => (
-            <TaskGroupSection
-              group={group()}
-              folded={folding.isFolded(group().name)}
-              toggleFolding={() => folding.toggleFolding(group().name)}
-            />
-          )}
-        </For>
-      </div>
+      <ProjectTabs projects={projectsWithTasks()} tabs={tabs}>
+        <div class="flex flex-col gap-4">
+          <For
+            each={groupTasks(overview().rows, tabs.projectChoice())}
+            keyed={(group) => group.name}
+          >
+            {(group) => (
+              <TaskGroupSection
+                group={group()}
+                folded={folding.isFolded(group().name)}
+                toggleFolding={() => folding.toggleFolding(group().name)}
+              />
+            )}
+          </For>
+        </div>
+      </ProjectTabs>
     </Loading>
   )
 }

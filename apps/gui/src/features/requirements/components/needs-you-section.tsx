@@ -1,5 +1,9 @@
 import { For, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button } from "@/ui/button.tsx"
+import { Composer, ComposerActions, ComposerTextBox } from "@/ui/composer.tsx"
+import { SectionHeading } from "@/ui/page-header.tsx"
 import type { OpenQuestion } from "../api/requirement-overview.ts"
 import { createExpandedQuestion } from "../stores/expanded-question.ts"
 import { createQuestionAnswer } from "../stores/question-answer.ts"
@@ -24,47 +28,29 @@ function QuestionSource(props: { question: OpenQuestion }) {
 
 function ExpandedQuestionCard(props: { question: OpenQuestion }) {
   const answer = createQuestionAnswer(props.question.row.project.id, props.question.discussion)
-  const textareaId = () => `answer-${props.question.discussion.id}`
+  const canSend = () => answer.answerState()._tag !== "Sending" && answer.answerText().trim() !== ""
   return (
     <article class="flex flex-col gap-4 border-t border-line py-6">
       <QuestionSource question={props.question} />
       <h3 class="text-xl leading-snug font-medium tracking-tight">
         {props.question.discussion.question}
       </h3>
-      <form
-        class="flex flex-col gap-2 rounded-2xl border border-zinc-200 px-4 pt-4 pb-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void answer.sendAnswer()
-        }}
-      >
-        <label for={textareaId()} class="sr-only">
-          Your answer
-        </label>
-        <textarea
-          id={textareaId()}
-          rows={2}
+      <Composer canSend={canSend()} onSend={() => void answer.sendAnswer()}>
+        <ComposerTextBox
+          label="Your answer"
           placeholder="Your answer"
-          class="resize-none bg-transparent text-sm outline-none"
           value={answer.answerText()}
-          onInput={(event) => answer.changeAnswerText(event.currentTarget.value)}
+          onValueChange={(text) => answer.changeAnswerText(text)}
         />
-        <div class="flex items-center gap-2">
+        <ComposerActions>
           <Show when={answer.answerState()._tag === "SendFailed"}>
-            <span class="text-xs text-red-700" role="alert">
-              The answer was not sent. Try again.
-            </span>
+            <AlertText>The answer was not sent. Try again.</AlertText>
           </Show>
-          <span class="grow" />
-          <button
-            type="submit"
-            class="h-8 rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white disabled:opacity-50"
-            disabled={answer.answerState()._tag === "Sending" || answer.answerText().trim() === ""}
-          >
+          <Button type="submit" variant="primary" class="ml-auto" disabled={!canSend()}>
             Answer
-          </button>
-        </div>
-      </form>
+          </Button>
+        </ComposerActions>
+      </Composer>
     </article>
   )
 }
@@ -79,13 +65,7 @@ function FoldedQuestionRow(props: { question: OpenQuestion; onExpand: () => void
           {props.question.row.project.name} · {props.question.row.requirement.text}
         </span>
       </span>
-      <button
-        type="button"
-        class="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50"
-        onClick={() => props.onExpand()}
-      >
-        Answer
-      </button>
+      <Button onClick={() => props.onExpand()}>Answer</Button>
     </article>
   )
 }
@@ -102,9 +82,7 @@ export function NeedsYouSection(props: { questions: ReadonlyArray<OpenQuestion> 
   return (
     <Show when={props.questions.length > 0}>
       <section aria-labelledby="needs-you-heading" class="flex flex-col gap-4">
-        <h2 id="needs-you-heading" class="text-xl font-semibold tracking-tight">
-          Needs you
-        </h2>
+        <SectionHeading id="needs-you-heading">Needs you</SectionHeading>
         <div class="flex flex-col border-b border-line">
           <For each={props.questions} keyed={(question) => question.discussion.id}>
             {(question) => (

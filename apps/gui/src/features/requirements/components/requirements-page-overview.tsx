@@ -5,6 +5,10 @@ import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { requirementPanelPath } from "@/lib/screen-paths.ts"
+import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { ListRow } from "@/ui/list-row.tsx"
+import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
+import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import {
   type RequirementRow,
@@ -25,31 +29,31 @@ const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
   Done: "DONE",
 }
 
-const GROUP_PILL_CLASS: Record<RequirementsPageGroupName, string> = {
-  WaitingForYou: "bg-orange-50 text-orange-700",
-  Building: "bg-green-50 text-green-700",
-  Draft: "bg-zinc-100 text-zinc-600",
-  Locked: "bg-violet-50 text-violet-700",
-  Done: "bg-blue-50 text-blue-700",
+const GROUP_PILL_TONE: Record<RequirementsPageGroupName, StatusPillTone> = {
+  WaitingForYou: "orange",
+  Building: "green",
+  Draft: "gray",
+  Locked: "violet",
+  Done: "blue",
 }
 
-const GROUP_DOT_CLASS: Record<RequirementsPageGroupName, string> = {
-  WaitingForYou: "bg-amber-500",
-  Building: "bg-green-500",
-  Draft: "bg-zinc-300",
-  Locked: "bg-violet-500",
-  Done: "bg-blue-500",
+const GROUP_DOT_TONE: Record<RequirementsPageGroupName, StatusDotTone> = {
+  WaitingForYou: "amber",
+  Building: "green",
+  Draft: "gray",
+  Locked: "violet",
+  Done: "blue",
 }
 
 const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_140px]"
 
-function RequirementTableRow(props: { row: RequirementRow; dotClass: string }) {
+function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTone }) {
   return (
-    <a
+    <ListRow
       href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
-      class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50`}
+      class={ROW_COLUMNS}
     >
-      <span aria-hidden="true" class={`size-2 rounded-full ${props.dotClass}`} />
+      <StatusDot tone={props.dotTone} />
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.requirement.text}</span>
         <span class="truncate text-xs text-zinc-500">{requirementNote(props.row)}</span>
@@ -59,7 +63,7 @@ function RequirementTableRow(props: { row: RequirementRow; dotClass: string }) {
         {props.row.project.name}
       </span>
       <span class="text-sm whitespace-nowrap text-zinc-600">{requirementProgress(props.row)}</span>
-    </a>
+    </ListRow>
   )
 }
 
@@ -71,35 +75,14 @@ function RequirementsPageGroupSection(props: {
   const count = () =>
     `${props.group.rows.length} ${props.group.rows.length === 1 ? "requirement" : "requirements"}`
   return (
-    <section class="flex flex-col" aria-label={GROUP_LABEL[props.group.name]}>
-      <button
-        type="button"
-        class="flex items-center gap-2 py-2 text-left"
-        aria-expanded={props.folded ? "false" : "true"}
-        onClick={() => props.toggleFolding()}
-      >
-        <svg
-          aria-hidden="true"
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class={`text-zinc-500 ${props.folded ? "-rotate-90" : ""}`}
-        >
-          <path d="M19 9L12 15L5 9" />
-        </svg>
-        <span
-          class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${GROUP_PILL_CLASS[props.group.name]}`}
-        >
-          {GROUP_LABEL[props.group.name]}
-        </span>
-        <span class="text-xs text-zinc-500">· {count()}</span>
-      </button>
-      <Show when={!props.folded && props.group.rows.length > 0}>
+    <CollapsibleGroup
+      name={GROUP_LABEL[props.group.name]}
+      tone={GROUP_PILL_TONE[props.group.name]}
+      count={`· ${count()}`}
+      open={!props.folded}
+      onOpenChange={() => props.toggleFolding()}
+    >
+      <Show when={props.group.rows.length > 0}>
         <div class={`grid ${ROW_COLUMNS} gap-4 px-3 py-2 text-xs text-zinc-400`}>
           <span />
           <span>Name</span>
@@ -107,12 +90,10 @@ function RequirementsPageGroupSection(props: {
           <span>Tasks</span>
         </div>
         <For each={props.group.rows} keyed={(row) => row.requirement.id}>
-          {(row) => (
-            <RequirementTableRow row={row()} dotClass={GROUP_DOT_CLASS[props.group.name]} />
-          )}
+          {(row) => <RequirementTableRow row={row()} dotTone={GROUP_DOT_TONE[props.group.name]} />}
         </For>
       </Show>
-    </section>
+    </CollapsibleGroup>
   )
 }
 
@@ -128,21 +109,22 @@ export function RequirementsPageOverview() {
   }
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <ProjectTabs projects={projectsWithRequirements()} tabs={tabs} />
-      <div class="flex flex-col gap-4">
-        <For
-          each={groupRequirementsForPage(overview().rows, tabs.projectChoice())}
-          keyed={(group) => group.name}
-        >
-          {(group) => (
-            <RequirementsPageGroupSection
-              group={group()}
-              folded={folding.isFolded(group().name)}
-              toggleFolding={() => folding.toggleFolding(group().name)}
-            />
-          )}
-        </For>
-      </div>
+      <ProjectTabs projects={projectsWithRequirements()} tabs={tabs}>
+        <div class="flex flex-col gap-4">
+          <For
+            each={groupRequirementsForPage(overview().rows, tabs.projectChoice())}
+            keyed={(group) => group.name}
+          >
+            {(group) => (
+              <RequirementsPageGroupSection
+                group={group()}
+                folded={folding.isFolded(group().name)}
+                toggleFolding={() => folding.toggleFolding(group().name)}
+              />
+            )}
+          </For>
+        </div>
+      </ProjectTabs>
     </Loading>
   )
 }

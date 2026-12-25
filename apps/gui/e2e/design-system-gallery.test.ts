@@ -164,6 +164,14 @@ describe("the design system in a browser", () => {
     }
   })
 
+  test("a list row is a link only when it opens a page", async () => {
+    const rows = part("List row")
+    const link = rows.getByRole("link")
+    expect(await link.count()).toBe(1)
+    expect(await link.getAttribute("href")).toBe("#task")
+    expect(await link.textContent()).toContain("A row that opens a page")
+  })
+
   test("a group folds, and says so to a screen reader", async () => {
     const name = page.getByRole("button", { name: /ON TRACK/ })
     expect(await name.getAttribute("aria-expanded")).toBe("true")

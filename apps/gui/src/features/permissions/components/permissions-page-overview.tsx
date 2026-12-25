@@ -1,6 +1,13 @@
-import { DEFAULT_AUTONOMY_LEVEL } from "@agent-os/domain"
+import { DEFAULT_AUTONOMY_LEVEL, type ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button } from "@/ui/button.tsx"
+import { ListRow } from "@/ui/list-row.tsx"
+import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
+import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
+import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
 import {
   createProjectPermissions,
   type ProjectPermissions,
@@ -18,9 +25,9 @@ import {
   type PermissionRuleGroup,
 } from "../utils/permission-rule-rows.ts"
 
-const GROUP_PILL_CLASS: Record<PermissionRuleGroup["name"], string> = {
-  ALLOWED: "bg-green-50 text-green-700",
-  DENIED: "bg-red-50 text-red-700",
+const GROUP_TONE: Record<PermissionRuleGroup["name"], StatusPillTone> = {
+  ALLOWED: "green",
+  DENIED: "red",
 }
 
 function AutonomyLevelRadios(props: {
@@ -29,43 +36,26 @@ function AutonomyLevelRadios(props: {
 }) {
   return (
     <section aria-labelledby="autonomy-level-heading" class="flex flex-col gap-3">
-      <h2 id="autonomy-level-heading" class="text-xl font-semibold">
-        Autonomy level
-      </h2>
-      <div role="radiogroup" aria-labelledby="autonomy-level-heading" class="flex flex-col">
+      <SectionHeading id="autonomy-level-heading">Autonomy level</SectionHeading>
+      <RadioGroup
+        label="Autonomy level"
+        value={props.permissions.overview.autonomy}
+        disabled={props.change.changeState()._tag === "Saving"}
+        onValueChange={(level) => props.change.chooseAutonomy(props.permissions.project.id, level)}
+        class="flex flex-col"
+      >
         <For each={AUTONOMY_LEVEL_CHOICES}>
-          {(choice) => {
-            const isChosen = () => props.permissions.overview.autonomy === choice.level
-            return (
-              <label class="relative flex cursor-pointer flex-col items-start gap-1 border-t border-zinc-100 py-4 pl-8">
-                <input
-                  type="radio"
-                  name="autonomy-level"
-                  class="peer sr-only"
-                  checked={isChosen()}
-                  disabled={props.change.changeState()._tag === "Saving"}
-                  onChange={() =>
-                    props.change.chooseAutonomy(props.permissions.project.id, choice.level)
-                  }
-                />
-                <span
-                  aria-hidden="true"
-                  class={`absolute top-5 left-0 size-4 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-zinc-400 ${
-                    isChosen() ? "border-[5px] border-zinc-900" : "border-[1.5px] border-zinc-300"
-                  }`}
-                />
-                <span class="flex items-center gap-2 text-base font-medium">
-                  {choice.name}
-                  <Show when={choice.level === DEFAULT_AUTONOMY_LEVEL}>
-                    <span class="text-xs font-normal text-zinc-500">default</span>
-                  </Show>
-                </span>
-                <span class="text-xs leading-normal text-zinc-600">{choice.meaning}</span>
-              </label>
-            )
-          }}
+          {(choice) => (
+            <RadioOption
+              value={choice.level}
+              title={choice.name}
+              note={choice.level === DEFAULT_AUTONOMY_LEVEL ? "default" : undefined}
+              description={choice.meaning}
+              size="large"
+            />
+          )}
         </For>
-      </div>
+      </RadioGroup>
     </section>
   )
 }
@@ -80,9 +70,9 @@ function RulesYouGave(props: {
     )
   return (
     <section aria-labelledby="rules-heading" class="flex flex-col">
-      <h2 id="rules-heading" class="mb-2 text-xl font-semibold">
-        Rules you gave
-      </h2>
+      <div class="mb-2">
+        <SectionHeading id="rules-heading">Rules you gave</SectionHeading>
+      </div>
       <Show
         when={groups().length > 0}
         fallback={
@@ -96,18 +86,14 @@ function RulesYouGave(props: {
           {(group) => (
             <section aria-label={group.name} class="flex flex-col">
               <div class="flex items-center gap-2 px-1 pt-3 pb-2">
-                <span
-                  class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${GROUP_PILL_CLASS[group.name]}`}
-                >
-                  {group.name}
-                </span>
+                <StatusPill tone={GROUP_TONE[group.name]}>{group.name}</StatusPill>
                 <span class="text-xs text-zinc-500">
                   · {group.rows.length} {group.rows.length === 1 ? "rule" : "rules"}
                 </span>
               </div>
               <For each={group.rows}>
                 {(row) => (
-                  <div class="grid min-h-14 grid-cols-[minmax(0,1fr)_150px_120px_84px] items-center gap-4 border-t border-zinc-100 px-3">
+                  <ListRow class="grid-cols-[minmax(0,1fr)_150px_120px_84px]">
                     <span class="flex min-w-0 flex-col gap-0.5">
                       <span class="text-sm">{row.whatItCovers}</span>
                       <span class="truncate font-mono text-xs text-zinc-500">
@@ -116,15 +102,13 @@ function RulesYouGave(props: {
                     </span>
                     <span class="text-xs text-zinc-700">{row.scope}</span>
                     <span class="text-xs text-zinc-500">{row.givenOn}</span>
-                    <button
-                      type="button"
-                      class="h-8 rounded-lg border border-zinc-200 bg-white text-xs hover:bg-zinc-50 disabled:opacity-50"
+                    <Button
                       disabled={props.change.changeState()._tag === "Saving"}
                       onClick={() => props.change.revokeRule(row.rule.id)}
                     >
                       Revoke
-                    </button>
-                  </div>
+                    </Button>
+                  </ListRow>
                 )}
               </For>
             </section>
@@ -138,9 +122,7 @@ function RulesYouGave(props: {
 function LimitsAtEveryLevel() {
   return (
     <section aria-labelledby="limits-heading" class="flex flex-col gap-2">
-      <h2 id="limits-heading" class="text-xl font-semibold">
-        Always true, at every level
-      </h2>
+      <SectionHeading id="limits-heading">Always true, at every level</SectionHeading>
       <div class="grid grid-cols-2 gap-2">
         <For each={LIMITS_AT_EVERY_LEVEL}>
           {(limit) => (
@@ -177,53 +159,44 @@ export function PermissionsPageOverview() {
     allPermissions()[0]
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <div class="flex flex-wrap items-end gap-4">
-        <div class="flex flex-col gap-2">
-          <h1 class="text-3xl font-medium tracking-tight">What agents may do</h1>
-          <p class="text-base text-zinc-600">
-            Set once for each project. Agent OS enforces it in code, not the agent.
-          </p>
-        </div>
-        <span class="grow" />
-        <div role="tablist" aria-label="Project" class="flex gap-6 border-b border-line">
-          <For each={allPermissions()} keyed={(permissions) => permissions.project.id}>
-            {(permissions) => (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={
-                  shownPermissions()?.project.id === permissions().project.id ? "true" : "false"
-                }
-                class={`-mb-px flex h-10 items-center gap-2 border-b-2 text-sm ${
-                  shownPermissions()?.project.id === permissions().project.id
-                    ? "border-zinc-900 font-medium text-zinc-900"
-                    : "border-transparent text-zinc-500"
-                }`}
-                onClick={() => chosen.pickProject(permissions().project.id)}
-              >
-                <ProjectIcon appearance={permissions().project.appearance} />
-                {permissions().project.name}
-              </button>
-            )}
-          </For>
-        </div>
-      </div>
-      <Show
-        when={shownPermissions()}
-        fallback={<p class="text-sm text-zinc-500">Add a project to set what its agents may do.</p>}
+      <Tabs
+        class="flex flex-col gap-8"
+        value={shownPermissions()?.project.id ?? null}
+        onValueChange={(project) => chosen.pickProject(project as ProjectId)}
       >
-        {(permissions) => (
-          <>
-            <AutonomyLevelRadios permissions={permissions()} change={change} />
-            <Show when={change.changeState()._tag === "SaveFailed"}>
-              <span class="text-xs text-red-700" role="alert">
-                The change was not saved. Try again.
-              </span>
-            </Show>
-            <RulesYouGave permissions={permissions()} change={change} />
-          </>
-        )}
-      </Show>
+        <PageHeader
+          title="What agents may do"
+          lead="Set once for each project. Agent OS enforces it in code, not the agent."
+          actions={
+            <TabsList aria-label="Project">
+              <For each={allPermissions()} keyed={(permissions) => permissions.project.id}>
+                {(permissions) => (
+                  <TabsTab value={permissions().project.id}>
+                    <ProjectIcon appearance={permissions().project.appearance} />
+                    {permissions().project.name}
+                  </TabsTab>
+                )}
+              </For>
+            </TabsList>
+          }
+        />
+        <Show
+          when={shownPermissions()}
+          fallback={
+            <p class="text-sm text-zinc-500">Add a project to set what its agents may do.</p>
+          }
+        >
+          {(permissions) => (
+            <TabsPanel value={permissions().project.id} class="flex flex-col gap-8">
+              <AutonomyLevelRadios permissions={permissions()} change={change} />
+              <Show when={change.changeState()._tag === "SaveFailed"}>
+                <AlertText>The change was not saved. Try again.</AlertText>
+              </Show>
+              <RulesYouGave permissions={permissions()} change={change} />
+            </TabsPanel>
+          )}
+        </Show>
+      </Tabs>
       <LimitsAtEveryLevel />
     </Loading>
   )
