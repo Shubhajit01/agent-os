@@ -16,7 +16,7 @@ const statusPillLook = cva("rounded-lg px-2 py-1 text-xs font-semibold tracking-
 
 export type StatusPillTone = NonNullable<VariantProps<typeof statusPillLook>["tone"]>
 
-/** The name of a status, in capitals, on its color. */
+/** The name of a status on its color. */
 export function StatusPill(props: { tone: StatusPillTone; children: JSX.Element }) {
   return <span class={statusPillLook({ tone: props.tone })}>{props.children}</span>
 }

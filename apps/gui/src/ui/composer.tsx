@@ -2,6 +2,9 @@ import type { JSX } from "@solidjs/web"
 import { Button as UnstyledButton } from "@ui-sdk/solid/button"
 import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
 import { cva, type VariantProps } from "class-variance-authority"
+import { type Accessor, createContext, useContext } from "solid-js"
+
+const CanSendContext = createContext<Accessor<boolean>>()
 
 const composerLook = cva("flex flex-col rounded-2xl border border-zinc-200 px-4 pt-4", {
   variants: {
@@ -15,19 +18,27 @@ const composerLook = cva("flex flex-col rounded-2xl border border-zinc-200 px-4 
 
 type ComposerSize = VariantProps<typeof composerLook>
 
-/** The box to write a message in: a `ComposerTextBox`, with `ComposerActions` under it. */
+/**
+ * The box to write a message in: a `ComposerTextBox`, with `ComposerActions` under it. While
+ * `canSend` is false, neither the send button nor Enter runs `onSend`.
+ */
 export function Composer(
-  props: ComposerSize & { onSubmit: () => void; class?: string; children: JSX.Element },
+  props: ComposerSize & {
+    canSend: boolean
+    onSend: () => void
+    class?: string
+    children: JSX.Element
+  },
 ) {
   return (
     <form
       class={[composerLook({ size: props.size }), props.class]}
       onSubmit={(event) => {
         event.preventDefault()
-        props.onSubmit()
+        if (props.canSend) props.onSend()
       }}
     >
-      {props.children}
+      <CanSendContext value={() => props.canSend}>{props.children}</CanSendContext>
     </form>
   )
 }
@@ -75,12 +86,13 @@ const sendButtonLook = cva(
 )
 
 /** The round arrow button at the end of the actions. */
-export function ComposerSendButton(props: ComposerSize & { disabled: boolean }) {
+export function ComposerSendButton(props: ComposerSize) {
+  const canSend = useContext(CanSendContext)
   return (
     <UnstyledButton
       type="submit"
       aria-label="Send"
-      disabled={props.disabled}
+      disabled={!canSend()}
       class={sendButtonLook({ size: props.size })}
     >
       <svg

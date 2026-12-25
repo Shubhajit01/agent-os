@@ -106,9 +106,11 @@ function TextFields() {
 function MessageComposer() {
   const [text, setText] = createSignal("")
   const [sentText, setSentText] = createSignal("nothing")
+  const canSend = () => text().trim() !== ""
+  const send = () => setSentText(text())
   return (
     <Example part="Composer">
-      <Composer class="w-100" onSubmit={() => setSentText(text())}>
+      <Composer class="w-100" canSend={canSend()} onSend={send}>
         <ComposerTextBox
           label="Message"
           placeholder="Say what you want built…"
@@ -118,7 +120,19 @@ function MessageComposer() {
         />
         <ComposerActions>
           <span class="text-xs text-zinc-500">Enter to send</span>
-          <ComposerSendButton disabled={text().trim() === ""} />
+          <ComposerSendButton />
+        </ComposerActions>
+      </Composer>
+      <Composer class="w-100" size="large" canSend={canSend()} onSend={send}>
+        <ComposerTextBox
+          size="large"
+          label="Large message"
+          placeholder="Say what you want built…"
+          value={text()}
+          onValueChange={setText}
+        />
+        <ComposerActions>
+          <ComposerSendButton size="large" />
         </ComposerActions>
       </Composer>
       <output aria-label="Sent">{sentText()}</output>
@@ -128,6 +142,7 @@ function MessageComposer() {
 
 function Choices() {
   const [level, setLevel] = createSignal<"careful" | "balanced">("careful")
+  const [homeFolder, setHomeFolder] = createSignal<"default" | "other">("default")
   const [color, setColor] = createSignal<"orange" | "blue">("orange")
   const [icon, setIcon] = createSignal<"home" | "folder">("home")
   const [whoMerges, setWhoMerges] = createSignal<"auto" | "manual">("auto")
@@ -149,6 +164,10 @@ function Choices() {
             description="Locking is your approval."
             size="large"
           />
+        </RadioGroup>
+        <RadioGroup label="Home folder" value={homeFolder()} onValueChange={setHomeFolder}>
+          <RadioOption value="default" title="The usual place" description="~/.agent-os" />
+          <RadioOption value="other" title="Another folder" description="You pick it next." />
         </RadioGroup>
         <RadioGroup label="Color" value={color()} onValueChange={setColor} class="flex gap-3">
           <RadioSwatch value="orange" label="orange" colorClass="bg-orange-500 ring-orange-500" />
@@ -195,7 +214,12 @@ function SwitchAndStepper() {
   return (
     <Example part="Switch and number stepper">
       <Label for="desktop-alerts">Desktop alerts</Label>
-      <Switch label="Desktop alerts" checked={alertsAreOn()} onCheckedChange={setAlertsAreOn} />
+      <Switch
+        id="desktop-alerts"
+        label="Desktop alerts"
+        checked={alertsAreOn()}
+        onCheckedChange={setAlertsAreOn}
+      />
       <Switch label="Disabled" checked onCheckedChange={setAlertsAreOn} disabled />
       <NumberStepper
         label="Agents at once"
@@ -246,7 +270,9 @@ function Dialogs() {
       </Dialog>
       <Dialog open={openDialog() === "page"} onClose={close} size="page">
         <header class="flex h-14 items-center gap-3 border-b border-line px-5">
-          <DialogTitle class="grow truncate text-sm font-medium">Log in by email</DialogTitle>
+          <div class="min-w-0 grow">
+            <DialogTitle size="small">Log in by email</DialogTitle>
+          </div>
           <DialogCloseButton />
         </header>
       </Dialog>

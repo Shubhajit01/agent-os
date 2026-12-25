@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web"
 
 /** In the place of an empty list: what comes here, and the button that starts it. */
 export function EmptyState(props: {
-  icon?: JSX.Element
+  icon: JSX.Element
   title: string
   text: string
   action?: JSX.Element

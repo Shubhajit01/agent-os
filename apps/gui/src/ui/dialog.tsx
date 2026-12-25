@@ -46,10 +46,22 @@ export function Dialog(
   )
 }
 
-/** Names the dialog for screen readers. `class` gives its look inside a `page` dialog's header. */
-export function DialogTitle(props: { class?: string; children: JSX.Element }) {
+const dialogTitleLook = cva("", {
+  variants: {
+    size: {
+      default: "text-2xl font-semibold tracking-tight",
+      small: "truncate text-sm font-medium",
+    },
+  },
+  defaultVariants: { size: "default" },
+})
+
+/** Names the dialog, also for screen readers. Size `small` is for the top bar of a `page` dialog. */
+export function DialogTitle(
+  props: VariantProps<typeof dialogTitleLook> & { children: JSX.Element },
+) {
   return (
-    <UnstyledDialogTitle class={props.class ?? "text-2xl font-semibold tracking-tight"}>
+    <UnstyledDialogTitle class={dialogTitleLook({ size: props.size })}>
       {props.children}
     </UnstyledDialogTitle>
   )

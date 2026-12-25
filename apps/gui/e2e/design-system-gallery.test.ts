@@ -57,12 +57,14 @@ describe("the design system in a browser", () => {
     expect(browserProblems).toEqual([])
   })
 
-  test("a button runs its action from the keyboard; a disabled one takes no focus", async () => {
+  test("a button runs its action from the keyboard, and Tab skips a disabled one", async () => {
     await part("Button").getByRole("button", { name: "Primary" }).focus()
     await page.keyboard.press("Enter")
     await part("Button").getByText("1", { exact: true }).waitFor()
-    expect(await part("Button").getByRole("button", { name: "Disabled" }).isDisabled()).toBe(true)
+    await part("Button").getByRole("button", { name: "Large" }).focus()
+    await page.keyboard.press("Tab")
     const link = part("Button").getByRole("link", { name: "Link" })
+    expect(await link.evaluate((element) => element === document.activeElement)).toBe(true)
     expect(await link.getAttribute("href")).toBe("#next")
   })
 
@@ -75,7 +77,7 @@ describe("the design system in a browser", () => {
   })
 
   test("Enter sends the message, Shift+Enter starts a new line", async () => {
-    const message = part("Composer").getByRole("textbox", { name: "Message" })
+    const message = part("Composer").getByRole("textbox", { name: "Message", exact: true })
     await message.fill("Log in")
     await message.press("Shift+Enter")
     expect(await message.inputValue()).toBe("Log in\n")
@@ -83,6 +85,18 @@ describe("the design system in a browser", () => {
     await message.fill("Log in by email")
     await message.press("Enter")
     await part("Composer").locator("output", { hasText: "Log in by email" }).waitFor()
+  })
+
+  test("an empty message is not sent, not with Enter and not with the button", async () => {
+    const message = part("Composer").getByRole("textbox", { name: "Message", exact: true })
+    await message.fill("Log in")
+    await message.press("Enter")
+    await part("Composer").locator("output", { hasText: "Log in" }).waitFor()
+    await message.fill("   ")
+    await message.press("Enter")
+    expect(await part("Composer").locator("output").textContent()).toBe("Log in")
+    const sendButton = part("Composer").getByRole("button", { name: "Send" }).first()
+    expect(await sendButton.isDisabled()).toBe(true)
   })
 
   test("arrow keys move in a radio group, a segmented control and tabs", async () => {
@@ -127,10 +141,12 @@ describe("the design system in a browser", () => {
     expect(await typed.inputValue()).toBe("1")
   })
 
-  test("a switch turns on with a press on its label", async () => {
+  test("a switch turns on with a click on its label, and off with Space", async () => {
     const alerts = page.getByRole("switch", { name: "Desktop alerts" })
-    await alerts.press("Space")
+    await page.getByText("Desktop alerts", { exact: true }).click()
     expect(await alerts.isChecked()).toBe(true)
+    await alerts.press("Space")
+    expect(await alerts.isChecked()).toBe(false)
   })
 
   test("a dialog keeps the focus, closes with Escape and gives the focus back", async () => {

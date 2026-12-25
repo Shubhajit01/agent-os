@@ -2,6 +2,8 @@ import { SwitchThumb, Switch as UnstyledSwitch } from "@ui-sdk/solid/switch"
 
 /** Turns one setting on or off, at once. */
 export function Switch(props: {
+  /** The `for` of a visible `Label`. */
+  id?: string
   label: string
   checked: boolean
   onCheckedChange: (checked: boolean) => void
@@ -9,6 +11,7 @@ export function Switch(props: {
 }) {
   return (
     <UnstyledSwitch
+      id={props.id}
       aria-label={props.label}
       checked={props.checked}
       onCheckedChange={(checked) => props.onCheckedChange(checked)}
