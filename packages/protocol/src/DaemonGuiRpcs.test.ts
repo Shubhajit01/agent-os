@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { DaemonGuiRpcs, DaemonServedRpcs } from "./index.ts"
+import { DaemonGuiRpcs, DaemonRpcs } from "./index.ts"
 
 const tagsOf = (group: { readonly requests: ReadonlyMap<string, unknown> }) => [
   ...group.requests.keys(),
@@ -11,8 +11,8 @@ describe("DaemonGuiRpcs", () => {
     expect(tagsOf(DaemonGuiRpcs)).not.toContain("daemon.shutdown")
   })
 
-  test("the GUI gets every other RPC the daemon serves", () => {
-    const keptForTheGui = tagsOf(DaemonServedRpcs).filter(
+  test("the GUI gets every other RPC of the API", () => {
+    const keptForTheGui = tagsOf(DaemonRpcs).filter(
       (tag) => tag !== "task.gitCredential" && tag !== "daemon.shutdown",
     )
     expect(tagsOf(DaemonGuiRpcs)).toEqual(expect.arrayContaining(keptForTheGui))

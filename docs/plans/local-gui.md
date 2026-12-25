@@ -40,17 +40,17 @@ stay, because the user must see the whole state at a glance.
 
 ## Screens
 
-| Screen                 | What the user does                                                                                                 | RPCs (new in bold)                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Home                   | Reads a one-line summary, answers what "Needs you", sees requirements by status, starts a new one in the composer. | requirement.list, discussion.list, discussion.answer, **daemon.watch**       |
-| Requirement panel      | Chats with the agent on the left; the structured form fills on the right. "Lock and plan".                         | requirement.add/chat/messages/lock/plan, **requirement.watchReply**          |
-| Requirements           | All requirements, grouped by what happens next, filtered by project.                                               | requirement.list, **daemon.watch**                                           |
-| Tasks (list and graph) | All tasks grouped by status; the graph of one requirement with a detail panel and the live log.                    | task.list, task.logs, **task.get**, scheduler.pause/resume, **daemon.watch** |
-| Permissions            | Picks an autonomy level for each project, sees and revokes the rules they gave.                                    | **permission.\*** (see below)                                                |
-| Activity               | What changed, when, by whom (the `history` table).                                                                 | **project.history**                                                          |
-| Settings               | Agents, forge, settings, daemon status and version, forget a project.                                              | agent.\*, forge.\*, settings.\*, daemon.status, project.forget               |
-| Add a project (dialog) | Picks a repo folder, then an icon and a color for the sidebar.                                                     | **device.listFolders**, project.init, **project.setAppearance**              |
-| Setup (first start)    | Consents to the home folder, checks tools, starts the forge, adds an agent and a project.                          | **setup.status**, **setup.accept**, daemon.doctor, forge.setup, agent.add    |
+| Screen                 | What the user does                                                                                                 | RPCs (new in bold)                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Home                   | Reads a one-line summary, answers what "Needs you", sees requirements by status, starts a new one in the composer. | requirement.list, discussion.list, discussion.answer, **daemon.watch**    |
+| Requirement panel      | Chats with the agent on the left; the structured form fills on the right. "Lock and plan".                         | requirement.add/chat/messages/lock/plan, **requirement.chatTurn**         |
+| Requirements           | All requirements, grouped by what happens next, filtered by project.                                               | requirement.list, **daemon.watch**                                        |
+| Tasks (list and graph) | All tasks grouped by status; the graph of one requirement with a detail panel and the live log.                    | task.list, task.logs, scheduler.pause/resume, **daemon.watch**            |
+| Permissions            | Picks an autonomy level for each project, sees and revokes the rules they gave.                                    | **permission.\*** (see below)                                             |
+| Activity               | What changed, when, by whom (the `history` table).                                                                 | **project.history**                                                       |
+| Settings               | Agents, forge, settings, daemon status and version, forget a project.                                              | agent.\*, forge.\*, settings.\*, daemon.status, project.forget            |
+| Add a project (dialog) | Picks a repo folder, then an icon and a color for the sidebar.                                                     | **device.listFolders**, project.init, **project.setAppearance**           |
+| Setup (first start)    | Consents to the home folder, checks tools, starts the forge, adds an agent and a project.                          | **setup.status**, **setup.accept**, daemon.doctor, forge.setup, agent.add |
 
 Setup, Activity and Settings are not drawn in the accepted style yet. Each one is drawn and shown to
 Shubhajit before it is built.
@@ -98,9 +98,9 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
 - `DaemonServerWebSocket` (static files, token check) next to `DaemonServerUnixSocket`.
 - `DaemonGuiRpcs`: the GUI subset plus the new RPCs.
 - `daemon.watch`: a stream fed by `ProjectStateStore.applyChange` (a PubSub in the daemon).
-- `requirement.watchReply`: the agent's text as it comes during one chat turn. The stored chat
+- `requirement.chatTurn`: one chat turn that streams the agent's text as it comes, then the answer. The stored chat
   stays the same (user messages and final replies only).
-- `project.history`, `task.get`, `device.listFolders`, `setup.status`, `setup.accept`.
+- `project.history`, `device.listFolders`, `setup.status`, `setup.accept`.
 - `project.setAppearance`: the icon and the color of a project (two columns on `projects`).
 - Spend: token use and cost from ACP `usage_update`, summed for each month.
 - Permissions: an autonomy level for each project (Careful, Balanced as the default, Hands-off),
@@ -117,7 +117,7 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
    socket. Handbook: the new way to connect.
 4. `apps/gui` skeleton: Solid 2, Vite, the ui-sdk skill and docs in the repo, the WebSocket client,
    the app shell (sidebar), the connection state. A Playwright smoke test against a test daemon.
-5. Live Layers for the new RPCs (watch, history, task.get, listFolders, watchReply, setup mode).
+5. Live Layers for the new RPCs (watch, history, listFolders, watchReply, setup mode).
    Handbook and docs/overview.md: setup from the GUI.
 6. Screens: Home and the requirement panel.
 7. Screens: Requirements, Tasks list and graph, task detail, live log.
@@ -139,7 +139,9 @@ Each PR that changes a flow updates docs/handbook.md in the same PR.
   is not ready, build with `Bun.build` and `babel-preset-solid`.
 - `@ui-sdk/solid` is beta (0.1.0-beta.26). Pin an exact version.
 - Names picked in the interfaces PR: `daemon.watch` (it also carries scheduler events, so it is
-  not only about one project), `requirement.watchReply`, `project.setAppearance`.
+  not only about one project), `requirement.chatTurn`, `project.setAppearance`.
+  The new RPCs are in feature groups in `DaemonRpcs`; `DaemonGuiRpcs` is `DaemonRpcs` less two.
+  No `task.get`: the task panel uses `task.list`.
 - Spend needs ACP `usage_update`. Check in PR 5 that the agents we support send it; if not, the
   sidebar hides the spend line.
 - The sidebar and Home show the scheduler, forge and daemon state. The GUI gets them from

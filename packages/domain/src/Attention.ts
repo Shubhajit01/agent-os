@@ -9,18 +9,35 @@ import type { Change } from "./Changes.ts"
 export const AttentionLevel = Schema.Literals(["blocksWork", "decisionSoon", "goodNews", "routine"])
 export type AttentionLevel = typeof AttentionLevel.Type
 
-/** The attention level of one applied change. */
-export const attentionLevelOfChange = (change: Change): AttentionLevel => {
-  switch (change.type) {
-    case "discussion.opened":
-      return "blocksWork"
-    case "requirement.shaped":
-    case "task.failed":
-      return "decisionSoon"
-    case "task.done":
-    case "requirement.locked":
-      return "goodNews"
-    default:
-      return "routine"
-  }
+/**
+ * The attention level of each change type. A `Record`, so a new change type must pick its level.
+ * A `task.done` is good news also with `no-change`: the task ended well with nothing to merge.
+ */
+const attentionLevelByChangeType: Record<Change["type"], AttentionLevel> = {
+  "discussion.opened": "blocksWork",
+  "requirement.shaped": "decisionSoon",
+  "task.failed": "decisionSoon",
+  "requirement.locked": "goodNews",
+  "task.done": "goodNews",
+  "requirement.created": "routine",
+  "requirement.message": "routine",
+  "requirement.replaced": "routine",
+  "requirement.cancelled": "routine",
+  "discussion.resolved": "routine",
+  "task.planned": "routine",
+  "task.edge.added": "routine",
+  "task.edge.removed": "routine",
+  "task.claimed": "routine",
+  "task.started": "routine",
+  "task.footprint.grown": "routine",
+  "task.released": "routine",
+  "task.verified": "routine",
+  "pr.linked": "routine",
+  "task.rework.needed": "routine",
+  "task.discarded": "routine",
+  "pr.closed": "routine",
 }
+
+/** The attention level of one applied change. */
+export const attentionLevelOfChange = (change: Change): AttentionLevel =>
+  attentionLevelByChangeType[change.type]

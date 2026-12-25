@@ -3,7 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
 // Setup from the GUI (docs/plans/local-gui.md, D7). A daemon with no home folder serves only
-// this group.
+// this group. Handlers: the `device` feature (`DeviceGuard` keeps the consent). Not served yet.
 
 export const SetupStatus = Schema.Union([
   /** No home folder yet. The page shows what setup makes, and a button to accept. */
