@@ -1,9 +1,15 @@
-import { type ForgeStatus, MergeMode } from "@agent-os/domain"
+import { type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
+import {
+  createProjectLookEditing,
+  type ProjectLookDraft,
+  type ProjectLookEditing,
+} from "../stores/project-look-editing.ts"
 import {
   createSettingsChange,
   type SettingsChange,
@@ -252,10 +258,14 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
   )
 }
 
+const draftOf = (draft: ProjectLookDraft | undefined, project: ProjectId) =>
+  draft?.project === project ? draft : undefined
+
 function Projects(props: {
   overview: SettingsOverview
   change: SettingsChange
   confirmation: Confirmation
+  lookEditing: ProjectLookEditing
 }) {
   return (
     <SettingsSection
@@ -264,23 +274,69 @@ function Projects(props: {
     >
       <For each={props.overview.projects}>
         {(project) => (
-          <div class="flex min-h-14 items-center gap-3 border-t border-zinc-100">
-            <ProjectIcon appearance={project.appearance} />
-            <span class="text-sm font-medium">{project.name}</span>
-            <span class="truncate font-mono text-xs text-zinc-500">{project.path}</span>
-            <Show when={project.status === "missing"}>
-              <span class="text-xs text-amber-700">Folder missing</span>
+          <>
+            <div class="flex min-h-14 items-center gap-3 border-t border-zinc-100">
+              <ProjectIcon appearance={project.appearance} />
+              <span class="text-sm font-medium">{project.name}</span>
+              <span class="truncate font-mono text-xs text-zinc-500">{project.path}</span>
+              <Show when={project.status === "missing"}>
+                <span class="text-xs text-amber-700">Folder missing</span>
+              </Show>
+              <span class="grow" />
+              <button
+                type="button"
+                class={QUIET_BUTTON}
+                aria-expanded={props.lookEditing.draft()?.project === project.id ? "true" : "false"}
+                onClick={() =>
+                  props.lookEditing.start(
+                    project.id,
+                    project.appearance ?? DEFAULT_PROJECT_APPEARANCE,
+                  )
+                }
+              >
+                Icon and color
+              </button>
+              <ConfirmedDangerButton
+                confirmation={props.confirmation}
+                change={props.change}
+                confirmationKey={`project:${project.id}`}
+                label="Forget"
+                askAgain="Forget it?"
+                onConfirmed={() => props.change.forgetProject(project.id)}
+              />
+            </div>
+            <Show when={draftOf(props.lookEditing.draft(), project.id)}>
+              {(draft) => (
+                <div class="flex flex-col gap-6 pb-6 pl-7">
+                  <ProjectLookPicker
+                    name={`look-${project.id}`}
+                    appearance={draft().appearance}
+                    onChange={(appearance) => props.lookEditing.pick(appearance)}
+                  />
+                  <div class="flex gap-2">
+                    <button
+                      type="button"
+                      class={OUTLINE_BUTTON}
+                      disabled={props.change.changeState()._tag === "Saving"}
+                      onClick={() => {
+                        props.change.setProjectAppearance(project.id, draft().appearance)
+                        props.lookEditing.stop()
+                      }}
+                    >
+                      Save look
+                    </button>
+                    <button
+                      type="button"
+                      class={QUIET_BUTTON}
+                      onClick={() => props.lookEditing.stop()}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </Show>
-            <span class="grow" />
-            <ConfirmedDangerButton
-              confirmation={props.confirmation}
-              change={props.change}
-              confirmationKey={`project:${project.id}`}
-              label="Forget"
-              askAgain="Forget it?"
-              onConfirmed={() => props.change.forgetProject(project.id)}
-            />
-          </div>
+          </>
         )}
       </For>
     </SettingsSection>
@@ -294,6 +350,7 @@ const reasonOfFailedSave = (state: SettingsChangeState) =>
 export function SettingsPageOverview() {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
+  const lookEditing = createProjectLookEditing()
   const overview = createSettingsOverview(change.savedChangeCount)
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
@@ -308,7 +365,12 @@ export function SettingsPageOverview() {
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
       <RunningTasks overview={overview()} change={change} />
-      <Projects overview={overview()} change={change} confirmation={confirmation} />
+      <Projects
+        overview={overview()}
+        change={change}
+        confirmation={confirmation}
+        lookEditing={lookEditing}
+      />
     </Loading>
   )
 }

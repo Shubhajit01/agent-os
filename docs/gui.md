@@ -61,6 +61,8 @@ applies the kept events. No change falls between the two.
   started to wait for the user, or a waiting one ended ([permissions.md](permissions.md)). It
   blocks work.
 - `PermissionSettingsChanged`: a rule was saved or revoked, or the autonomy level changed.
+- `ProjectListChanged`: a project was added (`project.init`), forgotten, or got a new icon or
+  color. The sidebar's project list loads again on every event.
 
 `DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
 the daemon never waits for a tab. `project.history` gives the Activity screen one page of a
@@ -131,9 +133,9 @@ name, daemon version and start, home folder), the agents with Remove and "Add cl
 for the presets not added (`agent.add`, `agent.remove`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
 (`settings.set review.merge`), and the projects with Forget (`project.forget`). Remove, Disconnect
-and Forget ask once more before they run. Not built yet: restarting the daemon (the GUI never gets
-`daemon.shutdown`), a spend limit, desktop alerts, and the project's icon and color (with Add a
-project).
+and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
+under the project's row; "Save look" calls `project.setAppearance`. Not built yet: restarting the
+daemon (the GUI never gets `daemon.shutdown`), a spend limit and desktop alerts.
 
 ## Requirement panel
 
@@ -148,6 +150,14 @@ checks only inform. A locked requirement with no plan (planning failed or never 
 which calls `requirement.plan` alone.
 
 ## Add a project
+
+The + next to "Projects" in the sidebar opens the dialog. Step 1 ("Which repo?") starts at `~`;
+a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("How it
+looks in the sidebar") has the name (the repo folder's name at first; also the forge repo name),
+the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
+`project.init` with the path and the name, then `project.setAppearance`, and closes the dialog.
+`ForgeRepoNameTaken` puts the daemon's free name in the field and says so; any other error shows
+the daemon's message (no forge connected, not a git repo, no commit).
 
 - `device.listFolders(path)` is the repo picker. `FolderBrowser` lists the folders in `path` (an
   absolute path, `~`, or a path from the user's home folder), with `isGitRepo` when a folder has a

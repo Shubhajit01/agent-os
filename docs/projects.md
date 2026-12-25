@@ -15,7 +15,11 @@ Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 | `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.  |
 | `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).              |
 | `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.   |
+| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the repo folder the user picked.      |
 | GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.         |
+
+`project.init`, `project.forget` and `project.setAppearance` each publish `ProjectListChanged` on
+`daemon.watch` when they succeed, so an open GUI tab loads the project list again.
 
 `init` works from any folder in the repo. It needs a connected forge (`agent-os forge setup`)
 and at least one commit on a branch.
@@ -24,7 +28,8 @@ If the forge repo name is taken, the CLI asks for another name and shows a
 free one as the default, such as `Forge repo agent-os/app exists. Name for the new repo
 [app-2]:`. Enter takes the suggestion. With no terminal (a script), init fails and prints the
 command to run: `agent-os init --name app-2`, or `--yes` to take the suggestion, or
-`--forge-repo app` to use the existing repo. Nothing is written before the name is free.
+`--forge-repo app` to use the existing repo. Nothing is written before the name is free. The GUI
+puts the free name in the name field and says that the name is taken; the user adds again.
 
 ## Where data lives
 

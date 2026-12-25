@@ -1,4 +1,4 @@
-import type { AgentName, MergeMode, ProjectId } from "@agent-os/domain"
+import type { AgentName, MergeMode, ProjectAppearance, ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
@@ -19,6 +19,7 @@ export interface SettingsChange {
   readonly removeAgent: (name: AgentName) => void
   readonly disconnectForge: () => void
   readonly forgetProject: (project: ProjectId) => void
+  readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
 }
 
 const daemonMessageOf = (error: unknown): string =>
@@ -59,5 +60,7 @@ export function createSettingsChange(): SettingsChange {
     removeAgent: (name) => save(daemon["agent.remove"]({ name })),
     disconnectForge: () => save(daemon["forge.disconnect"]()),
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
+    setProjectAppearance: (project, appearance) =>
+      save(daemon["project.setAppearance"]({ project, appearance })),
   }
 }

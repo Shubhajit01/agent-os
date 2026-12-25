@@ -1,3 +1,4 @@
+import type { ProjectId } from "@agent-os/domain"
 import {
   type ApiError,
   ForgeRepoNameTaken,
@@ -6,6 +7,7 @@ import {
   toApiError,
 } from "@agent-os/protocol"
 import { Effect } from "effect"
+import { DaemonEvents } from "../state/index.ts"
 import { ForgeRepoNameTaken as NameTaken } from "./Errors.ts"
 import { type Project, Projects } from "./Projects.ts"
 
@@ -40,14 +42,18 @@ export const toSummary = (p: Project) => ({
 
 /**
  * Handlers for `project.init`, `project.list`, `project.forget` and `project.setAppearance`. Transport-free: every
- * server Layer shares them.
+ * server Layer shares them. Each change of the list publishes `ProjectListChanged` on `daemon.watch`.
  */
 export const ProjectHandlersLive = ProjectRpcs.toLayer(
   Effect.gen(function* () {
     const projects = yield* Projects
+    const daemonEvents = yield* DaemonEvents
+    const announceProjectListChanged = (project: ProjectId) =>
+      daemonEvents.publish({ _tag: "ProjectListChanged", project })
     return {
       "project.init": ({ path, name, forgeRepo }) =>
         projects.init({ path, name, forgeRepo }).pipe(
+          Effect.tap((made) => announceProjectListChanged(made.id)),
           Effect.map(toSummary),
           Effect.mapError((e) => toRpcError(e)),
         ),
@@ -56,9 +62,16 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
           Effect.map((all) => all.map(toSummary)),
           Effect.mapError(toProjectApiError),
         ),
-      "project.forget": ({ id }) => projects.forget(id).pipe(Effect.mapError(toProjectApiError)),
+      "project.forget": ({ id }) =>
+        projects.forget(id).pipe(
+          Effect.tap(() => announceProjectListChanged(id)),
+          Effect.mapError(toProjectApiError),
+        ),
       "project.setAppearance": ({ project, appearance }) =>
-        projects.setAppearance(project, appearance).pipe(Effect.mapError(toProjectApiError)),
+        projects.setAppearance(project, appearance).pipe(
+          Effect.tap(() => announceProjectListChanged(project)),
+          Effect.mapError(toProjectApiError),
+        ),
     }
   }),
 )

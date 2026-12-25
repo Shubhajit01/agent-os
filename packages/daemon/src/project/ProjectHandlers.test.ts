@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import type { ProjectId } from "@agent-os/domain"
+import type { DaemonEvent, ProjectId } from "@agent-os/domain"
 import { ProjectRpcs } from "@agent-os/protocol"
-import { DateTime, Effect, Layer } from "effect"
+import { DateTime, Effect, Layer, Stream } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
-import { StateError } from "../state/index.ts"
+import { DaemonEvents, StateError } from "../state/index.ts"
 import { ForgeRepoNameTaken, NotAGitRepo } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
 import { type Project, Projects } from "./Projects.ts"
@@ -38,17 +38,51 @@ const fake = (
     setAppearance: () => Effect.void,
   })
 
+const eventsPublishedInto = (published: Array<DaemonEvent>) =>
+  Layer.succeed(DaemonEvents, {
+    publish: (event) => Effect.sync(() => published.push(event)),
+    subscribe: Stream.empty,
+  })
+
 const withClient = <A, E>(
   layer: Layer.Layer<Projects>,
   f: (client: RpcClient.FromGroup<typeof ProjectRpcs>) => Effect.Effect<A, E>,
+  published: Array<DaemonEvent> = [],
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* f(yield* RpcTest.makeClient(ProjectRpcs))
-    }).pipe(Effect.scoped, Effect.provide(ProjectHandlersLive.pipe(Layer.provide(layer)))),
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        ProjectHandlersLive.pipe(
+          Layer.provide(Layer.mergeAll(layer, eventsPublishedInto(published))),
+        ),
+      ),
+    ),
   )
 
 describe("ProjectHandlersLive", () => {
+  test("init, forget and setAppearance each publish ProjectListChanged; list publishes nothing", async () => {
+    const published: Array<DaemonEvent> = []
+    await withClient(
+      fake(() => Effect.succeed(project)),
+      (c) =>
+        Effect.all([
+          c["project.init"]({ path: "/work/app" }),
+          c["project.list"](),
+          c["project.setAppearance"]({ project: id, appearance: { icon: "shop", color: "blue" } }),
+          c["project.forget"]({ id }),
+        ]),
+      published,
+    )
+    expect(published).toEqual([
+      { _tag: "ProjectListChanged", project: id },
+      { _tag: "ProjectListChanged", project: id },
+      { _tag: "ProjectListChanged", project: id },
+    ])
+  })
+
   test("init and list give ProjectSummary", async () => {
     const [made, list] = await withClient(
       fake(() => Effect.succeed(project)),
