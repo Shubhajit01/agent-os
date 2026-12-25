@@ -1,0 +1,224 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { DaemonCoreRpcs, GuiSignInRpcs, TaskRpcs } from "@agent-os/protocol"
+import { BunServices, BunSocket } from "@effect/platform-bun"
+import { Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
+import { Socket } from "effect/socket"
+import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
+import { socketAnswers } from "../../lifecycle/index.ts"
+import { serveDaemon } from "../../main/index.ts"
+
+let root: string
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "agent-os-gui-server-"))
+})
+afterEach(() => rm(root, { recursive: true, force: true }))
+
+const socket = () => join(root, "daemon.sock")
+const env = (dir: string) => HomeAt(dir).pipe(Layer.provideMerge(BunServices.layer))
+
+const setUpHome = (dir: string) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const guard = yield* DeviceGuard
+      yield* guard.setup(
+        yield* Schema.decodeEffect(Consent)({
+          via: "flag",
+          at: new Date().toISOString(),
+          adoptExisting: false,
+        }),
+      )
+    }).pipe(Effect.provide(DeviceGuardLive.pipe(Layer.provide(env(dir))))),
+  )
+
+const UnixSocketRpcs = DaemonCoreRpcs.merge(GuiSignInRpcs)
+
+const callOverUnixSocket = <A, E>(
+  use: (
+    client: RpcClient.FromGroup<typeof UnixSocketRpcs, RpcClientError.RpcClientError>,
+  ) => Effect.Effect<A, E>,
+) =>
+  Effect.flatMap(RpcClient.make(UnixSocketRpcs), use).pipe(
+    Effect.scoped,
+    Effect.provide(
+      RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+        Layer.provide(RpcSerialization.layerNdjson),
+        Layer.provide(BunSocket.layerNet({ path: socket() })),
+        Layer.provide(BunServices.layer),
+      ),
+    ),
+  )
+
+/** Starts the daemon, gets a sign-in link over the Unix socket, runs `use`, then stops the daemon. */
+const withRunningDaemon = async (use: (signInLink: URL) => Promise<void>) => {
+  await setUpHome(root)
+  const fiber = Effect.runFork(serveDaemon.pipe(Effect.provide(env(root))))
+  try {
+    for (let i = 0; i < 100 && !(await Effect.runPromise(socketAnswers(socket()))); i++) {
+      await Bun.sleep(20)
+    }
+    const { url } = await Effect.runPromise(
+      callOverUnixSocket((client) => client["gui.createSignInLink"]()),
+    )
+    await use(new URL(Redacted.value(url)))
+  } finally {
+    await Effect.runPromise(callOverUnixSocket((client) => client["daemon.shutdown"]()))
+    await Effect.runPromise(Fiber.await(fiber))
+  }
+}
+
+const codeIn = (signInLink: URL) => new URLSearchParams(signInLink.hash.slice(1)).get("code") ?? ""
+
+const postSession = (signInLink: URL, code: string, origin = signInLink.origin) =>
+  fetch(new URL("/session", signInLink.origin), {
+    method: "POST",
+    headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  })
+
+/** Resolves with "open" or "refused". Bun's WebSocket takes extra headers, unlike a browser's. */
+const tryWebSocket = (signInLink: URL, token: string, origin = signInLink.origin) =>
+  new Promise<"open" | "refused">((resolve) => {
+    const address = new URL(`/rpc?token=${token}`, signInLink.origin)
+    address.protocol = "ws:"
+    const webSocket = new WebSocket(address, { headers: { origin } } as never)
+    webSocket.onopen = () => {
+      webSocket.close()
+      resolve("open")
+    }
+    webSocket.onerror = () => resolve("refused")
+  })
+
+const GuiProbeRpcs = DaemonCoreRpcs.merge(TaskRpcs)
+
+/** An RPC client over the GUI WebSocket, as the page has one: with our Origin and a token. */
+const callOverWebSocket = <A, E>(
+  signInLink: URL,
+  token: string,
+  use: (
+    client: RpcClient.FromGroup<typeof GuiProbeRpcs, RpcClientError.RpcClientError>,
+  ) => Effect.Effect<A, E>,
+) => {
+  const address = new URL(`/rpc?token=${token}`, signInLink.origin)
+  address.protocol = "ws:"
+  const webSocketWithOurOrigin = Layer.succeed(Socket.WebSocketConstructor)(
+    (url) => new WebSocket(url, { headers: { origin: signInLink.origin } } as never) as never,
+  )
+  return Effect.flatMap(RpcClient.make(GuiProbeRpcs), use).pipe(
+    Effect.scoped,
+    Effect.provide(
+      RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+        Layer.provide(RpcSerialization.layerJson),
+        Layer.provide(Socket.layerWebSocket(address.href)),
+        Layer.provide(webSocketWithOurOrigin),
+      ),
+    ),
+  )
+}
+
+const signIn = async (signInLink: URL) => {
+  const response = await postSession(signInLink, codeIn(signInLink))
+  return ((await response.json()) as { token: string }).token
+}
+
+describe("DaemonServerWebSocket", () => {
+  test("the GUI calls the same handlers as the CLI", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const token = await signIn(signInLink)
+      const status = await Effect.runPromise(
+        callOverWebSocket(signInLink, token, (client) => client["daemon.status"]()),
+      )
+      expect(status.home).toBe(root)
+    })
+  })
+
+  test("the GUI cannot get the forge token or stop the daemon", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const token = await signIn(signInLink)
+      const refusals = await Effect.runPromise(
+        callOverWebSocket(signInLink, token, (client) =>
+          Effect.all([
+            Effect.exit(client["daemon.shutdown"]()),
+            Effect.exit(
+              client["task.gitCredential"]({
+                project: `prj_01JF${"0".repeat(21)}1` as never,
+                task: `tsk_01JF${"0".repeat(21)}1` as never,
+                host: "127.0.0.1",
+              }),
+            ),
+          ]).pipe(Effect.timeout("2 seconds")),
+        ),
+      )
+      expect(refusals.map((exit) => String(exit))).toEqual([
+        expect.stringContaining("Unknown request tag: daemon.shutdown"),
+        expect.stringContaining("Unknown request tag: task.gitCredential"),
+      ])
+      const statusAfter = await Effect.runPromise(
+        callOverUnixSocket((client) => client["daemon.status"]()),
+      )
+      expect(statusAfter.home).toBe(root)
+    })
+  })
+
+  test("a sign-in link gives a session that opens the WebSocket", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      expect(signInLink.hostname).toBe("127.0.0.1")
+      const response = await postSession(signInLink, codeIn(signInLink))
+      expect(response.status).toBe(200)
+      const { token } = (await response.json()) as { token: string }
+      expect(await tryWebSocket(signInLink, token)).toBe("open")
+    })
+  })
+
+  test("a code works only once", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      expect((await postSession(signInLink, codeIn(signInLink))).status).toBe(200)
+      expect((await postSession(signInLink, codeIn(signInLink))).status).toBe(401)
+    })
+  })
+
+  test("another origin gets no session and no WebSocket", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const fromOtherPage = await postSession(signInLink, codeIn(signInLink), "http://evil.example")
+      expect(fromOtherPage.status).toBe(403)
+      const response = await postSession(signInLink, codeIn(signInLink))
+      const { token } = (await response.json()) as { token: string }
+      expect(await tryWebSocket(signInLink, token, "http://evil.example")).toBe("refused")
+    })
+  })
+
+  test("the WebSocket refuses a missing or wrong token", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      expect(await tryWebSocket(signInLink, "")).toBe("refused")
+      expect(await tryWebSocket(signInLink, "0".repeat(64))).toBe("refused")
+    })
+  })
+
+  test("a request with another Host is refused, so DNS rebinding gets nothing", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const response = await fetch(new URL("/session", signInLink.origin), {
+        method: "POST",
+        headers: { host: "evil.example", origin: signInLink.origin },
+        body: JSON.stringify({ code: codeIn(signInLink) }),
+      })
+      expect(response.status).toBe(403)
+    })
+  })
+
+  test("the daemon stops at once while a GUI tab keeps its WebSocket open", async () => {
+    const started = Date.now()
+    await withRunningDaemon(async (signInLink) => {
+      const token = await signIn(signInLink)
+      const address = new URL(`/rpc?token=${token}`, signInLink.origin)
+      address.protocol = "ws:"
+      const openTab = new WebSocket(address, { headers: { origin: signInLink.origin } } as never)
+      await new Promise((resolve) => {
+        openTab.onopen = resolve
+      })
+    })
+    expect(Date.now() - started).toBeLessThan(3000)
+  }, 30_000)
+})

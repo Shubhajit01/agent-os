@@ -16,6 +16,7 @@ import {
   TaskWorktreesLive,
 } from "../execution/index.ts"
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
+import { GuiSignInMemory } from "../gui/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
 import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index.ts"
@@ -25,7 +26,12 @@ import {
   RequirementRefinementLive,
   RequirementsLive,
 } from "../requirement/index.ts"
-import { DaemonServerUnixSocket } from "../rpc/index.ts"
+import {
+  DaemonServerUnixSocket,
+  DaemonServerWebSocket,
+  GuiHttpServerBun,
+  GuiOriginFromHttpServer,
+} from "../rpc/index.ts"
 import { SettingsSqlite } from "../settings/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
@@ -82,12 +88,20 @@ export const PlatformLive = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(DeviceGuardLive))
 
-/** Runs the server until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
 /** D8: run logs older than 14 days go, at start and then each day. */
 const pruneOldRunLogsEachDay = Effect.flatMap(RunLog, (runLog) =>
   runLog.prune("14 days").pipe(Effect.repeat(Schedule.spaced("1 day"))),
 )
 
+/**
+ * The GUI server (on `127.0.0.1`, a free port) and the sign-in codes and sessions. Both
+ * transports share them: the Unix socket makes sign-in links, the WebSocket checks them.
+ */
+const GuiServicesLive = Layer.mergeAll(GuiSignInMemory, GuiOriginFromHttpServer).pipe(
+  Layer.provideMerge(GuiHttpServerBun),
+)
+
+/** Runs the servers until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
 export const serveDaemon = Effect.gen(function* () {
   const home = yield* Home
   const device = yield* DeviceIdentity
@@ -103,7 +117,12 @@ export const serveDaemon = Effect.gen(function* () {
   yield* Effect.logInfo("agent-os daemon stopping")
 }).pipe(
   Effect.scoped,
-  Effect.provide(DaemonServerUnixSocket.pipe(Layer.provideMerge(PlatformLive))),
+  Effect.provide(
+    Layer.mergeAll(DaemonServerUnixSocket, DaemonServerWebSocket).pipe(
+      Layer.provideMerge(GuiServicesLive),
+      Layer.provideMerge(PlatformLive),
+    ),
+  ),
 )
 
 /** `agent-os daemon run`: Home from the environment, real platform. */
