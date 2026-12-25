@@ -139,7 +139,7 @@ export const PermissionsSqlite = Layer.effect(
     const announceRequestsChanged = (project: ProjectId) =>
       daemonEvents.publish({ _tag: "PermissionRequestsChanged", project })
 
-    /** Takes the request out of the waiting list; whether it was still there. */
+    /** Takes the matching requests out of the waiting list, and gives them. */
     const takeWaitingRequests = (predicate: (waiting: WaitingRequest) => boolean) =>
       Ref.modify(waitingRequests, (all) => [
         all.filter(predicate),

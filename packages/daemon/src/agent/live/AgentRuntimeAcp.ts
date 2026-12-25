@@ -104,7 +104,8 @@ const acpLaunch = (launch: AgentLaunch): Effect.Effect<AcpLaunch, AgentStartErro
 
 /**
  * One tool call the agent waits on: ACP's request handler is a promise, so the answer goes back
- * through `reply`, while the answerer runs as an Effect in the session's scope.
+ * through `reply`, while the answerer runs as an Effect in the session's scope. An answerer that
+ * dies answers `Denied`, so the queue keeps answering the next calls.
  */
 interface ToolCallToAnswer {
   readonly toolCall: RequestedToolCall
@@ -173,7 +174,12 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const toolCallsToAnswer = yield* Queue.unbounded<ToolCallToAnswer>()
           yield* Stream.fromQueue(toolCallsToAnswer).pipe(
             Stream.mapEffect(
-              ({ toolCall, reply }) => answerToolCall(toolCall).pipe(Effect.map(reply)),
+              ({ toolCall, reply }) =>
+                Effect.exit(answerToolCall(toolCall)).pipe(
+                  Effect.map((answered) =>
+                    reply(Exit.isSuccess(answered) ? answered.value : { _tag: "Denied" }),
+                  ),
+                ),
               { concurrency: "unbounded" },
             ),
             Stream.runDrain,

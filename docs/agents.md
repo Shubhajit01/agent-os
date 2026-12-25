@@ -60,6 +60,7 @@ the same for every driver, use cases do not know which driver runs.
 Access has two levels. `read-only` allows tool kinds `read`, `search` and `think`.
 `workspace-write` also allows `edit`, `delete`, `move` and `execute`. Anything else (`fetch`, for
 example) is decided by the answerer that `open` gets (`answerToolCall`); with none, it is denied.
+Chat, planning and task attempts open with no answerer.
 The rules: [permissions.md](permissions.md).
 
 Errors (`agent/Errors.ts`): `AgentNotFound`, `AgentAlreadyExists`, `AgentStartError` (with the npm

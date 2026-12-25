@@ -1,7 +1,7 @@
 # Permissions
 
 What agents may do in a project. Agent OS answers each tool call of an agent in code; the agent
-never decides for itself. The GUI's Permissions page shows and changes it (`PermissionRpcs`).
+never decides for itself. `PermissionRpcs` reads and changes it.
 
 ## Autonomy level
 
@@ -41,13 +41,15 @@ flowchart TD
 - Chat and planning (`read-only`) never ask the user.
 - A deny rule wins over an allow rule.
 - Work in the worktree: `edit`, `delete`, `move`, `execute`.
-- A session with no answerer (chat, planning) uses `answerFromAccessAlone`: no rules, the default
-  level, and `Denied` for `AskTheUser`.
+- A session with no answerer uses `answerFromAccessAlone`: no rules, the default level, and
+  `Denied` for `AskTheUser`. Chat, planning and task attempts open their sessions with no
+  answerer.
 
 ## Waiting requests
 
-`Permissions.answererForAttempt` gives the answerer of one task attempt, for
-`AgentRuntime.open`. A tool call that waits becomes a `PermissionRequest` in daemon memory:
+`Permissions.answererForAttempt` makes the answerer of one task attempt, for
+`AgentRuntime.open`. Through that answerer, a tool call that waits becomes a `PermissionRequest`
+in daemon memory:
 
 ```mermaid
 sequenceDiagram
