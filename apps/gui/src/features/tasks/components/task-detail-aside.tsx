@@ -1,5 +1,6 @@
 import type { ProjectId, Task } from "@agent-os/domain"
 import { For, Match, Show, Switch } from "solid-js"
+import { ButtonLink } from "@/ui/button.tsx"
 import { createTaskLiveLog } from "../stores/task-live-log.ts"
 import {
   taskPositionText,
@@ -91,14 +92,9 @@ export function TaskDetailAside(props: {
       </Show>
       <Show when={task().pr}>
         {(pr) => (
-          <a
-            href={pr().url}
-            target="_blank"
-            rel="noreferrer"
-            class="flex h-8 items-center justify-center rounded-lg border border-zinc-200 text-sm font-medium hover:bg-zinc-100"
-          >
+          <ButtonLink href={pr().url} opensNewTab>
             Open PR #{pr().number}
-          </a>
+          </ButtonLink>
         )}
       </Show>
     </aside>

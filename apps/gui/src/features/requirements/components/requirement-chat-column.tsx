@@ -1,5 +1,8 @@
 import type { RequirementMessage } from "@agent-os/domain"
 import { For, Show } from "solid-js"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import { StatusDot } from "@/ui/status-dot.tsx"
 import type { RequirementChat } from "../stores/requirement-chat.ts"
 
 function ChatMessage(props: { who: string; text: string; fromUser: boolean }) {
@@ -57,7 +60,7 @@ export function RequirementChatColumn(props: {
               </Show>
               <Show when={turn().agentIsWriting}>
                 <div class="flex items-center gap-2 text-xs text-zinc-500">
-                  <span aria-hidden="true" class="size-2 animate-pulse rounded-full bg-brand" />
+                  <StatusDot tone="brand" pulsing />
                   <span>{props.agentName} is writing</span>
                 </div>
               </Show>
@@ -65,60 +68,26 @@ export function RequirementChatColumn(props: {
           )}
         </Show>
         <Show when={props.chat.turnState()._tag === "TurnFailed"}>
-          <p class="text-xs text-red-700" role="alert">
-            The agent did not answer. Send your message again to retry.
-          </p>
+          <AlertText>The agent did not answer. Send your message again to retry.</AlertText>
         </Show>
       </div>
       <Show when={props.canChat}>
-        <form
-          class="flex flex-col gap-2 rounded-2xl border border-zinc-200 px-4 pt-4 pb-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            props.chat.sendMessage(props.messages.length)
-          }}
+        <Composer
+          canSend={!agentIsWriting() && props.chat.draftText().trim() !== ""}
+          onSend={() => props.chat.sendMessage(props.messages.length)}
         >
-          <label for="requirement-reply" class="sr-only">
-            Reply
-          </label>
-          <textarea
-            id="requirement-reply"
-            rows={2}
+          <ComposerTextBox
+            label="Reply"
             placeholder="Answer the agent, or add detail…"
-            class="resize-none bg-transparent text-sm outline-none"
             value={props.chat.draftText()}
-            onInput={(event) => props.chat.changeDraftText(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault()
-                props.chat.sendMessage(props.messages.length)
-              }
-            }}
+            onValueChange={(text) => props.chat.changeDraftText(text)}
+            enterSends
           />
-          <div class="flex items-center">
+          <ComposerActions>
             <span class="text-xs text-zinc-500">Enter to send</span>
-            <span class="grow" />
-            <button
-              type="submit"
-              aria-label="Send"
-              disabled={agentIsWriting() || props.chat.draftText().trim() === ""}
-              class="flex size-9 items-center justify-center rounded-full bg-zinc-900 text-white disabled:opacity-50"
-            >
-              <svg
-                aria-hidden="true"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-              >
-                <path d="M12 19V5M6 11l6-6 6 6" />
-              </svg>
-            </button>
-          </div>
-        </form>
+            <ComposerSendButton />
+          </ComposerActions>
+        </Composer>
       </Show>
     </div>
   )

@@ -1,7 +1,11 @@
-import { For, Show } from "solid-js"
+import { For } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { requirementPanelPath } from "@/lib/screen-paths.ts"
+import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { ListRow } from "@/ui/list-row.tsx"
+import { SectionHeading } from "@/ui/page-header.tsx"
+import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import {
   type RequirementGroup,
   type RequirementGroupName,
@@ -16,17 +20,17 @@ const GROUP_LABEL: Record<RequirementGroupName, string> = {
   Done: "DONE",
 }
 
-const GROUP_PILL_CLASS: Record<RequirementGroupName, string> = {
-  WaitingForYou: "bg-orange-50 text-orange-700",
-  OnTrack: "bg-green-50 text-green-700",
-  Done: "bg-zinc-100 text-zinc-600",
+const GROUP_TONE: Record<RequirementGroupName, StatusPillTone> = {
+  WaitingForYou: "orange",
+  OnTrack: "green",
+  Done: "gray",
 }
 
 function RequirementRowLink(props: { row: RequirementRow }) {
   return (
-    <a
+    <ListRow
       href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
-      class="grid min-h-15 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50"
+      class="grid-cols-[16px_minmax(0,1fr)_auto]"
     >
       <ProjectIcon appearance={props.row.project.appearance} />
       <span class="flex min-w-0 flex-col gap-0.5">
@@ -36,7 +40,7 @@ function RequirementRowLink(props: { row: RequirementRow }) {
         </span>
       </span>
       <span class="text-xs whitespace-nowrap text-zinc-500">{requirementProgress(props.row)}</span>
-    </a>
+    </ListRow>
   )
 }
 
@@ -45,44 +49,22 @@ export function RequirementGroupList(props: { groups: ReadonlyArray<RequirementG
   const folding = createGroupFolding<RequirementGroupName>(["Done"])
   return (
     <section aria-labelledby="home-requirements-heading" class="flex flex-col gap-2">
-      <h2 id="home-requirements-heading" class="mb-1 text-xl font-semibold tracking-tight">
-        Requirements
-      </h2>
+      <div class="mb-1">
+        <SectionHeading id="home-requirements-heading">Requirements</SectionHeading>
+      </div>
       <For each={props.groups} keyed={(group) => group.name}>
         {(group) => (
-          <div class="flex flex-col">
-            <button
-              type="button"
-              class="flex items-center gap-2 px-1 pt-3 pb-2 text-left"
-              aria-expanded={folding.isFolded(group().name) ? "false" : "true"}
-              onClick={() => folding.toggleFolding(group().name)}
-            >
-              <svg
-                aria-hidden="true"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                class={`text-zinc-500 ${folding.isFolded(group().name) ? "-rotate-90" : ""}`}
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-              <span
-                class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${GROUP_PILL_CLASS[group().name]}`}
-              >
-                {GROUP_LABEL[group().name]}
-              </span>
-              <span class="text-xs text-zinc-500">{group().rows.length}</span>
-            </button>
-            <Show when={!folding.isFolded(group().name)}>
-              <For each={group().rows} keyed={(row) => row.requirement.id}>
-                {(row) => <RequirementRowLink row={row()} />}
-              </For>
-            </Show>
-          </div>
+          <CollapsibleGroup
+            name={GROUP_LABEL[group().name]}
+            tone={GROUP_TONE[group().name]}
+            count={`${group().rows.length}`}
+            open={!folding.isFolded(group().name)}
+            onOpenChange={() => folding.toggleFolding(group().name)}
+          >
+            <For each={group().rows} keyed={(row) => row.requirement.id}>
+              {(row) => <RequirementRowLink row={row()} />}
+            </For>
+          </CollapsibleGroup>
         )}
       </For>
     </section>

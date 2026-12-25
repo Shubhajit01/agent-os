@@ -1,6 +1,9 @@
 import type { PermissionAnswer } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button } from "@/ui/button.tsx"
+import { SectionHeading } from "@/ui/page-header.tsx"
 import {
   createProjectPermissions,
   type WaitingToolCall,
@@ -42,30 +45,22 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          class="h-8 rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white disabled:opacity-50"
+        <Button
+          variant="primary"
           disabled={answerButtonsOff()}
           onClick={() => answer.sendAnswer("AllowOnce")}
         >
           Allow once
-        </button>
+        </Button>
         <For each={ANSWER_BUTTONS}>
           {(button) => (
-            <button
-              type="button"
-              class="h-8 rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50 disabled:opacity-50"
-              disabled={answerButtonsOff()}
-              onClick={() => answer.sendAnswer(button.answer)}
-            >
+            <Button disabled={answerButtonsOff()} onClick={() => answer.sendAnswer(button.answer)}>
               {button.label}
-            </button>
+            </Button>
           )}
         </For>
         <Show when={answer.answerState()._tag === "SendFailed"}>
-          <span class="text-xs text-red-700" role="alert">
-            The answer was not sent. Try again.
-          </span>
+          <AlertText>The answer was not sent. Try again.</AlertText>
         </Show>
       </div>
     </article>
@@ -79,9 +74,9 @@ export function WaitingToolCallsSection() {
     <Loading>
       <Show when={waitingToolCallsOf(permissions()).length > 0}>
         <section aria-labelledby="waiting-tool-calls-heading" class="flex flex-col gap-4">
-          <h2 id="waiting-tool-calls-heading" class="text-xl font-semibold tracking-tight">
+          <SectionHeading id="waiting-tool-calls-heading">
             Agents wait for your answer
-          </h2>
+          </SectionHeading>
           <div class="flex flex-col border-b border-line">
             <For each={waitingToolCallsOf(permissions())} keyed={(waiting) => waiting.request.id}>
               {(waiting) => <WaitingToolCallRow waiting={waiting()} />}

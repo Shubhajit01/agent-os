@@ -13,7 +13,6 @@ export function RequirementPanelPage() {
   return (
     <>
       <HomePage />
-      <div class="fixed inset-0 bg-zinc-900/20" aria-hidden="true" onClick={goHome} />
       <Show when={`${params.project}/${params.requirement}`} keyed>
         <RequirementPanel
           project={params.project as ProjectId}

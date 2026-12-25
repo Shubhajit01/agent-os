@@ -159,6 +159,11 @@ const files: Record<string, string> = {
     'import { cva } from "class-variance-authority"',
     "export const bad = [Button, cva]",
   ].join("\n"),
+  "apps/gui/src/features/alpha/components/native-controls.tsx": [
+    "export const Bad = () => (",
+    '  <form><input aria-label="Name" /><button type="submit">Save</button></form>',
+    ")",
+  ].join("\n"),
   "apps/gui/src/lib/shared-re-exports.ts": [
     'export { a } from "@/features/alpha/api/a.ts"',
     'export * from "@/app/b.tsx"',
@@ -269,6 +274,13 @@ describe("lint rules", () => {
     expect(rulesIn("own-button.tsx")).toEqual([
       "lint/style/noRestrictedImports",
       "lint/style/noRestrictedImports",
+    ])
+  })
+
+  test("gui: a screen uses no native button or input", () => {
+    expect(rulesIn("native-controls.tsx")).toEqual([
+      "lint/correctness/noRestrictedElements",
+      "lint/correctness/noRestrictedElements",
     ])
   })
 

@@ -269,7 +269,9 @@ describe("the GUI in a browser", () => {
     for (const round of [1, 2]) {
       await page.getByRole("button", { name: "New requirement" }).click()
       await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
-      await page.waitForFunction(() => document.activeElement?.id === "new-requirement-text")
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Say what you want built",
+      )
       if (round === 1) {
         await page
           .getByRole("navigation", { name: "Main" })
@@ -330,11 +332,7 @@ describe("the GUI in a browser", () => {
     const handsOff = page.getByRole("radio", { name: /Hands-off/ })
     expect(await careful.isChecked()).toBe(true)
     await page.getByText("Hands-off", { exact: true }).click()
-    await page.waitForFunction(
-      () =>
-        (document.querySelectorAll('input[name="autonomy-level"]')[2] as HTMLInputElement)
-          ?.checked === true,
-    )
+    await page.getByRole("radio", { name: /Hands-off/, checked: true }).waitFor()
     expect(await handsOff.isChecked()).toBe(true)
     await page.getByText("No rules yet.", { exact: false }).waitFor()
     await page.getByText("Chat and planning are read-only.").waitFor()
