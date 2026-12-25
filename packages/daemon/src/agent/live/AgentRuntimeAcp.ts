@@ -72,11 +72,7 @@ export const installHint = (command: string) => {
   const preset = Object.values(AGENT_PRESETS).find(
     (p) => p.launch._tag === "Acp" && p.launch.command === command,
   )
-  return preset?.npmPackage === undefined
-    ? {}
-    : {
-        install: `npm i -g ${preset.npmPackage}, or let Agent OS install it (agent add --install-adapter, or Settings in the GUI)`,
-      }
+  return preset?.npmPackage === undefined ? {} : { install: `npm i -g ${preset.npmPackage}` }
 }
 
 interface Connection {
