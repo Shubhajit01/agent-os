@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "@solidjs/router"
 import { WaitingToolCallsSection } from "@/features/permissions/components/waiting-tool-calls-section.tsx"
 import { HomeOverview } from "@/features/requirements/components/home-overview.tsx"
 import { NewRequirementComposerBox } from "@/features/requirements/components/new-requirement-composer-box.tsx"
+import { requirementPanelPath } from "@/lib/screen-paths.ts"
 
 /** The history state that opens a new requirement's panel with the first chat message. */
 export interface NewRequirementOpening {
@@ -23,7 +24,7 @@ export function HomePage() {
     requirement: RequirementId,
     firstMessage: string,
   ) =>
-    navigate(`/requirements/${project}/${requirement}`, {
+    navigate(requirementPanelPath(project, requirement), {
       state: { firstMessage } satisfies NewRequirementOpening,
     })
   return (

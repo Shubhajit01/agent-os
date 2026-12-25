@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
+import { requirementPanelPath } from "@/lib/screen-paths.ts"
 import {
   type RequirementGroup,
   type RequirementGroupName,
@@ -21,14 +22,10 @@ const GROUP_PILL_CLASS: Record<RequirementGroupName, string> = {
   Done: "bg-zinc-100 text-zinc-600",
 }
 
-/** The address of a requirement's panel. */
-export const requirementPanelPath = (row: RequirementRow) =>
-  `/requirements/${row.project.id}/${row.requirement.id}`
-
 function RequirementRowLink(props: { row: RequirementRow }) {
   return (
     <a
-      href={requirementPanelPath(props.row)}
+      href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
       class="grid min-h-15 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50"
     >
       <ProjectIcon appearance={props.row.project.appearance} />

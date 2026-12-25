@@ -4,6 +4,7 @@ import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
+import { requirementPanelPath } from "@/lib/screen-paths.ts"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import {
   type RequirementRow,
@@ -45,7 +46,7 @@ const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_140px]"
 function RequirementTableRow(props: { row: RequirementRow; dotClass: string }) {
   return (
     <a
-      href={`/requirements/${props.row.project.id}/${props.row.requirement.id}`}
+      href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
       class={`grid min-h-14 ${ROW_COLUMNS} items-center gap-4 border-t border-zinc-100 px-3 hover:bg-zinc-50`}
     >
       <span aria-hidden="true" class={`size-2 rounded-full ${props.dotClass}`} />

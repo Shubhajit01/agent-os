@@ -1,6 +1,6 @@
 import type { ProjectId, RequirementDetail } from "@agent-os/domain"
 import { For, Match, Show, Switch } from "solid-js"
-import { taskGraphPath } from "@/lib/task-paths.ts"
+import { taskGraphPath } from "@/lib/screen-paths.ts"
 import type { LockAndPlan } from "../stores/lock-and-plan.ts"
 import type { PlanApproval } from "../stores/plan-approval.ts"
 import { canLock, canPlan, lockReadinessChecks } from "../utils/lock-readiness.ts"

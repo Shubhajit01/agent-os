@@ -1,9 +1,10 @@
 import { type AttentionLevel, attentionLevelOfChange, type HistoryEntry } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import { DateTime, Effect } from "effect"
+import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { mergeRowsWithNoGap } from "../utils/activity-days.ts"
 import {
   type HistorySentence,
   isShownInActivity,
@@ -21,7 +22,7 @@ export interface ActivityRow {
 
 export interface ActivityFeed {
   readonly projects: ReadonlyArray<typeof ProjectSummary.Type>
-  /** Every project's rows, newest first. */
+  /** Every project's rows, newest first, with no gap (`mergeRowsWithNoGap`). */
   readonly rows: ReadonlyArray<ActivityRow>
   /** Some project has older history than the rows show. */
   readonly hasOlderHistory: boolean
@@ -49,8 +50,11 @@ const loadProjectActivity = (
         requirementOfTask: (id) => tasks.find((t) => t.id === id)?.requirementId,
         requirementOfDiscussion: (id) => discussions.find((d) => d.id === id)?.requirementId,
       }
+      const oldestLoaded = page.entries.at(-1)
       return {
-        hasOlderHistory: page.nextPageBefore !== undefined,
+        ...(page.nextPageBefore === undefined || oldestLoaded === undefined
+          ? {}
+          : { oldestLoadedAtWhenMoreIsOlder: oldestLoaded.at }),
         rows: page.entries.filter(isShownInActivity).map(
           (entry): ActivityRow => ({
             project,
@@ -73,10 +77,10 @@ const loadActivityFeed = (daemon: DaemonClient, entriesPerProject: number) =>
     )
     return {
       projects,
-      rows: eachProject
-        .flatMap((project) => project.rows)
-        .sort((a, b) => DateTime.toEpochMillis(b.entry.at) - DateTime.toEpochMillis(a.entry.at)),
-      hasOlderHistory: eachProject.some((project) => project.hasOlderHistory),
+      rows: mergeRowsWithNoGap(eachProject, (row) => row.entry.at),
+      hasOlderHistory: eachProject.some(
+        (project) => project.oldestLoadedAtWhenMoreIsOlder !== undefined,
+      ),
     }
   })
 

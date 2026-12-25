@@ -4,7 +4,7 @@ import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createProjectChoiceTabs, projectIsShown } from "@/lib/project-choice.ts"
 import { type ActivityRow, createActivityFeed } from "../api/activity-feed.ts"
-import { createActivityLength } from "../stores/activity-length.ts"
+import { createEntriesPerProjectLimit } from "../stores/entries-per-project-limit.ts"
 import { groupRowsByDay, timeOfDayOf } from "../utils/activity-days.ts"
 import { ATTENTION_LABEL } from "../utils/history-sentences.ts"
 
@@ -15,12 +15,12 @@ const ATTENTION_DOT_CLASS: Record<AttentionLevel, string> = {
   routine: "bg-zinc-300",
 }
 
-function ActivityRowLink(props: { row: ActivityRow }) {
+const ROW_CLASS =
+  "grid min-h-14 grid-cols-[48px_8px_minmax(0,1fr)_auto] items-center gap-4 border-t border-zinc-100 px-3 py-2"
+
+function ActivityRowContent(props: { row: ActivityRow }) {
   return (
-    <a
-      href={props.row.sentence.link ?? "/activity"}
-      class="grid min-h-14 grid-cols-[48px_8px_minmax(0,1fr)_auto] items-center gap-4 border-t border-zinc-100 px-3 py-2 hover:bg-zinc-50"
-    >
+    <>
       <span class="font-mono text-xs text-zinc-500">{timeOfDayOf(props.row.entry.at)}</span>
       <span
         aria-hidden="true"
@@ -38,14 +38,34 @@ function ActivityRowLink(props: { row: ActivityRow }) {
       <span class="text-xs whitespace-nowrap text-zinc-500">
         {ATTENTION_LABEL[props.row.attention] ?? ""}
       </span>
-    </a>
+    </>
+  )
+}
+
+/** A row opens what it is about; a row with nothing to open is plain text. */
+function ActivityRowView(props: { row: ActivityRow }) {
+  return (
+    <Show
+      when={props.row.sentence.link}
+      fallback={
+        <div class={ROW_CLASS}>
+          <ActivityRowContent row={props.row} />
+        </div>
+      }
+    >
+      {(link) => (
+        <a href={link()} class={`${ROW_CLASS} hover:bg-zinc-50`}>
+          <ActivityRowContent row={props.row} />
+        </a>
+      )}
+    </Show>
   )
 }
 
 /** Activity: every project's history, newest first, in days, with project tabs. */
 export function ActivityPageOverview() {
-  const length = createActivityLength()
-  const feed = createActivityFeed(length.entriesPerProject)
+  const limit = createEntriesPerProjectLimit()
+  const feed = createActivityFeed(limit.entriesPerProject)
   const tabs = createProjectChoiceTabs()
   const shownRows = () =>
     feed().rows.filter((row) => projectIsShown(tabs.projectChoice(), row.project.id))
@@ -61,17 +81,17 @@ export function ActivityPageOverview() {
             {(day) => (
               <section aria-label={day.name} class="flex flex-col">
                 <h2 class="py-2 text-sm font-semibold text-zinc-600">{day.name}</h2>
-                <For each={day.rows}>{(row) => <ActivityRowLink row={row} />}</For>
+                <For each={day.rows}>{(row) => <ActivityRowView row={row} />}</For>
               </section>
             )}
           </For>
         </div>
       </Show>
-      <Show when={feed().hasOlderHistory && length.canShowOlder()}>
+      <Show when={feed().hasOlderHistory && limit.canShowOlder()}>
         <button
           type="button"
           class="h-8 self-start rounded-lg border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-50"
-          onClick={() => length.showOlder()}
+          onClick={() => limit.showOlder()}
         >
           Show older
         </button>
