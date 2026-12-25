@@ -17,6 +17,6 @@ export const useDaemonClient = (): DaemonClient => useContext(DaemonClientContex
 
 /**
  * Runs one daemon call as a promise, for an async `createMemo`. A failed call rejects the
- * promise, which the nearest `Errored` boundary shows.
+ * promise.
  */
 export const askDaemon = <A, E>(call: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(call)

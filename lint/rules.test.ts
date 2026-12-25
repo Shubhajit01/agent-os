@@ -139,6 +139,13 @@ const files: Record<string, string> = {
     "export const bad = [a, b]",
   ].join("\n"),
   "apps/gui/src/lib/CamelCaseName.ts": "export const badName = 1",
+  "apps/gui/src/lib/shared-re-exports.ts": [
+    'export { a } from "@/features/alpha/api/a.ts"',
+    'export * from "@/app/b.tsx"',
+    'import "@/features/alpha/api/c.ts"',
+    'export const later = () => import("@/app/d.tsx")',
+    'export * from "../../far/e.ts"',
+  ].join("\n"),
 }
 
 interface Diagnostic {
@@ -216,8 +223,15 @@ describe("lint rules", () => {
     expect(rulesIn("feature-root-file.ts")).toEqual(["plugin"])
   })
 
-  test("gui: shared code imports no feature and no app/", () => {
+  test("gui: shared code imports or re-exports no feature and no app/", () => {
     expect(rulesIn("shared-imports.ts")).toEqual(["plugin", "plugin"])
+    expect(rulesIn("shared-re-exports.ts")).toEqual([
+      "plugin",
+      "plugin",
+      "plugin",
+      "plugin",
+      "plugin",
+    ])
   })
 
   test("gui: file names are kebab-case", () => {
