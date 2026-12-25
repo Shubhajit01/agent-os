@@ -11,6 +11,7 @@ import {
   RequirementRefinementHandlersLive,
 } from "../../requirement/index.ts"
 import { SettingsHandlersLive } from "../../settings/index.ts"
+import { ProjectStateHandlersLive } from "../../state/index.ts"
 
 /**
  * The handlers of every served RPC. Each transport serves them; a transport that serves fewer
@@ -28,4 +29,5 @@ export const DaemonHandlersForEveryTransport = Layer.mergeAll(
   SettingsHandlersLive,
   TaskAttemptHandlersLive,
   GuiSignInHandlersLive,
+  ProjectStateHandlersLive,
 )

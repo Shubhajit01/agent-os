@@ -4,9 +4,11 @@ import {
   ClaimedTaskStatus,
   ClaimLost,
   CycleDetected,
+  type DaemonEvent,
   type DiscussionId,
   FinalRequirementStatus,
   FinalTaskStatus,
+  type HistoryEntry,
   InvalidChange,
   keepReadyTasksWithNoConflict,
   MAX_REWORK_ROUNDS,
@@ -24,12 +26,14 @@ import {
   type TaskStatus,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
-import { DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
+import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlError, SqlSchema } from "effect/sql"
 import { DeviceIdentity } from "../../device/index.ts"
 import type { ChangeError } from "../ChangeError.ts"
+import { DaemonEvents } from "../DaemonEvents.ts"
 import { type StateError, stateError } from "../Errors.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
+import { DaemonEventsPubSub } from "./DaemonEventsPubSub.ts"
 import {
   DiscussionFromRow,
   DiscussionRow,
@@ -98,16 +102,26 @@ export const deleteProjectState = (project: ProjectId) =>
   })
 
 /**
+ * The events of the transaction that runs now, which wait for its commit. Not set outside a
+ * transaction.
+ */
+const EventsWaitingForCommit = Context.Reference<Array<DaemonEvent> | undefined>(
+  "@agent-os/daemon/state/EventsWaitingForCommit",
+  { defaultValue: () => undefined },
+)
+
+/**
  * `ProjectStateStore` on the state database (`StateDatabaseSqlite`, docs/state.md). The schemas of
  * `rows.ts` map rows to domain models both ways: `SqlSchema` decodes every query result and
  * encodes every insert with them. Each write is one transaction. Needs `SqlClient` and
- * `DeviceIdentity` (the holder of claims).
+ * `DeviceIdentity` (the holder of claims). Also gives the `DaemonEvents` it publishes to.
  */
-export const ProjectStateStoreSqlite = Layer.effect(
+const ProjectStateStoreOnly = Layer.effect(
   ProjectStateStore,
   Effect.gen(function* () {
     const device = yield* DeviceIdentity
     const sql = yield* SqlClient.SqlClient
+    const daemonEvents = yield* DaemonEvents
     const run = <A>(effect: Effect.Effect<A, unknown>) => Effect.mapError(effect, stateError)
 
     /** A time in the `lease_until` encoding. */
@@ -116,13 +130,34 @@ export const ProjectStateStoreSqlite = Layer.effect(
     const leaseEnd = (ttl: Duration.Input) =>
       Effect.map(DateTime.now, DateTime.addDuration(Duration.fromInputUnsafe(ttl)))
 
-    /** One transaction; nested calls join it (as savepoints). SQL failures become `StateError`. */
-    const inTransaction = <A, E, R>(
+    const sqlTransaction = <A, E, R>(
       body: Effect.Effect<A, E, R>,
     ): Effect.Effect<A, E | StateError, R> =>
       sql
         .withTransaction(body)
         .pipe(Effect.mapError((e) => (SqlError.isSqlError(e) ? stateError(e) : (e as E))))
+
+    /**
+     * One transaction; nested calls join it (as savepoints). SQL failures become `StateError`.
+     * Its events go to `DaemonEvents` after the outer transaction commits; a nested call that
+     * rolls back drops its own events.
+     */
+    const inTransaction = <A, E, R>(
+      body: Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E | StateError, R> =>
+      Effect.gen(function* () {
+        const eventsOfOuterTransaction = yield* EventsWaitingForCommit
+        const eventsOfThisTransaction: Array<DaemonEvent> = []
+        const result = yield* sqlTransaction(body).pipe(
+          Effect.provideService(EventsWaitingForCommit, eventsOfThisTransaction),
+        )
+        if (eventsOfOuterTransaction === undefined) {
+          yield* Effect.forEach(eventsOfThisTransaction, daemonEvents.publish, { discard: true })
+        } else {
+          eventsOfOuterTransaction.push(...eventsOfThisTransaction)
+        }
+        return result
+      })
 
     // Reads
 
@@ -200,6 +235,17 @@ export const ProjectStateStoreSqlite = Layer.effect(
       Result: DiscussionFromRow,
       execute: (project) => sql`SELECT * FROM discussions
           WHERE project_id = ${project} AND status = 'open' ORDER BY id`,
+    })
+    const listProjectHistory = SqlSchema.findAll({
+      Request: Schema.Struct({
+        project: Schema.String,
+        before: Schema.NullOr(Schema.DateTimeUtcFromString),
+        limit: Schema.Int,
+      }),
+      Result: HistoryFromRow,
+      execute: (r) => sql`SELECT * FROM history
+          WHERE project_id = ${r.project} AND (${r.before} IS NULL OR at < ${r.before})
+          ORDER BY seq DESC LIMIT ${r.limit}`,
     })
     const listHistory = SqlSchema.findAll({
       Request: ProjectAndId,
@@ -625,15 +671,15 @@ export const ProjectStateStoreSqlite = Layer.effect(
     ): Effect.Effect<void, ChangeError> =>
       Effect.gen(function* () {
         yield* write(project, change)
-        yield* run(
-          insertHistory({
-            projectId: project,
-            subject: subjectOf(change),
-            at: yield* DateTime.now,
-            actor,
-            change,
-          }),
-        )
+        const entry: HistoryEntry = {
+          subject: subjectOf(change),
+          at: yield* DateTime.now,
+          actor,
+          change,
+        }
+        yield* run(insertHistory({ projectId: project, ...entry }))
+        const eventsWaitingForCommit = yield* EventsWaitingForCommit
+        eventsWaitingForCommit?.push({ _tag: "ProjectChangeApplied", project, entry })
       }).pipe(inTransaction)
 
     const daemon: Actor = { kind: "daemon", id: device.deviceId }
@@ -748,6 +794,13 @@ export const ProjectStateStoreSqlite = Layer.effect(
       openDiscussions: (project) => run(listOpenDiscussions(project)),
 
       history: (project, subject) => run(listHistory({ project, id: subject })),
+
+      projectHistory: (project, { before, limit }) =>
+        run(listProjectHistory({ project, before: before ?? null, limit })),
     })
   }),
+)
+
+export const ProjectStateStoreSqlite = ProjectStateStoreOnly.pipe(
+  Layer.provideMerge(DaemonEventsPubSub),
 )

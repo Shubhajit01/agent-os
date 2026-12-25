@@ -104,3 +104,14 @@ export const RefinementTurn = Schema.Struct({
   structured: Schema.optionalKey(StructuredRequirement),
 })
 export type RefinementTurn = typeof RefinementTurn.Type
+
+/** The agent's reply so far: the whole text, not only the new part. */
+export const AgentWritingReply = Schema.TaggedStruct("AgentWritingReply", {
+  textSoFar: Schema.String,
+})
+
+/** The turn ended: the reply and the structured form. The last item of the stream. */
+export const ChatTurnFinished = Schema.TaggedStruct("ChatTurnFinished", { turn: RefinementTurn })
+
+export const ChatTurnUpdate = Schema.Union([AgentWritingReply, ChatTurnFinished])
+export type ChatTurnUpdate = typeof ChatTurnUpdate.Type

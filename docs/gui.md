@@ -47,6 +47,20 @@ with a line that says how to build the files. PR 10 puts the files inside the bi
 session. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
 constant time.
 
+## Live updates
+
+`daemon.watch` streams every `DaemonEvent` from the moment the tab calls it. There is no replay:
+the tab loads the state with the list RPCs first, then applies the events.
+
+- `ProjectChangeApplied`: one change of one project, with its `history` entry. The store sends it
+  after the commit. The tab gets its attention level from `attentionLevelOfChange`.
+- `SchedulerStatusChanged`: the scheduler of a project paused or resumed, or an attempt started or
+  ended.
+
+`DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
+the daemon never waits for a tab. `project.history` gives the Activity screen one page of a
+project's history, newest first, older than `before`.
+
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`

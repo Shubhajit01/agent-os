@@ -18,7 +18,7 @@ import type {
   TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { ConfigProvider, Effect, Exit, Layer, Schema } from "effect"
+import { ConfigProvider, Effect, Exit, Fiber, Layer, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { AgentRow } from "../../agent/index.ts"
@@ -34,6 +34,7 @@ import { ForgeRow } from "../../forge/index.ts"
 import { ProjectRow } from "../../project/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
 import { SettingRow } from "../../settings/index.ts"
+import { DaemonEvents } from "../DaemonEvents.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
 import { MIGRATIONS } from "./migrations.ts"
 import { ProjectStateStoreSqlite } from "./ProjectStateStoreSqlite.ts"
@@ -101,7 +102,10 @@ const setUpHome = () =>
 
 /** A fresh ProjectStateStore on the temp home (set up with consent), with a TestClock. */
 const run = <A, E>(
-  f: (s: ProjectStateStore["Service"]) => Effect.Effect<A, E, TestClock.TestClock>,
+  f: (
+    s: ProjectStateStore["Service"],
+    events: DaemonEvents["Service"],
+  ) => Effect.Effect<A, E, TestClock.TestClock | Scope.Scope>,
   migrations = MIGRATIONS,
 ) =>
   Effect.runPromise(
@@ -109,7 +113,7 @@ const run = <A, E>(
       yield* setUpHome()
       return yield* Effect.scoped(
         Effect.gen(function* () {
-          return yield* f(yield* ProjectStateStore)
+          return yield* f(yield* ProjectStateStore, yield* DaemonEvents)
         }).pipe(
           Effect.provide(
             ProjectStateStoreSqlite.pipe(
@@ -1043,5 +1047,71 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
       }),
     )
     expect(result).toEqual([])
+  })
+})
+
+describe("ProjectStateStoreSqlite: what the GUI watches", () => {
+  const created = (requirement: RequirementId): Change => ({
+    type: "requirement.created",
+    payload: { requirement, text: "Login" as RequirementText },
+  })
+
+  test("projectHistory: newest first, a page of at most limit, older than before, one project only", async () => {
+    const pages = await run((s) =>
+      Effect.gen(function* () {
+        yield* apply(s, created(R))
+        yield* TestClock.adjust("1 second")
+        yield* lock(s)
+        yield* TestClock.adjust("1 second")
+        yield* apply(s, created(NEW_R), Q)
+        const first = yield* s.projectHistory(P, { before: undefined, limit: 2 })
+        const second = yield* s.projectHistory(P, { before: first.at(-1)?.at, limit: 2 })
+        return { first, second }
+      }),
+    )
+    expect(pages.first.map((h) => h.change.type)).toEqual([
+      "requirement.locked",
+      "requirement.shaped",
+    ])
+    expect(pages.second.map((h) => h.change.type)).toEqual(["requirement.created"])
+  })
+
+  test("a change goes to DaemonEvents after its commit; a rolled-back transaction sends nothing", async () => {
+    const events = await run((s, daemonEvents) =>
+      Effect.gen(function* () {
+        const watcher = yield* Stream.runCollect(Stream.take(daemonEvents.subscribe, 4)).pipe(
+          Effect.forkChild,
+        )
+        for (let i = 0; i < 10; i++) yield* Effect.yieldNow
+        yield* apply(s, created(R))
+        yield* lock(s)
+        yield* failure(
+          s.transaction(
+            Effect.gen(function* () {
+              yield* apply(s, {
+                type: "task.planned",
+                payload: { task: T(1), requirement: R, version: v(1), spec },
+              })
+              yield* apply(s, {
+                type: "task.planned",
+                payload: { task: T(2), requirement: R, version: v(7), spec },
+              })
+            }),
+          ),
+        )
+        yield* apply(s, created(NEW_R), Q)
+        return yield* Fiber.join(watcher)
+      }),
+    )
+    expect(
+      events.map((event) =>
+        event._tag === "ProjectChangeApplied" ? [event.project, event.entry.change.type] : event,
+      ),
+    ).toEqual([
+      [P, "requirement.created"],
+      [P, "requirement.shaped"],
+      [P, "requirement.locked"],
+      [Q, "requirement.created"],
+    ])
   })
 })

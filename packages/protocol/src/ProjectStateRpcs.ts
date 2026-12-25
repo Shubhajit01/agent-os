@@ -1,29 +1,10 @@
-import { HistoryEntry, ProjectId, SchedulerStatus } from "@agent-os/domain"
+import { DaemonEvent, HistoryEntry, ProjectId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
 // The local GUI follows the Core state as it changes (docs/plans/local-gui.md, D6). Handlers: the
-// `state` feature, fed by `ProjectStateStore.applyChange`. Not served yet.
-
-/**
- * One change was applied to a project's state. The GUI and the desktop alerts get its attention
- * level from `attentionLevelOfChange(entry.change)`.
- */
-export const ProjectChangeApplied = Schema.TaggedStruct("ProjectChangeApplied", {
-  project: ProjectId,
-  entry: HistoryEntry,
-})
-
-/** A project's scheduler paused or resumed, or its attempts in flight changed. */
-export const SchedulerStatusChanged = Schema.TaggedStruct("SchedulerStatusChanged", {
-  project: ProjectId,
-  status: SchedulerStatus,
-})
-
-/** What `daemon.watch` sends. The GUI reloads only what an event touches. */
-export const DaemonEvent = Schema.Union([ProjectChangeApplied, SchedulerStatusChanged])
-export type DaemonEvent = typeof DaemonEvent.Type
+// `state` feature (`ProjectStateHandlers`), fed by `DaemonEvents`.
 
 export const ProjectStateRpcs = RpcGroup.make(
   /**

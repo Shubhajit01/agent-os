@@ -13,7 +13,7 @@ import { type Actor, createActor, fromPromise } from "xstate"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
-import { ProjectStateStore } from "../../state/index.ts"
+import { DaemonEvents, ProjectStateStore } from "../../state/index.ts"
 import { PullRequestSync } from "../PullRequestSync.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { TaskRunner } from "../TaskRunner.ts"
@@ -86,6 +86,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       const pullRequestSync = yield* PullRequestSync
       const settings = yield* Settings
       const registry = yield* ProjectRegistry
+      const daemonEvents = yield* DaemonEvents
       const author: ChangeAuthor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
       const attemptsScope = yield* Scope.fork(yield* Scope.Scope)
       const runRoundAsPromise = yield* FiberSet.makeRuntimePromise()
@@ -122,8 +123,16 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         runAttempt: (task) =>
           isPaused(project) ? Effect.interrupt : runner.runAttempt(project, task),
         applyChange: (change) => applyChange(project, change),
-        forgetAttempt: (task) => Effect.sync(() => attemptsInFlight.forget(task)),
-        pauseProject: (reason) => sendWhileActive(project, { type: "DeviceProblem", reason }),
+        forgetAttempt: (task) =>
+          Effect.andThen(
+            Effect.sync(() => attemptsInFlight.forget(task)),
+            publishStatus(project),
+          ),
+        pauseProject: (reason) =>
+          Effect.andThen(
+            sendWhileActive(project, { type: "DeviceProblem", reason }),
+            publishStatus(project),
+          ),
         wakeProject: sendWhileActive(project, { type: "Wake" }),
       })
 
@@ -134,6 +143,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             attempt: task.attempts,
             since: yield* DateTime.now,
           })
+          yield* publishStatus(projectId)
           yield* FiberSet.run(project.attempts, runAttemptToItsEnd(attemptStepsOf(projectId), task))
         })
 
@@ -249,6 +259,12 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           } satisfies SchedulerStatus
         })
 
+      /** The project's status now, which a watching GUI also gets (`SchedulerStatusChanged`). */
+      const publishStatus = (project: ProjectId) =>
+        Effect.tap(status(project), (current) =>
+          daemonEvents.publish({ _tag: "SchedulerStatusChanged", project, status: current }),
+        )
+
       // Added last, so it runs first at a daemon stop: no new round starts, then each attempt
       // stops and releases its task while the store is still open.
       yield* Effect.addFinalizer(() =>
@@ -289,8 +305,9 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       return Scheduler.of({
         wake: (project) => Effect.asVoid(send(project, { type: "Wake" })),
         pause: (project, reason) =>
-          Effect.andThen(send(project, { type: "Pause", reason }), status(project)),
-        resume: (project) => Effect.andThen(send(project, { type: "Resume" }), status(project)),
+          Effect.andThen(send(project, { type: "Pause", reason }), publishStatus(project)),
+        resume: (project) =>
+          Effect.andThen(send(project, { type: "Resume" }), publishStatus(project)),
         status,
         claimAndStartReadyTasks,
       })

@@ -1,0 +1,25 @@
+import { Schema } from "effect"
+import { HistoryEntry } from "./Changes.ts"
+import { ProjectId } from "./Ids.ts"
+import { SchedulerStatus } from "./Run.ts"
+
+// What the daemon tells a watching GUI (docs/plans/local-gui.md, D6). Sent by `daemon.watch`.
+
+/**
+ * One change was applied to a project's state. The GUI and the desktop alerts get its attention
+ * level from `attentionLevelOfChange(entry.change)`.
+ */
+export const ProjectChangeApplied = Schema.TaggedStruct("ProjectChangeApplied", {
+  project: ProjectId,
+  entry: HistoryEntry,
+})
+
+/** A project's scheduler paused or resumed, or its attempts in flight changed. */
+export const SchedulerStatusChanged = Schema.TaggedStruct("SchedulerStatusChanged", {
+  project: ProjectId,
+  status: SchedulerStatus,
+})
+
+/** What `daemon.watch` sends. The GUI reloads only what an event touches. */
+export const DaemonEvent = Schema.Union([ProjectChangeApplied, SchedulerStatusChanged])
+export type DaemonEvent = typeof DaemonEvent.Type

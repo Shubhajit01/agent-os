@@ -16,7 +16,7 @@ import type {
   TaskNotClaimable,
   TaskNotFound,
 } from "@agent-os/domain"
-import { Context, type Duration, type Effect } from "effect"
+import { Context, type DateTime, type Duration, type Effect } from "effect"
 import type { ChangeError } from "./ChangeError.ts"
 import type { StateError } from "./Errors.ts"
 
@@ -37,7 +37,9 @@ export class ProjectStateStore extends Context.Service<
 
     /**
      * The one write path: checks the change against the current rows (invariants 1, 2, 3, 7),
-     * updates the tables, and appends one `history` row.
+     * updates the tables, and appends one `history` row. After the commit it publishes
+     * `ProjectChangeApplied` with that row to `DaemonEvents`; inside `transaction`, it publishes
+     * when the outer transaction commits, and a rollback publishes nothing.
      */
     readonly applyChange: (
       project: ProjectId,
@@ -112,6 +114,14 @@ export class ProjectStateStore extends Context.Service<
     readonly history: (
       project: ProjectId,
       subject: TaskId | RequirementId | DiscussionId,
+    ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
+    /**
+     * The Activity screen: a project's `history` rows, newest first, at most `limit`, only rows
+     * older than `before` when it is set (the `at` of the last row the caller has).
+     */
+    readonly projectHistory: (
+      project: ProjectId,
+      page: { readonly before: DateTime.Utc | undefined; readonly limit: number },
     ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
   }
 >()("@agent-os/daemon/state/ProjectStateStore") {}

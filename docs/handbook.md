@@ -75,7 +75,8 @@ sequenceDiagram
 4. **Use case** (a service such as `Planning`) does the work. It calls other services through
    their interfaces.
 5. **ProjectStateStore.applyChange** writes. One change is one SQLite transaction: it checks the
-   rows, updates the tables, and adds one row to `history`. A crash leaves all or nothing.
+   rows, updates the tables, and adds one row to `history`. A crash leaves all or nothing. After
+   the commit, an open GUI tab gets the change at once (`daemon.watch`).
 6. If something fails, the error has a name (its tag), such as `RequirementNotLocked`. The RPC edge
    sends it as `ApiError` with `code` = that name. The CLI prints the next step for each code.
 
@@ -420,4 +421,5 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | Plan, change       | `Requirements.ts`, `Tasks.ts`            | `PlanningRpcs`                                 | `planning/`                             |
 | Run, review, merge | `Scheduler.ts`, `Logs.ts`, `Settings.ts` | `SchedulerRpcs`, `TaskRpcs`, `SettingsRpcs`    | `execution/`, `settings/`               |
 | GUI sign-in        | none yet                                 | `GuiSignInRpcs`                                | `gui/`, `rpc/`                          |
+| GUI live updates   | none                                     | `ProjectStateRpcs`                             | `state/` (`DaemonEvents`)               |
 | All state writes   |                                          |                                                | `state/` (`ProjectStateStore`)          |

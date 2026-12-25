@@ -8,10 +8,11 @@ import {
   type RequirementId,
   type RequirementText,
   type RequirementVersion,
+  type SchedulerStatus,
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Deferred, Effect, Exit, Layer } from "effect"
+import { Deferred, Effect, Exit, Layer, Stream } from "effect"
 import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApiError, ForgeNotConnected } from "../../forge/index.ts"
@@ -19,6 +20,7 @@ import { GitError } from "../../git/index.ts"
 import { type ListedProject, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import {
+  DaemonEvents,
   makeStateDatabaseForTests,
   ProjectStateStore,
   ProjectStateStoreSqlite,
@@ -86,6 +88,7 @@ const run = <A, E>(
   body: (s: {
     readonly scheduler: Scheduler["Service"]
     readonly store: ProjectStateStore["Service"]
+    readonly daemonEvents: DaemonEvents["Service"]
     readonly finish: (task: TaskId, result: Result) => Effect.Effect<void>
     readonly started: ReadonlyArray<TaskId>
     readonly removedLeftoverWorktrees: ReadonlyArray<TaskId>
@@ -181,6 +184,7 @@ const run = <A, E>(
           return yield* body({
             scheduler,
             store: s,
+            daemonEvents: yield* DaemonEvents,
             // Settles the attempt, then waits until the scheduler has applied its end.
             finish: (task, result) =>
               Effect.gen(function* () {
@@ -333,6 +337,27 @@ describe("SchedulerLive", () => {
     expect(result.status).toMatchObject({ paused: true, reason: "the user" })
     expect(result.t1).toMatchObject({ status: "planned", note: "stopped" })
     expect(result.after.inFlight).toEqual([])
+  })
+
+  test("a watching GUI gets each status: attempts starting, pause, resume", async () => {
+    const statuses = await run(({ scheduler, daemonEvents }) =>
+      Effect.gen(function* () {
+        const seen: Array<SchedulerStatus> = []
+        yield* Stream.runForEach(daemonEvents.subscribe, (event) =>
+          Effect.sync(() => {
+            if (event._tag === "SchedulerStatusChanged") seen.push(event.status)
+          }),
+        ).pipe(Effect.forkChild)
+        for (let i = 0; i < 10; i++) yield* Effect.yieldNow
+        yield* scheduler.claimAndStartReadyTasks(P)
+        yield* scheduler.pause(P, "the user")
+        yield* scheduler.resume(P)
+        return seen
+      }),
+    )
+    expect(statuses.some((status) => status.inFlight.length > 0)).toBe(true)
+    expect(statuses).toContainEqual(expect.objectContaining({ paused: true, reason: "the user" }))
+    expect(statuses.at(-1)).toMatchObject({ paused: false })
   })
 
   test("on its own: a wake starts ready tasks; an ended attempt starts the next", async () => {
