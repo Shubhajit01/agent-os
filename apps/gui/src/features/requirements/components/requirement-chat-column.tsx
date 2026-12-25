@@ -49,7 +49,9 @@ export function RequirementChatColumn(props: {
         <Show when={turnNotLoadedYet()}>
           {(turn) => (
             <>
-              <ChatMessage who="You" text={turn().userText} fromUser={true} />
+              <Show when={turn().userText}>
+                {(userText) => <ChatMessage who="You" text={userText()} fromUser={true} />}
+              </Show>
               <Show when={turn().replyText !== ""}>
                 <ChatMessage who={props.agentName} text={turn().replyText} fromUser={false} />
               </Show>
@@ -64,7 +66,7 @@ export function RequirementChatColumn(props: {
         </Show>
         <Show when={props.chat.turnState()._tag === "TurnFailed"}>
           <p class="text-xs text-red-700" role="alert">
-            The agent did not answer. Your message is saved; send again to retry.
+            The agent did not answer. Send your message again to retry.
           </p>
         </Show>
       </div>

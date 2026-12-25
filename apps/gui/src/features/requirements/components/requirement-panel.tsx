@@ -1,7 +1,7 @@
 import type { ProjectId, RequirementId, RequirementStatus } from "@agent-os/domain"
 import { Loading, onSettled } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { createRequirementPanelData } from "../api/requirement-detail.ts"
+import { createRequirementPanelData } from "../api/requirement-panel-data.ts"
 import { createLockAndPlan } from "../stores/lock-and-plan.ts"
 import { createRequirementChat } from "../stores/requirement-chat.ts"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"

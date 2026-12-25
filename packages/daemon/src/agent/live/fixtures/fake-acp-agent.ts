@@ -1,11 +1,12 @@
 // A fake ACP adapter for AgentRuntimeAcp tests, written with the ACP SDK's agent app.
-// Usage: bun fake-acp-agent.ts <mode>. Modes: ok, v2, auth, crash, silent, refine (answers a
+// Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, crash, silent, refine (answers a
 // refinement turn: a question first, then a reply with the structured form; and a planning
 // turn: two tasks, the second needs the first's contract).
 import { Readable, Writable } from "node:stream"
 import { agent, ndJsonStream, RequestError, type SessionUpdate } from "@agentclientprotocol/sdk"
 
 const mode = process.argv[2] ?? "ok"
+const answersSlowly = process.argv[3] === "slow"
 
 if (mode === "crash") {
   process.stderr.write("starting\nfake-acp: not logged in\n")
@@ -130,6 +131,7 @@ const app = agent()
           : text.includes("JSON Schema")
             ? '```json\n{"ok":true}\n```'
             : "done"
+    if (answersSlowly) await new Promise((resolve) => setTimeout(resolve, 1000))
     await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: final } })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }
   })

@@ -6,7 +6,7 @@ import type {
   RequirementStatus,
   StructuredRequirement,
 } from "@agent-os/domain"
-import { canLock, lockReadinessChecks } from "./lock-readiness.ts"
+import { canLock, canPlan, lockReadinessChecks } from "./lock-readiness.ts"
 
 const fullForm: StructuredRequirement = {
   goal: "Users log in with an email magic link",
@@ -37,7 +37,12 @@ describe("lockReadinessChecks", () => {
     ])
   })
 
-  test("a draft with no form yet and an open point fails every check", () => {
+  test("one open point is one point", () => {
+    const open = [{ id: "dsc_1" }] as unknown as ReadonlyArray<Discussion>
+    expect(lockReadinessChecks(detailWith("draft", fullForm, open))[3]?.label).toBe("1 open point")
+  })
+
+  test("a draft with no form yet and open points fails every check", () => {
     const open = [{ id: "dsc_1" }, { id: "dsc_2" }] as unknown as ReadonlyArray<Discussion>
     expect(lockReadinessChecks(detailWith("draft", undefined, open))).toEqual([
       { label: "No goal yet", holds: false },
@@ -53,5 +58,13 @@ describe("canLock", () => {
     expect(canLock(detailWith("draft", fullForm))).toBe(true)
     expect(canLock(detailWith("draft", undefined))).toBe(false)
     expect(canLock(detailWith("locked", fullForm))).toBe(false)
+  })
+})
+
+describe("canPlan", () => {
+  test("only a locked requirement can be planned on its own", () => {
+    expect(canPlan(detailWith("locked", fullForm))).toBe(true)
+    expect(canPlan(detailWith("draft", fullForm))).toBe(false)
+    expect(canPlan(detailWith("planned", fullForm))).toBe(false)
   })
 })

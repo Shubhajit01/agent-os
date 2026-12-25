@@ -24,11 +24,18 @@ export const lockReadinessChecks = (detail: RequirementDetail): ReadonlyArray<Re
       holds: hasOutOfScope,
     },
     {
-      label: openPointCount === 0 ? "No open points" : `${openPointCount} open points`,
+      label:
+        openPointCount === 0
+          ? "No open points"
+          : `${openPointCount} open ${openPointCount === 1 ? "point" : "points"}`,
       holds: openPointCount === 0,
     },
   ]
 }
+
+/** `requirement.plan` takes a locked requirement; a planned one has its tasks already. */
+export const canPlan = (detail: RequirementDetail): boolean =>
+  detail.requirement.status === "locked"
 
 /** `requirement.lock` takes a draft with a structured form. */
 export const canLock = (detail: RequirementDetail): boolean =>

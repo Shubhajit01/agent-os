@@ -213,7 +213,7 @@ describe("the GUI in a browser", () => {
     await callOverUnixSocket((client) =>
       client["agent.add"]({
         name: AgentName.make("fake"),
-        launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "refine"] },
+        launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "refine", "slow"] },
       }),
     )
     const page = await browser.newPage()
@@ -224,9 +224,14 @@ describe("the GUI in a browser", () => {
     await panel.getByText("Password or magic link?").waitFor()
     await panel.getByRole("textbox", { name: "Reply" }).fill("Magic link")
     await page.keyboard.press("Enter")
+    await panel.getByText("fake is writing").waitFor()
+    await Bun.sleep(300)
+    expect(await panel.getByText("Magic link", { exact: true }).count()).toBe(1)
     await panel.getByText("Clear. I wrote the requirement.").waitFor()
+    expect(await panel.getByText("Magic link", { exact: true }).count()).toBe(1)
     await panel.getByText("Users log in with an email magic link").waitFor()
     await panel.getByRole("button", { name: "Lock and plan" }).click()
+    await panel.getByRole("button", { name: "The agent plans the tasks" }).waitFor()
     await panel.getByText("Planned", { exact: true }).waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
     await page.getByRole("link", { name: /Log in by email/ }).waitFor()

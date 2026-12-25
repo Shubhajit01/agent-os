@@ -86,7 +86,8 @@ event. On the left is the chat: the saved messages, then the turn in progress fr
 a draft with a default agent has a reply box. On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
-checks only inform.
+checks only inform. A locked requirement with no plan (planning failed or never ran) gets "Plan",
+which calls `requirement.plan` alone.
 
 ## Add a project
 

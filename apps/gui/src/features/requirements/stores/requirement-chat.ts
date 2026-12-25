@@ -21,9 +21,9 @@ export type ChatTurnState =
     }
   | { readonly _tag: "TurnFailed"; readonly reason: string }
 
-/** The turn the saved chat does not hold yet: the user's text and the reply so far. */
+/** The part of the turn the saved chat does not hold yet. `userText`: `undefined` once saved. */
 export interface TurnNotLoadedYet {
-  readonly userText: string
+  readonly userText: string | undefined
   readonly replyText: string
   readonly agentIsWriting: boolean
 }
@@ -82,13 +82,15 @@ export function createRequirementChat(project: ProjectId, id: RequirementId): Re
 
   const turnNotLoadedYet = (savedMessageCount: number): TurnNotLoadedYet | undefined => {
     const state = turnState()
-    if (state._tag === "AgentWriting") {
-      return { userText: state.userText, replyText: state.replySoFar, agentIsWriting: true }
+    if (state._tag !== "AgentWriting" && state._tag !== "TurnSaved") return undefined
+    const userMessageIsSaved = savedMessageCount >= state.messageCountBefore + 1
+    const replyIsSaved = savedMessageCount >= state.messageCountBefore + 2
+    if (state._tag === "TurnSaved" && replyIsSaved) return undefined
+    return {
+      userText: userMessageIsSaved ? undefined : state.userText,
+      replyText: state._tag === "AgentWriting" ? state.replySoFar : state.reply,
+      agentIsWriting: state._tag === "AgentWriting",
     }
-    if (state._tag === "TurnSaved" && savedMessageCount < state.messageCountBefore + 2) {
-      return { userText: state.userText, replyText: state.reply, agentIsWriting: false }
-    }
-    return undefined
   }
 
   onSettled(() => () => {

@@ -9,6 +9,7 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { defaultAgentName } from "../utils/default-agent.ts"
 
 /** What the requirement panel shows: the requirement, its chat, its project and the agent. */
 export interface RequirementPanelData {
@@ -34,7 +35,7 @@ const loadRequirementPanelData = (daemon: DaemonClient, project: ProjectId, id: 
         project: projects.find((candidate) => candidate.id === project),
         detail,
         messages,
-        agentName: agents.find((agent) => agent.isDefault)?.name,
+        agentName: defaultAgentName(agents),
       }),
     ),
   )

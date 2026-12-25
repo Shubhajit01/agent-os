@@ -14,27 +14,42 @@ export type LockAndPlanState =
 export interface LockAndPlan {
   readonly lockAndPlanState: Accessor<LockAndPlanState>
   /** `requirement.lock`, then `requirement.plan`. */
-  readonly lockAndPlan: () => Promise<void>
+  readonly lockAndPlan: () => void
+  /** `requirement.plan` only: for a locked requirement whose planning failed or never ran. */
+  readonly planLockedRequirement: () => void
 }
 
-/** The "Lock and plan" button of a draft. */
+/** The "Lock and plan" button of a draft, and "Plan" for a locked requirement. */
 export function createLockAndPlan(project: ProjectId, id: RequirementId): LockAndPlan {
   const daemon = useDaemonClient()
   const [lockAndPlanState, setLockAndPlanState] = createSignal<LockAndPlanState>({
     _tag: "NotStarted",
   })
 
-  const lockAndPlan = async () => {
-    setLockAndPlanState({ _tag: "Locking" })
-    try {
-      await askDaemon(daemon["requirement.lock"]({ project, requirement: id }))
-      setLockAndPlanState({ _tag: "Planning" })
-      await askDaemon(daemon["requirement.plan"]({ project, requirement: id }).pipe(Effect.asVoid))
-      setLockAndPlanState({ _tag: "Planned" })
-    } catch (error) {
-      setLockAndPlanState({ _tag: "Failed", reason: String(error) })
-    }
+  const planRequirement = async () => {
+    setLockAndPlanState({ _tag: "Planning" })
+    await askDaemon(daemon["requirement.plan"]({ project, requirement: id }).pipe(Effect.asVoid))
+    setLockAndPlanState({ _tag: "Planned" })
   }
 
-  return { lockAndPlanState, lockAndPlan }
+  const lockRequirement = async () => {
+    setLockAndPlanState({ _tag: "Locking" })
+    await askDaemon(daemon["requirement.lock"]({ project, requirement: id }))
+  }
+
+  const runShowingFailure = (steps: () => Promise<void>) => {
+    steps().catch((error: unknown) =>
+      setLockAndPlanState({ _tag: "Failed", reason: String(error) }),
+    )
+  }
+
+  return {
+    lockAndPlanState,
+    lockAndPlan: () =>
+      runShowingFailure(async () => {
+        await lockRequirement()
+        await planRequirement()
+      }),
+    planLockedRequirement: () => runShowingFailure(planRequirement),
+  }
 }

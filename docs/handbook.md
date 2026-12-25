@@ -217,7 +217,8 @@ The daemon keeps no agent running between turns. The stored chat is the memory.
 ### Step 8. Lock the requirement
 
 **You:** `agent-os req lock <id>`. In the GUI, "Lock and plan" in the requirement panel does this
-step and step 9 (`requirement.lock`, then `requirement.plan`).
+step and step 9 (`requirement.lock`, then `requirement.plan`). If planning fails, the panel
+shows "Plan" to try step 9 again.
 
 **System:** It sets the status to `locked` (`requirement.locked`). This works only on a draft that
 has a structured form; else `NotStructured`. A locked requirement never changes. To change it, see
