@@ -1,13 +1,15 @@
 import { createRouter } from "@solidjs/router"
 import { ComingSoonPage } from "./routes/coming-soon-page.tsx"
+import { HomePage } from "./routes/home-page.tsx"
 
 const comingSoon = (title: string) => () => <ComingSoonPage title={title} />
 
 /** The screens, by address. Each one is a route in `routes/`. */
 export const Router = createRouter({
   routes: [
-    { path: "/", component: comingSoon("Home") },
+    { path: "/", component: HomePage },
     { path: "/requirements", component: comingSoon("Requirements") },
+    { path: "/requirements/:project/:requirement", component: comingSoon("Requirement") },
     { path: "/tasks", component: comingSoon("Tasks") },
     { path: "/permissions", component: comingSoon("Permissions") },
     { path: "/activity", component: comingSoon("Activity") },

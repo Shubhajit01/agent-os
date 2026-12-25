@@ -410,16 +410,16 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 
 ## Questions you may ask
 
-| Question                             | Answer                                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).               |
-| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.   |
-| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`. |
-| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.   |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                            |
-| Why did my project pause?            | `agent-os scheduler` shows the reason. Fix it, then `agent-os scheduler resume`.            |
-| How do I see what an agent did?      | `agent-os logs <task>` (add `-a <n>` for an older attempt).                                 |
-| Where are the questions for me?      | `agent-os discuss`. Nothing opens questions yet; the code is ready for it.                  |
+| Question                             | Answer                                                                                          |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                   |
+| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.       |
+| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.     |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.       |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                |
+| Why did my project pause?            | `agent-os scheduler` shows the reason. Fix it, then `agent-os scheduler resume`.                |
+| How do I see what an agent did?      | `agent-os logs <task>` (add `-a <n>` for an older attempt).                                     |
+| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready. |
 
 ## Where to look in the code
 
