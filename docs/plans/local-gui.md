@@ -106,7 +106,7 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
 - Spend: token use and cost from ACP `usage_update`, summed for each month.
 - Permissions: an autonomy level for each project (Careful, Balanced as the default, Hands-off),
   agent permission requests that wait for the user, and the rules the user gave
-  (`permission.list`, `permission.answer`, `permission.revoke`, `permission.setAutonomy`). Today
+  (`permission.overview`, `permission.answer`, `permission.revoke`, `permission.setAutonomy`). Today
   `AgentRuntimeAcp` answers every request from the access mode, so this is a new flow. It gets its
   own interfaces PR, and the handbook changes with it.
 
@@ -157,7 +157,7 @@ interfaces: a requirement status and a change); (d) the Permissions screen. Each
 change updates the handbook, and (b) moves this section into `docs/permissions.md`.
 
 - Domain (`Permission.ts`): `AutonomyLevel` (`Careful`, `Balanced` as the default, `HandsOff`),
-  `ToolCallToAllow`, `PermissionRule` (allow or deny, a tool kind, a subject pattern with `*`,
+  `RequestedToolCall`, `PermissionRule` (allow or deny, a tool kind, a subject pattern with `*`,
   scope `WholeProject` or `OneTask`), `PermissionRequest` (waits for the user),
   `PermissionAnswer`, `PermissionOverview`, and the pure rule `decideToolCall`.
 - How a tool call is answered (`decideToolCall`): a `read-only` session (chat, planning) only
@@ -175,7 +175,7 @@ change updates the handbook, and (b) moves this section into `docs/permissions.m
 - Careful: the `PullRequestSync` does not merge, the user merges in the forge (as
   `review.merge` `manual`, for that project only). One rule: Careful always means `manual`;
   Balanced and Hands-off use the device setting `review.merge`. Hands-off: `fetch` needs no question.
-- RPCs (`PermissionRpcs`): `permission.list`, `permission.answer`, `permission.revoke`,
+- RPCs (`PermissionRpcs`): `permission.overview`, `permission.answer`, `permission.revoke`,
   `permission.setAutonomy`. The level sits with the rules, so it is not in `ProjectRpcs`.
 
 ```mermaid

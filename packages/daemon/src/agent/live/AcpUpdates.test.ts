@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { RequestPermissionRequest } from "@agentclientprotocol/sdk"
 import {
-  answerWithNoAnswerer,
+  answerFromAccessAlone,
   requestedToolCallOf,
   type ToolCalls,
   toAgentUpdate,
@@ -66,7 +66,7 @@ describe("ACP mapping", () => {
 
   test("with no answerer: read-only reads; workspace-write also edits and runs; never fetch", () => {
     const answer = (access: "read-only" | "workspace-write", toolKind: string) =>
-      answerWithNoAnswerer(access, { toolKind, title: "t", subject: "s" })._tag
+      answerFromAccessAlone(access, { toolKind, title: "t", subject: "s" })._tag
     for (const kind of ["read", "search", "think"]) {
       expect(answer("read-only", kind)).toBe("Allowed")
       expect(answer("workspace-write", kind)).toBe("Allowed")

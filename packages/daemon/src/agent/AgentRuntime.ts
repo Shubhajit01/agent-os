@@ -74,7 +74,7 @@ export class AgentRuntime extends Context.Service<
       /** Added to the daemon's environment for the agent process. */
       readonly env?: Readonly<Record<string, string>>
       /**
-       * Answers each tool call the agent asks for. None: `answerWithNoAnswerer` (the ACP
+       * Answers each tool call the agent asks for. None: `answerFromAccessAlone` (the ACP
        * driver), which is `decideToolCall` with `access`, no rules, and `Denied` where it says
        * `AskTheUser`.
        */

@@ -16,7 +16,7 @@ import { ApiError } from "./ApiError.ts"
 
 export const PermissionRpcs = RpcGroup.make(
   /** The project's autonomy level, the tool calls that wait for the user, and the rules. */
-  Rpc.make("permission.list", {
+  Rpc.make("permission.overview", {
     payload: { project: ProjectId },
     success: PermissionOverview,
     error: ApiError,

@@ -30,7 +30,7 @@ import { VERSION } from "../../version.ts"
 import { AgentRuntime, type AgentSession, type PromptOptions } from "../AgentRuntime.ts"
 import { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../Errors.ts"
 import {
-  answerWithNoAnswerer,
+  answerFromAccessAlone,
   requestedToolCallOf,
   type ToolCalls,
   toAgentUpdate,
@@ -156,7 +156,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               Promise.resolve(
                 toPermissionResponse(
                   params,
-                  answerWithNoAnswerer(access, requestedToolCallOf(params)),
+                  answerFromAccessAlone(access, requestedToolCallOf(params)),
                 ),
               ),
             )

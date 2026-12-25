@@ -85,7 +85,7 @@ export const requestedToolCallOf = (request: RequestPermissionRequest): Requeste
  * The answer of a session that has no answerer (chat, planning, and task attempts until they
  * get one): `decideToolCall` with no rules at the default level; `AskTheUser` is `Denied`.
  */
-export const answerWithNoAnswerer = (
+export const answerFromAccessAlone = (
   access: AgentAccess,
   toolCall: RequestedToolCall,
 ): ToolCallAnswer => {
