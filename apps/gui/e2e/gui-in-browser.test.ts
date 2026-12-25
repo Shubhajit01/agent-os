@@ -17,28 +17,33 @@ import {
   serveDaemon,
   socketAnswers,
 } from "@agent-os/daemon"
-import type {
-  DiscussionId,
-  ProjectId,
-  RequirementId,
-  RequirementMessageText,
-  RequirementText,
-  UserId,
+import {
+  AgentName,
+  type DiscussionId,
+  type ProjectId,
+  type RequirementId,
+  type RequirementMessageText,
+  type RequirementText,
+  type UserId,
 } from "@agent-os/domain"
-import { DaemonCoreRpcs, GuiSignInRpcs } from "@agent-os/protocol"
+import { DaemonServedRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium } from "playwright"
 
 const guiFolder = join(import.meta.dir, "..")
+const fakeAcpAgent = join(
+  guiFolder,
+  "../../packages/daemon/src/agent/live/fixtures/fake-acp-agent.ts",
+)
 let root: string
 let browser: Browser
 let daemonFiber: Fiber.Fiber<unknown, unknown>
 
 const env = () => HomeAt(root).pipe(Layer.provideMerge(BunServices.layer))
 const socket = () => join(root, "daemon.sock")
-const UnixSocketRpcs = DaemonCoreRpcs.merge(GuiSignInRpcs)
+const UnixSocketRpcs = DaemonServedRpcs
 
 const callOverUnixSocket = <A, E>(
   use: (
@@ -201,6 +206,30 @@ describe("the GUI in a browser", () => {
     await page.getByRole("button", { name: "Answer" }).click()
     await page.getByText("Nothing needs you. 2 requirements are moving.").waitFor()
     expect(await page.getByRole("heading", { name: "Needs you" }).count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
+  test("a new requirement opens its panel; the chat streams; Lock and plan plans it", async () => {
+    await callOverUnixSocket((client) =>
+      client["agent.add"]({
+        name: AgentName.make("fake"),
+        launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "refine"] },
+      }),
+    )
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("textbox", { name: "Say what you want built" }).fill("Log in by email")
+    await page.keyboard.press("Enter")
+    const panel = page.getByRole("dialog", { name: "Log in by email" })
+    await panel.getByText("Password or magic link?").waitFor()
+    await panel.getByRole("textbox", { name: "Reply" }).fill("Magic link")
+    await page.keyboard.press("Enter")
+    await panel.getByText("Clear. I wrote the requirement.").waitFor()
+    await panel.getByText("Users log in with an email magic link").waitFor()
+    await panel.getByRole("button", { name: "Lock and plan" }).click()
+    await panel.getByText("Planned", { exact: true }).waitFor()
+    await panel.getByRole("button", { name: "Close" }).click()
+    await page.getByRole("link", { name: /Log in by email/ }).waitFor()
     await page.close()
   }, 30_000)
 

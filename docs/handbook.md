@@ -194,7 +194,9 @@ agent in the `agents` table. The first agent is the default. Agent OS never hold
 ### Step 7. Say what you want
 
 **You:** `agent-os req add "Add login with email"`, then `agent-os req chat <id> "<more>"` as many
-times as you like. `agent-os req log <id>` shows the chat.
+times as you like. `agent-os req log <id>` shows the chat. In the GUI: write in the box at the
+bottom of Home and pick the project. The new draft opens in its panel, and your text is the first
+message (`requirement.add`, then `requirement.chatTurn`).
 
 **System:** For each turn:
 
@@ -214,7 +216,8 @@ The daemon keeps no agent running between turns. The stored chat is the memory.
 
 ### Step 8. Lock the requirement
 
-**You:** `agent-os req lock <id>`
+**You:** `agent-os req lock <id>`. In the GUI, "Lock and plan" in the requirement panel does this
+step and step 9 (`requirement.lock`, then `requirement.plan`).
 
 **System:** It sets the status to `locked` (`requirement.locked`). This works only on a draft that
 has a structured form; else `NotStructured`. A locked requirement never changes. To change it, see
