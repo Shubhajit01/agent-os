@@ -1,4 +1,4 @@
-import { DaemonEvent, HistoryEntry, ProjectId } from "@agent-os/domain"
+import { DaemonEvent, HistoryPage, HistoryPosition, ProjectId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -13,14 +13,17 @@ export const ProjectStateRpcs = RpcGroup.make(
    * because it carries all projects and the scheduler.
    */
   Rpc.make("daemon.watch", { success: DaemonEvent, error: ApiError, stream: true }),
-  /** The Activity screen: history entries, newest first, older than `before` when it is set. */
+  /**
+   * The Activity screen: one page of history, newest first, below `before` when it is set (the
+   * `nextPageBefore` of the page before).
+   */
   Rpc.make("project.history", {
     payload: {
       project: ProjectId,
-      before: Schema.optionalKey(Schema.DateTimeUtcFromString),
+      before: Schema.optionalKey(HistoryPosition),
       limit: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 })),
     },
-    success: Schema.Array(HistoryEntry),
+    success: HistoryPage,
     error: ApiError,
   }),
 )

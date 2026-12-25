@@ -3,6 +3,7 @@ import {
   Change,
   Discussion,
   HistoryEntry,
+  HistoryPosition,
   PullRequestText,
   Requirement,
   RequirementId,
@@ -137,6 +138,9 @@ const historyColumns = {
 
 /** A `history` row, decoded to a `HistoryEntry`. */
 export const HistoryFromRow = row(historyColumns)
+
+/** A `history` row with its `seq`, decoded to where it is and what it holds. */
+export const HistoryWithPositionFromRow = row({ seq: HistoryPosition, ...historyColumns })
 
 /** A `history` row, for inserts. `seq` is made by SQLite. */
 export const HistoryRow = row({ ...projectId, ...historyColumns })

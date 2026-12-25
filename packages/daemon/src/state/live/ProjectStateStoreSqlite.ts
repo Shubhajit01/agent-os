@@ -9,6 +9,7 @@ import {
   FinalRequirementStatus,
   FinalTaskStatus,
   type HistoryEntry,
+  type HistoryPage,
   InvalidChange,
   keepReadyTasksWithNoConflict,
   MAX_REWORK_ROUNDS,
@@ -40,6 +41,7 @@ import {
   EdgeRow,
   HistoryFromRow,
   HistoryRow,
+  HistoryWithPositionFromRow,
   LeaseColumn,
   PullRequestTextColumn,
   RequirementFromRow,
@@ -239,12 +241,12 @@ const ProjectStateStoreOnly = Layer.effect(
     const listProjectHistory = SqlSchema.findAll({
       Request: Schema.Struct({
         project: Schema.String,
-        before: Schema.NullOr(Schema.DateTimeUtcFromString),
+        before: Schema.NullOr(Schema.Int),
         limit: Schema.Int,
       }),
-      Result: HistoryFromRow,
+      Result: HistoryWithPositionFromRow,
       execute: (r) => sql`SELECT * FROM history
-          WHERE project_id = ${r.project} AND (${r.before} IS NULL OR at < ${r.before})
+          WHERE project_id = ${r.project} AND (${r.before} IS NULL OR seq < ${r.before})
           ORDER BY seq DESC LIMIT ${r.limit}`,
     })
     const listHistory = SqlSchema.findAll({
@@ -796,7 +798,16 @@ const ProjectStateStoreOnly = Layer.effect(
       history: (project, subject) => run(listHistory({ project, id: subject })),
 
       projectHistory: (project, { before, limit }) =>
-        run(listProjectHistory({ project, before: before ?? null, limit })),
+        Effect.map(
+          run(listProjectHistory({ project, before: before ?? null, limit })),
+          (rows): HistoryPage => {
+            const entries = rows.map(({ seq: _position, ...entry }) => entry)
+            const lastRow = rows.at(-1)
+            return rows.length === limit && lastRow !== undefined
+              ? { entries, nextPageBefore: lastRow.seq }
+              : { entries }
+          },
+        ),
     })
   }),
 )

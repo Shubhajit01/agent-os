@@ -5,6 +5,8 @@ import type {
   Discussion,
   DiscussionId,
   HistoryEntry,
+  HistoryPage,
+  HistoryPosition,
   ProjectId,
   Requirement,
   RequirementId,
@@ -16,7 +18,7 @@ import type {
   TaskNotClaimable,
   TaskNotFound,
 } from "@agent-os/domain"
-import { Context, type DateTime, type Duration, type Effect } from "effect"
+import { Context, type Duration, type Effect } from "effect"
 import type { ChangeError } from "./ChangeError.ts"
 import type { StateError } from "./Errors.ts"
 
@@ -117,11 +119,12 @@ export class ProjectStateStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
     /**
      * The Activity screen: a project's `history` rows, newest first, at most `limit`, only rows
-     * older than `before` when it is set (the `at` of the last row the caller has).
+     * below `before` when it is set. `nextPageBefore` is the position of the last row when the
+     * page is full.
      */
     readonly projectHistory: (
       project: ProjectId,
-      page: { readonly before: DateTime.Utc | undefined; readonly limit: number },
-    ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
+      page: { readonly before: HistoryPosition | undefined; readonly limit: number },
+    ) => Effect.Effect<HistoryPage, StateError>
   }
 >()("@agent-os/daemon/state/ProjectStateStore") {}

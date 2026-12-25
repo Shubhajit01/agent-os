@@ -9,6 +9,8 @@ import type {
   Change,
   DeviceId,
   DiscussionId,
+  HistoryPage,
+  HistoryPosition,
   ProjectId,
   RepoPath,
   RequirementId,
@@ -1056,24 +1058,30 @@ describe("ProjectStateStoreSqlite: what the GUI watches", () => {
     payload: { requirement, text: "Login" as RequirementText },
   })
 
-  test("projectHistory: newest first, a page of at most limit, older than before, one project only", async () => {
-    const pages = await run((s) =>
+  test("projectHistory: newest first, one page at a time, no row lost when rows share a time, one project only", async () => {
+    const result = await run((s) =>
       Effect.gen(function* () {
         yield* apply(s, created(R))
-        yield* TestClock.adjust("1 second")
         yield* lock(s)
-        yield* TestClock.adjust("1 second")
         yield* apply(s, created(NEW_R), Q)
-        const first = yield* s.projectHistory(P, { before: undefined, limit: 2 })
-        const second = yield* s.projectHistory(P, { before: first.at(-1)?.at, limit: 2 })
-        return { first, second }
+        const pages: Array<HistoryPage> = []
+        let before: HistoryPosition | undefined
+        do {
+          const page = yield* s.projectHistory(P, { before, limit: 1 })
+          pages.push(page)
+          before = page.nextPageBefore
+        } while (before !== undefined)
+        const wholeHistory = yield* s.projectHistory(P, { before: undefined, limit: 10 })
+        return { pages, wholeHistory }
       }),
     )
-    expect(pages.first.map((h) => h.change.type)).toEqual([
+    expect(result.pages.flatMap((page) => page.entries.map((h) => h.change.type))).toEqual([
       "requirement.locked",
       "requirement.shaped",
+      "requirement.created",
     ])
-    expect(pages.second.map((h) => h.change.type)).toEqual(["requirement.created"])
+    expect(result.wholeHistory.entries).toHaveLength(3)
+    expect(result.wholeHistory.nextPageBefore).toBeUndefined()
   })
 
   test("a change goes to DaemonEvents after its commit; a rolled-back transaction sends nothing", async () => {
