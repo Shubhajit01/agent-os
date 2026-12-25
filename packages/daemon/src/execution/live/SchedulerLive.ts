@@ -13,7 +13,7 @@ import { type Actor, createActor, fromPromise } from "xstate"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
-import { ProjectStateStore } from "../../state/index.ts"
+import { DaemonEvents, ProjectStateStore } from "../../state/index.ts"
 import { PullRequestSync } from "../PullRequestSync.ts"
 import { Scheduler } from "../Scheduler.ts"
 import { TaskRunner } from "../TaskRunner.ts"
@@ -86,6 +86,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       const pullRequestSync = yield* PullRequestSync
       const settings = yield* Settings
       const registry = yield* ProjectRegistry
+      const daemonEvents = yield* DaemonEvents
       const author: ChangeAuthor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
       const attemptsScope = yield* Scope.fork(yield* Scope.Scope)
       const runRoundAsPromise = yield* FiberSet.makeRuntimePromise()
@@ -122,7 +123,11 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         runAttempt: (task) =>
           isPaused(project) ? Effect.interrupt : runner.runAttempt(project, task),
         applyChange: (change) => applyChange(project, change),
-        forgetAttempt: (task) => Effect.sync(() => attemptsInFlight.forget(task)),
+        forgetAttempt: (task) =>
+          Effect.andThen(
+            Effect.sync(() => attemptsInFlight.forget(task)),
+            publishStatus(project),
+          ),
         pauseProject: (reason) => sendWhileActive(project, { type: "DeviceProblem", reason }),
         wakeProject: sendWhileActive(project, { type: "Wake" }),
       })
@@ -134,6 +139,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             attempt: task.attempts,
             since: yield* DateTime.now,
           })
+          yield* publishStatus(projectId)
           yield* FiberSet.run(project.attempts, runAttemptToItsEnd(attemptStepsOf(projectId), task))
         })
 
@@ -224,6 +230,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             })
             const projectRun = { actor, attempts }
             projectRuns.set(project, projectRun)
+            publishStatusWhenMachineStateChanges(project, actor)
             actor.start()
             return projectRun
           }),
@@ -248,6 +255,31 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             review: reviewStatusOf(actor),
           } satisfies SchedulerStatus
         })
+
+      /** Tells a watching GUI the project's status now (`SchedulerStatusChanged`). */
+      const publishStatus = (project: ProjectId) =>
+        Effect.flatMap(status(project), (current) =>
+          daemonEvents.publish({ _tag: "SchedulerStatusChanged", project, status: current }),
+        )
+
+      /**
+       * The machine pauses, resumes and records each round's review result, by a command or on its
+       * own (a lost forge access). Each time that part of its state changes, a watching GUI gets
+       * the status. The attempts in flight are published where they start and end.
+       */
+      const publishStatusWhenMachineStateChanges = (project: ProjectId, actor: ProjectRunActor) => {
+        let lastPublishedMachineState = ""
+        actor.subscribe((snapshot) => {
+          const machineState = JSON.stringify({
+            paused: snapshot.matches("Paused"),
+            reason: snapshot.context.pauseReason,
+            review: reviewStatusOf(actor),
+          })
+          if (machineState === lastPublishedMachineState) return
+          lastPublishedMachineState = machineState
+          runInBackground(publishStatus(project))
+        })
+      }
 
       // Added last, so it runs first at a daemon stop: no new round starts, then each attempt
       // stops and releases its task while the store is still open.

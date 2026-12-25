@@ -8,6 +8,8 @@ import { Context, type Effect } from "effect"
  * `releaseTasksWithExpiredClaims`, `readyTasks` (R1 to R5), and `claim` while fewer than `execution.parallel`
  * attempts run on this device, then a `TaskRunner` attempt per claim. After an attempt it applies
  * the final change (D7). It runs a round on `wake` and every `review.pollSeconds`.
+ * Each time a project's `SchedulerStatus` changes (pause, resume, an attempt starts or ends), it
+ * publishes `SchedulerStatusChanged` to `DaemonEvents`.
  */
 export class Scheduler extends Context.Service<
   Scheduler,

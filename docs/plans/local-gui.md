@@ -118,9 +118,10 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
    Handbook: the new way to connect. Static files move to PR 4, which has the files.
 4. `apps/gui` skeleton and the static files that the daemon serves: Solid 2, Vite, the ui-sdk skill and docs in the repo, the WebSocket client,
    the app shell (sidebar), the connection state. A Playwright smoke test against a test daemon.
-5. Live Layers for the new RPCs (watch, history, listFolders, chatTurn, setup mode). Drop `requirement.chat`:
-   `requirement.chatTurn` replaces it.
-   Handbook and docs/overview.md: setup from the GUI.
+5. Live Layers for the new RPCs, in four PRs: (a) `daemon.watch` and `project.history`;
+   (b) `project.setAppearance` (moves into `ProjectRpcs`) and `device.listFolders`;
+   (c) `requirement.chatTurn`, which replaces `requirement.chat`; (d) setup mode, with the
+   handbook and docs/overview.md: setup from the GUI.
 6. Screens: Home and the requirement panel.
 7. Screens: Requirements, Tasks list and graph, task detail, live log.
 8. Interfaces, then Layers, then the screen: Permissions and autonomy levels. Handbook: the new

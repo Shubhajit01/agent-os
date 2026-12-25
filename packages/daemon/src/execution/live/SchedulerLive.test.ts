@@ -8,10 +8,11 @@ import {
   type RequirementId,
   type RequirementText,
   type RequirementVersion,
+  type SchedulerStatus,
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Deferred, Effect, Exit, Layer } from "effect"
+import { Deferred, Effect, Exit, Layer, Stream } from "effect"
 import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApiError, ForgeNotConnected } from "../../forge/index.ts"
@@ -19,6 +20,7 @@ import { GitError } from "../../git/index.ts"
 import { type ListedProject, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import {
+  DaemonEvents,
   makeStateDatabaseForTests,
   ProjectStateStore,
   ProjectStateStoreSqlite,
@@ -86,6 +88,7 @@ const run = <A, E>(
   body: (s: {
     readonly scheduler: Scheduler["Service"]
     readonly store: ProjectStateStore["Service"]
+    readonly daemonEvents: DaemonEvents["Service"]
     readonly finish: (task: TaskId, result: Result) => Effect.Effect<void>
     readonly started: ReadonlyArray<TaskId>
     readonly removedLeftoverWorktrees: ReadonlyArray<TaskId>
@@ -181,6 +184,7 @@ const run = <A, E>(
           return yield* body({
             scheduler,
             store: s,
+            daemonEvents: yield* DaemonEvents,
             // Settles the attempt, then waits until the scheduler has applied its end.
             finish: (task, result) =>
               Effect.gen(function* () {
@@ -199,6 +203,22 @@ const run = <A, E>(
       }).pipe(Effect.provide(store))
     }),
   )
+
+/**
+ * Starts a watcher of `daemonEvents` that keeps each `SchedulerStatusChanged`, and returns once it
+ * listens (a few yields let its fiber subscribe).
+ */
+const watchSchedulerStatuses = (daemonEvents: DaemonEvents["Service"]) =>
+  Effect.gen(function* () {
+    const seen: Array<SchedulerStatus> = []
+    yield* Stream.runForEach(daemonEvents.subscribe, (event) =>
+      Effect.sync(() => {
+        if (event._tag === "SchedulerStatusChanged") seen.push(event.status)
+      }),
+    ).pipe(Effect.forkChild)
+    for (let i = 0; i < 10; i++) yield* Effect.yieldNow
+    return seen
+  })
 
 const statusOf = (store: ProjectStateStore["Service"], n: number) =>
   Effect.map(store.task(P, T(n)), (t) => ({ status: t.status, note: t.note, attempts: t.attempts }))
@@ -333,6 +353,40 @@ describe("SchedulerLive", () => {
     expect(result.status).toMatchObject({ paused: true, reason: "the user" })
     expect(result.t1).toMatchObject({ status: "planned", note: "stopped" })
     expect(result.after.inFlight).toEqual([])
+  })
+
+  test("a watching GUI gets each status: attempts starting, pause, resume", async () => {
+    const statuses = await run(({ scheduler, daemonEvents }) =>
+      Effect.gen(function* () {
+        const seen = yield* watchSchedulerStatuses(daemonEvents)
+        yield* scheduler.claimAndStartReadyTasks(P)
+        yield* scheduler.pause(P, "the user")
+        yield* scheduler.resume(P)
+        yield* Effect.sleep("20 millis")
+        return seen
+      }),
+    )
+    expect(statuses.some((status) => status.inFlight.length > 0)).toBe(true)
+    expect(statuses).toContainEqual(expect.objectContaining({ paused: true, reason: "the user" }))
+    expect(statuses.at(-1)).toMatchObject({ paused: false })
+  })
+
+  test("a watching GUI sees the pause the machine makes on its own (lost forge access)", async () => {
+    const statuses = await run(
+      ({ scheduler, daemonEvents }) =>
+        Effect.gen(function* () {
+          const seen = yield* watchSchedulerStatuses(daemonEvents)
+          yield* scheduler.wake(P)
+          yield* Effect.sleep("50 millis")
+          return seen
+        }),
+      {
+        tasks: 1,
+        claimsOnItsOwn: true,
+        syncPullRequests: () => Effect.fail(new ForgeNotConnected()),
+      },
+    )
+    expect(statuses.at(-1)).toMatchObject({ paused: true, review: { _tag: "Paused" } })
   })
 
   test("on its own: a wake starts ready tasks; an ended attempt starts the next", async () => {

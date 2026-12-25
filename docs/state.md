@@ -78,7 +78,10 @@ add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateS
 
 One write path: `ProjectStateStore.applyChange(project, change, actor)` runs one transaction. It checks the
 change against the current rows, updates the tables, and appends one `history` row. A crash leaves
-all or nothing. `ProjectStateStore.transaction` groups several changes (a plan).
+all or nothing. `ProjectStateStore.transaction` groups several changes (a plan). After the commit,
+the store publishes each change as `ProjectChangeApplied` to `DaemonEvents` (daemon memory only),
+which the GUI watches with `daemon.watch`. Inside `transaction` the changes wait for the outer
+commit; a rollback publishes nothing.
 
 ```mermaid
 sequenceDiagram
@@ -90,6 +93,7 @@ sequenceDiagram
   S->>S: update tables
   S->>S: insert history row
   S->>S: COMMIT
+  S->>S: publish ProjectChangeApplied (DaemonEvents)
 ```
 
 Migrations run when the daemon starts. Before a migration, the store copies the file to
@@ -165,7 +169,8 @@ tasks are discarded first, in the same transaction.
 ## Interfaces
 
 `ProjectStateStore` is one service: `applyChange`, `transaction`, `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, and
-reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`, `history`). Errors:
+reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`, `history`,
+`projectHistory` for the Activity screen: newest first, a page at a time). Errors:
 `StateError`; `ChangeError` = `InvalidChange | CycleDetected | StateError`.
 
 ## Forgetting a project

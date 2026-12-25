@@ -133,3 +133,18 @@ export const HistoryEntry = Schema.Struct({
   change: Change,
 })
 export type HistoryEntry = typeof HistoryEntry.Type
+
+/**
+ * Where a `history` row is in the table: its `seq`, which only grows. A page of history ends at a
+ * position, and the next page starts below it, so rows written at the same time are never lost.
+ */
+export const HistoryPosition = Schema.Int.pipe(Schema.brand("HistoryPosition"))
+export type HistoryPosition = typeof HistoryPosition.Type
+
+/** One page of a project's history, newest first. */
+export const HistoryPage = Schema.Struct({
+  entries: Schema.Array(HistoryEntry),
+  /** Pass it as `before` to get the next, older page. Not set on the last page. */
+  nextPageBefore: Schema.optionalKey(HistoryPosition),
+})
+export type HistoryPage = typeof HistoryPage.Type

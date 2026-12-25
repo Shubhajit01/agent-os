@@ -5,6 +5,8 @@ import type {
   Discussion,
   DiscussionId,
   HistoryEntry,
+  HistoryPage,
+  HistoryPosition,
   ProjectId,
   Requirement,
   RequirementId,
@@ -37,7 +39,9 @@ export class ProjectStateStore extends Context.Service<
 
     /**
      * The one write path: checks the change against the current rows (invariants 1, 2, 3, 7),
-     * updates the tables, and appends one `history` row.
+     * updates the tables, and appends one `history` row. After the commit it publishes
+     * `ProjectChangeApplied` with that row to `DaemonEvents`; inside `transaction`, it publishes
+     * when the outer transaction commits, and a rollback publishes nothing.
      */
     readonly applyChange: (
       project: ProjectId,
@@ -113,5 +117,14 @@ export class ProjectStateStore extends Context.Service<
       project: ProjectId,
       subject: TaskId | RequirementId | DiscussionId,
     ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
+    /**
+     * The Activity screen: a project's `history` rows, newest first, at most `limit`, only rows
+     * below `before` when it is set. `nextPageBefore` is the position of the last row when the
+     * page is full.
+     */
+    readonly projectHistory: (
+      project: ProjectId,
+      page: { readonly before: HistoryPosition | undefined; readonly limit: number },
+    ) => Effect.Effect<HistoryPage, StateError>
   }
 >()("@agent-os/daemon/state/ProjectStateStore") {}
