@@ -155,7 +155,8 @@ The + next to "Projects" in the sidebar opens the dialog. Step 1 ("Which repo?")
 a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("How it
 looks in the sidebar") has the name (the repo folder's name at first; also the forge repo name),
 the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
-`project.init` with the path and the name, then `project.setAppearance`, and closes the dialog.
+`project.init` with the path, the name and the look (saved in the same first record), and closes
+the dialog.
 `ForgeRepoNameTaken` puts the daemon's free name in the field and says so; any other error shows
 the daemon's message (no forge connected, not a git repo, no commit).
 

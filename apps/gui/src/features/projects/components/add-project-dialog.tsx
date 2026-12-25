@@ -1,5 +1,4 @@
 import type { FolderEntry } from "@agent-os/domain"
-import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { SolarIcon } from "@/components/icons/icon-drawings.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
@@ -116,16 +115,21 @@ function RepoFolderStep(props: { adding: ProjectAdding }) {
   )
 }
 
+const takenRepo = (state: ProjectAddingState) =>
+  state._tag === "NameTaken" ? state.takenRepo : undefined
+
 const addFailureReason = (state: ProjectAddingState) =>
   state._tag === "AddFailed" ? state.reason : ""
 
 function AddingNote(props: { adding: ProjectAdding }) {
   return (
     <Switch fallback={<span class="text-xs text-zinc-500">You can change this later.</span>}>
-      <Match when={props.adding.addingState()._tag === "NameTaken"}>
-        <span class="text-xs text-amber-700" role="alert">
-          That name is taken on the forge. Here is a free one.
-        </span>
+      <Match when={takenRepo(props.adding.addingState())}>
+        {(repo) => (
+          <span class="text-xs text-amber-700" role="alert">
+            {repo()} exists on the forge. Here is a free name.
+          </span>
+        )}
       </Match>
       <Match when={props.adding.addingState()._tag === "AddFailed"}>
         <span class="text-xs text-red-700" role="alert">
@@ -189,13 +193,10 @@ const chosenRepo = (step: AddProjectStep) => (step._tag === "ChoosingLook" ? ste
 
 /**
  * The "Add a project" dialog: step 1 picks a git repo folder, step 2 its name, color and icon.
- * Closes itself once the project is added.
+ * `onAdded` runs once the project is added; the caller closes the dialog.
  */
-export function AddProjectDialog(props: {
-  onClose: () => void
-  onAdded: (project: typeof ProjectSummary.Type) => void
-}) {
-  const adding = createProjectAdding((project) => props.onAdded(project))
+export function AddProjectDialog(props: { onClose: () => void; onAdded: () => void }) {
+  const adding = createProjectAdding(() => props.onAdded())
   const showAsModal = (dialog: HTMLDialogElement) => {
     requestAnimationFrame(() => {
       if (!dialog.open) dialog.showModal()

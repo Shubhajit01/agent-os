@@ -51,8 +51,8 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
     const announceProjectListChanged = (project: ProjectId) =>
       daemonEvents.publish({ _tag: "ProjectListChanged", project })
     return {
-      "project.init": ({ path, name, forgeRepo }) =>
-        projects.init({ path, name, forgeRepo }).pipe(
+      "project.init": ({ path, name, forgeRepo, appearance }) =>
+        projects.init({ path, name, forgeRepo, appearance }).pipe(
           Effect.tap((made) => announceProjectListChanged(made.id)),
           Effect.map(toSummary),
           Effect.mapError((e) => toRpcError(e)),

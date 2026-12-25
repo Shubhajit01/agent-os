@@ -2,6 +2,7 @@ import type { FolderListing } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /** What the repo picker shows for a folder: its folders, or why it cannot read them. */
 export type FolderListingResult =
@@ -17,7 +18,7 @@ export function createFolderListing(folder: Accessor<string>): Accessor<FolderLi
         onSuccess: (listing): FolderListingResult => ({ _tag: "Listed", listing }),
         onFailure: (error): FolderListingResult => ({
           _tag: "NotReadable",
-          reason: error._tag === "ApiError" ? error.message : "The daemon did not answer.",
+          reason: daemonErrorMessage(error),
         }),
       }),
     ),

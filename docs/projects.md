@@ -15,7 +15,7 @@ Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 | `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.  |
 | `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).              |
 | `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.   |
-| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the repo folder the user picked.      |
+| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the picked folder, plus `appearance`. |
 | GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.         |
 
 `project.init`, `project.forget` and `project.setAppearance` each publish `ProjectListChanged` on

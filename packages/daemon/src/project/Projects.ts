@@ -39,6 +39,11 @@ export interface InitInput {
    * Without it, init makes a new repo and refuses a name that is taken.
    */
   readonly forgeRepo: string | undefined
+  /**
+   * The GUI's icon and color, saved with the first record, so a new project never exists without
+   * the look the user picked. A project that exists gets it with `setAppearance`.
+   */
+  readonly appearance: ProjectAppearance | undefined
 }
 
 export type InitError =

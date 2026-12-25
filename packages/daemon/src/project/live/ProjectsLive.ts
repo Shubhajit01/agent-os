@@ -160,7 +160,7 @@ export const ProjectsLive = Layer.effect(
       })
 
     return Projects.of({
-      init: ({ path: from, name, forgeRepo }) =>
+      init: ({ path: from, name, forgeRepo, appearance }) =>
         Effect.gen(function* () {
           const root = yield* git.repoRoot(from)
           if (Option.isNone(root)) return yield* new NotAGitRepo({ path: from })
@@ -179,8 +179,14 @@ export const ProjectsLive = Layer.effect(
                 forgeRepo: `${record.forge.owner}/${record.forge.name}`,
               })
             }
-            if (record.forge.pushedAt !== undefined) return toProject(repo, record)
-            return yield* finish(repo, record)
+            if (appearance !== undefined) {
+              yield* registry
+                .setAppearance(record.id, appearance)
+                .pipe(Effect.catchTag("ProjectNotFound", Effect.die))
+            }
+            const recordWithLook = appearance === undefined ? record : { ...record, appearance }
+            if (record.forge.pushedAt !== undefined) return toProject(repo, recordWithLook)
+            return yield* finish(repo, recordWithLook)
           }
 
           if (Option.isNone(yield* git.headCommit(repo))) {
@@ -215,6 +221,7 @@ export const ProjectsLive = Layer.effect(
               name: repoName,
               branch: branch.value,
             },
+            ...(appearance === undefined ? {} : { appearance }),
           }
           yield* registry.save(record)
           return yield* finish(repo, record)

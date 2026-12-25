@@ -178,7 +178,7 @@ Each step saves its result first, so `init` again continues from where it stoppe
 
 In the GUI, press + next to "Projects" in the sidebar. The repo picker lists your folders
 (`device.listFolders`, read-only) and marks the git repos. You pick the name, an icon and a color;
-"Add project" runs the same `project.init`, then saves the look (`project.setAppearance`). If the
+"Add project" runs the same `project.init`, which saves the look with the new project. If the
 name is taken, the free name goes in the field for you to add again. The sidebar shows the new
 project at once (`ProjectListChanged` on `daemon.watch`). Settings can change the look later.
 

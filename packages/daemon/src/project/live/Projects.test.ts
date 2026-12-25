@@ -154,7 +154,13 @@ const run = <A, E>(wd: World, f: (p: Projects["Service"]) => Effect.Effect<A, E>
 
 const init = (wd: World, input: Partial<InitInput> = {}) =>
   run(wd, (p) =>
-    p.init({ path: "/work/my app/src", name: undefined, forgeRepo: undefined, ...input }),
+    p.init({
+      path: "/work/my app/src",
+      name: undefined,
+      forgeRepo: undefined,
+      appearance: undefined,
+      ...input,
+    }),
   )
 
 const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>
@@ -250,6 +256,18 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
       expect(wd.w.pushes).toEqual(["refs/heads/main:refs/heads/main"])
     })
   }
+
+  test("the GUI's icon and color: saved in the first record; init again with a look sets it", async () => {
+    const wd = world()
+    await init(wd, { appearance: { icon: "shop", color: "blue" } })
+    expect([...wd.w.records.values()].map((record) => record.appearance)).toEqual([
+      { icon: "shop", color: "blue" },
+    ])
+    await init(wd, { appearance: { icon: "leaf", color: "green" } })
+    expect([...wd.w.records.values()].map((record) => record.appearance)).toEqual([
+      { icon: "leaf", color: "green" },
+    ])
+  })
 
   test("a finished project: returned as it is, no forge or git calls", async () => {
     const wd = world()

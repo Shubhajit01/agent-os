@@ -1,9 +1,9 @@
 import type { FolderEntry, ProjectAppearance } from "@agent-os/domain"
-import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE } from "@/components/icons/project-icon.tsx"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /** Where "Add a project" is: step 1 picks the repo folder, step 2 its name and look. */
 export type AddProjectStep =
@@ -31,21 +31,16 @@ export interface ProjectAdding {
   readonly setAppearance: (appearance: ProjectAppearance) => void
   readonly addingState: Accessor<ProjectAddingState>
   /**
-   * `project.init`, then `project.setAppearance`. A name taken on the forge puts the daemon's
-   * free name in the name field, for the user to check and add again.
+   * `project.init` with the name and the look, in one call. A name taken on the forge puts the
+   * daemon's free name in the name field, for the user to check and add again.
    */
   readonly addProject: () => void
 }
 
 const HOME_FOLDER = "~"
 
-const messageOf = (error: { readonly _tag: string; readonly message?: string }) =>
-  error.message ?? "The daemon did not answer."
-
 /** "Add a project": its two steps, and the call that adds it. `onAdded` runs once it is added. */
-export function createProjectAdding(
-  onAdded: (project: typeof ProjectSummary.Type) => void,
-): ProjectAdding {
+export function createProjectAdding(onAdded: () => void): ProjectAdding {
   const daemon = useDaemonClient()
   const [step, setStep] = createSignal<AddProjectStep>({ _tag: "ChoosingRepoFolder" })
   const [browsedFolder, setBrowsedFolder] = createSignal(HOME_FOLDER)
@@ -55,22 +50,18 @@ export function createProjectAdding(
     _tag: "WaitingForTheUser",
   })
 
-  const initThenSetAppearance = (repo: typeof FolderEntry.Type) =>
-    Effect.gen(function* () {
-      const project = yield* daemon["project.init"]({ path: repo.path, name: name().trim() })
-      yield* daemon["project.setAppearance"]({ project: project.id, appearance: appearance() })
-      return project
-    })
+  const initWithLook = (repo: typeof FolderEntry.Type) =>
+    daemon["project.init"]({ path: repo.path, name: name().trim(), appearance: appearance() })
 
   const addProject = () => {
     const current = step()
     if (current._tag !== "ChoosingLook" || addingState()._tag === "Adding") return
     setAddingState({ _tag: "Adding" })
     void askDaemon(
-      Effect.match(initThenSetAppearance(current.repo), {
-        onSuccess: (project) => {
+      Effect.match(initWithLook(current.repo), {
+        onSuccess: () => {
           setAddingState({ _tag: "WaitingForTheUser" })
-          onAdded(project)
+          onAdded()
         },
         onFailure: (error) => {
           if (error._tag === "ForgeRepoNameTaken") {
@@ -78,7 +69,7 @@ export function createProjectAdding(
             setAddingState({ _tag: "NameTaken", takenRepo: error.repo })
             return
           }
-          setAddingState({ _tag: "AddFailed", reason: messageOf(error) })
+          setAddingState({ _tag: "AddFailed", reason: daemonErrorMessage(error) })
         },
       }),
     )

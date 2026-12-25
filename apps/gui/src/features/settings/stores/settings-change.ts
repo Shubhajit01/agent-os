@@ -2,6 +2,7 @@ import type { AgentName, MergeMode, ProjectAppearance, ProjectId } from "@agent-
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /** Where the user's last change on the Settings page is. */
 export type SettingsChangeState =
@@ -22,14 +23,6 @@ export interface SettingsChange {
   readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
 }
 
-const daemonMessageOf = (error: unknown): string =>
-  typeof error === "object" &&
-  error !== null &&
-  "message" in error &&
-  typeof error.message === "string"
-    ? error.message
-    : String(error)
-
 /** Every change the Settings page makes, one at a time. */
 export function createSettingsChange(): SettingsChange {
   const daemon = useDaemonClient()
@@ -46,7 +39,7 @@ export function createSettingsChange(): SettingsChange {
           setSavedChangeCount((count) => count + 1)
         },
         onFailure: (error) =>
-          setChangeState({ _tag: "SaveFailed", reason: daemonMessageOf(error) }),
+          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(error) }),
       }),
     )
   }
