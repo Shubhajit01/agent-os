@@ -268,6 +268,21 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Tasks lists the planned tasks and says why a project is paused", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Tasks" })
+      .click()
+    await page.getByText("Add the login API", { exact: true }).waitFor()
+    await page.getByText("Starts after Add the login API").waitFor()
+    await page.getByText("Add the login form").waitFor()
+    await page.getByText("shop-api paused: ForgeNotConnected").waitFor()
+    await page.getByRole("button", { name: "Resume all" }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()
