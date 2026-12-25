@@ -374,6 +374,16 @@ describe("the GUI in a browser", () => {
     const projects = page.getByRole("region", { name: "Projects" })
     await projects.getByRole("button", { name: "Forget" }).click()
     await projects.getByRole("button", { name: "Forget it?" }).waitFor()
+    await page
+      .getByRole("region", { name: "Forge" })
+      .getByRole("link", { name: "Set up a forge" })
+      .click()
+    await page.getByRole("heading", { name: "Set up this computer" }).waitFor()
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Forge" })
+      .getByText("Task branches and pull requests live here")
+      .waitFor()
     await page.close()
   }, 30_000)
 
@@ -525,15 +535,23 @@ describe("setup from the GUI", () => {
     await rm(setupParent, { recursive: true, force: true })
   })
 
-  test("a new computer asks before it makes the folder; after the yes the same tab shows Home", async () => {
+  test("a new computer asks before it makes the folder; after the yes the same tab shows the setup steps", async () => {
     const { url } = await callSetupDaemon((client) => client["gui.createSignInLink"]())
     const page = await browser.newPage()
     await page.goto(Redacted.value(url))
     await page.getByRole("heading", { name: "Welcome to Agent OS" }).waitFor()
     await page.getByText(setupHome, { exact: true }).waitFor()
     await page.getByRole("button", { name: "Make the folder" }).click()
-    await page.getByRole("navigation", { name: "Main" }).waitFor({ timeout: 20_000 })
+    await page.getByRole("heading", { name: "Set up this computer" }).waitFor({ timeout: 20_000 })
+    expect(new URL(page.url()).pathname).toBe("/setup")
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Home folder" })
+      .getByRole("img", { name: "Done" })
+      .waitFor()
     await page.getByRole("img", { name: "Daemon running" }).waitFor()
+    await page.getByRole("link", { name: "Do the rest later" }).click()
+    await page.getByRole("heading", { name: /^Good / }).waitFor()
     await page.close()
   }, 40_000)
 })

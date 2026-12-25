@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Agent } from "@agent-os/domain"
 import { DateTime } from "effect"
-import { agentDetail, presetsNotAdded, startedAgo } from "./settings-words.ts"
+import { agentDetail, startedAgo } from "./settings-words.ts"
 
 const claude = {
   name: "claude",
@@ -19,8 +19,7 @@ describe("settings words", () => {
     expect(startedAgo(at("2026-12-20T12:00:00Z"), now)).toBe("started 5 days ago")
   })
 
-  test("the default agent says so; only presets not added are offered", () => {
+  test("the default agent says so", () => {
     expect(agentDetail(claude)).toBe("claude-agent-acp · default")
-    expect(presetsNotAdded([claude]).map(String)).toEqual(["codex"])
   })
 })

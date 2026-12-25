@@ -106,7 +106,7 @@ folder. It keeps its socket and pid lock in a private temp folder and serves onl
 check to the GUI. The tab opens on "Welcome to Agent OS", which shows the folder and what goes in
 it. A click on "Make the folder" is the same yes as the prompt (`setup.accept`). Then the same
 process starts the full daemon, and the GUI tab keeps its session: it shows "Setting up" until the
-full daemon answers, then Home. A folder with other files and no
+full daemon answers, then the Setup page (`/setup`). A folder with other files and no
 marker stays as it is; the page tells you to run `agent-os setup`.
 
 **Code:** `commands/Setup.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
@@ -160,6 +160,10 @@ So after an upgrade you run your next command as usual. There is no `agent-os up
 the token works. It saves the connection in the `forge` table. It saves the token in your OS
 keychain, never in the database, a log or a command line.
 
+In the GUI, the Setup page (`/setup`, also "Set up a forge" in Settings) asks the same: "Managed
+Gitea" or "My own Gitea" with its address and a token, then `forge.setup`. The token goes out only
+in that call.
+
 **Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForgeContainer`, `ForgeHealthCheck`,
 `ForgeConnectionStore` (`forge/`), `SecretStore` (`secrets/`). Full rules: [forge.md](forge.md).
 
@@ -193,6 +197,8 @@ rules: [projects.md](projects.md).
 
 **System:** It starts the adapter once and does the ACP handshake to prove it works. It saves the
 agent in the `agents` table. The first agent is the default. Agent OS never holds the agent's login.
+
+In the GUI, the Setup page's last step has "Add claude" and "Add codex" (`agent.add`).
 
 **Code:** `commands/Agents.ts`, `Agents`, `AgentRuntime` (`agent/`). Full rules: [agents.md](agents.md).
 
