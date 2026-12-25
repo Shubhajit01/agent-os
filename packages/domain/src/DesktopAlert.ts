@@ -1,4 +1,4 @@
-import type { Change } from "./Changes.ts"
+import type { ChangeThatBlocksWork, ChangeTypeThatBlocksWork } from "./Attention.ts"
 import type { PermissionRequest } from "./Permission.ts"
 
 /** The text of one OS notification. */
@@ -14,28 +14,35 @@ const shortened = (text: string) =>
   text.length <= LONGEST_ALERT_BODY ? text : `${text.slice(0, LONGEST_ALERT_BODY - 1)}…`
 
 /**
- * The alert for a change that blocks work (`attentionLevelOfChange` gives `blocksWork`), or
- * `undefined` for any other change. The title names the project, so the user knows where to go.
+ * The alert text for each change type that blocks work. Keyed by `ChangeTypeThatBlocksWork`, so a
+ * new change type at `blocksWork` must get its text here. The title names the project, so the
+ * user knows where to go.
  */
+const alertOfChangeType: {
+  readonly [Type in ChangeTypeThatBlocksWork]: (
+    projectName: string,
+    change: Extract<ChangeThatBlocksWork, { readonly type: Type }>,
+  ) => DesktopAlert
+} = {
+  "discussion.opened": (projectName, change) => ({
+    title: `${projectName}: an agent asks you`,
+    body: shortened(change.payload.question),
+  }),
+  "requirement.plan.approval.asked": (projectName) => ({
+    title: `${projectName}: a plan waits for you`,
+    body: "Approve the plan, or turn it down, before its tasks start.",
+  }),
+}
+
+/** The alert for a change that blocks work (`changeBlocksWork`). */
 export const desktopAlertOfChange = (
   projectName: string,
-  change: Change,
-): DesktopAlert | undefined => {
-  switch (change.type) {
-    case "discussion.opened":
-      return {
-        title: `${projectName}: an agent asks you`,
-        body: shortened(change.payload.question),
-      }
-    case "requirement.plan.approval.asked":
-      return {
-        title: `${projectName}: a plan waits for you`,
-        body: "Approve the plan, or turn it down, before its tasks start.",
-      }
-    default:
-      return undefined
-  }
-}
+  change: ChangeThatBlocksWork,
+): DesktopAlert =>
+  (alertOfChangeType[change.type] as (name: string, change: ChangeThatBlocksWork) => DesktopAlert)(
+    projectName,
+    change,
+  )
 
 /** The alert for a tool call that waits for the user's answer. */
 export const desktopAlertOfPermissionRequest = (

@@ -2,17 +2,17 @@ import { Schema } from "effect"
 import { MergeMode } from "./Review.ts"
 
 /**
- * Device settings (docs/execution.md, D6; docs/review.md). Each key has its own
- * schema; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
- * has its default.
- */
-/**
  * Whether the daemon shows an OS notification when work is blocked (docs/plans/local-gui.md, D10).
  * `notChosen` until the user picks in Setup or Settings: no alert before a yes.
  */
 export const DesktopAlertsChoice = Schema.Literals(["notChosen", "on", "off"])
 export type DesktopAlertsChoice = typeof DesktopAlertsChoice.Type
 
+/**
+ * Device settings (docs/execution.md, D6; docs/review.md). Each key has its own
+ * schema; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
+ * has its default.
+ */
 export const DeviceSettings = Schema.Struct({
   /** Attempts in flight on this device, over all projects. At least 1. */
   "execution.parallel": Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),

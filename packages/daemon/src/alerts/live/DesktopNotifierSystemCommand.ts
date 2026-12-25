@@ -27,6 +27,9 @@ export const notificationCommandOfThisSystem = (
       }
     : { file: "notify-send", args: ["--app-name=Agent OS", "--", alert.title, alert.body] }
 
+/** A notifier that hangs must not hold back the alerts after it. */
+const NOTIFIER_TIME_LIMIT = "10 seconds"
+
 export interface DesktopNotifierSystemCommandOptions {
   /** The command for an alert. Default: `notificationCommandOfThisSystem`. Tests give another. */
   readonly commandFor?: typeof notificationCommandOfThisSystem
@@ -56,6 +59,11 @@ export const makeDesktopNotifierSystemCommand = (
               (notifier) => notifier.exitCode,
             ),
           ).pipe(
+            Effect.timeoutOrElse({
+              duration: NOTIFIER_TIME_LIMIT,
+              orElse: () =>
+                Effect.fail(new DesktopAlertNotShown({ reason: `${file} did not end in time` })),
+            }),
             Effect.mapError(
               (e) => new DesktopAlertNotShown({ reason: `could not run ${file}: ${e.message}` }),
             ),

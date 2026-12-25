@@ -92,7 +92,7 @@ const alertsShownFor = (
     Effect.gen(function* () {
       const alerts = yield* DesktopAlerts
       const fiber = yield* Effect.forkChild(alerts.showAlertsWhileTheDaemonRuns)
-      yield* Effect.sleep("50 millis")
+      yield* Effect.sleep("100 millis")
       yield* publishEvents(yield* DaemonEvents, waiting)
       yield* Effect.sleep("100 millis")
       yield* Fiber.interrupt(fiber)

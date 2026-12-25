@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { DateTime } from "effect"
 import {
-  CHANGE_TYPES_THAT_BLOCK_WORK,
   DiscussionId,
   desktopAlertOfChange,
   desktopAlertOfPermissionRequest,
@@ -15,13 +14,6 @@ const task = TaskId.make("tsk_01JZ0000000000000000000000")
 const requirement = RequirementId.make("req_01JZ0000000000000000000000")
 
 describe("desktopAlertOfChange", () => {
-  test("each change type that blocks work has its alert text here", () => {
-    expect([...CHANGE_TYPES_THAT_BLOCK_WORK].sort()).toEqual([
-      "discussion.opened",
-      "requirement.plan.approval.asked",
-    ])
-  })
-
   test("a question names the project and shows the question, cut when long", () => {
     const alert = desktopAlertOfChange("shop", {
       type: "discussion.opened",
@@ -43,12 +35,6 @@ describe("desktopAlertOfChange", () => {
       payload: { requirement },
     })
     expect(alert?.title).toBe("shop: a plan waits for you")
-  })
-
-  test("a change that does not block work gets no alert", () => {
-    expect(
-      desktopAlertOfChange("shop", { type: "task.failed", payload: { task, note: "tests fail" } }),
-    ).toBeUndefined()
   })
 })
 
