@@ -66,4 +66,9 @@ export const ProjectRpcs = RpcGroup.make(
    * (requirements, tasks, discussions, history) on this device. Nothing in the repo or forge.
    */
   Rpc.make("project.forget", { payload: { id: ProjectId }, error: ApiError }),
+  /** The GUI: sets the icon and the color that the sidebar shows for a project. */
+  Rpc.make("project.setAppearance", {
+    payload: { project: ProjectId, appearance: ProjectAppearance },
+    error: ApiError,
+  }),
 )

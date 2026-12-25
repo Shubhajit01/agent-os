@@ -1,5 +1,6 @@
 import { Layer } from "effect"
 import { AgentHandlersLive } from "../../agent/index.ts"
+import { FolderBrowserHandlersLive } from "../../device/index.ts"
 import { SchedulerHandlersLive, TaskAttemptHandlersLive } from "../../execution/index.ts"
 import { ForgeHandlersLive } from "../../forge/index.ts"
 import { GuiSignInHandlersLive } from "../../gui/index.ts"
@@ -30,4 +31,5 @@ export const DaemonHandlersForEveryTransport = Layer.mergeAll(
   TaskAttemptHandlersLive,
   GuiSignInHandlersLive,
   ProjectStateHandlersLive,
+  FolderBrowserHandlersLive,
 )

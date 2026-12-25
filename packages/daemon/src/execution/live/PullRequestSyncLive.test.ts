@@ -97,6 +97,7 @@ const run = <A>(
       Layer.succeed(ProjectRegistry, {
         save: () => Effect.die("unused"),
         forget: () => Effect.die("unused"),
+        setAppearance: () => Effect.die("unused"),
         list: Effect.succeed([
           { _tag: "Ok" as const, record: projectRecord(options.pushed ?? true) },
         ]),

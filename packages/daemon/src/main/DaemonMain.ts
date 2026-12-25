@@ -6,6 +6,7 @@ import {
   DeviceGuardLive,
   DeviceIdentity,
   DeviceIdentitySqlite,
+  FolderBrowserLive,
   Home,
   HomeLive,
 } from "../device/index.ts"
@@ -59,7 +60,7 @@ export const PlatformLive = Layer.unwrap(
   Effect.gen(function* () {
     const guard = yield* DeviceGuard
     yield* guard.ensureReady
-    const base = Layer.mergeAll(DeviceIdentitySqlite, ToolProbeLive).pipe(
+    const base = Layer.mergeAll(DeviceIdentitySqlite, ToolProbeLive, FolderBrowserLive).pipe(
       Layer.provideMerge(IdGeneratorLive),
       Layer.provideMerge(StateDatabaseSqlite),
       Layer.provideMerge(LifecycleWithSingleInstanceLock),

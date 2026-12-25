@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// The repo picker of "Add a project" in the GUI. Handlers: the `device` feature. Not served yet.
+// The repo picker of "Add a project" in the GUI. Handlers: the `device` feature (`FolderBrowserHandlers`).
 
 export const DeviceRpcs = RpcGroup.make(
   /** Read-only: the folders in `path` and which of them are git repos. No files, no hidden folders. */

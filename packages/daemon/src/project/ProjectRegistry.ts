@@ -1,4 +1,4 @@
-import { ProjectId, type ProjectNotFound } from "@agent-os/domain"
+import { ProjectAppearance, ProjectId, type ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect, Schema } from "effect"
 import type { StateError } from "../state/index.ts"
 
@@ -40,6 +40,8 @@ export const ProjectRecord = Schema.Struct({
   name: Schema.NonEmptyString,
   createdAt: Schema.DateTimeUtcFromString,
   forge: ProjectForgeLink,
+  /** The icon and color the GUI shows. Not set until the user picks them. */
+  appearance: Schema.optionalKey(ProjectAppearance),
 })
 export type ProjectRecord = typeof ProjectRecord.Type
 
@@ -64,6 +66,11 @@ export class ProjectRegistry extends Context.Service<
      * `ProjectNotFound`, nothing deleted. Nothing in the repo or on the forge.
      */
     readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | StateError>
+    /** Sets the icon and color of the project. No record: `ProjectNotFound`. */
+    readonly setAppearance: (
+      id: ProjectId,
+      appearance: ProjectAppearance,
+    ) => Effect.Effect<void, ProjectNotFound | StateError>
     /** Every record, oldest ID first. Never scans for repos. */
     readonly list: Effect.Effect<ReadonlyArray<ListedProject>, StateError>
   }

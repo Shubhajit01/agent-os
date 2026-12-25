@@ -127,6 +127,12 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
       }),
     forget: (id) =>
       w.records.delete(id) ? Effect.void : Effect.fail(new ProjectNotFound({ project: id })),
+    setAppearance: (id, appearance) => {
+      const record = w.records.get(id)
+      if (record === undefined) return Effect.fail(new ProjectNotFound({ project: id }))
+      w.records.set(id, { ...record, appearance })
+      return Effect.void
+    },
     list: Effect.sync(() =>
       [...w.records.values()].map((record) => ({
         _tag: w.dirs.has(record.repo) ? ("Ok" as const) : ("Missing" as const),

@@ -1,7 +1,7 @@
-import { ProjectNotFound } from "@agent-os/domain"
+import { ProjectAppearance, ProjectNotFound } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
-import { column, json, row } from "../../sql/index.ts"
+import { column, json, nullable, row } from "../../sql/index.ts"
 import { deleteProjectState, stateError } from "../../state/index.ts"
 import {
   type ListedProject,
@@ -11,11 +11,18 @@ import {
 } from "../ProjectRegistry.ts"
 
 /** The `projects` table: one row per project on this device; `repo` is unique. */
-export const ProjectRow = row({ ...ProjectRecord.fields, forge: json(ProjectForgeLink) })
+export const ProjectRow = row({
+  ...ProjectRecord.fields,
+  forge: json(ProjectForgeLink),
+  appearance: nullable(json(ProjectAppearance)),
+})
 
-/** `SET` of the upsert: every column but the key, from the row schema. */
+/**
+ * `SET` of the upsert: every column but the key and the appearance, from the row schema. Only
+ * `setAppearance` changes the appearance, so a later `save` (init again, a moved repo) keeps it.
+ */
 const UPDATE_ALL = Object.keys(ProjectRow.from.fields)
-  .filter((k) => k !== "id")
+  .filter((k) => k !== "id" && k !== "appearance")
   .map((k) => `${column(k)} = excluded.${column(k)}`)
   .join(", ")
 
@@ -25,6 +32,7 @@ const UPDATE_ALL = Object.keys(ProjectRow.from.fields)
  *   refused (`StateError`).
  * - `forget`: one transaction: deletes the row (none: `ProjectNotFound`), then the project's
  *   Core state rows (`deleteProjectState`).
+ * - `setAppearance`: updates the `appearance` column (JSON) of the row; none: `ProjectNotFound`.
  * - `list`: all rows, oldest ID first. A record whose repo folder is gone is `Missing`.
  * Needs `SqlClient` (`StateDatabaseSqlite`) and `FileSystem` (the repo check).
  */
@@ -44,6 +52,13 @@ export const ProjectRegistrySqlite = Layer.effect(
       execute: () => sql`SELECT * FROM projects ORDER BY id`,
     })
 
+    const updateAppearance = SqlSchema.findAll({
+      Request: Schema.Struct({ id: Schema.String, appearance: json(ProjectAppearance) }),
+      Result: Schema.Struct({ id: Schema.String }),
+      execute: (r) =>
+        sql`UPDATE projects SET appearance = ${r.appearance} WHERE id = ${r.id} RETURNING id`,
+    })
+
     return ProjectRegistry.of({
       save: (record) => save(record).pipe(Effect.mapError(stateError)),
 
@@ -57,6 +72,14 @@ export const ProjectRegistrySqlite = Layer.effect(
           Effect.provideService(SqlClient.SqlClient, sql),
           Effect.mapError((e) => (e instanceof ProjectNotFound ? e : stateError(e))),
         ),
+
+      setAppearance: (id, appearance) =>
+        Effect.gen(function* () {
+          const updated = yield* updateAppearance({ id, appearance }).pipe(
+            Effect.mapError(stateError),
+          )
+          if (updated.length === 0) return yield* new ProjectNotFound({ project: id })
+        }),
 
       list: Effect.gen(function* () {
         const records = yield* all(undefined).pipe(Effect.mapError(stateError))

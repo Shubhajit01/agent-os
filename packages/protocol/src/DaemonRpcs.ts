@@ -4,7 +4,6 @@ import { DeviceRpcs } from "./DeviceRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
 import { GuiSignInRpcs } from "./GuiSignInRpcs.ts"
 import { PlanningRpcs } from "./PlanningRpcs.ts"
-import { ProjectAppearanceRpcs } from "./ProjectAppearanceRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
 import { ProjectStateRpcs } from "./ProjectStateRpcs.ts"
 import { RequirementChatTurnRpcs } from "./RequirementChatTurnRpcs.ts"
@@ -21,7 +20,7 @@ import { TaskRpcs } from "./TaskRpcs.ts"
  *
  * The groups the daemon serves today: slice 1 core, slice 2 forge, slice 3 project, slice 4
  * agents, slice 5 requirements and discussions, slice 5b requirement refinement, slice 6a planning,
- * slice 6b scheduler, settings and task attempts, the GUI sign-in link, and the GUI watch and history. Other groups join as
+ * slice 6b scheduler, settings and task attempts, the GUI sign-in link, the GUI watch and history, and the GUI folder picker. Other groups join as
  * their modules get Layers. Server and client both use this group.
  */
 export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
@@ -36,6 +35,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   SettingsRpcs,
   GuiSignInRpcs,
   ProjectStateRpcs,
+  DeviceRpcs,
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
@@ -49,7 +49,6 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   SchedulerRpcs,
   SettingsRpcs,
   ProjectStateRpcs,
-  ProjectAppearanceRpcs,
   RequirementChatTurnRpcs,
   DeviceRpcs,
   SetupRpcs,

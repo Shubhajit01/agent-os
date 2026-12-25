@@ -35,6 +35,7 @@ const fake = (
     get: () => Effect.succeed(project),
     list: Effect.succeed([project, { ...project, status: "missing" as const, forge: undefined }]),
     forget,
+    setAppearance: () => Effect.void,
   })
 
 const withClient = <A, E>(

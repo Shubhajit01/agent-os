@@ -24,6 +24,7 @@ export const toSummary = (p: Project) => ({
   name: p.name,
   path: p.path,
   status: p.status,
+  ...(p.appearance === undefined ? {} : { appearance: p.appearance }),
   ...(p.forge === undefined
     ? {}
     : {
@@ -38,7 +39,7 @@ export const toSummary = (p: Project) => ({
 })
 
 /**
- * Handlers for `project.init`, `project.list` and `project.forget`. Transport-free: every
+ * Handlers for `project.init`, `project.list`, `project.forget` and `project.setAppearance`. Transport-free: every
  * server Layer shares them.
  */
 export const ProjectHandlersLive = ProjectRpcs.toLayer(
@@ -56,6 +57,8 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
           Effect.mapError(toProjectApiError),
         ),
       "project.forget": ({ id }) => projects.forget(id).pipe(Effect.mapError(toProjectApiError)),
+      "project.setAppearance": ({ project, appearance }) =>
+        projects.setAppearance(project, appearance).pipe(Effect.mapError(toProjectApiError)),
     }
   }),
 )

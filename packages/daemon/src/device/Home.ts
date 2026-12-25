@@ -12,5 +12,7 @@ export class Home extends Context.Service<
     readonly socketPath: string
     readonly pidPath: string
     readonly logPath: string
+    /** The OS user's home folder (`$HOME`), when the environment has one. The repo picker starts here. */
+    readonly userHome?: string
   }
 >()("@agent-os/daemon/platform/Home") {}

@@ -41,6 +41,7 @@ const uninstallOnFakes = async (options: {
       Layer.succeed(ProjectRegistry, {
         save: () => Effect.die("unused"),
         forget: () => Effect.die("unused"),
+        setAppearance: () => Effect.die("unused"),
         list: Effect.succeed(projects),
       }),
       Layer.succeed(Git, {
