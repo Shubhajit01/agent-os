@@ -77,6 +77,13 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
   default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
   the text as its first chat message.
 
+## Requirements
+
+The Requirements page uses the same data as Home. It shows every group, also when it is empty:
+waiting for you, on track (`planned`), draft, locked, done (folded). Replaced and cancelled ones
+are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
+and opens the requirement panel. "New requirement" opens Home with the cursor in its box.
+
 ## Requirement panel
 
 `/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,

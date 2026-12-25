@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { createRequirementGroupFolding } from "../stores/requirement-group-folding.ts"
+import { createGroupFolding } from "../stores/group-folding.ts"
 import {
   type RequirementGroup,
   type RequirementGroupName,
@@ -45,7 +45,7 @@ function RequirementRowLink(props: { row: RequirementRow }) {
 
 /** Home's requirements, grouped by what they wait for. A group folds on a click on its name. */
 export function RequirementGroupList(props: { groups: ReadonlyArray<RequirementGroup> }) {
-  const folding = createRequirementGroupFolding()
+  const folding = createGroupFolding<RequirementGroupName>(["Done"])
   return (
     <section aria-labelledby="home-requirements-heading" class="flex flex-col gap-2">
       <h2 id="home-requirements-heading" class="mb-1 text-xl font-semibold tracking-tight">
