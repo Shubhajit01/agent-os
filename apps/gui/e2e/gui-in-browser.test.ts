@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -38,10 +38,12 @@ const fakeAcpAgent = join(
   "../../packages/daemon/src/agent/live/fixtures/fake-acp-agent.ts",
 )
 let root: string
+/** The user's home folder, where "Add a project" starts; outside `root`, which setup wants empty. */
+let userHome: string
 let browser: Browser
 let daemonFiber: Fiber.Fiber<unknown, unknown>
 
-const env = () => HomeAt(root).pipe(Layer.provideMerge(BunServices.layer))
+const env = () => HomeAt(root, userHome).pipe(Layer.provideMerge(BunServices.layer))
 const socket = () => join(root, "daemon.sock")
 const UnixSocketRpcs = DaemonServedRpcs
 
@@ -144,6 +146,8 @@ beforeAll(async () => {
   const build = Bun.spawnSync(["bunx", "vite", "build", "--logLevel", "error"], { cwd: guiFolder })
   if (build.exitCode !== 0) throw new Error(build.stderr.toString())
   root = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-"))
+  userHome = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-user-home-"))
+  await mkdir(join(userHome, "code", "shop-api", ".git"), { recursive: true })
   await Effect.runPromise(
     Effect.gen(function* () {
       const guard = yield* DeviceGuard
@@ -173,6 +177,7 @@ afterAll(async () => {
   await browser?.close()
   await stopDaemon()
   await rm(root, { recursive: true, force: true })
+  await rm(userHome, { recursive: true, force: true })
 })
 
 describe("the GUI in a browser", () => {
@@ -368,6 +373,51 @@ describe("the GUI in a browser", () => {
     const projects = page.getByRole("region", { name: "Projects" })
     await projects.getByRole("button", { name: "Forget" }).click()
     await projects.getByRole("button", { name: "Forget it?" }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("Add a project walks to a git repo, then its name and look; with no forge it says why", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("button", { name: "Add a project" }).click()
+    const dialog = page.getByRole("dialog", { name: "Which repo?" })
+    await dialog.getByRole("button", { name: "code" }).click()
+    await dialog.getByRole("button", { name: /shop-api/ }).click()
+    const lookDialog = page.getByRole("dialog", { name: "How it looks in the sidebar" })
+    expect(await lookDialog.getByLabel("Name").inputValue()).toBe("shop-api")
+    await lookDialog.getByRole("radio", { name: "blue" }).locator("..").click()
+    await lookDialog.getByRole("radio", { name: "rocket-2" }).locator("..").click()
+    await lookDialog.getByRole("button", { name: "Add project" }).click()
+    await lookDialog
+      .getByRole("alert")
+      .getByText(/Not added/)
+      .waitFor()
+    await lookDialog.getByRole("button", { name: "Close" }).click()
+    await lookDialog.waitFor({ state: "detached" })
+    await page.close()
+  }, 30_000)
+
+  test("Settings changes a project's icon and color, and the sidebar shows it", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    const projects = page.getByRole("region", { name: "Projects" })
+    await projects.getByRole("button", { name: "Icon and color" }).click()
+    await projects.getByRole("radio", { name: "teal" }).locator("..").click()
+    await projects.getByRole("button", { name: "Save look" }).click()
+    await page
+      .getByRole("region", { name: "Projects" })
+      .locator(".text-project-teal")
+      .first()
+      .waitFor()
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .locator(".text-project-teal")
+      .first()
+      .waitFor()
     await page.close()
   }, 30_000)
 

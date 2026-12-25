@@ -5,6 +5,7 @@ import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
 import { ForgeApiError, ForgeConnectionStoreError, ForgeNotConnected } from "../forge/index.ts"
 import { GitError, PushRejected } from "../git/index.ts"
+import { DaemonEventsPubSub } from "../state/index.ts"
 import {
   DetachedHead,
   GitRemoteTaken,
@@ -28,13 +29,16 @@ const apiErrorOf = (error: InitError | ProjectNotFound) =>
       Effect.provide(
         ProjectHandlersLive.pipe(
           Layer.provide(
-            Layer.succeed(Projects, {
-              init: () => Effect.fail(error as InitError),
-              get: () => Effect.fail(new ProjectNotFound({ project: id })),
-              list: Effect.succeed([]),
-              forget: () => Effect.void,
-              setAppearance: () => Effect.void,
-            }),
+            Layer.mergeAll(
+              DaemonEventsPubSub,
+              Layer.succeed(Projects, {
+                init: () => Effect.fail(error as InitError),
+                get: () => Effect.fail(new ProjectNotFound({ project: id })),
+                list: Effect.succeed([]),
+                forget: () => Effect.void,
+                setAppearance: () => Effect.void,
+              }),
+            ),
           ),
         ),
       ),

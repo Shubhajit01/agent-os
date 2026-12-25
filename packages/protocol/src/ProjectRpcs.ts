@@ -55,6 +55,8 @@ export const ProjectRpcs = RpcGroup.make(
       path: Schema.String,
       name: Schema.optionalKey(Schema.String),
       forgeRepo: Schema.optionalKey(Schema.String),
+      /** The GUI's "Add a project": the icon and color, saved with the new project. */
+      appearance: Schema.optionalKey(ProjectAppearance),
     },
     success: ProjectSummary,
     error: Schema.Union([ForgeRepoNameTaken, ApiError]),

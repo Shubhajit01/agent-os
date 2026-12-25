@@ -33,11 +33,17 @@ export const PermissionSettingsChanged = Schema.TaggedStruct("PermissionSettings
   project: ProjectId,
 })
 
+/** A project was added, forgotten or got a new icon or color: the project list changed. */
+export const ProjectListChanged = Schema.TaggedStruct("ProjectListChanged", {
+  project: ProjectId,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
 export const DaemonEvent = Schema.Union([
   ProjectChangeApplied,
   SchedulerStatusChanged,
   PermissionRequestsChanged,
   PermissionSettingsChanged,
+  ProjectListChanged,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type
