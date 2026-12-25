@@ -87,9 +87,8 @@ and opens the requirement panel. "New requirement" opens Home with the cursor in
 ## Tasks
 
 The Tasks page loads `project.list`, then for each project `task.list`, `requirement.list`,
-`discussion.list` and `scheduler.status`. It loads again after each `daemon.watch` event, and after
-"Pause all" or "Resume all" (a pause is not a project change, so `daemon.watch` does not report it).
-It shows:
+`discussion.list` and `scheduler.status`. It loads again after each `daemon.watch` event; a
+scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
 - how many agents work now (`inFlight` of every project), and one line for each paused project with
   the reason;

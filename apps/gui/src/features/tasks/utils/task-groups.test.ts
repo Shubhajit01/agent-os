@@ -112,5 +112,10 @@ describe("the header", () => {
     expect(pausedProjectNotes([schedulerWith(true, 0), schedulerWith(false, 0)])).toEqual([
       "shop-api paused: ForgeNotConnected",
     ])
+    const pausedByUser = {
+      ...schedulerWith(true, 0),
+      status: { paused: true, reason: "paused by the user", parallel: 2, inFlight: [] },
+    }
+    expect(pausedProjectNotes([pausedByUser])).toEqual(["shop-api: paused by the user"])
   })
 })

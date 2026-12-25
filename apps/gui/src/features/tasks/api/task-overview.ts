@@ -60,17 +60,14 @@ const loadTaskOverview = (daemon: DaemonClient) =>
   })
 
 /**
- * The Tasks page's data. It loads again after each change the daemon reports, and when
- * `schedulerRequestCount` grows (a pause or a resume). Read it under `Loading`.
+ * The Tasks page's data. It loads again after each event of `daemon.watch`, which also reports a
+ * scheduler that pauses or resumes. Read it under `Loading`.
  */
-export function createTaskOverview(
-  schedulerRequestCount: Accessor<number>,
-): Accessor<TaskOverview> {
+export function createTaskOverview(): Accessor<TaskOverview> {
   const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
   return createMemo(() => {
     changeCount()
-    schedulerRequestCount()
     return askDaemon(loadTaskOverview(daemon))
   })
 }

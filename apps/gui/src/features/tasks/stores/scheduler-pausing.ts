@@ -15,18 +15,12 @@ export interface SchedulerPausing {
   /** `scheduler.pause` for each project: a safety stop. Attempts in flight stop. */
   readonly pauseAll: (projects: ReadonlyArray<ProjectId>) => void
   readonly resumeAll: (projects: ReadonlyArray<ProjectId>) => void
-  /**
-   * Counts the pauses and resumes that ended. A pause is not a project change, so
-   * `daemon.watch` does not report it: the page loads again when this count grows.
-   */
-  readonly endedRequestCount: Accessor<number>
 }
 
-/** "Pause all" and "Resume all" on the Tasks page. */
+/** "Pause all" and "Resume all" on the Tasks page. The new status comes through `daemon.watch`. */
 export function createSchedulerPausing(): SchedulerPausing {
   const daemon = useDaemonClient()
   const [pausingState, setPausingState] = createSignal<SchedulerPausingState>({ _tag: "Idle" })
-  const [endedRequestCount, setEndedRequestCount] = createSignal(0)
 
   const askEachProject = (
     projects: ReadonlyArray<ProjectId>,
@@ -34,18 +28,17 @@ export function createSchedulerPausing(): SchedulerPausing {
     whileAsking: SchedulerPausingState,
   ) => {
     setPausingState(whileAsking)
-    askDaemon(Effect.forEach(projects, (project) => daemon[rpc]({ project }), { discard: true }))
-      .then(
-        () => setPausingState({ _tag: "Idle" }),
-        (error: unknown) => setPausingState({ _tag: "Failed", reason: String(error) }),
-      )
-      .finally(() => setEndedRequestCount((count) => count + 1))
+    askDaemon(
+      Effect.forEach(projects, (project) => daemon[rpc]({ project }), { discard: true }),
+    ).then(
+      () => setPausingState({ _tag: "Idle" }),
+      (error: unknown) => setPausingState({ _tag: "Failed", reason: String(error) }),
+    )
   }
 
   return {
     pausingState,
     pauseAll: (projects) => askEachProject(projects, "scheduler.pause", { _tag: "Pausing" }),
     resumeAll: (projects) => askEachProject(projects, "scheduler.resume", { _tag: "Resuming" }),
-    endedRequestCount,
   }
 }

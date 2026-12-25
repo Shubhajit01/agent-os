@@ -143,7 +143,7 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
 /** The Tasks page under its title: agents at work, "Pause all", project tabs and the groups. */
 export function TasksPageOverview() {
   const pausing = createSchedulerPausing()
-  const overview = createTaskOverview(pausing.endedRequestCount)
+  const overview = createTaskOverview()
   const tabs = createProjectChoiceTabs()
   const folding = createGroupFolding<TaskGroupName>(["Merged"])
   const projectsWithTasks = () => [

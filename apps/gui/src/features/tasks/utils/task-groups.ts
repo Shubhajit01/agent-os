@@ -92,7 +92,7 @@ export const taskNote = (row: TaskRow): string => {
   }
 }
 
-/** "2 agents working", "1 agent working" or "No agent working", over every project shown. */
+/** "2 agents working", "1 agent working" or "No agent working", over every project (not only the chosen tab). */
 export const workingAgentsText = (schedulers: ReadonlyArray<ProjectScheduler>): string => {
   const working = schedulers.reduce(
     (count, scheduler) => count + scheduler.status.inFlight.length,
@@ -106,14 +106,19 @@ export const workingAgentsText = (schedulers: ReadonlyArray<ProjectScheduler>): 
 export const everySchedulerIsPaused = (schedulers: ReadonlyArray<ProjectScheduler>): boolean =>
   schedulers.length > 0 && schedulers.every((scheduler) => scheduler.status.paused)
 
-/** One line for each paused project: "shop-api paused: ForgeNotConnected". */
+const pausedNoteOf = (projectName: string, reason: string | undefined): string => {
+  if (reason === undefined) return `${projectName} paused`
+  if (reason.toLowerCase().startsWith("paused")) return `${projectName}: ${reason}`
+  return `${projectName} paused: ${reason}`
+}
+
+/**
+ * One line for each paused project: "shop-api paused: ForgeNotConnected". A reason that already
+ * says "paused" (a pause by the user) is not said twice: "shop-api: paused by the user".
+ */
 export const pausedProjectNotes = (
   schedulers: ReadonlyArray<ProjectScheduler>,
 ): ReadonlyArray<string> =>
   schedulers
     .filter((scheduler) => scheduler.status.paused)
-    .map((scheduler) =>
-      scheduler.status.reason === undefined
-        ? `${scheduler.projectName} paused`
-        : `${scheduler.projectName} paused: ${scheduler.status.reason}`,
-    )
+    .map((scheduler) => pausedNoteOf(scheduler.projectName, scheduler.status.reason))
