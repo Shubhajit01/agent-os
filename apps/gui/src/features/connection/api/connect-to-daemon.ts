@@ -32,6 +32,8 @@ export interface BrowserPage {
   readonly fragment: string
   readonly sessionStorage: Pick<Storage, "getItem" | "setItem" | "removeItem">
   readonly clearFragment: () => void
+  /** Puts the page on another address of the app, before the screens show. */
+  readonly goToPath: (path: string) => void
   readonly postJson: (path: string, body: unknown) => Promise<{ status: number; json: unknown }>
 }
 
@@ -173,14 +175,19 @@ const keepLastReportedState = (reportState: (state: ConnectionState) => void) =>
 
 type ConnectionStateReporter = ReturnType<typeof keepLastReportedState>
 
+/** Where the tab goes once the full daemon answers after the yes: the rest of setup. */
+const PAGE_AFTER_THE_HOME_FOLDER = "/setup"
+
 /**
  * The user's yes: `setup.accept`, then the full daemon, which starts in the same process on the
- * same port, so the tab keeps its session token.
+ * same port, so the tab keeps its session token. The setup daemon's client closes with
+ * `setupDaemonScope`, before the tab reports `Connected`, so it never connects again.
  */
 const finishSetup = (
   page: BrowserPage,
   sessionToken: string,
   setupDaemon: DaemonClient,
+  setupDaemonScope: Scope.Closeable,
   reporter: ConnectionStateReporter,
   scope: Scope.Scope,
 ) =>
@@ -193,6 +200,8 @@ const finishSetup = (
       scope,
       reporter.reportSocketClosed,
     ).pipe(Effect.retry(FULL_DAEMON_RETRY))
+    yield* Scope.close(setupDaemonScope, Exit.void)
+    page.goToPath(PAGE_AFTER_THE_HOME_FOLDER)
     reporter.report({ _tag: "Connected", daemon })
   }).pipe(Effect.catch(() => Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))))
 
@@ -211,7 +220,13 @@ export const connectToDaemon = (
   return Effect.gen(function* () {
     reporter.report({ _tag: "Connecting" })
     const sessionToken = yield* findSessionToken(page)
-    const daemon = yield* openDaemonClient(page, sessionToken, scope, reporter.reportSocketClosed)
+    const firstClientScope = yield* Scope.fork(scope)
+    const daemon = yield* openDaemonClient(
+      page,
+      sessionToken,
+      firstClientScope,
+      reporter.reportSocketClosed,
+    )
     const setupStatus = yield* askSetupStatus(page, daemon)
     if (setupStatus._tag !== "Ready") {
       reporter.report({
@@ -219,7 +234,10 @@ export const connectToDaemon = (
         status: setupStatus,
         acceptSetup: () => {
           Effect.runFork(
-            Effect.forkIn(finishSetup(page, sessionToken, daemon, reporter, scope), scope),
+            Effect.forkIn(
+              finishSetup(page, sessionToken, daemon, firstClientScope, reporter, scope),
+              scope,
+            ),
           )
         },
       })

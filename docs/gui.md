@@ -189,7 +189,20 @@ The tab asks `setup.status` before anything else; the full daemon serves it too 
 folder and what goes in it; `HomeNotOurs` tells the user to run `agent-os setup`. "Make the folder"
 calls `setup.accept`, shows "Setting up", and tries the full daemon about 80 times, 250 ms apart
 (each try waits at most 4 s), each time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
-the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then Home.
+the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then the setup
+daemon's client closes and the tab goes to `/setup`.
+
+## Setup page
+
+`/setup` loads `daemon.status`, `daemon.doctor`, `forge.status` (none when no forge is connected)
+and `agent.list`, again after each `daemon.watch` event and after each of its own steps. The steps
+are Home folder (always done here), Tools (every required tool found), Forge and Coding agent.
+`setupStepStates` marks the first step with no result as the one to do now; only that step shows
+its form. Forge: "Managed Gitea" or "My own Gitea" (address and token, the token kept in memory
+and sent as `Redacted`), then `forge.setup`. Coding agent: "Add claude" / "Add codex" for the
+presets not added (`agent.add`, the same `presetsNotAdded` as Settings). A failed step shows the
+daemon's message. "Do the rest later" goes to Home. Desktop alerts, the fifth step of the drawing,
+come with `agent-os open` (PR 10).
 
 ## What the GUI cannot call
 

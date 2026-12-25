@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
+import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import {
@@ -15,7 +16,7 @@ import {
   type SettingsChange,
   type SettingsChangeState,
 } from "../stores/settings-change.ts"
-import { agentDetail, presetsNotAdded, startedAgo } from "../utils/settings-words.ts"
+import { agentDetail, startedAgo } from "../utils/settings-words.ts"
 
 const QUIET_BUTTON = "h-8 rounded-lg px-2 text-sm whitespace-nowrap text-zinc-600 hover:bg-zinc-50"
 const DANGER_BUTTON = "h-8 rounded-lg px-2 text-sm whitespace-nowrap text-red-700 hover:bg-red-50"
@@ -160,7 +161,13 @@ function Forge(props: {
     >
       <Show
         when={props.overview.forge}
-        fallback={<SettingRow name="No forge" detail="Connect one with agent-os forge setup." />}
+        fallback={
+          <SettingRow name="No forge" detail="Agents need one to open pull requests.">
+            <a href="/setup" class={OUTLINE_BUTTON}>
+              Set up a forge
+            </a>
+          </SettingRow>
+        }
       >
         {(forge) => (
           <SettingRow

@@ -59,8 +59,8 @@ export function SetupConsentPage(props: { home: string; onAccept: () => void }) 
           <For each={HOME_FOLDER_CONTENTS}>{(line) => <li>{line}</li>}</For>
         </ul>
         <span class="text-xs text-zinc-500">
-          Secrets go to the system keychain; only{" "}
-          <code class="font-mono">agent-os setup --file-secrets</code> keeps them in this folder.
+          Secrets go to the system keychain. Where there is none,{" "}
+          <code class="font-mono">agent-os setup</code> asks before it keeps them in this folder.
           Your repos are not changed.
         </span>
       </div>
