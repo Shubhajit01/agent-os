@@ -1,6 +1,7 @@
 import type { FolderListing } from "@agent-os/domain"
-import { Config, Effect, FileSystem, Layer, Option, Path } from "effect"
+import { Effect, FileSystem, Layer, Path } from "effect"
 import { FolderBrowser, FolderNotReadable } from "../FolderBrowser.ts"
+import { Home } from "../Home.ts"
 
 /**
  * `FolderBrowser` on the Effect `FileSystem`. It only reads folder names and checks for a `.git`
@@ -11,15 +12,14 @@ export const FolderBrowserLive = Layer.effect(
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    // biome-ignore lint/plugin/no-real-home: the repo picker starts at the user's home folder; read-only
-    const userHome = yield* Config.String("HOME").pipe(Config.option)
+    const { userHome } = yield* Home
 
     const absolutePathOf = (requested: string) =>
       Effect.gen(function* () {
         if (path.isAbsolute(requested)) return path.resolve(requested)
-        if (Option.isNone(userHome)) return yield* new FolderNotReadable({ path: requested })
+        if (userHome === undefined) return yield* new FolderNotReadable({ path: requested })
         const fromHome = requested.replace(/^~(?:\/|$)/, "")
-        return path.resolve(userHome.value, fromHome)
+        return path.resolve(userHome, fromHome)
       })
 
     const isFolder = (folder: string) =>

@@ -170,7 +170,7 @@ Each step saves its result first, so `init` again continues from where it stoppe
 
 In the GUI, the repo picker lists your folders (`device.listFolders`, read-only) and marks the git
 repos. You pick an icon and a color for the project (`project.setAppearance`); the sidebar shows
-them. The GUI screen for this comes in a later PR.
+them.
 
 **Code:** `commands/Init.ts`, `Projects`, `ProjectRegistry` (`project/`), `ForgeApi`, `Git`. Full
 rules: [projects.md](projects.md).

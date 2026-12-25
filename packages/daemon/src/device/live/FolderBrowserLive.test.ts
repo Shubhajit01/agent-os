@@ -3,9 +3,10 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { ConfigProvider, Effect, Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { FolderBrowser } from "../FolderBrowser.ts"
 import { FolderBrowserLive } from "./FolderBrowserLive.ts"
+import { HomeAt } from "./HomeLive.ts"
 
 let userHome: string
 beforeEach(async () => {
@@ -22,8 +23,8 @@ const listFolders = (path: string) =>
     Effect.flatMap(FolderBrowser, (browser) => browser.listFolders(path)).pipe(
       Effect.provide(
         FolderBrowserLive.pipe(
+          Layer.provide(HomeAt(join(userHome, ".agent-os"), userHome)),
           Layer.provide(BunServices.layer),
-          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ HOME: userHome }))),
         ),
       ),
     ),
@@ -56,7 +57,12 @@ describe("FolderBrowserLive", () => {
     const missing = join(userHome, "gone")
     const result = await Effect.runPromise(
       Effect.flip(Effect.flatMap(FolderBrowser, (browser) => browser.listFolders(missing))).pipe(
-        Effect.provide(FolderBrowserLive.pipe(Layer.provide(BunServices.layer))),
+        Effect.provide(
+          FolderBrowserLive.pipe(
+            Layer.provide(HomeAt(join(userHome, ".agent-os"), userHome)),
+            Layer.provide(BunServices.layer),
+          ),
+        ),
       ),
     )
     expect(result).toMatchObject({ _tag: "FolderNotReadable", path: missing })
