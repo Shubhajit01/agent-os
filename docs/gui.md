@@ -59,7 +59,9 @@ the tab loads the state with the list RPCs first, then applies the events.
 
 `DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
 the daemon never waits for a tab. `project.history` gives the Activity screen one page of a
-project's history, newest first, older than `before`.
+project's history, newest first. Each page ends with `nextPageBefore` (the position of its last
+row), which the tab passes as `before` for the next page; rows written at the same time are never
+lost.
 
 ## What the GUI cannot call
 
