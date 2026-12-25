@@ -13,7 +13,12 @@ const timeOfDay = (at: { readonly epochMilliseconds: number }) =>
   new Date(at.epochMilliseconds).toLocaleTimeString([], { hour12: false })
 
 function TaskLiveLogBox(props: { project: ProjectId; row: TaskRow }) {
-  const liveLog = createTaskLiveLog(props.project, props.row.task.id)
+  const liveLog = createTaskLiveLog(
+    props.project,
+    props.row.task.id,
+    props.row.task.attempts,
+    () => props.row.task.status === "claimed" || props.row.task.status === "running",
+  )
   return (
     <div class="flex flex-col gap-2">
       <h3 class="text-sm font-medium">Live log</h3>

@@ -26,6 +26,19 @@ describe("layOutTaskGraph", () => {
     expect(layout.dependencyLines[0]?.path).toStartWith("M ")
   })
 
+  test("every task that needs nothing sits in the top row, even beside a long chain", async () => {
+    const layout = await layOutTaskGraph([
+      taskNeeding("a"),
+      taskNeeding("b", ["a"]),
+      taskNeeding("c", ["b"]),
+      taskNeeding("e"),
+      taskNeeding("d", ["c", "e"]),
+    ])
+    const yOf = (id: string) => layout.placedTasks.find((placed) => placed.item.task.id === id)?.y
+    expect(yOf("e")).toBe(0)
+    expect(yOf("a")).toBe(0)
+  })
+
   test("a task needed from another requirement draws no line", async () => {
     const layout = await layOutTaskGraph([taskNeeding("a", ["elsewhere"])])
     expect(layout.placedTasks).toHaveLength(1)

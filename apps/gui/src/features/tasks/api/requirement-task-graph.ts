@@ -17,8 +17,9 @@ export interface RequirementTaskGraph {
   readonly scheduler: ProjectScheduler
 }
 
-export class RequirementNotFound {
-  readonly _tag = "RequirementNotFound"
+/** The address names a project or a requirement that is not there (any more). */
+export class TaskGraphNotFound {
+  readonly _tag = "TaskGraphNotFound"
 }
 
 const loadRequirementTaskGraph = (
@@ -29,10 +30,10 @@ const loadRequirementTaskGraph = (
   Effect.gen(function* () {
     const projects = yield* daemon["project.list"]()
     const project = projects.find((candidate) => candidate.id === projectId)
-    if (project === undefined) return yield* Effect.fail(new RequirementNotFound())
+    if (project === undefined) return yield* Effect.fail(new TaskGraphNotFound())
     const { rows, requirements, scheduler } = yield* loadTasksOfProject(daemon, project)
     const requirement = requirements.find((candidate) => candidate.id === requirementId)
-    if (requirement === undefined) return yield* Effect.fail(new RequirementNotFound())
+    if (requirement === undefined) return yield* Effect.fail(new TaskGraphNotFound())
     const currentTaskIds = new Set(
       currentTasksOfRequirement(
         requirement,

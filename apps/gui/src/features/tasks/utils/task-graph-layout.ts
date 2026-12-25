@@ -1,9 +1,5 @@
 import type { Task, TaskId } from "@agent-os/domain"
-import ELK, {
-  type ElkEdgeSection,
-  type ElkExtendedEdge,
-  type ElkNode,
-} from "elkjs/lib/elk.bundled.js"
+import type { ELK, ElkEdgeSection, ElkExtendedEdge, ElkNode } from "elkjs/lib/elk.bundled.js"
 
 /** The size of one task card on the graph, in CSS pixels. */
 export const TASK_CARD_WIDTH = 304
@@ -38,9 +34,19 @@ export interface TaskGraphLayout<Item extends CarriesTask> {
   readonly height: number
 }
 
-const elk = new ELK()
+/** ELK is large (about 1.5 MB), so it loads with the first graph, not with the app. */
+const loadElk = (() => {
+  let loading: Promise<ELK> | undefined
+  return () => {
+    loading ??= import("elkjs/lib/elk.bundled.js").then(({ default: ELK }) => new ELK())
+    return loading
+  }
+})()
 
-/** ELK's layered layout, top to bottom, with right-angled lines (decision D5 of the GUI plan). */
+/**
+ * ELK's layered layout, top to bottom, with right-angled lines (decision D5 of the GUI plan).
+ * `LONGEST_PATH_SOURCE` puts every task that needs nothing in the top row.
+ */
 const LAYERED_TOP_TO_BOTTOM = {
   "elk.algorithm": "layered",
   "elk.direction": "DOWN",
@@ -48,6 +54,7 @@ const LAYERED_TOP_TO_BOTTOM = {
   "elk.padding": "[top=0,left=0,bottom=0,right=0]",
   "elk.spacing.nodeNode": "56",
   "elk.layered.spacing.nodeNodeBetweenLayers": "80",
+  "elk.layered.layering.strategy": "LONGEST_PATH_SOURCE",
 }
 
 const dependencyEdgeId = (needed: TaskId, waiting: TaskId) => `${needed}>${waiting}`
@@ -100,7 +107,7 @@ export const layOutTaskGraph = async <Item extends CarriesTask>(
     })),
     edges,
   }
-  const laidOut = await elk.layout(graph)
+  const laidOut = await (await loadElk()).layout(graph)
   const placeOf = new Map((laidOut.children ?? []).map((node) => [node.id, node]))
   return {
     placedTasks: items.map((item) => ({
