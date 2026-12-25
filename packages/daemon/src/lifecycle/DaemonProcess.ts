@@ -1,5 +1,10 @@
 import { Context, type Effect, Schema } from "effect"
-import type { GuardError, HomeNotOurs, HomeNotSetUp } from "../device/index.ts"
+import type {
+  GuardError,
+  HomeNotOurs,
+  HomeNotSetUp,
+  SetupDaemonFolderNotPrivate,
+} from "../device/index.ts"
 
 /** The daemon process did not answer on the socket in time, or it exited first. */
 export class DaemonStartFailed extends Schema.TaggedError<DaemonStartFailed>()(
@@ -22,7 +27,7 @@ export interface DaemonStarted {
 }
 
 /**
- * Starts the daemon in the background for `agent-os daemon start`. Journey step 2.
+ * Starts the daemon in the background for `agent-os daemon start` and `agent-os open`. Journey step 2.
  * The daemon runs as its own process, detached from the terminal, with its output in
  * `<home>/daemon.log`. Stop goes through `DaemonClient.shutdown`.
  */
@@ -33,6 +38,15 @@ export class DaemonProcess extends Context.Service<
     readonly start: Effect.Effect<
       DaemonStarted,
       DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError
+    >
+    /**
+     * For `agent-os open` with no home folder yet (D7): starts `daemon run --setup` and waits until
+     * the setup daemon answers on its socket in `SetupDaemonFolder`. Its output goes to
+     * `daemon.log` in that folder, which it prepares first; nothing is written in the home folder.
+     */
+    readonly startSetupDaemon: Effect.Effect<
+      DaemonStarted,
+      DaemonStartFailed | SetupDaemonFolderNotPrivate
     >
   }
 >()("@agent-os/daemon/api/DaemonProcess") {}

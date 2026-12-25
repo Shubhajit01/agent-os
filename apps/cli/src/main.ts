@@ -2,8 +2,11 @@
 import {
   DaemonClientUnixSocket,
   DeviceGuardLive,
+  GuiLauncherLive,
   HomeLive,
+  makeBrowserOpenerSystemCommand,
   makeDaemonProcessLive,
+  SetupDaemonFolderLive,
   selfCommand,
   ToolProbeLive,
   VERSION,
@@ -15,13 +18,12 @@ import { agentOs } from "./Root.ts"
 
 /**
  * The services the commands use. Nothing here writes to home: only `setup` (through the
- * device guard) and the daemon itself do.
+ * device guard) and the daemon itself do. `open` writes only in the private setup daemon folder.
  */
-const CliLive = Layer.mergeAll(
-  DaemonClientUnixSocket,
-  makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) }),
-  ToolProbeLive,
-).pipe(
+const CliLive = Layer.mergeAll(DaemonClientUnixSocket, GuiLauncherLive, ToolProbeLive).pipe(
+  Layer.provideMerge(makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) })),
+  Layer.provideMerge(makeBrowserOpenerSystemCommand()),
+  Layer.provideMerge(SetupDaemonFolderLive),
   Layer.provideMerge(DeviceGuardLive),
   Layer.provideMerge(HomeLive),
   Layer.provideMerge(BunServices.layer),

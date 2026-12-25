@@ -101,20 +101,21 @@ and prints what is missing. It runs without the daemon.
 **System:** It makes `~/.agent-os` with mode 0700 and writes a marker file `.agent-os-home`. Agent OS
 writes nowhere else on your computer. If the folder has other files and no marker, setup refuses.
 
-From the GUI: `agent-os daemon run --setup` starts the daemon in setup mode when there is no home
-folder. It keeps its socket and pid lock in a private temp folder and serves only setup and the tool
-check to the GUI. The tab opens on "Welcome to Agent OS", which shows the folder and what goes in
+From the GUI: `agent-os open` starts the daemon in setup mode (`agent-os daemon run --setup`)
+when there is no home folder, or one that is not ours. It keeps its socket, pid lock and log in a
+private temp folder and serves only setup and the tool check to the GUI. The tab opens on "Welcome to Agent OS", which shows the folder and what goes in
 it. A click on "Make the folder" is the same yes as the prompt (`setup.accept`). Then the same
 process starts the full daemon, and the GUI tab keeps its session: it shows "Setting up" until the
 full daemon answers, then the Setup page (`/setup`). A folder with other files and no
 marker stays as it is; the page tells you to run `agent-os setup`.
 
-**Code:** `commands/Setup.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
+**Code:** `commands/Setup.ts`, `commands/Open.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
 `serveDaemonWithSetupMode` (`main/`).
 
 ### Step 3. Start the daemon
 
-**You:** `agent-os daemon start`. Later `agent-os status`, `agent-os daemon stop` and
+**You:** `agent-os open` (or `agent-os` with no command) to start it and open the GUI, or
+`agent-os daemon start` for the daemon alone. Later `agent-os status`, `agent-os daemon stop` and
 `agent-os daemon restart`.
 
 **System:**
@@ -136,8 +137,12 @@ marker stays as it is; the page tells you to run `agent-os setup`.
    same handlers, less the forge token and the shutdown. A tab gets in only with a one-time
    sign-in code (`gui.createSignInLink`), which it swaps for a session token (see
    [gui.md](gui.md)). Any other path gets a file of the built GUI from the folder in
-   `AGENT_OS_GUI_FILES`. Until `agent-os open` exists, a
-   waiting tool call shows only in the GUI.
+   `AGENT_OS_GUI_FILES`.
+9. `agent-os open` then asks the daemon for a sign-in link over the Unix socket
+   (`gui.createSignInLink`). It writes a small page (mode 0600) in the private temp folder that
+   sends the browser on to the link, and opens that page with `open` (macOS) or `xdg-open`
+   (Linux). So the code is never on a command line, where other users could read it. With no
+   browser, it prints the link: it works once, in the next minute.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
 `daemon restart` is stop, then start.
@@ -149,8 +154,8 @@ time are fine: the second one waits for the stop and uses the daemon that the fi
 So after an upgrade you run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary (today:
 `cd apps/cli && bun run build`). The check works only when `VERSION` changes, so a release bumps it.
 
-**Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `Root.ts`, `DaemonProcess`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
-(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn` (`gui/`).
+**Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `commands/Open.ts`, `Root.ts`, `DaemonProcess`, `GuiLauncher`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
+(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`).
 
 ### Step 4. Connect a forge
 

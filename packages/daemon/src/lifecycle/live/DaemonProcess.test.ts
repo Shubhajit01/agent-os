@@ -4,27 +4,43 @@ import { mkdtemp, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Cause, Effect, Exit, Layer, Option, Schema } from "effect"
-import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
+import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Schema } from "effect"
+import {
+  Consent,
+  DeviceGuard,
+  DeviceGuardLive,
+  HomeAt,
+  SetupDaemonFolderLive,
+} from "../../device/index.ts"
 import { DaemonClient, DaemonClientUnixSocket } from "../../rpc/index.ts"
 import { DaemonProcess } from "../DaemonProcess.ts"
 import { makeDaemonProcessLive, selfCommand } from "./DaemonProcessLive.ts"
+import { socketAnswers } from "./LifecycleLive.ts"
 
 let root: string
+let tempFolder: string
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "agent-os-process-"))
+  tempFolder = await mkdtemp(join(tmpdir(), "agent-os-process-temp-"))
 })
-afterEach(() => rm(root, { recursive: true, force: true }))
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+  await rm(tempFolder, { recursive: true, force: true })
+})
 
 const RUN_DAEMON = [process.execPath, join(import.meta.dir, "fixtures", "run-daemon.ts")]
 
 const layer = (command: ReadonlyArray<string>) => {
   const env = HomeAt(root).pipe(Layer.provideMerge(BunServices.layer))
   const guard = DeviceGuardLive.pipe(Layer.provideMerge(env))
+  const setupDaemonFolder = SetupDaemonFolderLive.pipe(
+    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({ TMPDIR: tempFolder }))),
+    Layer.provide(BunServices.layer),
+  )
   return Layer.mergeAll(
     makeDaemonProcessLive({ command, startTimeout: "10 seconds" }),
     DaemonClientUnixSocket,
-  ).pipe(Layer.provideMerge(guard))
+  ).pipe(Layer.provideMerge(setupDaemonFolder), Layer.provideMerge(guard))
 }
 
 const run = <A, E>(
@@ -103,6 +119,25 @@ describe("DaemonProcessLive", () => {
     expect(error.logTail).toContain("boom")
     expect(error.exitCode).toBe(3)
   })
+
+  test("with no home folder: a setup daemon answers in its own folder; the home folder stays empty", async () => {
+    const setupSocket = join(tempFolder, `agent-os-setup-${process.getuid?.()}`, "daemon.sock")
+    const exit = await run(
+      Effect.gen(function* () {
+        const processes = yield* DaemonProcess
+        const first = yield* processes.startSetupDaemon
+        expect(first.alreadyRunning).toBe(false)
+        expect(yield* socketAnswers(setupSocket)).toBe(true)
+        const second = yield* processes.startSetupDaemon
+        expect(second).toEqual({ pid: first.pid, alreadyRunning: true })
+        process.kill(first.pid, "SIGTERM")
+        while (yield* socketAnswers(setupSocket)) yield* Effect.sleep("25 millis")
+      }),
+    )
+    if (Exit.isFailure(exit)) throw new Error(String(exit))
+    expect(existsSync(join(root, "daemon.log"))).toBe(false)
+    expect(existsSync(join(root, ".agent-os-home"))).toBe(false)
+  }, 20_000)
 
   test("refuses before setup and writes nothing", async () => {
     const exit = await run(
