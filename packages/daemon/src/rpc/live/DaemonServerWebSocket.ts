@@ -6,8 +6,16 @@ import { RpcSerialization, RpcServer } from "effect/rpc"
 import { GuiOrigin, GuiSignIn } from "../../gui/index.ts"
 import { DaemonHandlersForEveryTransport } from "./DaemonHandlersForEveryTransport.ts"
 
-/** The GUI server: Bun HTTP on `127.0.0.1` only, on a free port that the OS picks at start. */
-export const GuiHttpServerBun = BunHttpServer.layer({ hostname: "127.0.0.1", port: 0 })
+/**
+ * The GUI server: Bun HTTP on `127.0.0.1` only, on a free port that the OS picks at start.
+ * `disablePreemptiveShutdown`: Bun counts an open WebSocket as a request in flight and would wait
+ * 20 s for it on stop, so `agent-os daemon stop` with a GUI tab open would be slow.
+ */
+export const GuiHttpServerBun = BunHttpServer.layer({
+  hostname: "127.0.0.1",
+  port: 0,
+  disablePreemptiveShutdown: true,
+})
 
 /** `GuiOrigin` from the address the GUI server listens on, such as `http://127.0.0.1:53121`. */
 export const GuiOriginFromHttpServer = Layer.effect(

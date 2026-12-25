@@ -207,4 +207,18 @@ describe("DaemonServerWebSocket", () => {
       expect(response.status).toBe(403)
     })
   })
+
+  test("the daemon stops at once while a GUI tab keeps its WebSocket open", async () => {
+    const started = Date.now()
+    await withRunningDaemon(async (signInLink) => {
+      const token = await signIn(signInLink)
+      const address = new URL(`/rpc?token=${token}`, signInLink.origin)
+      address.protocol = "ws:"
+      const openTab = new WebSocket(address, { headers: { origin: signInLink.origin } } as never)
+      await new Promise((resolve) => {
+        openTab.onopen = resolve
+      })
+    })
+    expect(Date.now() - started).toBeLessThan(3000)
+  }, 30_000)
 })
