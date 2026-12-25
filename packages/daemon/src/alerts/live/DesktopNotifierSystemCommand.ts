@@ -1,5 +1,5 @@
 import type { DesktopAlert } from "@agent-os/domain"
-import { Effect, Layer } from "effect"
+import { type Duration, Effect, Layer } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { DesktopAlertNotShown, DesktopNotifier } from "../DesktopNotifier.ts"
 
@@ -33,6 +33,8 @@ const NOTIFIER_TIME_LIMIT = "10 seconds"
 export interface DesktopNotifierSystemCommandOptions {
   /** The command for an alert. Default: `notificationCommandOfThisSystem`. Tests give another. */
   readonly commandFor?: typeof notificationCommandOfThisSystem
+  /** How long the command may run. Default: 10 seconds. */
+  readonly timeLimit?: Duration.Input
 }
 
 /** Runs the system command and waits for it to end. Needs `ChildProcessSpawner`. */
@@ -44,6 +46,7 @@ export const makeDesktopNotifierSystemCommand = (
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const commandFor = options.commandFor ?? notificationCommandOfThisSystem
+      const timeLimit = options.timeLimit ?? NOTIFIER_TIME_LIMIT
       return DesktopNotifier.of({
         show: (alert) => {
           const { file, args } = commandFor(alert)
@@ -59,14 +62,14 @@ export const makeDesktopNotifierSystemCommand = (
               (notifier) => notifier.exitCode,
             ),
           ).pipe(
-            Effect.timeoutOrElse({
-              duration: NOTIFIER_TIME_LIMIT,
-              orElse: () =>
-                Effect.fail(new DesktopAlertNotShown({ reason: `${file} did not end in time` })),
-            }),
             Effect.mapError(
               (e) => new DesktopAlertNotShown({ reason: `could not run ${file}: ${e.message}` }),
             ),
+            Effect.timeoutOrElse({
+              duration: timeLimit,
+              orElse: () =>
+                Effect.fail(new DesktopAlertNotShown({ reason: `${file} did not end in time` })),
+            }),
             Effect.flatMap((code) =>
               code === 0
                 ? Effect.void
