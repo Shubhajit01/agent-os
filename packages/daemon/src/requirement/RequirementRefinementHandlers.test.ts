@@ -12,7 +12,7 @@ import {
   type RequirementVersion,
 } from "@agent-os/domain"
 import { RequirementRefinementRpcs } from "@agent-os/protocol"
-import { DateTime, Effect, Layer } from "effect"
+import { DateTime, Effect, Layer, Stream } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
 import { AgentNotFound } from "../agent/index.ts"
 import { RequirementRefinement } from "./RequirementRefinement.ts"
@@ -57,10 +57,16 @@ const withClient = <A, E>(
             Layer.succeed(RequirementRefinement, {
               chat: (_project, id, t) =>
                 id === R
-                  ? Effect.succeed({ reply: text(`echo ${t}`), structured })
+                  ? Stream.make(
+                      { _tag: "AgentWritingReply", textSoFar: "echo" },
+                      {
+                        _tag: "ChatTurnFinished",
+                        turn: { reply: text(`echo ${t}`), structured },
+                      },
+                    )
                   : id === NO_AGENT
-                    ? Effect.fail(new AgentNotFound({ agent: "default" }))
-                    : Effect.fail(new RequirementLocked({ requirement: id })),
+                    ? Stream.fail(new AgentNotFound({ agent: "default" }))
+                    : Stream.fail(new RequirementLocked({ requirement: id })),
               messages: (_project, id) =>
                 id === R
                   ? Effect.succeed([message])
@@ -82,12 +88,17 @@ describe("RequirementRefinementHandlersLive", () => {
   test("each RPC returns the use case's result as the protocol schema", async () => {
     const result = await withClient((c) =>
       Effect.all({
-        turn: c["requirement.chat"]({ project: P, requirement: R, text: text("hi") }),
+        turn: Stream.runCollect(
+          c["requirement.chatTurn"]({ project: P, requirement: R, text: text("hi") }),
+        ),
         messages: c["requirement.messages"]({ project: P, requirement: R }),
         locked: c["requirement.lock"]({ project: P, requirement: R }),
       }),
     )
-    expect(result.turn).toEqual({ reply: text("echo hi"), structured })
+    expect(Array.from(result.turn)).toEqual([
+      { _tag: "AgentWritingReply", textSoFar: "echo" },
+      { _tag: "ChatTurnFinished", turn: { reply: text("echo hi"), structured } },
+    ])
     expect(result.messages).toEqual([message])
     expect(result.locked).toEqual(requirement)
   })
@@ -95,8 +106,16 @@ describe("RequirementRefinementHandlersLive", () => {
   test("errors are ApiError with code = tag", async () => {
     const result = await withClient((c) =>
       Effect.all([
-        Effect.flip(c["requirement.chat"]({ project: P, requirement: LOCKED, text: text("x") })),
-        Effect.flip(c["requirement.chat"]({ project: P, requirement: NO_AGENT, text: text("x") })),
+        Effect.flip(
+          Stream.runDrain(
+            c["requirement.chatTurn"]({ project: P, requirement: LOCKED, text: text("x") }),
+          ),
+        ),
+        Effect.flip(
+          Stream.runDrain(
+            c["requirement.chatTurn"]({ project: P, requirement: NO_AGENT, text: text("x") }),
+          ),
+        ),
         Effect.flip(c["requirement.messages"]({ project: P, requirement: LOCKED })),
         Effect.flip(c["requirement.lock"]({ project: P, requirement: BARE })),
       ]),

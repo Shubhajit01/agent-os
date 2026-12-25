@@ -1,3 +1,4 @@
+import type { ChatTurnUpdate, RefinementTurn } from "@agent-os/domain"
 import { ApiError, DaemonServedRpcs, ForgeRepoNameTaken } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { Cause, type Duration, Effect, FileSystem, Layer, Option, Stream } from "effect"
@@ -19,7 +20,7 @@ export interface DaemonClientUnixSocketOptions {
   readonly initTimeout?: Duration.Input
   /** Limit for `agent.add`: the daemon waits up to 30 s for the adapter's handshake. Default 1 minute. */
   readonly agentAddTimeout?: Duration.Input
-  /** Limit for `requirement.chat` and `requirement.plan`: one agent turn, which reads the repo. Default 10 minutes. */
+  /** Limit for `requirement.chatTurn` and `requirement.plan`: one agent turn, which reads the repo. Default 10 minutes. */
   readonly chatTimeout?: Duration.Input
 }
 
@@ -90,6 +91,19 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
             ),
           )
         })
+
+      /** The turn in the last item of a chat turn's stream; the CLI shows no reply in parts. */
+      const finishedTurnOf = <E>(updates: Stream.Stream<ChatTurnUpdate, E>) =>
+        updates.pipe(
+          Stream.runFold(
+            (): RefinementTurn | undefined => undefined,
+            (turn, update) => (update._tag === "ChatTurnFinished" ? update.turn : turn),
+          ),
+          Effect.filterOrElse(
+            (turn): turn is RefinementTurn => turn !== undefined,
+            () => Effect.die(new Error("the chat turn ended without ChatTurnFinished")),
+          ),
+        )
 
       /** A call whose RPC has no `ForgeRepoNameTaken`: one can only mean a wrong daemon. */
       const callApiOnly = <A>(
@@ -198,7 +212,10 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         requirementGet: (project, requirement) =>
           callApiOnly((c) => c["requirement.get"]({ project, requirement })),
         requirementChat: (project, requirement, text) =>
-          callApiOnly((c) => c["requirement.chat"]({ project, requirement, text }), chatTimeout),
+          callApiOnly(
+            (c) => finishedTurnOf(c["requirement.chatTurn"]({ project, requirement, text })),
+            chatTimeout,
+          ),
         requirementMessages: (project, requirement) =>
           callApiOnly((c) => c["requirement.messages"]({ project, requirement })),
         requirementLock: (project, requirement) =>

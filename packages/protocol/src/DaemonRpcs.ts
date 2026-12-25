@@ -6,7 +6,6 @@ import { GuiSignInRpcs } from "./GuiSignInRpcs.ts"
 import { PlanningRpcs } from "./PlanningRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
 import { ProjectStateRpcs } from "./ProjectStateRpcs.ts"
-import { RequirementChatTurnRpcs } from "./RequirementChatTurnRpcs.ts"
 import { RequirementRefinementRpcs } from "./RequirementRefinementRpcs.ts"
 import { RequirementRpcs } from "./RequirementRpcs.ts"
 import { SchedulerRpcs } from "./SchedulerRpcs.ts"
@@ -49,7 +48,6 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   SchedulerRpcs,
   SettingsRpcs,
   ProjectStateRpcs,
-  RequirementChatTurnRpcs,
   DeviceRpcs,
   SetupRpcs,
   GuiSignInRpcs,

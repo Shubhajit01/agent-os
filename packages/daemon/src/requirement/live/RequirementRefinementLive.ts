@@ -1,4 +1,5 @@
 import {
+  type ChatTurnUpdate,
   NotStructured,
   type ProjectId,
   RefinementTurn,
@@ -6,14 +7,22 @@ import {
   type RequirementId,
   RequirementLocked,
   type RequirementMessage,
+  type RequirementMessageText,
 } from "@agent-os/domain"
-import { Effect, Layer } from "effect"
-import { AgentRuntime, Agents, agentJsonTurn, jsonSchemaOf } from "../../agent/index.ts"
+import { Effect, Layer, Stream } from "effect"
+import {
+  type AgentJsonTurnProgress,
+  AgentRuntime,
+  Agents,
+  agentJsonTurnProgress,
+  jsonSchemaOf,
+} from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ChangeManager } from "../../planning/index.ts"
 import { Projects } from "../../project/index.ts"
-import { ProjectStateStore } from "../../state/index.ts"
+import { type ChangeError, ProjectStateStore } from "../../state/index.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
+import { replyWrittenSoFar } from "./ReplyWrittenSoFar.ts"
 
 /** The JSON Schema of a turn's answer: the `outputSchema` of every refinement prompt. */
 export const REFINEMENT_OUTPUT_SCHEMA = jsonSchemaOf(RefinementTurn)
@@ -63,6 +72,22 @@ export const refinementPrompt = (
   ].join("\n")
 
 /**
+ * One step of a turn's progress as chat updates. The state is the reply shown last: an update
+ * goes out only when the reply grew.
+ */
+const replyGrowth = (
+  replyShown: string,
+  progress: AgentJsonTurnProgress<RefinementTurn>,
+): readonly [string, ReadonlyArray<ChatTurnUpdate>] => {
+  if (progress._tag === "AnswerDecoded") {
+    return [replyShown, [{ _tag: "ChatTurnFinished", turn: progress.answer }]]
+  }
+  const reply = replyWrittenSoFar(progress.text)
+  if (reply === undefined || reply === replyShown) return [replyShown, []]
+  return [reply, [{ _tag: "AgentWritingReply", textSoFar: reply }]]
+}
+
+/**
  * `RequirementRefinement` on the Core state and the default agent
  * (docs/requirements.md). One agent session per turn, `read-only`, in the project's
  * repo; it stops when the turn ends. Changes are made by this daemon for the local user.
@@ -81,6 +106,59 @@ export const RequirementRefinementLive = Layer.effect(
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
 
+    const saveUserMessage = (project: ProjectId, id: RequirementId, text: RequirementMessageText) =>
+      state.applyChange(
+        project,
+        { type: "requirement.message", payload: { requirement: id, role: "user", text } },
+        actor,
+      )
+
+    /** The prompt of the turn, with the user's new message, which is saved already. */
+    const promptWithChatSoFar = (project: ProjectId, id: RequirementId) =>
+      Effect.gen(function* () {
+        const requirement = yield* draft(project, id)
+        const replaced =
+          requirement.replaces === undefined
+            ? undefined
+            : yield* state.requirement(project, requirement.replaces)
+        return refinementPrompt(requirement, yield* state.messages(project, id), replaced)
+      })
+
+    /** The agent's reply and, when there is one, the structured form: one transaction. */
+    const saveAgentTurn = (project: ProjectId, id: RequirementId, turn: RefinementTurn) =>
+      state.transaction(
+        Effect.gen(function* () {
+          yield* state.applyChange(
+            project,
+            {
+              type: "requirement.message",
+              payload: { requirement: id, role: "agent", text: turn.reply },
+            },
+            actor,
+          )
+          if (turn.structured !== undefined) {
+            yield* state.applyChange(
+              project,
+              {
+                type: "requirement.shaped",
+                payload: { requirement: id, structured: turn.structured },
+              },
+              actor,
+            )
+          }
+        }),
+      )
+
+    /** Passes each update on; the last one, `ChatTurnFinished`, after its turn is saved. */
+    const saveTurnWhenFinished = (
+      project: ProjectId,
+      id: RequirementId,
+      update: ChatTurnUpdate,
+    ): Effect.Effect<ChatTurnUpdate, ChangeError> =>
+      update._tag === "ChatTurnFinished"
+        ? Effect.as(saveAgentTurn(project, id, update.turn), update)
+        : Effect.succeed(update)
+
     /** The requirement, if it is a draft. */
     const draft = (project: ProjectId, id: RequirementId) =>
       Effect.gen(function* () {
@@ -91,53 +169,28 @@ export const RequirementRefinementLive = Layer.effect(
 
     return RequirementRefinement.of({
       chat: (project, id, text) =>
-        Effect.gen(function* () {
-          const { path } = yield* projects.get(project)
-          yield* draft(project, id)
-          // Before the user's message is stored: no agent means no turn at all.
-          const agent = yield* agents.default
-          yield* state.applyChange(
-            project,
-            { type: "requirement.message", payload: { requirement: id, role: "user", text } },
-            actor,
-          )
-          const requirement = yield* draft(project, id)
-          const replaced =
-            requirement.replaces === undefined
-              ? undefined
-              : yield* state.requirement(project, requirement.replaces)
-          const turn = yield* agentJsonTurn({
-            launch: agent.launch,
-            cwd: path,
-            access: "read-only",
-            prompt: refinementPrompt(requirement, yield* state.messages(project, id), replaced),
-            schema: RefinementTurn,
-            what: "a refinement turn",
-          }).pipe(Effect.provideService(AgentRuntime, runtime))
-          yield* state.transaction(
-            Effect.gen(function* () {
-              yield* state.applyChange(
-                project,
-                {
-                  type: "requirement.message",
-                  payload: { requirement: id, role: "agent", text: turn.reply },
-                },
-                actor,
-              )
-              if (turn.structured !== undefined) {
-                yield* state.applyChange(
-                  project,
-                  {
-                    type: "requirement.shaped",
-                    payload: { requirement: id, structured: turn.structured },
-                  },
-                  actor,
-                )
-              }
-            }),
-          )
-          return turn
-        }),
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const { path } = yield* projects.get(project)
+            yield* draft(project, id)
+            // Before the user's message is stored: no agent means no turn at all.
+            const agent = yield* agents.default
+            yield* saveUserMessage(project, id, text)
+            const prompt = yield* promptWithChatSoFar(project, id)
+            return agentJsonTurnProgress({
+              launch: agent.launch,
+              cwd: path,
+              access: "read-only",
+              prompt,
+              schema: RefinementTurn,
+              what: "a refinement turn",
+            }).pipe(
+              Stream.provideService(AgentRuntime, runtime),
+              Stream.mapAccum(() => "", replyGrowth),
+              Stream.mapEffect((update) => saveTurnWhenFinished(project, id, update)),
+            )
+          }),
+        ),
 
       messages: (project, id) =>
         Effect.gen(function* () {

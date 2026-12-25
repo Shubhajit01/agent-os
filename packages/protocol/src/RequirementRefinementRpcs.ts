@@ -1,6 +1,6 @@
 import {
+  ChatTurnUpdate,
   ProjectId,
-  RefinementTurn,
   Requirement,
   RequirementId,
   RequirementMessage,
@@ -15,13 +15,16 @@ import { ApiError } from "./ApiError.ts"
 
 export const RequirementRefinementRpcs = RpcGroup.make(
   /**
-   * `agent-os req chat <id> "<text>"` (and the first turn of `req add`): one turn. The answer
-   * comes at the end of the turn; a stream of agent updates can come with the GUI.
+   * One chat turn of a draft: the GUI chat, `agent-os req chat <id> "<text>"` and the first turn
+   * of `req add`. The caller sees the reply as the agent writes it (`AgentWritingReply`); the
+   * stream ends with `ChatTurnFinished`. The CLI reads only that last item. The stored chat is
+   * the same: user messages and final replies only.
    */
-  Rpc.make("requirement.chat", {
+  Rpc.make("requirement.chatTurn", {
     payload: { project: ProjectId, requirement: RequirementId, text: RequirementMessageText },
-    success: RefinementTurn,
+    success: ChatTurnUpdate,
     error: ApiError,
+    stream: true,
   }),
   /** `agent-os req log <id>`: the chat so far, oldest first. */
   Rpc.make("requirement.messages", {

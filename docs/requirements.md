@@ -5,19 +5,19 @@ change is a new requirement. The daemon plans only locked requirements ([plannin
 
 ## What the user does
 
-| Command                                 | RPC                                      | What happens                                                                     |
-| --------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------- |
-| `agent-os req add "<idea>"`             | `requirement.add`, `requirement.chat`    | Creates a `draft`, sends the idea as the first message, prints the agent's reply |
-| `agent-os req add "<idea>" --no-chat`   | `requirement.add`                        | Creates a `draft` only (for scripts)                                             |
-| `agent-os req chat <id> "<text>"`       | `requirement.chat`                       | One turn. Prints the agent's reply. Resumes a draft at any time                  |
-| `agent-os req log <id>`                 | `requirement.messages`                   | The chat so far                                                                  |
-| `agent-os req lock <id>`                | `requirement.lock`                       | Locks the draft. Refused if no structured form is stored yet                     |
-| `agent-os req list`                     | `requirement.list`                       | Table: ID, status, version, text                                                 |
-| `agent-os req show <id>`                | `requirement.get`                        | Status, progress, structured form, open questions, tasks with PR links           |
-| `agent-os req change <id> "<change>"`   | `requirement.change`, `requirement.chat` | A new `draft` that replaces `<id>` when it is locked. First turn as `req add`    |
-| `agent-os req cancel <id>`              | `requirement.cancel`                     | Discards the unfinished tasks; status `cancelled`                                |
-| `agent-os discuss`                      | `discussion.list`                        | The open questions, with their requirement                                       |
-| `agent-os discuss answer <id> "<text>"` | `discussion.answer`                      | Resolves the question; the requirement leaves `blocked`                          |
+| Command                                 | RPC                                          | What happens                                                                     |
+| --------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `agent-os req add "<idea>"`             | `requirement.add`, `requirement.chatTurn`    | Creates a `draft`, sends the idea as the first message, prints the agent's reply |
+| `agent-os req add "<idea>" --no-chat`   | `requirement.add`                            | Creates a `draft` only (for scripts)                                             |
+| `agent-os req chat <id> "<text>"`       | `requirement.chatTurn`                       | One turn. Prints the agent's reply. Resumes a draft at any time                  |
+| `agent-os req log <id>`                 | `requirement.messages`                       | The chat so far                                                                  |
+| `agent-os req lock <id>`                | `requirement.lock`                           | Locks the draft. Refused if no structured form is stored yet                     |
+| `agent-os req list`                     | `requirement.list`                           | Table: ID, status, version, text                                                 |
+| `agent-os req show <id>`                | `requirement.get`                            | Status, progress, structured form, open questions, tasks with PR links           |
+| `agent-os req change <id> "<change>"`   | `requirement.change`, `requirement.chatTurn` | A new `draft` that replaces `<id>` when it is locked. First turn as `req add`    |
+| `agent-os req cancel <id>`              | `requirement.cancel`                         | Discards the unfinished tasks; status `cancelled`                                |
+| `agent-os discuss`                      | `discussion.list`                            | The open questions, with their requirement                                       |
+| `agent-os discuss answer <id> "<text>"` | `discussion.answer`                          | Resolves the question; the requirement leaves `blocked`                          |
 
 Each command runs in the repo. The CLI finds the project with `project.list`: the project whose path
 holds the working folder. None: "This folder is not in a project. Run: agent-os init". The local GUI
@@ -44,18 +44,20 @@ sequenceDiagram
   U->>CLI: req add "Add login with email"
   CLI->>D: requirement.add project, text
   D->>S: apply requirement.created (status draft)
-  CLI->>D: requirement.chat project, requirement, text
+  CLI->>D: requirement.chatTurn project, requirement, text
   D->>F: RequirementRefinement.chat
   F->>S: requirement: draft? else RequirementLocked
   F->>S: apply requirement.message role user
   F->>A: Agents.default, else AgentNotFound
   F->>R: open launch, cwd = repo, access read-only (scope of this turn)
   F->>R: prompt: instructions + all messages so far, outputSchema = RefinementTurn
+  R-->>F: Message chunks (the JSON answer as it is written)
+  F-->>CLI: AgentWritingReply textSoFar (the reply field so far)
   R-->>F: TurnEnded.result JSON
   F->>F: decode RefinementTurn { reply, structured? }, else AgentProtocolError
   F->>S: transaction: requirement.message role agent; requirement.shaped if structured
   F->>R: close the scope (agent stops)
-  D-->>CLI: RefinementTurn
+  D-->>CLI: ChatTurnFinished turn (the last item)
   CLI-->>U: the agent's reply (and "structured form stored")
   U->>CLI: req lock req_...
   CLI->>D: requirement.lock
@@ -67,7 +69,7 @@ sequenceDiagram
 ```mermaid
 flowchart TD
   A[req add idea] --> B{--no-chat?}
-  B -- no --> C[requirement.chat: first turn]
+  B -- no --> C[requirement.chatTurn: first turn]
   B -- yes --> L[draft, no messages]
   L --> C2[req chat id text]
   C --> D[draft: messages + latest structured form]
@@ -107,7 +109,7 @@ sequenceDiagram
   U->>D: req change req_old "Allow passwords too": requirement.change
   D->>CM: startChange: req_old locked, planned, failed or blocked? else RequirementCannotBeReplaced
   CM->>S: apply requirement.created {replaces: req_old} (draft)
-  U->>D: requirement.chat (each turn has req_old's text and structured form)
+  U->>D: requirement.chatTurn (each turn has req_old's text and structured form)
   U->>D: req lock req_new: requirement.lock
   D->>RR: lock
   RR->>S: transaction: requirement.locked req_new
