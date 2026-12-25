@@ -1,0 +1,31 @@
+import { Layer } from "effect"
+import { AgentHandlersLive } from "../../agent/index.ts"
+import { SchedulerHandlersLive, TaskAttemptHandlersLive } from "../../execution/index.ts"
+import { ForgeHandlersLive } from "../../forge/index.ts"
+import { GuiSignInHandlersLive } from "../../gui/index.ts"
+import { DaemonHandlersLive } from "../../lifecycle/index.ts"
+import { PlanningHandlersLive } from "../../planning/index.ts"
+import { ProjectHandlersLive } from "../../project/index.ts"
+import {
+  RequirementHandlersLive,
+  RequirementRefinementHandlersLive,
+} from "../../requirement/index.ts"
+import { SettingsHandlersLive } from "../../settings/index.ts"
+
+/**
+ * The handlers of every served RPC. Each transport serves them; a transport that serves fewer
+ * RPCs (the GUI WebSocket) still gets them all, and its RPC group picks the ones it answers.
+ */
+export const DaemonHandlersForEveryTransport = Layer.mergeAll(
+  DaemonHandlersLive,
+  ForgeHandlersLive,
+  ProjectHandlersLive,
+  AgentHandlersLive,
+  RequirementHandlersLive,
+  RequirementRefinementHandlersLive,
+  PlanningHandlersLive,
+  SchedulerHandlersLive,
+  SettingsHandlersLive,
+  TaskAttemptHandlersLive,
+  GuiSignInHandlersLive,
+)

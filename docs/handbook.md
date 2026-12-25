@@ -122,6 +122,10 @@ writes nowhere else on your computer. If the folder has other files and no marke
    **project run machine** for the project (see step 9).
 6. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
 7. It listens for RPC calls on `~/.agent-os/daemon.sock`.
+8. It listens for the local GUI on `http://127.0.0.1:<free port>`: a WebSocket at `/rpc` with the
+   same handlers, less the forge token and the shutdown. A tab gets in only with a one-time
+   sign-in code (`gui.createSignInLink`), which it swaps for a session token (see
+   [gui.md](gui.md)). There is no GUI page yet.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
 `daemon restart` is stop, then start.
@@ -134,7 +138,7 @@ So after an upgrade you run your next command as usual. There is no `agent-os up
 `cd apps/cli && bun run build`). The check works only when `VERSION` changes, so a release bumps it.
 
 **Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `Root.ts`, `DaemonProcess`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
-(this file joins all Layers together).
+(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn` (`gui/`).
 
 ### Step 4. Connect a forge
 
@@ -414,4 +418,5 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | Requirement        | `Requirements.ts`, `Discuss.ts`          | `RequirementRpcs`, `RequirementRefinementRpcs` | `requirement/`                          |
 | Plan, change       | `Requirements.ts`, `Tasks.ts`            | `PlanningRpcs`                                 | `planning/`                             |
 | Run, review, merge | `Scheduler.ts`, `Logs.ts`, `Settings.ts` | `SchedulerRpcs`, `TaskRpcs`, `SettingsRpcs`    | `execution/`, `settings/`               |
+| GUI sign-in        | none yet                                 | `GuiSignInRpcs`                                | `gui/`, `rpc/`                          |
 | All state writes   |                                          |                                                | `state/` (`ProjectStateStore`)          |

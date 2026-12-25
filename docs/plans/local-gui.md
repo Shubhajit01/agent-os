@@ -114,9 +114,9 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
 
 1. Docs: this plan.
 2. Interfaces: `DaemonGuiRpcs`, the new RPC schemas, the `daemon.watch` event schema. No live code.
-3. `DaemonServerWebSocket`, the one-time code, session tokens and static files, served next to the Unix
-   socket. Handbook: the new way to connect.
-4. `apps/gui` skeleton: Solid 2, Vite, the ui-sdk skill and docs in the repo, the WebSocket client,
+3. `DaemonServerWebSocket`, the one-time code and session tokens, served next to the Unix socket.
+   Handbook: the new way to connect. Static files move to PR 4, which has the files.
+4. `apps/gui` skeleton and the static files that the daemon serves: Solid 2, Vite, the ui-sdk skill and docs in the repo, the WebSocket client,
    the app shell (sidebar), the connection state. A Playwright smoke test against a test daemon.
 5. Live Layers for the new RPCs (watch, history, listFolders, chatTurn, setup mode). Drop `requirement.chat`:
    `requirement.chatTurn` replaces it.

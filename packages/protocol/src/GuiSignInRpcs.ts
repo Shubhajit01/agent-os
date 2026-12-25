@@ -3,7 +3,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
 // Signing in to the local GUI (docs/plans/local-gui.md, D3). Handlers: the `gui` feature. Only the
-// Unix socket serves it: the GUI itself never gets it (`rpcsTheGuiNeverGets`). Not served yet.
+// Unix socket serves it: the GUI itself never gets it (`rpcsTheGuiNeverGets`).
 
 export const GuiSignInRpcs = RpcGroup.make(
   /**

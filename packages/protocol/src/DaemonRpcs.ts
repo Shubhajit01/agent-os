@@ -21,7 +21,7 @@ import { TaskRpcs } from "./TaskRpcs.ts"
  *
  * The groups the daemon serves today: slice 1 core, slice 2 forge, slice 3 project, slice 4
  * agents, slice 5 requirements and discussions, slice 5b requirement refinement, slice 6a planning,
- * slice 6b scheduler, settings and task attempts. Other groups join as
+ * slice 6b scheduler, settings and task attempts, and the GUI sign-in link. Other groups join as
  * their modules get Layers. Server and client both use this group.
  */
 export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
@@ -34,6 +34,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   TaskRpcs,
   SchedulerRpcs,
   SettingsRpcs,
+  GuiSignInRpcs,
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
@@ -66,3 +67,6 @@ export const rpcsTheGuiNeverGets = [
 ] as const
 
 export class DaemonGuiRpcs extends DaemonRpcs.omit(...rpcsTheGuiNeverGets) {}
+
+/** What the WebSocket serves to the GUI today: the served RPCs less `rpcsTheGuiNeverGets`. */
+export class DaemonGuiServedRpcs extends DaemonServedRpcs.omit(...rpcsTheGuiNeverGets) {}
