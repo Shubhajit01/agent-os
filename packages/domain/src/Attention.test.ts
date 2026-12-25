@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   attentionLevelOfChange,
   type Change,
+  changeBlocksWork,
   DiscussionId,
   RequirementId,
   TaskId,
@@ -40,6 +41,18 @@ describe("attentionLevelOfChange", () => {
   test("a started attempt is routine", () => {
     expect(attentionLevelOfChange({ type: "task.started", payload: { task, attempt: 1 } })).toBe(
       "routine",
+    )
+  })
+
+  test("changeBlocksWork is true only for the changes that block work", () => {
+    expect(
+      changeBlocksWork({
+        type: "requirement.plan.approval.asked",
+        payload: { requirement: RequirementId.make("req_01JZ0000000000000000000000") },
+      }),
+    ).toBe(true)
+    expect(changeBlocksWork({ type: "task.failed", payload: { task, note: "tests fail" } })).toBe(
+      false,
     )
   })
 })

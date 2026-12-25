@@ -217,6 +217,20 @@ presets not added (`agent.add`, the same `presetsNotAdded` as Settings). A faile
 daemon's message. "Do the rest later" goes to Home. Desktop alerts, the fifth step of the drawing,
 come in PR 10c.
 
+## Desktop alerts
+
+The daemon shows an OS notification for each event that blocks work (D10): a question from an
+agent (`discussion.opened`), a plan that waits for approval (`requirement.plan.approval.asked`),
+and a new tool call that waits for an answer (`PermissionRequestsChanged`; each waiting request
+shows once). Nothing else gets an alert. `DesktopAlerts` (`alerts/`) reads the setting
+`alerts.desktop` at each event: `notChosen` (the default) and `off` show nothing, `on` shows. So no
+alert shows before the user says yes (in Setup or Settings, PR 10c part 2, or with
+`agent-os settings set alerts.desktop on`). The texts come from `desktopAlertOfChange` and
+`desktopAlertOfPermissionRequest` (domain): the project name in the title, the question or the
+tool call in the body (at most 200 characters). `DesktopNotifierSystemCommand` runs `osascript`
+on macOS and `notify-send` on Linux, with each text as an argument of its own. An alert that
+cannot show is logged as a warning; the daemon goes on.
+
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`

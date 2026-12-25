@@ -13,7 +13,7 @@ export type AttentionLevel = typeof AttentionLevel.Type
  * The attention level of each change type. A `Record`, so a new change type must pick its level.
  * A `task.done` is good news also with `no-change`: the task ended well with nothing to merge.
  */
-const attentionLevelByChangeType: Record<Change["type"], AttentionLevel> = {
+const attentionLevelByChangeType = {
   "discussion.opened": "blocksWork",
   "requirement.plan.approval.asked": "blocksWork",
   "requirement.shaped": "decisionSoon",
@@ -38,7 +38,21 @@ const attentionLevelByChangeType: Record<Change["type"], AttentionLevel> = {
   "task.rework.needed": "routine",
   "task.discarded": "routine",
   "pr.closed": "routine",
-}
+} as const satisfies Record<Change["type"], AttentionLevel>
+
+/** The change types that block work. Each one must have a desktop alert (`desktopAlertOfChange`). */
+export type ChangeTypeThatBlocksWork = {
+  [Type in Change["type"]]: (typeof attentionLevelByChangeType)[Type] extends "blocksWork"
+    ? Type
+    : never
+}[Change["type"]]
+
+/** A change of a type that blocks work. */
+export type ChangeThatBlocksWork = Extract<Change, { readonly type: ChangeTypeThatBlocksWork }>
+
+/** True when the change blocks work. */
+export const changeBlocksWork = (change: Change): change is ChangeThatBlocksWork =>
+  attentionLevelByChangeType[change.type] === "blocksWork"
 
 /** The attention level of one applied change. */
 export const attentionLevelOfChange = (change: Change): AttentionLevel =>
