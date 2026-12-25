@@ -110,6 +110,45 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
   `AgentRuntimeAcp` answers every request from the access mode, so this is a new flow. It gets its
   own interfaces PR, and the handbook changes with it.
 
+## Setup mode (PR 5d)
+
+PR 5d comes in two parts: the interfaces (`GuiSetup`, `SetupDaemonFolder`, `SetupStatus`,
+`SetupDaemonServedRpcs`, consent `via: "gui"`), then the Layers, the run loop and docs/overview.md.
+
+```mermaid
+sequenceDiagram
+  participant O as agent-os open (PR 10)
+  participant D as daemon process
+  participant T as GUI tab
+  O->>D: daemon run --setup (no home folder)
+  D->>D: SetupDaemonFolder.prepare (temp, 0700): socket and pid lock there
+  O->>D: gui.createSignInLink over the setup socket
+  O->>T: opens the link
+  T->>D: setup.status: WaitingForConsent
+  T->>D: setup.accept (the user clicked "Set up")
+  D->>D: DeviceGuard.setup via gui; setup daemon stops
+  D->>D: full daemon starts on the home folder
+  T->>D: reconnects with its session token: full API
+```
+
+- **Run loop** (`runDaemon`): `DeviceGuard.state` is `ready`: the full daemon, as today. Not
+  ready and no `--setup`: `HomeNotSetUp`, as today. Not ready and `--setup`: the setup daemon runs
+  until `setup.accept` or a stop. After it, the state is read again: `ready` starts the full daemon
+  in the same process; anything else ends the process.
+- **Setup daemon**: `Lifecycle` and the Unix socket use `HomeAt(SetupDaemonFolder.path)`, so a
+  second setup daemon finds the pid lock and stops. `GuiSetup` uses `DeviceGuard` on the real
+  `Home`. It serves `SetupDaemonServedRpcs` on the socket and `SetupDaemonGuiServedRpcs` on the
+  WebSocket. No state database, no forge, no agent: nothing is written in the home folder before
+  the yes.
+- **Same tab after the yes**: the GUI HTTP server and `GuiSignIn` are built once for the process,
+  outside both modes. So the port and the tab's session token stay, and the tab only reconnects.
+  If the Bun server cannot take the full daemon's routes on the same server, the setup daemon
+  makes a sign-in code for the full daemon and `setup.accept` gives the page its new address.
+- **A folder that is not ours**: `FolderNotOurs`. The GUI never adopts a folder; the page tells
+  the user to run `agent-os setup`.
+- **docs/overview.md** rule 2 changes in the Layers PR: a click on "Set up" in a signed-in GUI
+  page is the same yes as the prompt. The handbook gets the flow with `agent-os open` in PR 10.
+
 ## Order of PRs (each through ship-pull-request)
 
 1. Docs: this plan.

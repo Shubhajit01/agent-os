@@ -25,7 +25,8 @@ export type GuardState = typeof GuardState.Type
 
 /** How the user gave consent. Stored in the marker for audit. */
 export const Consent = Schema.Struct({
-  via: Schema.Literals(["prompt", "flag"]),
+  /** `gui`: a click on "Set up" in a GUI page that signed in with a one-time code (D7). */
+  via: Schema.Literals(["prompt", "flag", "gui"]),
   at: Schema.DateTimeUtcFromString,
   /** Also take over a folder that exists without our marker. */
   adoptExisting: Schema.Boolean,
