@@ -1,4 +1,10 @@
-import type { AgentName, MergeMode, ProjectAppearance, ProjectId } from "@agent-os/domain"
+import type {
+  AgentName,
+  DesktopAlertsChoice,
+  MergeMode,
+  ProjectAppearance,
+  ProjectId,
+} from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
@@ -16,6 +22,7 @@ export interface SettingsChange {
   readonly savedChangeCount: Accessor<number>
   readonly setAgentsAtOnce: (count: number) => void
   readonly setMergeMode: (mode: MergeMode) => void
+  readonly setDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
   readonly addPresetAgent: (name: AgentName) => void
   readonly removeAgent: (name: AgentName) => void
   readonly disconnectForge: () => void
@@ -49,6 +56,8 @@ export function createSettingsChange(): SettingsChange {
     setAgentsAtOnce: (count) =>
       save(daemon["settings.set"]({ key: "execution.parallel", value: String(count) })),
     setMergeMode: (mode) => save(daemon["settings.set"]({ key: "review.merge", value: mode })),
+    setDesktopAlerts: (choice) =>
+      save(daemon["settings.set"]({ key: "alerts.desktop", value: choice })),
     addPresetAgent: (name) => save(daemon["agent.add"]({ name })),
     removeAgent: (name) => save(daemon["agent.remove"]({ name })),
     disconnectForge: () => save(daemon["forge.disconnect"]()),

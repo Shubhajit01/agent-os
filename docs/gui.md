@@ -145,10 +145,11 @@ after each of its own changes, since most of them send no event. It shows this c
 name, daemon version and start, home folder), the agents with Remove and "Add claude" / "Add codex"
 for the presets not added (`agent.add`, `agent.remove`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
-(`settings.set review.merge`), and the projects with Forget (`project.forget`). Remove, Disconnect
+(`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
+`off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
 under the project's row; "Save look" calls `project.setAppearance`. Not built yet: restarting the
-daemon (the GUI never gets `daemon.shutdown`), a spend limit and desktop alerts.
+daemon (the GUI never gets `daemon.shutdown`), and a spend limit.
 
 ## Requirement panel
 
@@ -208,14 +209,15 @@ daemon's client closes and the tab goes to `/setup`.
 ## Setup page
 
 `/setup` loads `daemon.status`, `daemon.doctor`, `forge.status` (none when no forge is connected)
-and `agent.list`, again after each `daemon.watch` event and after each of its own steps. The steps
-are Home folder (always done here), Tools (every required tool found), Forge and Coding agent.
+`agent.list` and `settings.get`, again after each `daemon.watch` event and after each of its own steps. The steps
+are Home folder (always done here), Tools (every required tool found), Forge, Coding agent and Desktop
+alerts (`alerts.desktop` is not `notChosen`).
 `setupStepStates` marks the first step with no result as the one to do now; only that step shows
 its form. Forge: "Managed Gitea" or "My own Gitea" (address and token, the token kept in memory
 and sent as `Redacted`), then `forge.setup`. Coding agent: "Add claude" / "Add codex" for the
 presets not added (`agent.add`, the same `presetsNotAdded` as Settings). A failed step shows the
-daemon's message. "Do the rest later" goes to Home. Desktop alerts, the fifth step of the drawing,
-come in PR 10c.
+daemon's message. "Do the rest later" goes to Home. Desktop alerts: "Turn on" or "No alerts" (`settings.set alerts.desktop`
+`on` or `off`); see "Desktop alerts" above.
 
 ## Desktop alerts
 
@@ -224,7 +226,7 @@ agent (`discussion.opened`), a plan that waits for approval (`requirement.plan.a
 and a new tool call that waits for an answer (`PermissionRequestsChanged`; each waiting request
 shows once). Nothing else gets an alert. `DesktopAlerts` (`alerts/`) reads the setting
 `alerts.desktop` at each event: `notChosen` (the default) and `off` show nothing, `on` shows. So no
-alert shows before the user says yes (in Setup or Settings, PR 10c part 2, or with
+alert shows before the user says yes (in Setup step 5, with the Settings switch, or with
 `agent-os settings set alerts.desktop on`). The texts come from `desktopAlertOfChange` and
 `desktopAlertOfPermissionRequest` (domain): the project name in the title, the question or the
 tool call in the body (at most 200 characters). `DesktopNotifierSystemCommand` runs `osascript`

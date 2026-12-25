@@ -7,6 +7,8 @@ export interface SetupStepResults {
   readonly tools: boolean
   readonly forge: boolean
   readonly codingAgent: boolean
+  /** The user chose on or off: `alerts.desktop` is not `notChosen`. */
+  readonly desktopAlerts: boolean
 }
 
 export const SETUP_STEP_ORDER: ReadonlyArray<keyof SetupStepResults> = [
@@ -14,6 +16,7 @@ export const SETUP_STEP_ORDER: ReadonlyArray<keyof SetupStepResults> = [
   "tools",
   "forge",
   "codingAgent",
+  "desktopAlerts",
 ]
 
 /** Each step's state: the first step with no result is the one to do now; later ones wait. */

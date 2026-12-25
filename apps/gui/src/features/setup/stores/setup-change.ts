@@ -1,4 +1,4 @@
-import type { AgentName } from "@agent-os/domain"
+import type { AgentName, DesktopAlertsChoice } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import { Cause, Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
@@ -13,10 +13,11 @@ export type SetupChangeState =
 
 export interface SetupChange {
   readonly changeState: Accessor<SetupChangeState>
-  /** Counts the saved steps: `forge.setup` and `agent.add` send no `daemon.watch` event. */
+  /** Counts the saved steps: `forge.setup`, `agent.add` and `settings.set` send no `daemon.watch` event. */
   readonly savedChangeCount: Accessor<number>
   readonly connectForge: (target: ForgeTarget) => void
   readonly addPresetAgent: (name: AgentName) => void
+  readonly chooseDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
 }
 
 /** The steps the Setup page saves, one at a time. */
@@ -45,5 +46,7 @@ export function createSetupChange(): SetupChange {
     savedChangeCount,
     connectForge: (target) => save(daemon["forge.setup"]({ provider: "gitea", target })),
     addPresetAgent: (name) => save(daemon["agent.add"]({ name })),
+    chooseDesktopAlerts: (choice) =>
+      save(daemon["settings.set"]({ key: "alerts.desktop", value: choice })),
   }
 }
