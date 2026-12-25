@@ -21,7 +21,6 @@ export interface SettingsChange {
   readonly forgetProject: (project: ProjectId) => void
 }
 
-/** Every change the Settings page makes, one at a time. */
 const daemonMessageOf = (error: unknown): string =>
   typeof error === "object" &&
   error !== null &&
@@ -30,6 +29,7 @@ const daemonMessageOf = (error: unknown): string =>
     ? error.message
     : String(error)
 
+/** Every change the Settings page makes, one at a time. */
 export function createSettingsChange(): SettingsChange {
   const daemon = useDaemonClient()
   const [changeState, setChangeState] = createSignal<SettingsChangeState>({

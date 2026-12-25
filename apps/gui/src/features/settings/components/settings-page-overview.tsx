@@ -47,11 +47,13 @@ function ConfirmedDangerButton(props: {
   label: string
   askAgain: string
   onConfirmed: () => void
+  change: SettingsChange
 }) {
   return (
     <button
       type="button"
-      class={DANGER_BUTTON}
+      class={`${DANGER_BUTTON} disabled:opacity-40`}
+      disabled={props.change.changeState()._tag === "Saving"}
       onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
     >
       {props.confirmation.waitingForSecondPress() === props.confirmationKey
@@ -105,6 +107,7 @@ function CodingAgents(props: {
             <SettingRow name={agent.name} detail={agentDetail(agent)}>
               <ConfirmedDangerButton
                 confirmation={props.confirmation}
+                change={props.change}
                 confirmationKey={`agent:${agent.name}`}
                 label="Remove"
                 askAgain="Remove it?"
@@ -171,6 +174,7 @@ function Forge(props: {
             </a>
             <ConfirmedDangerButton
               confirmation={props.confirmation}
+              change={props.change}
               confirmationKey="forge"
               label="Disconnect"
               askAgain="Disconnect it?"
@@ -270,6 +274,7 @@ function Projects(props: {
             <span class="grow" />
             <ConfirmedDangerButton
               confirmation={props.confirmation}
+              change={props.change}
               confirmationKey={`project:${project.id}`}
               label="Forget"
               askAgain="Forget it?"
@@ -282,10 +287,10 @@ function Projects(props: {
   )
 }
 
-/** The Settings page: this computer, its agents, its forge, how tasks run, and the projects. */
 const reasonOfFailedSave = (state: SettingsChangeState) =>
   state._tag === "SaveFailed" ? state.reason : undefined
 
+/** The Settings page: this computer, its agents, its forge, how tasks run, and the projects. */
 export function SettingsPageOverview() {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
