@@ -1,10 +1,28 @@
+import type { ProjectId, RequirementId } from "@agent-os/domain"
+import { useNavigate } from "@solidjs/router"
 import { HomeOverview } from "@/features/requirements/components/home-overview.tsx"
+import { NewRequirementComposerBox } from "@/features/requirements/components/new-requirement-composer-box.tsx"
 
-/** Home: what needs the user, and how each requirement goes. */
+/** The history state that opens a new requirement's panel with the first chat message. */
+export interface NewRequirementOpening {
+  readonly firstMessage: string
+}
+
+/** Home: what needs the user, how each requirement goes, and the box for a new requirement. */
 export function HomePage() {
+  const navigate = useNavigate()
+  const openNewRequirement = (
+    project: ProjectId,
+    requirement: RequirementId,
+    firstMessage: string,
+  ) =>
+    navigate(`/requirements/${project}/${requirement}`, {
+      state: { firstMessage } satisfies NewRequirementOpening,
+    })
   return (
     <main class="mx-auto flex w-full max-w-215 grow flex-col gap-14 px-8 pt-20 pb-8">
       <HomeOverview />
+      <NewRequirementComposerBox openNewRequirement={openNewRequirement} />
     </main>
   )
 }

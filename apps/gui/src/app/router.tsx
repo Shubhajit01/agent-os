@@ -1,6 +1,7 @@
 import { createRouter } from "@solidjs/router"
 import { ComingSoonPage } from "./routes/coming-soon-page.tsx"
 import { HomePage } from "./routes/home-page.tsx"
+import { RequirementPanelPage } from "./routes/requirement-panel-page.tsx"
 
 const comingSoon = (title: string) => () => <ComingSoonPage title={title} />
 
@@ -9,7 +10,7 @@ export const Router = createRouter({
   routes: [
     { path: "/", component: HomePage },
     { path: "/requirements", component: comingSoon("Requirements") },
-    { path: "/requirements/:project/:requirement", component: comingSoon("Requirement") },
+    { path: "/requirements/:project/:requirement", component: RequirementPanelPage },
     { path: "/tasks", component: comingSoon("Tasks") },
     { path: "/permissions", component: comingSoon("Permissions") },
     { path: "/activity", component: comingSoon("Activity") },

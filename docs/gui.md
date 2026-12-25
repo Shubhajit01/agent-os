@@ -72,7 +72,22 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
 - the greeting and one line: how many requirements wait for the user, and how many are on track;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
 - the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
-  (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel.
+  (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel;
+- a box at the bottom for a new requirement: the text, the project (first one by default) and the
+  default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
+  the text as its first chat message.
+
+## Requirement panel
+
+`/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,
+`requirement.messages`, `project.list` and `agent.list`, and loads again after each `daemon.watch`
+event. On the left is the chat: the saved messages, then the turn in progress from
+`requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
+a draft with a default agent has a reply box. On the right is the structured form, the "Ready to
+lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
+`requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
+checks only inform. A locked requirement with no plan (planning failed or never ran) gets "Plan",
+which calls `requirement.plan` alone.
 
 ## Add a project
 
