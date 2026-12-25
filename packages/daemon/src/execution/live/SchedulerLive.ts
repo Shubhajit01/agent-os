@@ -128,11 +128,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             Effect.sync(() => attemptsInFlight.forget(task)),
             publishStatus(project),
           ),
-        pauseProject: (reason) =>
-          Effect.andThen(
-            sendWhileActive(project, { type: "DeviceProblem", reason }),
-            publishStatus(project),
-          ),
+        pauseProject: (reason) => sendWhileActive(project, { type: "DeviceProblem", reason }),
         wakeProject: sendWhileActive(project, { type: "Wake" }),
       })
 
@@ -234,6 +230,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             })
             const projectRun = { actor, attempts }
             projectRuns.set(project, projectRun)
+            publishStatusWhenMachineStateChanges(project, actor)
             actor.start()
             return projectRun
           }),
@@ -259,11 +256,30 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           } satisfies SchedulerStatus
         })
 
-      /** The project's status now, which a watching GUI also gets (`SchedulerStatusChanged`). */
+      /** Tells a watching GUI the project's status now (`SchedulerStatusChanged`). */
       const publishStatus = (project: ProjectId) =>
-        Effect.tap(status(project), (current) =>
+        Effect.flatMap(status(project), (current) =>
           daemonEvents.publish({ _tag: "SchedulerStatusChanged", project, status: current }),
         )
+
+      /**
+       * The machine pauses, resumes and records each round's review result, by a command or on its
+       * own (a lost forge access). Each time that part of its state changes, a watching GUI gets
+       * the status. The attempts in flight are published where they start and end.
+       */
+      const publishStatusWhenMachineStateChanges = (project: ProjectId, actor: ProjectRunActor) => {
+        let lastPublishedMachineState = ""
+        actor.subscribe((snapshot) => {
+          const machineState = JSON.stringify({
+            paused: snapshot.matches("Paused"),
+            reason: snapshot.context.pauseReason,
+            review: reviewStatusOf(actor),
+          })
+          if (machineState === lastPublishedMachineState) return
+          lastPublishedMachineState = machineState
+          runInBackground(publishStatus(project))
+        })
+      }
 
       // Added last, so it runs first at a daemon stop: no new round starts, then each attempt
       // stops and releases its task while the store is still open.
@@ -305,9 +321,8 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       return Scheduler.of({
         wake: (project) => Effect.asVoid(send(project, { type: "Wake" })),
         pause: (project, reason) =>
-          Effect.andThen(send(project, { type: "Pause", reason }), publishStatus(project)),
-        resume: (project) =>
-          Effect.andThen(send(project, { type: "Resume" }), publishStatus(project)),
+          Effect.andThen(send(project, { type: "Pause", reason }), status(project)),
+        resume: (project) => Effect.andThen(send(project, { type: "Resume" }), status(project)),
         status,
         claimAndStartReadyTasks,
       })

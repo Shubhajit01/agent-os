@@ -49,8 +49,9 @@ constant time.
 
 ## Live updates
 
-`daemon.watch` streams every `DaemonEvent` from the moment the tab calls it. There is no replay:
-the tab loads the state with the list RPCs first, then applies the events.
+`daemon.watch` streams every `DaemonEvent` from the moment the tab calls it. There is no replay,
+so the tab calls it first and keeps the events, then loads the state with the list RPCs, then
+applies the kept events. No change falls between the two.
 
 - `ProjectChangeApplied`: one change of one project, with its `history` entry. The store sends it
   after the commit. The tab gets its attention level from `attentionLevelOfChange`.

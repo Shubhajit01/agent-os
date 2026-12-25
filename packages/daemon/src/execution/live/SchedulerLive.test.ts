@@ -204,6 +204,22 @@ const run = <A, E>(
     }),
   )
 
+/**
+ * Starts a watcher of `daemonEvents` that keeps each `SchedulerStatusChanged`, and returns once it
+ * listens (a few yields let its fiber subscribe).
+ */
+const watchSchedulerStatuses = (daemonEvents: DaemonEvents["Service"]) =>
+  Effect.gen(function* () {
+    const seen: Array<SchedulerStatus> = []
+    yield* Stream.runForEach(daemonEvents.subscribe, (event) =>
+      Effect.sync(() => {
+        if (event._tag === "SchedulerStatusChanged") seen.push(event.status)
+      }),
+    ).pipe(Effect.forkChild)
+    for (let i = 0; i < 10; i++) yield* Effect.yieldNow
+    return seen
+  })
+
 const statusOf = (store: ProjectStateStore["Service"], n: number) =>
   Effect.map(store.task(P, T(n)), (t) => ({ status: t.status, note: t.note, attempts: t.attempts }))
 
@@ -342,22 +358,35 @@ describe("SchedulerLive", () => {
   test("a watching GUI gets each status: attempts starting, pause, resume", async () => {
     const statuses = await run(({ scheduler, daemonEvents }) =>
       Effect.gen(function* () {
-        const seen: Array<SchedulerStatus> = []
-        yield* Stream.runForEach(daemonEvents.subscribe, (event) =>
-          Effect.sync(() => {
-            if (event._tag === "SchedulerStatusChanged") seen.push(event.status)
-          }),
-        ).pipe(Effect.forkChild)
-        for (let i = 0; i < 10; i++) yield* Effect.yieldNow
+        const seen = yield* watchSchedulerStatuses(daemonEvents)
         yield* scheduler.claimAndStartReadyTasks(P)
         yield* scheduler.pause(P, "the user")
         yield* scheduler.resume(P)
+        yield* Effect.sleep("20 millis")
         return seen
       }),
     )
     expect(statuses.some((status) => status.inFlight.length > 0)).toBe(true)
     expect(statuses).toContainEqual(expect.objectContaining({ paused: true, reason: "the user" }))
     expect(statuses.at(-1)).toMatchObject({ paused: false })
+  })
+
+  test("a watching GUI sees the pause the machine makes on its own (lost forge access)", async () => {
+    const statuses = await run(
+      ({ scheduler, daemonEvents }) =>
+        Effect.gen(function* () {
+          const seen = yield* watchSchedulerStatuses(daemonEvents)
+          yield* scheduler.wake(P)
+          yield* Effect.sleep("50 millis")
+          return seen
+        }),
+      {
+        tasks: 1,
+        claimsOnItsOwn: true,
+        syncPullRequests: () => Effect.fail(new ForgeNotConnected()),
+      },
+    )
+    expect(statuses.at(-1)).toMatchObject({ paused: true, review: { _tag: "Paused" } })
   })
 
   test("on its own: a wake starts ready tasks; an ended attempt starts the next", async () => {

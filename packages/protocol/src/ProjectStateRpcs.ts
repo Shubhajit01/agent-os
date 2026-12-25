@@ -9,7 +9,8 @@ import { ApiError } from "./ApiError.ts"
 export const ProjectStateRpcs = RpcGroup.make(
   /**
    * Every event of every project, from now on, until the caller closes the stream. No replay: on
-   * connect the GUI loads the state with the list RPCs, then applies the events. Named `daemon.`
+   * connect the GUI calls it first and keeps the events, loads the state with the list RPCs, then
+   * applies the kept events. Named `daemon.`
    * because it carries all projects and the scheduler.
    */
   Rpc.make("daemon.watch", { success: DaemonEvent, error: ApiError, stream: true }),
