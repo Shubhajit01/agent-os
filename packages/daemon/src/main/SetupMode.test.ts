@@ -118,7 +118,9 @@ describe("setup mode", () => {
       ),
     )
     const accepted = await Effect.runPromise(
-      callOverWebSocket(signInLink, token, (client) => client["setup.accept"]()),
+      callOverWebSocket(signInLink, token, (client) =>
+        client["setup.accept"]({ adoptExisting: false }),
+      ),
     )
     await waitUntilAnswers(fullDaemonSocket())
     const fullDaemonStatus = await Effect.runPromise(
