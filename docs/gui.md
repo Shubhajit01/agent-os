@@ -72,6 +72,14 @@ lost.
 - `project.setAppearance` saves the icon and color the user picked (`ProjectAppearance`) in the
   project record. `project.list` gives them back; a project with none shows the default icon.
 
+## Requirement chat
+
+`requirement.chatTurn` is one chat turn as a stream. Each `AgentWritingReply` holds the whole reply
+so far (not only the new part), so a tab can draw the last one and drop the rest. The agent answers
+in JSON; the daemon sends only its `reply` field as it grows. The stream ends with
+`ChatTurnFinished`, after the reply and the structured form are saved. That item is the true reply.
+The CLI uses the same RPC and reads only the last item.
+
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`

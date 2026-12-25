@@ -18,7 +18,7 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, Layer, Ref, Stream } from "effect"
+import { DateTime, Effect, Layer, Option, Ref, Stream } from "effect"
 import { AgentNotFound, AgentRuntime, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
@@ -92,9 +92,10 @@ const fakeRuntime = (script: Ref.Ref<ReadonlyArray<Turn>>, seen: Seen) =>
                   stopReason: turn?.stopReason ?? "end_turn",
                   ...(turn?.result === undefined ? {} : { result: turn.result }),
                 }
+                const chunks = (turn?.result ?? "partial").match(/[\s\S]{1,7}/g) ?? []
                 return Stream.make<ReadonlyArray<AgentUpdate>>(
                   { _tag: "Thought", text: "thinking" },
-                  { _tag: "Message", text: "partial" },
+                  ...chunks.map((text): AgentUpdate => ({ _tag: "Message", text })),
                   end,
                 )
               }),
@@ -155,6 +156,23 @@ const run = <A, E>(
   }).pipe(Effect.runPromise)
 }
 
+/** One chat turn to its end: the turn in `ChatTurnFinished`. */
+const finishedTurn = (
+  f: RequirementRefinement["Service"],
+  project: ProjectId,
+  id: RequirementId,
+  text: RequirementMessageText,
+) =>
+  f.chat(project, id, text).pipe(
+    Stream.runLast,
+    Effect.map((last) =>
+      Option.match(last, {
+        onSome: (update) => (update._tag === "ChatTurnFinished" ? update.turn : undefined),
+        onNone: () => undefined,
+      }),
+    ),
+  )
+
 /** A new draft requirement "Add login". */
 const draft = Effect.gen(function* () {
   const r = yield* Requirements
@@ -171,7 +189,7 @@ const plannedRequirement = (f: RequirementRefinement["Service"]) =>
   Effect.gen(function* () {
     const state = yield* ProjectStateStore
     const id = yield* draft
-    yield* f.chat(P, id, msg("Magic link"))
+    yield* finishedTurn(f, P, id, msg("Magic link"))
     yield* f.lock(P, id)
     yield* state.applyChange(
       P,
@@ -205,10 +223,10 @@ describe("RequirementRefinementLive", () => {
       Effect.gen(function* () {
         const f = yield* RequirementRefinement
         const id = yield* draft
-        const first = yield* f.chat(P, id, msg("Add login with email"))
+        const first = yield* finishedTurn(f, P, id, msg("Add login with email"))
         const state = yield* ProjectStateStore
         const afterFirst = yield* state.requirement(P, id)
-        const second = yield* f.chat(P, id, msg("Magic link, 30 days"))
+        const second = yield* finishedTurn(f, P, id, msg("Magic link, 30 days"))
         return {
           first,
           second,
@@ -245,6 +263,27 @@ describe("RequirementRefinementLive", () => {
     )
   })
 
+  test("chat: the reply goes out while the agent writes it, then the finished turn", async () => {
+    const { result } = await run(
+      [{ result: turnJson('Use a "magic link"?\nOr a password?', true) }],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const id = yield* draft
+        const updates = yield* Stream.runCollect(f.chat(P, id, msg("Add login")))
+        return Array.from(updates)
+      }),
+    )
+    const writing = result.flatMap((u) => (u._tag === "AgentWritingReply" ? [u.textSoFar] : []))
+    const finalReply = 'Use a "magic link"?\nOr a password?'
+    expect(writing.length).toBeGreaterThan(1)
+    expect(writing.every((text, i) => i === 0 || text.startsWith(writing[i - 1] ?? ""))).toBe(true)
+    expect(writing.every((text) => finalReply.startsWith(text))).toBe(true)
+    expect(result.at(-1)).toEqual({
+      _tag: "ChatTurnFinished",
+      turn: { reply: msg(finalReply), structured },
+    })
+  })
+
   test("bad answers: AgentProtocolError; the user message stays, no agent message", async () => {
     const { result } = await run(
       [{ result: "not json" }, { result: turnJson("ok"), stopReason: "cancelled" }, {}],
@@ -252,9 +291,9 @@ describe("RequirementRefinementLive", () => {
         const f = yield* RequirementRefinement
         const id = yield* draft
         const errors = [
-          yield* Effect.flip(f.chat(P, id, msg("one"))),
-          yield* Effect.flip(f.chat(P, id, msg("two"))),
-          yield* Effect.flip(f.chat(P, id, msg("three"))),
+          yield* Effect.flip(finishedTurn(f, P, id, msg("one"))),
+          yield* Effect.flip(finishedTurn(f, P, id, msg("two"))),
+          yield* Effect.flip(finishedTurn(f, P, id, msg("three"))),
         ]
         return { errors, roles: (yield* f.messages(P, id)).map((m) => m.role) }
       }),
@@ -274,7 +313,7 @@ describe("RequirementRefinementLive", () => {
         const f = yield* RequirementRefinement
         const id = yield* draft
         return {
-          error: yield* Effect.flip(f.chat(P, id, msg("hi"))),
+          error: yield* Effect.flip(finishedTurn(f, P, id, msg("hi"))),
           messages: yield* f.messages(P, id),
         }
       }),
@@ -292,12 +331,12 @@ describe("RequirementRefinementLive", () => {
         const f = yield* RequirementRefinement
         const id = yield* draft
         const notStructured = yield* Effect.flip(f.lock(P, id))
-        yield* f.chat(P, id, msg("Magic link"))
+        yield* finishedTurn(f, P, id, msg("Magic link"))
         const locked = yield* f.lock(P, id)
         return {
           notStructured,
           locked,
-          chat: yield* Effect.flip(f.chat(P, id, msg("more"))),
+          chat: yield* Effect.flip(finishedTurn(f, P, id, msg("more"))),
           again: yield* Effect.flip(f.lock(P, id)),
           messages: (yield* f.messages(P, id)).length,
         }
@@ -318,10 +357,10 @@ describe("RequirementRefinementLive", () => {
       Effect.gen(function* () {
         const f = yield* RequirementRefinement
         return [
-          yield* Effect.flip(f.chat(P, unknown, msg("hi"))),
+          yield* Effect.flip(finishedTurn(f, P, unknown, msg("hi"))),
           yield* Effect.flip(f.messages(P, unknown)),
           yield* Effect.flip(f.lock(P, unknown)),
-          yield* Effect.flip(f.chat(`prj_${ulid(2)}` as ProjectId, unknown, msg("hi"))),
+          yield* Effect.flip(finishedTurn(f, `prj_${ulid(2)}` as ProjectId, unknown, msg("hi"))),
         ].map((e) => e._tag)
       }),
     )
@@ -343,7 +382,7 @@ describe("RequirementRefinementLive", () => {
         const old = yield* plannedRequirement(f)
         const change = yield* changes.startChange(P, old, "Allow passwords too" as RequirementText)
         const oldWhileChatting = (yield* state.requirement(P, old)).status
-        yield* f.chat(P, change.id, msg("Allow passwords too"))
+        yield* finishedTurn(f, P, change.id, msg("Allow passwords too"))
         const locked = yield* f.lock(P, change.id)
         const replaced = yield* state.requirement(P, old)
         return {
@@ -376,7 +415,7 @@ describe("RequirementRefinementLive", () => {
         const state = yield* ProjectStateStore
         const old = yield* plannedRequirement(f)
         const change = yield* changes.startChange(P, old, "Allow passwords" as RequirementText)
-        yield* f.chat(P, change.id, msg("Allow passwords"))
+        yield* finishedTurn(f, P, change.id, msg("Allow passwords"))
         yield* changes.cancel(P, old)
         const refused = yield* Effect.flip(f.lock(P, change.id))
         return { refused, status: (yield* state.requirement(P, change.id)).status }

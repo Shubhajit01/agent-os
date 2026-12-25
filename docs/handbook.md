@@ -195,9 +195,11 @@ times as you like. `agent-os req log <id>` shows the chat.
 2. It starts the default agent in your repo with **read-only** access.
 3. It sends the instructions and the whole chat so far, and asks for a reply in a fixed shape
    (`RefinementTurn`: a reply, and maybe a structured form).
-4. It stores the agent's reply. If there is a structured form, it stores that too
-   (`requirement.shaped`).
-5. It stops the agent.
+4. While the agent writes, the reply so far goes to the caller (`requirement.chatTurn` streams
+   `AgentWritingReply`). The GUI shows it as it grows; the CLI waits for the end.
+5. It stores the agent's reply. If there is a structured form, it stores that too
+   (`requirement.shaped`), then sends `ChatTurnFinished` with the turn.
+6. It stops the agent.
 
 The daemon keeps no agent running between turns. The stored chat is the memory.
 

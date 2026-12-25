@@ -1,8 +1,8 @@
 import type {
+  ChatTurnUpdate,
   NotStructured,
   ProjectId,
   ProjectNotFound,
-  RefinementTurn,
   Requirement,
   RequirementCannotBeReplaced,
   RequirementId,
@@ -11,7 +11,7 @@ import type {
   RequirementMessageText,
   RequirementNotFound,
 } from "@agent-os/domain"
-import { Context, type Effect } from "effect"
+import { Context, type Effect, type Stream } from "effect"
 import type {
   AgentAuthRequired,
   AgentNotFound,
@@ -34,23 +34,26 @@ export class RequirementRefinement extends Context.Service<
   RequirementRefinement,
   {
     /**
-     * One turn. The requirement must be a draft (else `RequirementLocked`).
+     * One turn, as a stream: `AgentWritingReply` each time the reply grows while the agent
+     * writes, then `ChatTurnFinished` with the turn. The requirement must be a draft (else
+     * `RequirementLocked`).
      * 1. ProjectStateStore.apply requirement.message (role user).
      * 2. Agents.default (none: `AgentNotFound`); AgentRuntime.open in the project's repo with
      *    access `read-only`.
      * 3. prompt: the refinement instructions, the requirement text and all messages so far,
-     *    with `outputSchema` = `RefinementTurn`. Decode `TurnEnded.result` (bad JSON:
-     *    `AgentProtocolError`; the user message stays, so the user can send again).
+     *    with `outputSchema` = `RefinementTurn`. While the agent writes, the `reply` field so
+     *    far goes out. Decode `TurnEnded.result` (bad JSON: `AgentProtocolError`; the user
+     *    message stays, so the user can send again).
      * 4. One transaction: requirement.message (role agent, the reply), and requirement.shaped
      *    when the turn has a structured form.
-     * The agent stops when the turn ends.
+     * 5. `ChatTurnFinished`, after the commit. The agent stops when the stream ends.
      */
     readonly chat: (
       project: ProjectId,
       id: RequirementId,
       text: RequirementMessageText,
-    ) => Effect.Effect<
-      RefinementTurn,
+    ) => Stream.Stream<
+      ChatTurnUpdate,
       | ProjectNotFound
       | RequirementNotFound
       | RequirementLocked
