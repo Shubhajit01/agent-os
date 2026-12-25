@@ -1,0 +1,50 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+
+@font-face {
+  font-family: Geist;
+  src: url("geist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("geist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 600;
+  font-display: swap;
+}
+
+/*
+ * Tailwind's spacing, sizes and grid stay as they are. Our changes: the fonts, the colors, and no
+ * font weight above 600 (Shubhajit's rule), so `font-bold` and heavier do not exist.
+ */
+@theme {
+  --font-sans: Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
+  --font-weight-bold: initial;
+  --font-weight-extrabold: initial;
+  --font-weight-black: initial;
+
+  --color-brand: #f05a28;
+  --color-line: #ededed;
+  --color-running: #22c55e;
+
+  --color-project-orange: #f05a28;
+  --color-project-red: #e11d48;
+  --color-project-amber: #d97706;
+  --color-project-green: #16a34a;
+  --color-project-teal: #0d9488;
+  --color-project-blue: #2563eb;
+  --color-project-indigo: #4f46e5;
+  --color-project-purple: #9333ea;
+  --color-project-pink: #db2777;
+  --color-project-gray: #52525b;
+}
+
+@layer base {
+  body {
+    @apply bg-white font-sans text-sm text-zinc-900;
+  }
+}

@@ -7,7 +7,10 @@
       "!**/node_modules",
       "!**/*.tsbuildinfo",
       "!packages/gitea-client/src/GiteaClient.ts",
-      "!.claude/skills/ui-sdk"
+      "!.claude/skills/ui-sdk",
+      "!.claude/skills/solid-2.0",
+      "!.claude/skills/solid-2.0-cheatsheet",
+      "!.claude/skills/reactivity-diagnostics"
     ]
   },
   "formatter": {
@@ -61,6 +64,14 @@
     {
       "path": "./lint/no-live-in-interface.grit",
       "includes": ["packages/*/src/*/*.ts", "!packages/*/src/*/index.ts", "!**/*.test.ts"]
+    },
+    {
+      "path": "./lint/gui-import-direction.grit",
+      "includes": ["apps/gui/src/**"]
+    },
+    {
+      "path": "./lint/gui-relative-imports.grit",
+      "includes": ["apps/gui/src/**"]
     }
   ],
   "linter": {
@@ -186,6 +197,7 @@
                       "!effect/**",
                       "!@effect/**",
                       "!@agent-os/**",
+                      "!@/**",
                       "!.*",
                       "!solid-js",
                       "!solid-js/**",
@@ -195,7 +207,7 @@
                       "!node:*",
                       "!node:*/**"
                     ],
-                    "message": "The GUI uses Solid, the Solid router, ui-sdk and Effect. Add a new library to this list in biome.json on purpose."
+                    "message": "The GUI uses Solid, the Solid router, ui-sdk, Effect and its own @/ files. Add a new library to this list in biome.json on purpose."
                   }
                 ]
               }
@@ -203,6 +215,27 @@
           }
         }
       }
+    },
+    {
+      "includes": ["apps/gui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useFilenamingConvention": {
+              "level": "error",
+              "options": {
+                "filenameCases": ["kebab-case"],
+                "requireAscii": true
+              }
+            }
+          }
+        }
+      }
     }
-  ]
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
 }

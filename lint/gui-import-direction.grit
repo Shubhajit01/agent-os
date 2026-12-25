@@ -1,0 +1,32 @@
+// The GUI's code flows one way: shared (components/, lib/, assets/) -> features -> app/.
+// A feature never imports another feature or app/; shared code never imports a feature or app/.
+// Code outside the importing folder is imported with `@/` (gui-relative-imports.grit), so the
+// path names the folder.
+language js
+
+or {
+  `import $_ from $source`,
+  `import $source`,
+  `import($source)`,
+  `export * from $source`,
+  `export { $_ } from $source`
+} where {
+  or {
+    and {
+      $filename <: r".*/src/features/([a-z0-9-]+)/.*"($feature),
+      $source <: r"['\"]@/features/([a-z0-9-]+)/.*['\"]"($target),
+      not $target <: $feature,
+      register_diagnostic(span=$source, message="A feature does not import another feature. Put them together in app/, or move the shared part to components/ or lib/.")
+    },
+    and {
+      $filename <: r".*/src/features/.*",
+      $source <: r"['\"]@/app/.*['\"]",
+      register_diagnostic(span=$source, message="A feature does not import app/: app/ puts the features together.")
+    },
+    and {
+      $filename <: r".*/src/(?:components|lib|assets)/.*",
+      $source <: r"['\"]@/(?:features|app)/.*['\"]",
+      register_diagnostic(span=$source, message="Shared code (components/, lib/, assets/) does not import a feature or app/.")
+    }
+  }
+}

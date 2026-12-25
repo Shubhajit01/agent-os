@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readSignInCodeFromFragment, rpcWebSocketAddress } from "./signInAddress.ts"
+import { readSignInCodeFromFragment, rpcWebSocketAddress } from "./sign-in-address.ts"
 
 describe("readSignInCodeFromFragment", () => {
   test("finds the code that agent-os open put in the fragment", () => {

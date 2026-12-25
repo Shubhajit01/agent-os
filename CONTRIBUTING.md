@@ -61,6 +61,21 @@ Code is grouped by feature. See [docs/folder-layout.md](docs/folder-layout.md): 
 feature, interfaces at its root, live Layers in `live/`, tests next to the code. Lint checks the
 rules.
 
+## The GUI (`apps/gui`)
+
+Shubhajit set these rules for the GUI only; the rest of the repo keeps its own names and layout.
+Details and the folder table: [apps/gui/README.md](apps/gui/README.md).
+
+- Feature folders as in bulletproof-react: `app/`, `features/<feature>/` (`api/`, `components/`,
+  `stores/`), and shared `components/`, `lib/`, `assets/`. A feature never imports another
+  feature; shared code never imports a feature or `app/`. Imports from outside the folder use
+  `@/` (the `src` folder). Lint checks all three.
+- File and folder names are kebab-case (Biome checks file names, a test checks folder names).
+- Signals live in named functions that say what they hold (`createConnectionStore`,
+  `createProjectList`); components do not handle raw signals or call the daemon themselves.
+- Styles are Tailwind classes. The theme keeps Tailwind's spacing and grid; it adds our fonts and
+  colors, and has no font weight above 600.
+
 ## Keep the handbook up to date
 
 [docs/handbook.md](docs/handbook.md) tells the flow of Agent OS in plain words, from the user's view.

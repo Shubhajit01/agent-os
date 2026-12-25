@@ -1,0 +1,23 @@
+// In the GUI, a relative import stays near: `./x` or `../x` inside the same top folder or feature.
+// Anything farther uses `@/` (the src folder), so gui-import-direction.grit can see where it goes.
+language js
+
+or {
+  `import $_ from $source`,
+  `import $source`,
+  `import($source)`,
+  `export * from $source`,
+  `export { $_ } from $source`
+} where {
+  or {
+    and {
+      $source <: r"['\"]\.\./\.\./.*['\"]",
+      register_diagnostic(span=$source, message="Use @/ for an import more than one folder up.")
+    },
+    and {
+      $filename <: r".*/src/(?:[^/]+|features/[^/]+)/[^/]+",
+      $source <: r"['\"]\.\./.*['\"]",
+      register_diagnostic(span=$source, message="This file is at the top of its folder or feature: use @/ to import from outside it.")
+    }
+  }
+}
