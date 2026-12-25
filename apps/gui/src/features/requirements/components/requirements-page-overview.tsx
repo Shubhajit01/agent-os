@@ -1,4 +1,3 @@
-import type { ProjectId } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
