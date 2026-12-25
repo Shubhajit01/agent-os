@@ -1,19 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import type {
-  Discussion,
-  ProjectId,
-  Requirement,
-  RequirementStatus,
-  Task,
-  TaskStatus,
-} from "@agent-os/domain"
+import type { Discussion, ProjectId, Requirement, RequirementStatus } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import type { RequirementRow } from "./requirement-groups.ts"
-import {
-  groupRequirementsForPage,
-  pageGroupOfRequirement,
-  requirementTaskCount,
-} from "./requirements-page-groups.ts"
+import { groupRequirementsForPage, pageGroupOfRequirement } from "./requirements-page-groups.ts"
 
 const projectNamed = (id: string, name: string) =>
   ({ id, name, path: `/code/${name}`, status: "ok" }) as typeof ProjectSummary.Type
@@ -26,7 +15,6 @@ const rowWith = (
   options: {
     project?: typeof ProjectSummary.Type
     openQuestions?: number
-    taskStatuses?: ReadonlyArray<TaskStatus>
   } = {},
 ): RequirementRow => ({
   project: options.project ?? shopApi,
@@ -37,14 +25,14 @@ const rowWith = (
     status,
   } as Requirement,
   openQuestions: Array.from({ length: options.openQuestions ?? 0 }, () => ({}) as Discussion),
-  currentTasks: (options.taskStatuses ?? []).map((taskStatus) => ({ status: taskStatus }) as Task),
+  currentTasks: [],
 })
 
 describe("pageGroupOfRequirement", () => {
   test("each status goes to the group of what happens next", () => {
     expect(pageGroupOfRequirement(rowWith("draft"))).toBe("Draft")
     expect(pageGroupOfRequirement(rowWith("locked"))).toBe("Locked")
-    expect(pageGroupOfRequirement(rowWith("planned"))).toBe("OnTrack")
+    expect(pageGroupOfRequirement(rowWith("planned"))).toBe("Building")
     expect(pageGroupOfRequirement(rowWith("done"))).toBe("Done")
     expect(pageGroupOfRequirement(rowWith("failed"))).toBe("WaitingForYou")
     expect(pageGroupOfRequirement(rowWith("blocked"))).toBe("WaitingForYou")
@@ -65,7 +53,7 @@ describe("groupRequirementsForPage", () => {
     const groups = groupRequirementsForPage(rows, { _tag: "AllProjects" })
     expect(groups.map((group) => [group.name, group.rows.length])).toEqual([
       ["WaitingForYou", 0],
-      ["OnTrack", 1],
+      ["Building", 1],
       ["Draft", 1],
       ["Locked", 0],
       ["Done", 1],
@@ -78,14 +66,5 @@ describe("groupRequirementsForPage", () => {
       project: "prj_2" as ProjectId,
     })
     expect(groups.flatMap((group) => group.rows.map((row) => row.project.name))).toEqual(["blog"])
-  })
-})
-
-describe("requirementTaskCount", () => {
-  test("counts done tasks, or says not planned", () => {
-    expect(requirementTaskCount(rowWith("planned", { taskStatuses: ["done", "running"] }))).toBe(
-      "1 of 2 done",
-    )
-    expect(requirementTaskCount(rowWith("locked"))).toBe("Not planned")
   })
 })

@@ -1,8 +1,11 @@
 import type { ProjectId } from "@agent-os/domain"
-import type { RequirementRow } from "./requirement-groups.ts"
+import { groupOfRequirement, type RequirementRow } from "./requirement-groups.ts"
 
-/** The groups of the Requirements page: what happens next, in the order the page shows them. */
-export type RequirementsPageGroupName = "WaitingForYou" | "OnTrack" | "Draft" | "Locked" | "Done"
+/**
+ * The groups of the Requirements page: what happens next, in the order the page shows them.
+ * Home's `OnTrack` splits here into `Draft`, `Locked` and `Building` (planned, tasks at work).
+ */
+export type RequirementsPageGroupName = "WaitingForYou" | "Building" | "Draft" | "Locked" | "Done"
 
 export interface RequirementsPageGroup {
   readonly name: RequirementsPageGroupName
@@ -11,30 +14,25 @@ export interface RequirementsPageGroup {
 
 const PAGE_GROUP_ORDER: ReadonlyArray<RequirementsPageGroupName> = [
   "WaitingForYou",
-  "OnTrack",
+  "Building",
   "Draft",
   "Locked",
   "Done",
 ]
 
-/** What happens next to a requirement; `undefined` when the page does not show it (replaced, cancelled). */
+/** What happens next to a requirement; `undefined` when Home does not show it either. */
 export const pageGroupOfRequirement = (
   row: RequirementRow,
 ): RequirementsPageGroupName | undefined => {
-  const { status } = row.requirement
-  if (status === "replaced" || status === "cancelled") return undefined
-  if (row.openQuestions.length > 0 || status === "failed" || status === "blocked") {
-    return "WaitingForYou"
-  }
-  switch (status) {
+  const homeGroup = groupOfRequirement(row)
+  if (homeGroup !== "OnTrack") return homeGroup
+  switch (row.requirement.status) {
     case "draft":
       return "Draft"
     case "locked":
       return "Locked"
-    case "done":
-      return "Done"
     default:
-      return "OnTrack"
+      return "Building"
   }
 }
 
@@ -54,13 +52,4 @@ export const groupRequirementsForPage = (
     name,
     rows: shownRows.filter((row) => pageGroupOfRequirement(row) === name),
   }))
-}
-
-/** "2 of 5 done" or "Not planned", for the Tasks column. */
-export const requirementTaskCount = (row: RequirementRow): string => {
-  if (row.currentTasks.length > 0) {
-    const done = row.currentTasks.filter((task) => task.status === "done").length
-    return `${done} of ${row.currentTasks.length} done`
-  }
-  return "Not planned"
 }

@@ -254,9 +254,17 @@ describe("the GUI in a browser", () => {
       .getByRole("link", { name: /Rate-limit the public API/ })
       .waitFor()
     await page.getByRole("tab", { name: "shop-api" }).click()
-    await page.getByRole("button", { name: "New requirement" }).click()
-    await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
-    expect(await page.evaluate(() => document.activeElement?.id)).toBe("new-requirement-text")
+    for (const round of [1, 2]) {
+      await page.getByRole("button", { name: "New requirement" }).click()
+      await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
+      await page.waitForFunction(() => document.activeElement?.id === "new-requirement-text")
+      if (round === 1) {
+        await page
+          .getByRole("navigation", { name: "Main" })
+          .getByRole("link", { name: "Requirements" })
+          .click()
+      }
+    }
     await page.close()
   }, 30_000)
 

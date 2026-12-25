@@ -31,6 +31,7 @@ export function HomePage() {
       <NewRequirementComposerBox
         openNewRequirement={openNewRequirement}
         focusAtStart={location.state?.focusNewRequirementBox === true}
+        onFocusedAtStart={() => navigate(location.pathname, { replace: true, state: {} })}
       />
     </main>
   )

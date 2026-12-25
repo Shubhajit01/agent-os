@@ -1,20 +1,24 @@
+import type { ProjectId } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import { createGroupFolding } from "../stores/group-folding.ts"
 import { createProjectChoiceTabs, type ProjectChoiceTabs } from "../stores/project-choice.ts"
-import { type RequirementRow, requirementNote } from "../utils/requirement-groups.ts"
+import {
+  type RequirementRow,
+  requirementNote,
+  requirementProgress,
+} from "../utils/requirement-groups.ts"
 import {
   groupRequirementsForPage,
   type RequirementsPageGroup,
   type RequirementsPageGroupName,
-  requirementTaskCount,
 } from "../utils/requirements-page-groups.ts"
 
 const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
   WaitingForYou: "WAITING FOR YOU",
-  OnTrack: "ON TRACK",
+  Building: "ON TRACK",
   Draft: "DRAFT",
   Locked: "LOCKED",
   Done: "DONE",
@@ -22,7 +26,7 @@ const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
 
 const GROUP_PILL_CLASS: Record<RequirementsPageGroupName, string> = {
   WaitingForYou: "bg-orange-50 text-orange-700",
-  OnTrack: "bg-green-50 text-green-700",
+  Building: "bg-green-50 text-green-700",
   Draft: "bg-zinc-100 text-zinc-600",
   Locked: "bg-violet-50 text-violet-700",
   Done: "bg-blue-50 text-blue-700",
@@ -30,13 +34,13 @@ const GROUP_PILL_CLASS: Record<RequirementsPageGroupName, string> = {
 
 const GROUP_DOT_CLASS: Record<RequirementsPageGroupName, string> = {
   WaitingForYou: "bg-amber-500",
-  OnTrack: "bg-green-500",
+  Building: "bg-green-500",
   Draft: "bg-zinc-300",
   Locked: "bg-violet-500",
   Done: "bg-blue-500",
 }
 
-const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_120px]"
+const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_140px]"
 
 function ProjectTabs(props: {
   projects: ReadonlyArray<typeof ProjectSummary.Type>
@@ -46,7 +50,7 @@ function ProjectTabs(props: {
     `-mb-px flex h-10 items-center gap-2 border-b-2 text-sm ${
       selected ? "border-zinc-900 font-medium text-zinc-900" : "border-transparent text-zinc-500"
     }`
-  const isShown = (projectId: string) => {
+  const isShown = (projectId: ProjectId) => {
     const choice = props.tabs.projectChoice()
     return choice._tag === "OneProject" && choice.project === projectId
   }
@@ -98,7 +102,7 @@ function RequirementTableRow(props: { row: RequirementRow; dotClass: string }) {
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}
       </span>
-      <span class="text-sm whitespace-nowrap text-zinc-600">{requirementTaskCount(props.row)}</span>
+      <span class="text-sm whitespace-nowrap text-zinc-600">{requirementProgress(props.row)}</span>
     </a>
   )
 }
