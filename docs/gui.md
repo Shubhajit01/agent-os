@@ -84,6 +84,20 @@ waiting for you, on track (`planned`), draft, locked, done (folded). Replaced an
 are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
 and opens the requirement panel. "New requirement" opens Home with the cursor in its box.
 
+## Tasks
+
+The Tasks page loads `project.list`, then for each project `task.list`, `requirement.list`,
+`discussion.list` and `scheduler.status`. It loads again after each `daemon.watch` event, and after
+"Pause all" or "Resume all" (a pause is not a project change, so `daemon.watch` does not report it).
+It shows:
+
+- how many agents work now (`inFlight` of every project), and one line for each paused project with
+  the reason;
+- "Pause all" (`scheduler.pause` for each project), or "Resume all" when every project is paused;
+- project tabs, then the groups: waiting for you (`failed`, or an open question blocks it), running
+  (`claimed`, `running`, `verified`), in review, planned, merged (folded). Discarded tasks are not
+  shown. A planned task says which task it waits for.
+
 ## Requirement panel
 
 `/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,

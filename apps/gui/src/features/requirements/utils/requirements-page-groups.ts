@@ -1,4 +1,4 @@
-import type { ProjectId } from "@agent-os/domain"
+import { type ProjectChoice, projectIsShown } from "@/lib/project-choice.ts"
 import { groupOfRequirement, type RequirementRow } from "./requirement-groups.ts"
 
 /**
@@ -36,18 +36,12 @@ export const pageGroupOfRequirement = (
   }
 }
 
-/** The project a requirement list shows: every project, or one. */
-export type ProjectChoice =
-  { readonly _tag: "AllProjects" } | { readonly _tag: "OneProject"; readonly project: ProjectId }
-
 /** Every group of the page, with the rows of the chosen project; empty groups stay, with no rows. */
 export const groupRequirementsForPage = (
   rows: ReadonlyArray<RequirementRow>,
   choice: ProjectChoice,
 ): ReadonlyArray<RequirementsPageGroup> => {
-  const shownRows = rows.filter(
-    (row) => choice._tag === "AllProjects" || row.project.id === choice.project,
-  )
+  const shownRows = rows.filter((row) => projectIsShown(choice, row.project.id))
   return PAGE_GROUP_ORDER.map((name) => ({
     name,
     rows: shownRows.filter((row) => pageGroupOfRequirement(row) === name),

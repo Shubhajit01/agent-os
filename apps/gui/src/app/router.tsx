@@ -3,6 +3,7 @@ import { ComingSoonPage } from "./routes/coming-soon-page.tsx"
 import { HomePage } from "./routes/home-page.tsx"
 import { RequirementPanelPage } from "./routes/requirement-panel-page.tsx"
 import { RequirementsPage } from "./routes/requirements-page.tsx"
+import { TasksPage } from "./routes/tasks-page.tsx"
 
 const comingSoon = (title: string) => () => <ComingSoonPage title={title} />
 
@@ -12,7 +13,7 @@ export const Router = createRouter({
     { path: "/", component: HomePage },
     { path: "/requirements", component: RequirementsPage },
     { path: "/requirements/:project/:requirement", component: RequirementPanelPage },
-    { path: "/tasks", component: comingSoon("Tasks") },
+    { path: "/tasks", component: TasksPage },
     { path: "/permissions", component: comingSoon("Permissions") },
     { path: "/activity", component: comingSoon("Activity") },
     { path: "/settings", component: comingSoon("Settings") },
