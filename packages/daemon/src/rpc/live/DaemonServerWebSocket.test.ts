@@ -250,6 +250,7 @@ describe("DaemonServerWebSocket", () => {
           expect(await (await get("/tasks")).text()).toBe("<p>the app</p>")
           expect(await (await get("/assets/app.js")).text()).toBe("console.log(1)")
           expect((await get("/.hidden")).status).toBe(404)
+          expect((await get("/assets/missing.js")).status).toBe(404)
           expect(await (await get("/%2e%2e/%2e%2e/etc/hostname")).text()).toBe("<p>the app</p>")
         },
         { AGENT_OS_GUI_FILES: guiFiles },

@@ -7,7 +7,7 @@ import {
 } from "./connection/DaemonConnection.ts"
 import { Router } from "./router.ts"
 import { Sidebar } from "./shell/Sidebar.tsx"
-import { SignInNeededPage } from "./shell/SignInNeededPage.tsx"
+import { ConnectionLostPage, SignInNeededPage } from "./shell/SignInPages.tsx"
 
 const thisBrowserPage: BrowserPage = {
   origin: window.location.origin,
@@ -53,10 +53,10 @@ export function App() {
         )}
       </Match>
       <Match when={connection()._tag === "SignInNeeded"}>
-        <SignInNeededPage connectionLost={false} />
+        <SignInNeededPage />
       </Match>
       <Match when={connection()._tag === "ConnectionLost"}>
-        <SignInNeededPage connectionLost={true} />
+        <ConnectionLostPage />
       </Match>
     </Switch>
   )

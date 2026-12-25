@@ -46,6 +46,14 @@ const callOverUnixSocket = <A, E>(
 const newSignInLink = async () =>
   Redacted.value((await callOverUnixSocket((client) => client["gui.createSignInLink"]())).url)
 
+let daemonStopped = false
+const stopDaemon = async () => {
+  if (daemonStopped) return
+  daemonStopped = true
+  await callOverUnixSocket((client) => client["daemon.shutdown"]())
+  await Effect.runPromise(Fiber.await(daemonFiber))
+}
+
 beforeAll(async () => {
   const build = Bun.spawnSync(["bunx", "vite", "build", "--logLevel", "error"], { cwd: guiFolder })
   if (build.exitCode !== 0) throw new Error(build.stderr.toString())
@@ -76,8 +84,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close()
-  await callOverUnixSocket((client) => client["daemon.shutdown"]())
-  await Effect.runPromise(Fiber.await(daemonFiber))
+  await stopDaemon()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -116,5 +123,14 @@ describe("the GUI in a browser", () => {
     await second.getByRole("heading", { name: "Connect to Agent OS" }).waitFor()
     await first.close()
     await second.close()
+  }, 30_000)
+
+  test("an open tab shows when the daemon stops", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("img", { name: "Daemon running" }).waitFor()
+    await stopDaemon()
+    await page.getByRole("heading", { name: "The daemon stopped answering" }).waitFor()
+    await page.close()
   }, 30_000)
 })

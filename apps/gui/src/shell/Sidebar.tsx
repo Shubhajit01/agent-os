@@ -2,7 +2,7 @@ import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { createMemo, For, Loading } from "solid-js"
 import type { DaemonClient } from "../connection/DaemonConnection.ts"
-import { SolarIcon } from "../icons/SolarIcon.tsx"
+import { ProjectIconDrawing, SolarIcon } from "../icons/SolarIcon.tsx"
 import type { SolarIconName } from "../icons/solarIcons.ts"
 
 const MAIN_PAGES: ReadonlyArray<{ path: string; label: string; icon: SolarIconName }> = [
@@ -13,18 +13,10 @@ const MAIN_PAGES: ReadonlyArray<{ path: string; label: string; icon: SolarIconNa
   { path: "/activity", label: "Activity", icon: "activity" },
 ]
 
-const PROJECT_ICON_FOR_GUI: Record<string, SolarIconName> = {
-  programming: "programming",
-  shop: "shop",
-  "pen-2": "pen2",
-}
-
 function ProjectRow(props: { project: typeof ProjectSummary.Type }) {
-  const icon = () =>
-    PROJECT_ICON_FOR_GUI[props.project.appearance?.icon ?? "programming"] ?? "programming"
   return (
     <li class="sidebar-project" data-color={props.project.appearance?.color ?? "orange"}>
-      <SolarIcon name={icon()} size={16} />
+      <ProjectIconDrawing icon={props.project.appearance?.icon ?? "programming"} />
       <span>{props.project.name}</span>
     </li>
   )

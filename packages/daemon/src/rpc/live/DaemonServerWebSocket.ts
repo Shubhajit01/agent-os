@@ -38,9 +38,12 @@ const GUI_PAGE_HEADERS = {
 const NO_GUI_FILES_PAGE =
   "The GUI files are not installed. Build them with `bun run --cwd apps/gui build` and set AGENT_OS_GUI_FILES to apps/gui/dist."
 
+/** A file name has a dot (`/assets/app.js`); a page of the app has none (`/tasks`). */
+const isAssetPath = (pathname: string) => (pathname.split("/").at(-1) ?? "").includes(".")
+
 /**
- * A file of the built GUI from the folder in `AGENT_OS_GUI_FILES`. A path that is not a file is a
- * page of the app, so it gets `index.html`. A path out of the folder, or to a dot file, gets 404.
+ * A file of the built GUI from the folder in `AGENT_OS_GUI_FILES`. A page path that is not a file
+ * gets `index.html`. A missing asset, a path out of the folder, or a dot file gets 404.
  */
 const makeGuiFileServer = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem
@@ -62,6 +65,12 @@ const makeGuiFileServer = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     )
 
+  const sendGuiFile = (filePath: string) =>
+    HttpServerResponse.file(filePath).pipe(
+      Effect.map(HttpServerResponse.setHeaders(GUI_PAGE_HEADERS)),
+      Effect.orElseSucceed(() => refuse(404)),
+    )
+
   return (pathname: string) =>
     Effect.gen(function* () {
       if (Option.isNone(guiFilesFolder)) {
@@ -70,13 +79,9 @@ const makeGuiFileServer = Effect.gen(function* () {
       const folder = path.resolve(guiFilesFolder.value)
       const requested = resolveInsideFolder(folder, pathname)
       if (Option.isNone(requested)) return refuse(404)
-      const filePath = (yield* isFile(requested.value))
-        ? requested.value
-        : path.join(folder, "index.html")
-      return yield* HttpServerResponse.file(filePath).pipe(
-        Effect.map(HttpServerResponse.setHeaders(GUI_PAGE_HEADERS)),
-        Effect.orElseSucceed(() => refuse(404)),
-      )
+      if (yield* isFile(requested.value)) return yield* sendGuiFile(requested.value)
+      if (isAssetPath(pathname)) return refuse(404)
+      return yield* sendGuiFile(path.join(folder, "index.html"))
     })
 })
 

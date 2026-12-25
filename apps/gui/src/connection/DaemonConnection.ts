@@ -61,11 +61,36 @@ const findSessionToken = (page: BrowserPage) =>
     return token
   })
 
-/** The RPC client over the WebSocket. The socket and the client live until `scope` closes. */
-const openDaemonClient = (page: BrowserPage, sessionToken: string, scope: Scope.Scope) =>
+/** The same socket, but `reportClosed` runs when a read fails because the socket closed. */
+const reportWhenSocketCloses = (reportClosed: () => void) =>
+  Layer.effect(
+    Socket.Socket,
+    Effect.gen(function* () {
+      const socket = yield* Socket.Socket
+      return Socket.Socket.of({
+        ...socket,
+        reader: Effect.map(socket.reader, (reader) => ({
+          ...reader,
+          pull: reader.pull.pipe(Effect.tapError(() => Effect.sync(reportClosed))),
+        })),
+      })
+    }),
+  )
+
+/**
+ * The RPC client over the WebSocket. The socket and the client live until `scope` closes.
+ * `reportClosed` runs when the daemon closes the socket.
+ */
+const openDaemonClient = (
+  page: BrowserPage,
+  sessionToken: string,
+  scope: Scope.Scope,
+  reportClosed: () => void,
+) =>
   Effect.gen(function* () {
     const webSocketProtocol = RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
       Layer.provide(RpcSerialization.layerJson),
+      Layer.provide(reportWhenSocketCloses(reportClosed)),
       Layer.provide(Socket.layerWebSocket(rpcWebSocketAddress(page.origin, sessionToken))),
       Layer.provide(Socket.layerWebSocketConstructorGlobal),
     )
@@ -77,8 +102,8 @@ const openDaemonClient = (page: BrowserPage, sessionToken: string, scope: Scope.
   })
 
 /**
- * Connects the page to the daemon and reports each state. The connection lives until `scope`
- * closes. A refused token is forgotten, so the next load asks for `agent-os open` again.
+ * Connects the page to the daemon and reports each state, also `ConnectionLost` when the daemon
+ * closes the socket later. The connection lives until `scope` closes. A refused token is forgotten, so the next load asks for `agent-os open` again.
  */
 export const connectToDaemon = (
   page: BrowserPage,
@@ -88,7 +113,9 @@ export const connectToDaemon = (
   Effect.gen(function* () {
     reportState({ _tag: "Connecting" })
     const sessionToken = yield* findSessionToken(page)
-    const daemon = yield* openDaemonClient(page, sessionToken, scope)
+    const daemon = yield* openDaemonClient(page, sessionToken, scope, () =>
+      reportState({ _tag: "ConnectionLost" }),
+    )
     yield* daemon["daemon.status"]().pipe(
       Effect.tapError(() => Effect.sync(() => page.sessionStorage.removeItem(SESSION_TOKEN_KEY))),
       Effect.mapError(() => new SignInRefused()),
