@@ -605,7 +605,7 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       await page.getByRole("heading", { name: /^Good / }).waitFor()
       const sidebar = page.getByRole("navigation", { name: "Main" })
       await sidebar.getByText("No project yet").waitFor()
-      await sidebar.getByRole("button", { name: "New project" }).click()
+      await sidebar.getByRole("button", { name: "Add a project", exact: true }).last().click()
       await page.getByRole("dialog", { name: "Which repo?" }).waitFor()
       await page.close()
     }, 40_000)

@@ -167,7 +167,7 @@ which calls `requirement.plan` alone.
 ## Add a project
 
 The + next to "Projects" in the sidebar opens the dialog; with no project yet, the sidebar shows
-"No project yet" with a "New project" button in the place of the list. Step 1 ("Which repo?") starts at `~`;
+"No project yet" (`EmptyState` size `compact`) with an "Add a project" button in the place of the list. Step 1 ("Which repo?") starts at `~`;
 a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("How it
 looks in the sidebar") has the name (the repo folder's name at first; also the forge repo name),
 the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls

@@ -2,6 +2,7 @@ import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { Button, IconButton } from "@/ui/button.tsx"
+import { EmptyState } from "@/ui/empty-state.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
@@ -22,17 +23,18 @@ function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
 /** In the place of the project list while there is none: what a project is, and the way to add one. */
 function NoProjectYet(props: { onAddProject: () => void }) {
   return (
-    <div class="mx-1 mt-1 flex flex-col gap-3 rounded-xl border border-line bg-zinc-50 p-3">
-      <div class="flex flex-col gap-1">
-        <p class="text-sm font-medium text-zinc-900">No project yet</p>
-        <p class="text-xs leading-5 text-zinc-600">
-          A project is a git repo that agents work on. Add one to start.
-        </p>
-      </div>
-      <Button variant="primary" onClick={() => props.onAddProject()}>
-        <SolarIcon name="add" size={16} />
-        New project
-      </Button>
+    <div class="mx-1 mt-1">
+      <EmptyState
+        size="compact"
+        title="No project yet"
+        text="A project is a git repo that agents work on. Add one to start."
+        action={
+          <Button variant="primary" onClick={() => props.onAddProject()}>
+            <SolarIcon name="add" size={16} />
+            Add a project
+          </Button>
+        }
+      />
     </div>
   )
 }

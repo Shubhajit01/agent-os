@@ -268,7 +268,7 @@ export function SetupPageOverview() {
       <SetupSteps overview={overview()} change={change} />
       <div class="flex items-center gap-2 border-t border-zinc-100 pt-2">
         <span class="text-sm text-zinc-500">
-          Then add your first project: New project in the sidebar.
+          Then add your first project: Add a project in the sidebar.
         </span>
         <span class="grow" />
         <ButtonLink href="/" variant="quiet">

@@ -65,7 +65,7 @@ function RepoFolderStep(props: { adding: ProjectAdding }) {
         <Show
           when={listedFolders(listing())}
           fallback={
-            <p class="h-[22rem] text-sm text-red-700" role="alert">
+            <p class="h-90 text-sm text-red-700" role="alert">
               {notReadableReason(listing())}
             </p>
           }
