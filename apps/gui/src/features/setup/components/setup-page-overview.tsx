@@ -2,6 +2,7 @@ import type { DesktopAlertsChoice } from "@agent-os/domain"
 import type { ToolCheck } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
+import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
@@ -262,6 +263,7 @@ export function SetupPageOverview() {
       <Show when={reasonOfFailedStep(change.changeState())}>
         {(reason) => <AlertText>Not saved: {reason()}</AlertText>}
       </Show>
+      <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <SetupSteps overview={overview()} change={change} />
       <div class="flex items-center gap-2 border-t border-zinc-100 pt-2">
         <span class="text-sm text-zinc-500">

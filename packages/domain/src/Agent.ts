@@ -43,7 +43,7 @@ export const launchName = (launch: AgentLaunch): string => {
 
 /**
  * Known agents: `agent-os agent add <name>` with no `--command` uses the launch of the name.
- * For an ACP adapter, `npmPackage` is what the user installs; Agent OS does not install it.
+ * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
  */
 export const AGENT_PRESETS: Readonly<
   Record<string, { readonly launch: AgentLaunch; readonly npmPackage?: string }>

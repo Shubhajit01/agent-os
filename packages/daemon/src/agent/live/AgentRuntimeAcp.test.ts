@@ -3,6 +3,7 @@ import { join } from "node:path"
 import type { AgentAccess, AgentLaunch, AgentUpdate, RequestedToolCall } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Duration, Effect, Exit, Layer, Stream } from "effect"
+import { AgentAdapters } from "../AgentAdapters.ts"
 import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
 import { installHint, makeAgentRuntimeAcp } from "./AgentRuntimeAcp.ts"
 
@@ -13,15 +14,22 @@ const fake = (mode: string): AgentLaunch => ({
   args: [FAKE, mode],
 })
 
+/** No adapter installed by Agent OS: the search path is the PATH of this process. */
+const NoInstalledAdapters = Layer.succeed(AgentAdapters, {
+  commandSearchPath: process.env.PATH ?? "",
+  needsInstall: () => Effect.succeed(false),
+  install: () => Effect.void,
+})
+
 const layer = makeAgentRuntimeAcp({ timeout: Duration.seconds(2) }).pipe(
-  Layer.provide(BunServices.layer),
+  Layer.provide([BunServices.layer, NoInstalledAdapters]),
 )
 const run = <A, E>(effect: Effect.Effect<A, E, AgentRuntime>, runtime = layer) =>
   Effect.runPromiseExit(effect.pipe(Effect.provide(runtime)))
 
 /** A short limit, for a test that waits until the limit passes. */
 const shortLimit = makeAgentRuntimeAcp({ timeout: Duration.millis(200) }).pipe(
-  Layer.provide(BunServices.layer),
+  Layer.provide([BunServices.layer, NoInstalledAdapters]),
 )
 
 const failure = <A, E>(exit: Exit.Exit<A, E>) => {

@@ -1,5 +1,7 @@
+import { AGENT_PRESETS, type AgentName } from "@agent-os/domain"
 import { AgentRpcs, ApiError, type TaggedFailure, toApiError } from "@agent-os/protocol"
 import { Effect } from "effect"
+import { AdapterNotInstalled, AgentAdapters } from "./AgentAdapters.ts"
 import { Agents } from "./Agents.ts"
 import { AgentStartError } from "./Errors.ts"
 
@@ -22,9 +24,24 @@ export const AgentHandlersLive = AgentRpcs.toLayer(
   Effect.gen(function* () {
     // Destructured: `agents.remove(...)` reads like a FileSystem call to the lint rule.
     const { add, list, remove } = yield* Agents
+    const adapters = yield* AgentAdapters
+
+    const installPresetAdapterWhenMissing = (name: AgentName, installAllowed: boolean) =>
+      Effect.gen(function* () {
+        if (!(yield* adapters.needsInstall(name))) return
+        if (!installAllowed) {
+          const npmPackage = AGENT_PRESETS[name]?.npmPackage ?? name
+          return yield* new AdapterNotInstalled({ agent: name, npmPackage })
+        }
+        yield* adapters.install(name)
+      })
+
     return {
-      "agent.add": ({ name, launch }) =>
-        add({ name, launch }).pipe(Effect.mapError(toAgentApiError)),
+      "agent.add": ({ name, launch, installAdapter }) =>
+        (launch === undefined
+          ? installPresetAdapterWhenMissing(name, installAdapter === true)
+          : Effect.void
+        ).pipe(Effect.andThen(add({ name, launch })), Effect.mapError(toAgentApiError)),
       "agent.list": () => list.pipe(Effect.mapError(toAgentApiError)),
       "agent.remove": ({ name }) => remove(name).pipe(Effect.mapError(toAgentApiError)),
     }

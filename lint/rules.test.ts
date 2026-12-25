@@ -344,6 +344,7 @@ describe("lint rules", () => {
  */
 const APPROVED: Record<string, ReadonlyArray<string>> = {
   "lint/plugin/fs-write-via-guard": [
+    "packages/daemon/src/agent/live/AgentAdaptersBun.ts",
     "packages/daemon/src/agent/live/RunLogFile.ts",
     "packages/daemon/src/device/live/DeviceGuardLive.ts",
     "packages/daemon/src/device/live/SetupDaemonFolderLive.ts",

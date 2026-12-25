@@ -1,5 +1,6 @@
 import { Duration, Effect, Layer, Option, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
+import { AgentAdapters } from "../../agent/index.ts"
 import { type ToolInfo, ToolProbe } from "../ToolProbe.ts"
 
 export interface ToolProbeOptions {
@@ -69,6 +70,17 @@ export const makeToolProbe = (options: ToolProbeOptions = {}) =>
     })
   })
 
-/** ToolProbe on the PATH of this process: `Bun.which`, then `<tool> --version`. */
-export const ToolProbeLive: Layer.Layer<ToolProbe, never, ChildProcessSpawner.ChildProcessSpawner> =
-  Layer.effect(ToolProbe, makeToolProbe())
+/**
+ * ToolProbe on `AgentAdapters.commandSearchPath`: the adapters that Agent OS installed, then the
+ * PATH of this process. `Bun.which`, then `<tool> --version`.
+ */
+export const ToolProbeLive: Layer.Layer<
+  ToolProbe,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | AgentAdapters
+> = Layer.effect(
+  ToolProbe,
+  Effect.flatMap(AgentAdapters, ({ commandSearchPath }) =>
+    makeToolProbe({ path: commandSearchPath }),
+  ),
+)

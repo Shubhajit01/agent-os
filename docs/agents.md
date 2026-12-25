@@ -7,18 +7,35 @@ driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor S
 
 ## What the user does
 
-| Command                                     | RPC             | What happens                                                       |
-| ------------------------------------------- | --------------- | ------------------------------------------------------------------ |
-| `agent-os agent add claude`                 | `agent.add`     | Starts `claude-agent-acp`, ACP `initialize`, saves the agent       |
-| `agent-os agent add codex`                  | `agent.add`     | Same with `codex-acp`                                              |
-| `agent-os agent add <name> --command <cmd>` | `agent.add`     | Any ACP adapter; arguments after `--`                              |
-| `agent-os agent list`                       | `agent.list`    | Table: name, default, launch, adapter version                      |
-| `agent-os agent remove <name>`              | `agent.remove`  | Deletes the row; the oldest agent left becomes the default, if any |
-| `agent-os doctor`                           | `daemon.doctor` | Looks for `claude-agent-acp` and `codex-acp`                       |
+| Command                                       | RPC             | What happens                                                       |
+| --------------------------------------------- | --------------- | ------------------------------------------------------------------ |
+| `agent-os agent add claude`                   | `agent.add`     | Starts `claude-agent-acp`, ACP `initialize`, saves the agent       |
+| `agent-os agent add codex`                    | `agent.add`     | Same with `codex-acp`                                              |
+| `agent-os agent add claude --install-adapter` | `agent.add`     | Installs a missing adapter in `<home>/tools` first (see below)     |
+| `agent-os agent add <name> --command <cmd>`   | `agent.add`     | Any ACP adapter; arguments after `--`                              |
+| `agent-os agent list`                         | `agent.list`    | Table: name, default, launch, adapter version                      |
+| `agent-os agent remove <name>`                | `agent.remove`  | Deletes the row; the oldest agent left becomes the default, if any |
+| `agent-os doctor`                             | `daemon.doctor` | Looks for `claude-agent-acp` and `codex-acp`                       |
 
-The user installs the adapter (`npm i -g @agentclientprotocol/claude-agent-acp`) and logs in with
-the agent's own tool. Agent OS does not install adapters and never holds the agent's login or API
-key. When the adapter is missing, the CLI prints the install command.
+The user logs in with the agent's own tool. Agent OS never holds the agent's login or API key.
+
+### Adapters that Agent OS installs
+
+A preset's adapter can come from the user (`npm i -g @agentclientprotocol/claude-agent-acp`) or
+from Agent OS, after a yes. `agent.add` for a preset (no `launch`) first asks `AgentAdapters`:
+when the adapter command is in neither `<home>/tools/bin` nor the PATH, it fails with
+`AdapterNotInstalled` (code), unless the payload has `installAdapter: true`. The GUI then shows
+"Install the Claude adapter?"; the CLI asks yes or no in a terminal, and with no terminal names
+`--install-adapter`.
+
+`AgentAdaptersBun` installs with the Bun that runs Agent OS: `bun add` into `<home>/tools` (the
+`agent-os` binary acts as Bun with `BUN_BE_BUN=1`), then writes a start script (0700) in
+`<home>/tools/bin` that runs the adapter's program with that Bun. A preload removes
+`BUN_BE_BUN` again, so programs the adapter starts do not see it. No Node, no admin rights, no write
+outside the home folder (each write passes `DeviceGuard.allowWrite`). `AgentRuntimeAcp` and the
+tool check (`ToolProbeLive`) put `<home>/tools/bin` before the PATH. A failed install is
+`AdapterInstallFailed` with the last lines of the output; nothing is saved. The start script holds
+the path of the program that installed it: after the `agent-os` binary moves, install again.
 
 Agents are device data, not project data: the same agents serve every project on the device.
 The first agent added is the default. When it is removed, the oldest one left becomes the default.
