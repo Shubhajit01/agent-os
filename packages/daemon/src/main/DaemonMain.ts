@@ -1,7 +1,13 @@
 import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Duration, Effect, Layer, Schedule } from "effect"
-import { AgentRuntimeAcp, AgentsSqlite, RunLog, RunLogFile } from "../agent/index.ts"
+import {
+  AgentAdaptersBun,
+  AgentRuntimeAcp,
+  AgentsSqlite,
+  RunLog,
+  RunLogFile,
+} from "../agent/index.ts"
 import {
   DesktopAlerts,
   DesktopAlertsLive,
@@ -74,6 +80,7 @@ export const PlatformLive = Layer.unwrap(
     const guard = yield* DeviceGuard
     yield* guard.ensureReady
     const base = Layer.mergeAll(DeviceIdentitySqlite, ToolProbeLive, FolderBrowserLive).pipe(
+      Layer.provideMerge(AgentAdaptersBun),
       Layer.provideMerge(IdGeneratorLive),
       Layer.provideMerge(StateDatabaseSqlite),
       Layer.provideMerge(LifecycleWithSingleInstanceLock),

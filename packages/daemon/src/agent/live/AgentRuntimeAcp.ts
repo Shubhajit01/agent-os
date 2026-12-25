@@ -17,11 +17,13 @@ import {
 } from "@agentclientprotocol/sdk"
 import {
   type Cause,
+  Config,
   Duration,
   Effect,
   Exit,
   Fiber,
   Layer,
+  Option,
   Queue,
   Ref,
   type Scope,
@@ -29,6 +31,7 @@ import {
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { VERSION } from "../../version.ts"
+import { AgentAdapters } from "../AgentAdapters.ts"
 import {
   AgentRuntime,
   type AgentSession,
@@ -69,7 +72,11 @@ export const installHint = (command: string) => {
   const preset = Object.values(AGENT_PRESETS).find(
     (p) => p.launch._tag === "Acp" && p.launch.command === command,
   )
-  return preset?.npmPackage === undefined ? {} : { install: `npm i -g ${preset.npmPackage}` }
+  return preset?.npmPackage === undefined
+    ? {}
+    : {
+        install: `npm i -g ${preset.npmPackage}, or let Agent OS install it (agent add --install-adapter, or Settings in the GUI)`,
+      }
 }
 
 interface Connection {
@@ -89,6 +96,19 @@ interface Turn {
   /** The message text since the last tool call: the final answer when the turn ends. */
   answer: string
 }
+
+/**
+ * The PATH for adapters: the start scripts of `AgentAdapters` first (when the daemon has that
+ * service), then the PATH of this process.
+ */
+export const searchPathWithInstalledAdapters = Effect.gen(function* () {
+  const processPath = yield* Config.String("PATH").pipe(Effect.orElseSucceed(() => ""))
+  const adapters = yield* Effect.serviceOption(AgentAdapters)
+  return Option.match(adapters, {
+    onNone: () => processPath,
+    onSome: ({ commandFolder }) => `${commandFolder}:${processPath}`,
+  })
+})
 
 /** An ACP launch; another driver's launch is a start error (`AgentRuntimeLive` routes by tag). */
 type AcpLaunch = Extract<AgentLaunch, { _tag: "Acp" }>
@@ -125,6 +145,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const timeout = options.timeout ?? Duration.seconds(30)
+      const pathWithInstalledAdapters = yield* searchPathWithInstalledAdapters
 
       const connect = (
         launch: AcpLaunch,
@@ -141,7 +162,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             .spawn(
               ChildProcess.make(launch.command, [...launch.args], {
                 stdin: Stream.fromQueue(input),
-                env,
+                env: { PATH: pathWithInstalledAdapters, ...env },
                 extendEnv: true,
               }),
             )

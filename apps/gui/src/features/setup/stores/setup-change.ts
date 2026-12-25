@@ -2,6 +2,11 @@ import type { AgentName, DesktopAlertsChoice } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import { Cause, Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
+import {
+  type AdapterInstall,
+  adapterIsNotInstalled,
+  createAdapterInstall,
+} from "@/lib/adapter-install.ts"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
@@ -16,7 +21,9 @@ export interface SetupChange {
   /** Counts the saved steps: `forge.setup`, `agent.add` and `settings.set` send no `daemon.watch` event. */
   readonly savedChangeCount: Accessor<number>
   readonly connectForge: (target: ForgeTarget) => void
+  /** Adds claude or codex; a missing ACP adapter opens the offer in `adapterInstall`. */
   readonly addPresetAgent: (name: AgentName) => void
+  readonly adapterInstall: AdapterInstall
   readonly chooseDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
 }
 
@@ -27,6 +34,7 @@ export function createSetupChange(): SetupChange {
     _tag: "WaitingForTheUser",
   })
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
+  const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
   const save = (request: Effect.Effect<unknown, unknown>) => {
     if (changeState()._tag === "Saving") return
     setChangeState({ _tag: "Saving" })
@@ -45,7 +53,15 @@ export function createSetupChange(): SetupChange {
     changeState,
     savedChangeCount,
     connectForge: (target) => save(daemon["forge.setup"]({ provider: "gitea", target })),
-    addPresetAgent: (name) => save(daemon["agent.add"]({ name })),
+    addPresetAgent: (name) =>
+      save(
+        daemon["agent.add"]({ name }).pipe(
+          Effect.catchIf(adapterIsNotInstalled, () =>
+            Effect.sync(() => adapterInstall.askToInstallAdapterOf(name)),
+          ),
+        ),
+      ),
+    adapterInstall,
     chooseDesktopAlerts: (choice) =>
       save(daemon["settings.set"]({ key: "alerts.desktop", value: choice })),
   }

@@ -143,7 +143,8 @@ The Settings page loads `daemon.status`, `agent.list`, `forge.status` (none when
 connected), `settings.get` and `project.list`. It loads again after each `daemon.watch` event and
 after each of its own changes, since most of them send no event. It shows this computer (device
 name, daemon version and start, home folder), the agents with Remove and "Add claude" / "Add codex"
-for the presets not added (`agent.add`, `agent.remove`), the forge with Open and Disconnect
+for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
+adapter?", `AdapterInstallDialog`, whose "Install" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
@@ -216,7 +217,7 @@ alerts (`alerts.desktop` is not `notChosen`).
 `setupStepStates` marks the first step with no result as the one to do now; only that step shows
 its form. Forge: "Managed Gitea" or "My own Gitea" (address and token, the token kept in memory
 and sent as `Redacted`), then `forge.setup`. Coding agent: "Add claude" / "Add codex" for the
-presets not added (`agent.add`, the same `presetsNotAdded` as Settings). A failed step shows the
+presets not added (`agent.add`, the same `presetsNotAdded` and install offer as Settings). A failed step shows the
 daemon's message. "Do the rest later" goes to Home. Desktop alerts: "Turn on" or "No alerts" (`settings.set alerts.desktop`
 `on` or `off`); see "Desktop alerts" above.
 

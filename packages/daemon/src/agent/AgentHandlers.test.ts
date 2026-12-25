@@ -3,6 +3,7 @@ import { type Agent, type AgentId, AgentName } from "@agent-os/domain"
 import { AgentRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
+import { AgentAdapters } from "./AgentAdapters.ts"
 import { AgentHandlersLive } from "./AgentHandlers.ts"
 import { Agents } from "./Agents.ts"
 import { AgentAlreadyExists, AgentNotFound, AgentStartError } from "./Errors.ts"
@@ -17,8 +18,17 @@ const claude: Agent = {
   isDefault: true,
 }
 
-/** The handlers over a fake `Agents` that holds `claude`. */
-const withClient = <A, E>(f: (c: RpcClient.FromGroup<typeof AgentRpcs>) => Effect.Effect<A, E>) =>
+/** What the fake `AgentAdapters` saw. */
+const installedAdapters: Array<string> = []
+
+/**
+ * The handlers over a fake `Agents` that holds `claude`, and fake `AgentAdapters` where a
+ * preset's adapter is missing when `adapterMissing` (until it is installed).
+ */
+const withClient = <A, E>(
+  f: (c: RpcClient.FromGroup<typeof AgentRpcs>) => Effect.Effect<A, E>,
+  options: { adapterMissing?: boolean } = {},
+) =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* f(yield* RpcTest.makeClient(AgentRpcs))
@@ -45,6 +55,16 @@ const withClient = <A, E>(f: (c: RpcClient.FromGroup<typeof AgentRpcs>) => Effec
               default: Effect.succeed(claude),
               remove: (name) =>
                 name === "claude" ? Effect.void : Effect.fail(new AgentNotFound({ agent: name })),
+            }),
+          ),
+          Layer.provide(
+            Layer.succeed(AgentAdapters, {
+              commandFolder: "/fake/tools/bin",
+              needsInstall: (name) =>
+                Effect.succeed(
+                  options.adapterMissing === true && !installedAdapters.includes(name),
+                ),
+              install: (name) => Effect.sync(() => void installedAdapters.push(name)),
             }),
           ),
         ),
@@ -90,6 +110,24 @@ describe("AgentHandlersLive", () => {
       message: "codex-acp is not on the PATH\nInstall it: npm i -g @agentclientprotocol/codex-acp",
     })
     expect(missing).toMatchObject({ code: "AgentNotFound", message: "agent nope" })
+  })
+
+  test("a preset whose adapter is missing asks for the install, and installs it after the yes", async () => {
+    const codex = AgentName.make("codex")
+    const asked = await withClient((c) => apiError(c["agent.add"]({ name: codex })), {
+      adapterMissing: true,
+    })
+    expect(asked).toEqual({
+      code: "AdapterNotInstalled",
+      message: "The codex adapter (@agentclientprotocol/codex-acp) is not installed.",
+    })
+    expect(installedAdapters).toEqual([])
+    const afterTheYes = await withClient(
+      (c) => apiError(c["agent.add"]({ name: codex, installAdapter: true })),
+      { adapterMissing: true },
+    )
+    expect(installedAdapters).toEqual(["codex"])
+    expect(afterTheYes.code).toBe("AgentStartError")
   })
 
   test("agent.remove of a known agent succeeds", async () => {

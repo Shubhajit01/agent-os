@@ -31,15 +31,23 @@ const command = Flag.String("command").pipe(
   ),
 )
 
-// agent-os agent add <name> [--command <cmd>] [-- <args>...]
+const installAdapter = Flag.Boolean("install-adapter").pipe(
+  Flag.withDefault(false),
+  Flag.withDescription(
+    "For claude or codex: when the ACP adapter is missing, Agent OS installs it in its home folder.",
+  ),
+)
+
+// agent-os agent add <name> [--command <cmd>] [--install-adapter] [-- <args>...]
 const add = Command.make(
   "add",
   {
     name: Argument.String("name"),
     command,
+    installAdapter,
     args: Argument.String("args").pipe(Argument.variadic()),
   },
-  ({ name, command, args }) =>
+  ({ name, command, installAdapter, args }) =>
     withExplain(
       Effect.gen(function* () {
         const valid = yield* agentName(name)
@@ -49,7 +57,7 @@ const add = Command.make(
           onNone: () => undefined,
           onSome: (c) => ({ _tag: "Acp" as const, command: c, args }),
         })
-        const added = yield* (yield* DaemonClient).agentAdd(valid, launch)
+        const added = yield* (yield* DaemonClient).agentAdd(valid, launch, installAdapter)
         yield* Console.log(
           `Added ${added.name} (${adapter(added)})${added.isDefault ? ", the default agent" : ""}.`,
         )

@@ -2,6 +2,7 @@ import type { DesktopAlertsChoice } from "@agent-os/domain"
 import type { ToolCheck } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
+import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { createSetupOverview, type SetupOverview } from "../api/setup-overview.ts"
 import { createForgeChoice, type ForgeKind } from "../stores/forge-choice.ts"
@@ -291,6 +292,7 @@ export function SetupPageOverview() {
           </span>
         )}
       </Show>
+      <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <SetupSteps overview={overview()} change={change} />
       <div class="flex items-center gap-2 border-t border-zinc-100 pt-2">
         <span class="text-sm text-zinc-500">
