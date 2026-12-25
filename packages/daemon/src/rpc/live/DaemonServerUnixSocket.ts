@@ -1,8 +1,10 @@
-import { DaemonServedRpcs } from "@agent-os/protocol"
+import { DaemonServedRpcs, SetupDaemonServedRpcs } from "@agent-os/protocol"
 import { BunSocketServer } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { RpcSerialization, RpcServer } from "effect/rpc"
 import { Home } from "../../device/index.ts"
+import { GuiSignInHandlersLive } from "../../gui/index.ts"
+import { SetupDaemonHandlersLive } from "../../lifecycle/index.ts"
 import { DaemonHandlersForEveryTransport } from "./DaemonHandlersForEveryTransport.ts"
 
 /**
@@ -19,6 +21,17 @@ const SocketLive = Layer.unwrap(
  */
 export const DaemonServerUnixSocket = RpcServer.layer(DaemonServedRpcs).pipe(
   Layer.provide(DaemonHandlersForEveryTransport),
+  Layer.provide(RpcServer.layerProtocolSocketServer),
+  Layer.provide(RpcSerialization.layerNdjson),
+  Layer.provide(SocketLive),
+)
+
+/**
+ * A daemon in setup mode over its Unix socket (D7): stop, the tool check, the sign-in link and
+ * setup. Its `Home` is the setup daemon's private temp folder, so the socket is there.
+ */
+export const SetupDaemonServerUnixSocket = RpcServer.layer(SetupDaemonServedRpcs).pipe(
+  Layer.provide(Layer.mergeAll(SetupDaemonHandlersLive, GuiSignInHandlersLive)),
   Layer.provide(RpcServer.layerProtocolSocketServer),
   Layer.provide(RpcSerialization.layerNdjson),
   Layer.provide(SocketLive),

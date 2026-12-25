@@ -7,8 +7,12 @@ import {
   DeviceIdentity,
   DeviceIdentitySqlite,
   FolderBrowserLive,
+  GuiSetupLive,
   Home,
+  HomeAt,
   HomeLive,
+  SetupDaemonFolder,
+  SetupDaemonFolderLive,
 } from "../device/index.ts"
 import {
   PullRequestSyncLive,
@@ -32,6 +36,8 @@ import {
   DaemonServerWebSocket,
   GuiHttpServerBun,
   GuiOriginFromHttpServer,
+  SetupDaemonServerUnixSocket,
+  SetupDaemonServerWebSocket,
 } from "../rpc/index.ts"
 import { SettingsSqlite } from "../settings/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
@@ -102,8 +108,11 @@ const GuiServicesLive = Layer.mergeAll(GuiSignInMemory, GuiOriginFromHttpServer)
   Layer.provideMerge(GuiHttpServerBun),
 )
 
-/** Runs the servers until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
-export const serveDaemon = Effect.gen(function* () {
+/**
+ * Runs the servers until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home, the Bun services and
+ * the GUI services (`GuiServicesLive`), which can outlive it.
+ */
+const serveFullDaemon = Effect.gen(function* () {
   const home = yield* Home
   const device = yield* DeviceIdentity
   const lifecycle = yield* Lifecycle
@@ -120,13 +129,71 @@ export const serveDaemon = Effect.gen(function* () {
   Effect.scoped,
   Effect.provide(
     Layer.mergeAll(DaemonServerUnixSocket, DaemonServerWebSocket).pipe(
-      Layer.provideMerge(GuiServicesLive),
       Layer.provideMerge(PlatformLive),
     ),
   ),
 )
 
-/** `agent-os daemon run`: Home from the environment, real platform. */
-export const runDaemon = serveDaemon.pipe(
-  Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))),
+/** Runs the servers until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
+export const serveDaemon = serveFullDaemon.pipe(Effect.provide(GuiServicesLive))
+
+/**
+ * The setup daemon's own lock and socket, in its private temp folder (D7). `GuiSetup` and the
+ * device guard use the real `Home`, from outside.
+ */
+const SetupDaemonLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const folder = yield* SetupDaemonFolder
+    yield* folder.prepare
+    const setupDaemonHome = HomeAt(folder.path)
+    return Layer.mergeAll(
+      SetupDaemonServerUnixSocket.pipe(Layer.provide(setupDaemonHome)),
+      SetupDaemonServerWebSocket,
+    ).pipe(
+      Layer.provideMerge(Layer.mergeAll(GuiSetupLive, ToolProbeLive)),
+      Layer.provideMerge(DeviceGuardLive),
+      Layer.provideMerge(LifecycleWithSingleInstanceLock.pipe(Layer.provide(setupDaemonHome))),
+    )
+  }),
+).pipe(Layer.provideMerge(SetupDaemonFolderLive))
+
+/**
+ * A daemon in setup mode (D7): no state database, no forge, no agent. It serves only setup to the
+ * GUI until `setup.accept` or a stop. Needs Home, the Bun services and the GUI services.
+ */
+const serveSetupDaemon = Effect.gen(function* () {
+  const lifecycle = yield* Lifecycle
+  const folder = yield* SetupDaemonFolder
+  yield* Effect.logInfo(`agent-os daemon ${VERSION} in setup mode on ${folder.path}`)
+  yield* lifecycle.awaitShutdown
+  yield* Effect.logInfo("agent-os setup daemon stopping")
+}).pipe(Effect.scoped, Effect.provide(SetupDaemonLive))
+
+/** True when the home folder is made: the full daemon can start. */
+const homeFolderIsReady = Effect.map(DeviceGuard, (guard) => guard.state).pipe(
+  Effect.flatten,
+  Effect.map((state) => state === "ready"),
+  Effect.provide(DeviceGuardLive),
 )
+
+/**
+ * The run loop. The home folder is ready: the full daemon. Not ready and `setup` not asked:
+ * the full daemon, which stops with `HomeNotSetUp`. Not ready and `setup`: the setup daemon; after
+ * it the home folder is checked again, and the full daemon starts in the same process when it is
+ * ready. The GUI server and its sessions live for the whole process, so a GUI tab keeps its
+ * session across the hand-over. Needs Home and the Bun services.
+ */
+export const serveDaemonWithSetupMode = (options: { readonly setup: boolean }) =>
+  Effect.gen(function* () {
+    if (options.setup && !(yield* homeFolderIsReady)) {
+      yield* serveSetupDaemon
+      if (!(yield* homeFolderIsReady)) return
+    }
+    yield* serveFullDaemon
+  }).pipe(Effect.provide(GuiServicesLive))
+
+/** `agent-os daemon run [--setup]`: Home from the environment, real platform. */
+export const runDaemon = (options: { readonly setup: boolean }) =>
+  serveDaemonWithSetupMode(options).pipe(
+    Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))),
+  )

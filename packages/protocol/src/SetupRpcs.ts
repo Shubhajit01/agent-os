@@ -4,7 +4,7 @@ import { ApiError } from "./ApiError.ts"
 
 // Setup from the GUI (docs/plans/local-gui.md, D7). A daemon with no home folder serves this
 // group and `daemon.doctor` (the Setup page's tool check) to the GUI: `SetupDaemonGuiServedRpcs`.
-// Handlers: the `device` feature (`GuiSetup`). Not served yet.
+// Handlers: `SetupDaemonHandlersLive` in the `lifecycle` feature, over `GuiSetup`.
 
 export const SetupRpcs = RpcGroup.make(
   Rpc.make("setup.status", { success: SetupStatus, error: ApiError }),
