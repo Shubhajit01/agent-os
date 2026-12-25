@@ -38,7 +38,12 @@ export function RequirementPanel(props: {
     props.onFirstMessageSent()
   })
   return (
-    <Dialog open onClose={props.onClose} size="page">
+    <Dialog
+      open
+      onClose={props.onClose}
+      closeOnOutsidePress={chat.draftText().trim() === ""}
+      size="page"
+    >
       <Loading fallback={<p class="p-6 text-zinc-500">Loading</p>}>
         <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
           <ProjectIcon appearance={panelData().project?.appearance} />

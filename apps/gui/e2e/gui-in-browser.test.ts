@@ -232,6 +232,7 @@ describe("the GUI in a browser", () => {
     const panel = page.getByRole("dialog", { name: "Log in by email" })
     await panel.getByText("Password or magic link?").waitFor()
     await panel.getByRole("textbox", { name: "Reply" }).fill("Magic link")
+    await page.mouse.click(5, 5)
     await page.keyboard.press("Enter")
     await panel.getByText("fake is writing").waitFor()
     await Bun.sleep(300)
