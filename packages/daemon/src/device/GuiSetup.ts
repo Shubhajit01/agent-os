@@ -13,7 +13,7 @@ export class GuiSetup extends Context.Service<
   {
     /**
      * `DeviceGuard.state` as the page shows it: `missing` is `WaitingForConsent`, `foreign` is
-     * `FolderNotOurs`, `ready` is `Ready`.
+     * `HomeNotOurs`, `ready` is `Ready`.
      */
     readonly status: Effect.Effect<SetupStatus, GuardError>
     /**

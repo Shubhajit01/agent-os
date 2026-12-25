@@ -11,7 +11,8 @@ export class SetupDaemonFolderNotPrivate extends Schema.TaggedError<SetupDaemonF
 
 /**
  * Where a daemon in setup mode keeps its socket and pid lock before the home folder exists (D7):
- * a folder in the OS temp folder, owned by this OS user, mode 0700. It is the one write that
+ * a folder in the OS temp folder whose name has this OS user's id (so users on one machine never
+ * share it), owned by this user, mode 0700. It is the one write that
  * comes before consent, and it is outside the user's home.
  */
 export class SetupDaemonFolder extends Context.Service<
@@ -24,6 +25,6 @@ export class SetupDaemonFolder extends Context.Service<
      * (not a link), owned by this user, with mode 0700; else `SetupDaemonFolderNotPrivate`, and
      * the setup daemon does not start.
      */
-    readonly prepare: Effect.Effect<string, SetupDaemonFolderNotPrivate>
+    readonly prepare: Effect.Effect<void, SetupDaemonFolderNotPrivate>
   }
 >()("@agent-os/daemon/device/SetupDaemonFolder") {}

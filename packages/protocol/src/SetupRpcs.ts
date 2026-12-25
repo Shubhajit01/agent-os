@@ -2,8 +2,9 @@ import { SetupStatus } from "@agent-os/domain"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Setup from the GUI (docs/plans/local-gui.md, D7). A daemon with no home folder serves only
-// this group to the GUI. Handlers: the `device` feature (`GuiSetup`). Not served yet.
+// Setup from the GUI (docs/plans/local-gui.md, D7). A daemon with no home folder serves this
+// group and `daemon.doctor` (the Setup page's tool check) to the GUI: `SetupDaemonGuiServedRpcs`.
+// Handlers: the `device` feature (`GuiSetup`). Not served yet.
 
 export const SetupRpcs = RpcGroup.make(
   Rpc.make("setup.status", { success: SetupStatus, error: ApiError }),

@@ -10,7 +10,7 @@ export const SetupStatus = Schema.Union([
    * The folder is there, is not empty, and Agent OS did not make it. The GUI never takes it over:
    * the page tells the user to run `agent-os setup`, which asks before it adopts a folder.
    */
-  Schema.TaggedStruct("FolderNotOurs", { home: Schema.String }),
+  Schema.TaggedStruct("HomeNotOurs", { home: Schema.String }),
   /** The home folder is made. The daemon starts in full. */
   Schema.TaggedStruct("Ready", { home: Schema.String }),
 ])
