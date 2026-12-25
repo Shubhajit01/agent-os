@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!**/dist",
+      "!apps/cli/build",
       "!**/node_modules",
       "!**/*.tsbuildinfo",
       "!packages/gitea-client/src/GiteaClient.ts",

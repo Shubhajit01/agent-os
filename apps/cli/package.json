@@ -7,7 +7,7 @@
     "agent-os": "./src/main.ts"
   },
   "scripts": {
-    "build": "bun build --compile ./src/main.ts --outfile ./dist/agent-os"
+    "build": "bun scripts/buildBinary.ts"
   },
   "dependencies": {
     "@agent-os/daemon": "workspace:*",

@@ -136,8 +136,8 @@ marker stays as it is; the page tells you to run `agent-os setup`.
 8. It listens for the local GUI on `http://127.0.0.1:<free port>`: a WebSocket at `/rpc` with the
    same handlers, less the forge token and the shutdown. A tab gets in only with a one-time
    sign-in code (`gui.createSignInLink`), which it swaps for a session token (see
-   [gui.md](gui.md)). Any other path gets a file of the built GUI from the folder in
-   `AGENT_OS_GUI_FILES`.
+   [gui.md](gui.md)). Any other path gets a file of the built GUI: from inside the binary, or
+   from the folder in `AGENT_OS_GUI_FILES` when it is set.
 9. `agent-os open` then asks the daemon for a sign-in link over the Unix socket
    (`gui.createSignInLink`). It writes a small page (mode 0600) in the private temp folder that
    sends the browser on to the link, and opens that page with `open` (macOS) or `xdg-open`
@@ -152,7 +152,7 @@ On stop, the daemon first stops all running attempts and gives their tasks back,
 If they differ, the command says so, restarts the daemon, and then runs. Two commands at the same
 time are fine: the second one waits for the stop and uses the daemon that the first one started.
 So after an upgrade you run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary (today:
-`cd apps/cli && bun run build`). The check works only when `VERSION` changes, so a release bumps it.
+`cd apps/cli && bun run build`, which also builds the GUI and puts its files in the binary). The check works only when `VERSION` changes, so a release bumps it.
 
 **Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `commands/Open.ts`, `Root.ts`, `DaemonProcess`, `GuiLauncher`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
 (this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`).

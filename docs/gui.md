@@ -22,13 +22,20 @@ cannot call them.
 
 ## The GUI files
 
-`AGENT_OS_GUI_FILES` names the folder of the built GUI (`bun run --cwd apps/gui build` makes
+The `agent-os` binary has the GUI files inside it (D9). `bun run --cwd apps/cli build`
+(`scripts/buildBinary.ts`) builds the GUI, writes `apps/cli/build/mainWithGuiFiles.ts`, an entry
+that imports each file of `apps/gui/dist` with `type: "file"`, and compiles that entry. The entry
+gives the daemon `EmbeddedGuiFiles`: each file's path in the GUI folder and its path in the binary
+(`/$bunfs/root/...`). `bun apps/cli/src/main.ts` has no GUI files inside.
+
+`AGENT_OS_GUI_FILES` wins over the files in the binary, so a developer can try a new GUI build. It
+names the folder of the built GUI (`bun run --cwd apps/gui build` makes
 `apps/gui/dist`). A path that is a file there gets that file. A path that is not a file, such as
 `/tasks`, gets `index.html`, so the app opens on that page. A missing file name (with a dot, such
 as `/assets/missing.js`), a segment that starts with a dot (a dot file, or `..`), or a path that
 leaves the folder gets 404. Every answer has a strict `Content-Security-Policy`:
-only our own scripts, styles, images and WebSocket. Without the variable, the daemon answers 404
-with a line that says how to build the files. PR 10 puts the files inside the binary.
+only our own scripts, styles, images and WebSocket. The same rules hold for the files in the binary.
+With neither, the daemon answers 404 with a line that says how to build the files.
 
 ## How a tab signs in
 
