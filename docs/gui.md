@@ -100,11 +100,12 @@ scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It sh
 ## Task graph
 
 `/tasks/<project>/<requirement>/<task>` shows the requirement's current tasks (no discarded ones)
-as cards in rows: a task sits one row below the lowest task it needs, with a line from each needed
-task. A task needed from another requirement draws no line. The header has the merged count and
+as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
+that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
+each. A task needed from another requirement draws no line. The header has the merged count and
 "Pause project" or "Resume project". The chosen task's panel says why it waits or runs, lists its
-acceptance criteria, follows its live log (`task.logs`, the last attempt, until it ends) and links
-its PR.
+acceptance criteria, follows the live log of its current attempt (`task.logs` with `attempt`;
+while the attempt runs and has no line yet, it asks again each second) and links its PR.
 
 ## Requirement panel
 
