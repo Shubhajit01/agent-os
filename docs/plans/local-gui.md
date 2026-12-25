@@ -172,7 +172,8 @@ PR 8 comes in four parts: (a) the interfaces; (b) the Layers (built: see
 7. Screens: Requirements, Tasks list and graph, task detail, live log.
 8. Interfaces, then Layers, then the screen: Permissions and autonomy levels. Handbook: the new
    permission flow.
-9. Screens: Setup, Activity, Settings, Add a project (each drawn and shown first).
+9. Screens: Setup, Activity, Settings, Add a project (each drawn and shown first), in four PRs:
+   (a) Activity (`project.history`); (b) Settings; (c) Add a project; (d) Setup.
 10. `agent-os open`, GUI files inside the binary, desktop alerts. Handbook: `agent-os open`.
 
 Each PR that changes a flow updates docs/handbook.md in the same PR.
