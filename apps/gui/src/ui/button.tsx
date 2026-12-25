@@ -1,0 +1,97 @@
+import type { JSX } from "@solidjs/web"
+import {
+  Button as UnstyledButton,
+  type ButtonProps as UnstyledButtonProps,
+} from "@ui-sdk/solid/button"
+import { cva, type VariantProps } from "class-variance-authority"
+import { omit } from "solid-js"
+
+const buttonLook = cva(
+  "focus-ring inline-flex shrink-0 items-center justify-center gap-2 text-sm whitespace-nowrap data-disabled:opacity-50 data-pending:opacity-50",
+  {
+    variants: {
+      variant: {
+        primary: "bg-zinc-900 font-medium text-white",
+        outline: "border border-zinc-200 bg-white font-medium hover:bg-zinc-50",
+        quiet: "text-zinc-600 hover:bg-zinc-100",
+        danger: "text-red-700 hover:bg-red-50",
+      },
+      size: {
+        default: "h-8 rounded-lg px-3",
+        large: "h-10 rounded-xl px-4",
+      },
+    },
+    defaultVariants: { variant: "outline", size: "default" },
+  },
+)
+
+type ButtonLook = VariantProps<typeof buttonLook>
+
+type ButtonProps = Omit<UnstyledButtonProps, "class"> & ButtonLook & { class?: string }
+
+/** Runs an action. `class` is for its place in the layout, not for its look. */
+export function Button(props: ButtonProps) {
+  return (
+    <UnstyledButton
+      {...omit(props, "variant", "size", "class")}
+      class={[buttonLook({ variant: props.variant, size: props.size }), props.class]}
+    />
+  )
+}
+
+/** A link that looks like a button: it goes to another page. */
+export function ButtonLink(
+  props: ButtonLook & {
+    href: string
+    opensNewTab?: boolean
+    class?: string
+    children: JSX.Element
+  },
+) {
+  return (
+    <UnstyledButton
+      class={[buttonLook({ variant: props.variant, size: props.size }), props.class]}
+      render={(part) => (
+        <a
+          {...part}
+          href={props.href}
+          target={props.opensNewTab ? "_blank" : undefined}
+          rel={props.opensNewTab ? "noreferrer" : undefined}
+        />
+      )}
+    >
+      {props.children}
+    </UnstyledButton>
+  )
+}
+
+export const iconButtonLook = cva(
+  "focus-ring inline-flex shrink-0 items-center justify-center text-zinc-500 hover:bg-zinc-100 data-disabled:opacity-50",
+  {
+    variants: {
+      size: {
+        small: "size-6 rounded-md",
+        default: "size-8 rounded-lg",
+      },
+    },
+    defaultVariants: { size: "default" },
+  },
+)
+
+type IconButtonProps = Omit<UnstyledButtonProps, "class" | "aria-label" | "title"> &
+  VariantProps<typeof iconButtonLook> & {
+    /** What the button does, for screen readers and as its hint on hover. */
+    label: string
+  }
+
+/** A button that shows only an icon. */
+export function IconButton(props: IconButtonProps) {
+  return (
+    <UnstyledButton
+      {...omit(props, "size", "label")}
+      aria-label={props.label}
+      title={props.label}
+      class={iconButtonLook({ size: props.size })}
+    />
+  )
+}

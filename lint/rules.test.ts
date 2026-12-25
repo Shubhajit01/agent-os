@@ -139,6 +139,26 @@ const files: Record<string, string> = {
     "export const bad = [a, b]",
   ].join("\n"),
   "apps/gui/src/lib/CamelCaseName.ts": "export const badName = 1",
+  "apps/gui/src/ui/good-part.tsx": [
+    'import { Button } from "@ui-sdk/solid/button"',
+    'import { cva } from "class-variance-authority"',
+    'import { For } from "solid-js"',
+    'import { a } from "@/assets/a.ts"',
+    'import { b } from "./b.tsx"',
+    "export const ok = [Button, cva, For, a, b]",
+  ].join("\n"),
+  "apps/gui/src/ui/part-that-knows-agent-os.tsx": [
+    'import { a } from "@agent-os/domain"',
+    'import { b } from "@/lib/b.ts"',
+    'import { c } from "@/features/alpha/api/c.ts"',
+    'import { Effect } from "effect"',
+    "export const bad = [a, b, c, Effect]",
+  ].join("\n"),
+  "apps/gui/src/features/alpha/components/own-button.tsx": [
+    'import { Button } from "@ui-sdk/solid/button"',
+    'import { cva } from "class-variance-authority"',
+    "export const bad = [Button, cva]",
+  ].join("\n"),
   "apps/gui/src/lib/shared-re-exports.ts": [
     'export { a } from "@/features/alpha/api/a.ts"',
     'export * from "@/app/b.tsx"',
@@ -231,6 +251,24 @@ describe("lint rules", () => {
       "plugin",
       "plugin",
       "plugin",
+    ])
+  })
+
+  test("gui: the design system uses only ui-sdk, cva, Solid, assets and its own files", () => {
+    expect(rulesIn("good-part.tsx")).toEqual([])
+    const restrictedImport = "lint/style/noRestrictedImports"
+    expect(rulesIn("part-that-knows-agent-os.tsx")).toEqual([
+      restrictedImport,
+      restrictedImport,
+      restrictedImport,
+      restrictedImport,
+    ])
+  })
+
+  test("gui: only the design system uses ui-sdk and cva", () => {
+    expect(rulesIn("own-button.tsx")).toEqual([
+      "lint/style/noRestrictedImports",
+      "lint/style/noRestrictedImports",
     ])
   })
 

@@ -10,21 +10,24 @@ bun run --cwd apps/gui build                         # makes apps/gui/dist
 AGENT_OS_GUI_FILES=$PWD/apps/gui/dist agent-os daemon start
 ```
 
-Then open the link of `gui.createSignInLink` (`agent-os open` comes in a later PR).
+Then run `agent-os open`.
 
 ## Folders
 
 Feature folders, as in [bulletproof-react](https://github.com/alan2207/bulletproof-react/blob/master/docs/project-structure.md),
-adapted to Solid. Code flows one way: shared code, then features, then `app/`.
+adapted to Solid. Code flows one way: `ui/`, then other shared code, then features, then
+`app/`.
 
 | Folder                | Holds                                                               |
 | --------------------- | ------------------------------------------------------------------- |
 | `app/`                | The app: `app.tsx`, `router.tsx`, `layout/` (sidebar), `routes/`    |
 | `features/<feature>/` | One feature: `api/`, `components/`, `stores/`, `utils/` when needed |
-| `components/`         | Shared components (icons)                                           |
+| `ui/`                 | The design system: buttons, tabs, inputs, dialogs (see below)       |
+| `components/`         | Shared components that know Agent OS (project icon, project tabs)   |
 | `lib/`                | Shared code set up for the app (`daemon-client.ts`)                 |
 | `assets/`             | Static data (Solar icon drawings)                                   |
 | `styles/`             | `app.css`: Tailwind and the theme                                   |
+| `../gallery/`         | A page with every part of the design system, for people and tests   |
 | `../e2e/`             | Playwright tests: build the app, start a daemon, open Chromium      |
 
 Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
@@ -37,6 +40,39 @@ Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 - A component does not call `createSignal` or reach the daemon itself. It uses a named function
   that owns the signal and says what it holds, such as `createConnectionStore` (in `stores/`) or
   `createProjectList` (in `api/`). The daemon client comes from `useDaemonClient()`.
+
+## Design system
+
+`src/ui/` holds the parts that every screen uses. Each part takes its behavior (keyboard, focus,
+ARIA) from UI SDK and its looks from `cva` variants. See them all with
+`bun run --cwd apps/gui gallery`.
+
+| The user needs to                     | Part                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                                     |
+| Write one line                        | `Input` in a `Field` with `FieldLabel`, `FieldDescription`, `FieldError` |
+| Write a message                       | `Composer`                                                               |
+| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)                 |
+| Pick one of two or three, in a row    | `SegmentedControl`                                                       |
+| Pick one from a long list             | `Select`                                                                 |
+| Turn a setting on or off              | `Switch`                                                                 |
+| Set a small number                    | `NumberStepper`                                                          |
+| Change what a list shows              | `Tabs`                                                                   |
+| Do one task over the page             | `Dialog`                                                                 |
+| Fold a group of a list                | `CollapsibleGroup`                                                       |
+| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                                   |
+| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`                       |
+| Know where they are                   | `PageHeader`, `SectionHeading`                                           |
+
+Rules (lint checks the first two):
+
+- Only `ui/` imports `@ui-sdk/*` and `class-variance-authority`. A screen uses a part from `@/ui/`.
+- `ui/` knows nothing about Agent OS: no domain types, no daemon, no feature.
+- A new look is a new variant in the part, not classes from the caller. A `class` prop is only for the
+  place of the part in the layout.
+- Before you make a part, look for it in UI SDK (`node_modules/@ui-sdk/solid/docs/README.md`).
+- A new part or variant goes on the gallery page, and its behavior in
+  `e2e/design-system-gallery.test.ts`.
 
 ## Styles
 

@@ -1,6 +1,9 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 
+/* The gallery has its own Vite root, so Tailwind does not find the classes of src/ there itself. */
+@source "..";
+
 @font-face {
   font-family: Geist;
   src: url("geist/fonts/geist-sans/Geist-Variable.woff2") format("woff2");
@@ -41,6 +44,14 @@
   --color-project-purple: #9333ea;
   --color-project-pink: #db2777;
   --color-project-gray: #52525b;
+}
+
+/* The mark of the control that the keyboard is on, the same on every control in ui/. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-zinc-900);
+    outline-offset: 2px;
+  }
 }
 
 @layer base {
