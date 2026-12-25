@@ -166,7 +166,8 @@ which calls `requirement.plan` alone.
 
 ## Add a project
 
-The + next to "Projects" in the sidebar opens the dialog. Step 1 ("Which repo?") starts at `~`;
+The + next to "Projects" in the sidebar opens the dialog; with no project yet, the sidebar shows
+"No project yet" (`EmptyState` size `compact`) with an "Add a project" button in the place of the list. Step 1 ("Which repo?") starts at `~`;
 a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("How it
 looks in the sidebar") has the name (the repo folder's name at first; also the forge repo name),
 the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
@@ -240,3 +241,11 @@ cannot show is logged as a warning; the daemon goes on.
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`
 (the forge token is for git only), `daemon.shutdown`, and `gui.createSignInLink`. The handlers are
 the same ones the Unix socket uses (`DaemonHandlersForEveryTransport`).
+
+## Loading and empty states
+
+Each part that loads shows `Skeleton` shapes of the size of its content (`LoadingPlaceholder`, with
+a label for screen readers), so the page does not jump when the content comes: the sidebar's
+projects and device line, the folders of Add a project, and the Settings and Setup pages
+(`PageSectionsLoading`). Long device and project names end in an ellipsis, with the full name as
+a tooltip.

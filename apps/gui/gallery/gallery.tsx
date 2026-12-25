@@ -341,6 +341,14 @@ function StatusAndFeedback() {
             action={<Button variant="primary">Add a project</Button>}
           />
         </div>
+        <div class="w-62">
+          <EmptyState
+            size="compact"
+            title="No project yet"
+            text="A project is a git repo that agents work on. Add one to start."
+            action={<Button variant="primary">Add a project</Button>}
+          />
+        </div>
       </Example>
     </>
   )
