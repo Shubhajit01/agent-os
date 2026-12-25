@@ -68,3 +68,18 @@ export class DaemonGuiRpcs extends DaemonRpcs.omit(...rpcsTheGuiNeverGets) {}
 
 /** What the WebSocket serves to the GUI today: the served RPCs less `rpcsTheGuiNeverGets`. */
 export class DaemonGuiServedRpcs extends DaemonServedRpcs.omit(...rpcsTheGuiNeverGets) {}
+
+/**
+ * What a daemon in setup mode serves on its Unix socket (D7): stop, the tool check, the sign-in
+ * link and setup. No `daemon.status`: it names the device, whose id is not made before setup.
+ */
+export class SetupDaemonServedRpcs extends DaemonCoreRpcs.omit("daemon.status").merge(
+  GuiSignInRpcs,
+  SetupRpcs,
+) {}
+
+/** What a daemon in setup mode serves to the GUI: setup and the tool check. */
+export class SetupDaemonGuiServedRpcs extends SetupDaemonServedRpcs.omit(
+  "daemon.shutdown",
+  "gui.createSignInLink",
+) {}

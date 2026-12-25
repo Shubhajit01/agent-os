@@ -88,7 +88,7 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
 | D4  | Which RPCs does the GUI get?     | All except `task.gitCredential` (the forge token) and `daemon.shutdown`. A new group `DaemonGuiRpcs`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | All RPCs.                                                                                                                   |
 | D5  | Stack                            | Solid 2, `@solidjs/router` 2, `@ui-sdk/solid` (beta, exact pin) for popups, menus and focus. Own CSS with design tokens. Vite. Task graph: SVG with an `elkjs` layout. Why Solid 2 and the UI SDK: Shubhajit chose them on 2026-12-12 because they are made for agent development; we add their skill and docs to the repo because agents have not seen them. Why elkjs: it lays out a layered graph (a DAG with ordered edges) with no DOM, so the graph code stays plain SVG and the layout runs in a test.                                                                                                                                                                                                                                                                             | Tailwind; a component kit.                                                                                                  |
 | D6  | Live updates                     | A stream RPC `daemon.watch`: one event for each applied change; the GUI gets its attention level from `attentionLevelOfChange`. The GUI reloads only what the change touches. No polling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Poll every few seconds.                                                                                                     |
-| D7  | First start (no home folder yet) | `agent-os open` starts the daemon in a setup-only mode that serves only `setup.status` and `setup.accept`. It writes nothing to disk before `setup.accept`: its socket, pid lock and code live in a private temp folder (mode 0700) that the OS user owns, and a second setup daemon finds the lock there and exits. This changes a rule in docs/overview.md ("only `agent-os setup` makes the home folder after a yes"): a click on "Set up" in the GUI is the same yes, because only a page with a valid code can send it and the page shows the same text as the prompt. The PR that adds this mode updates docs/overview.md.                                                                                                                                                          | Keep `agent-os setup` in the terminal first.                                                                                |
+| D7  | First start (no home folder yet) | `agent-os open` starts the daemon in a setup-only mode. To the GUI it serves only `setup.status`, `setup.accept` and `daemon.doctor` (the tool check of the Setup page); on its socket also `daemon.shutdown` and `gui.createSignInLink` (`SetupDaemonServedRpcs`). It writes nothing to disk before `setup.accept`: its socket, pid lock and code live in a private temp folder (mode 0700) that the OS user owns, and a second setup daemon finds the lock there and exits. This changes a rule in docs/overview.md ("only `agent-os setup` makes the home folder after a yes"): a click on "Set up" in the GUI is the same yes, because only a page with a valid code can send it and the page shows the same text as the prompt. The PR that adds this mode updates docs/overview.md. | Keep `agent-os setup` in the terminal first.                                                                                |
 | D8  | Pick a repo folder               | A read-only RPC `device.listFolders(path)` that lists folders and says which are git repos.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | A text box for the path.                                                                                                    |
 | D9  | Ship                             | `bun build` puts the built GUI files in the one `agent-os` binary.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | A separate download.                                                                                                        |
 | D10 | Desktop alerts                   | The daemon sends an OS notification for "blocks work" events only. Setup asks before it turns them on.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Web Push: needs an internet push service.                                                                                   |
@@ -109,6 +109,45 @@ Shubhajit set these rules on 2026-12-25. They hold for every screen.
   (`permission.list`, `permission.answer`, `permission.revoke`, `project.setAutonomy`). Today
   `AgentRuntimeAcp` answers every request from the access mode, so this is a new flow. It gets its
   own interfaces PR, and the handbook changes with it.
+
+## Setup mode (PR 5d)
+
+PR 5d comes in two parts: the interfaces (`GuiSetup`, `SetupDaemonFolder`, `SetupStatus`,
+`SetupDaemonServedRpcs`, consent `via: "gui"`), then the Layers, the run loop and docs/overview.md.
+
+```mermaid
+sequenceDiagram
+  participant O as agent-os open (PR 10)
+  participant D as daemon process
+  participant T as GUI tab
+  O->>D: daemon run --setup (no home folder)
+  D->>D: SetupDaemonFolder.prepare (temp, 0700): socket and pid lock there
+  O->>D: gui.createSignInLink over the setup socket
+  O->>T: opens the link
+  T->>D: setup.status: WaitingForConsent
+  T->>D: setup.accept (the user clicked "Set up")
+  D->>D: DeviceGuard.setup via gui; setup daemon stops
+  D->>D: full daemon starts on the home folder
+  T->>D: reconnects with its session token: full API
+```
+
+- **Run loop** (`runDaemon`): `DeviceGuard.state` is `ready`: the full daemon, as today. Not
+  ready and no `--setup`: `HomeNotSetUp`, as today. Not ready and `--setup`: the setup daemon runs
+  until `setup.accept` or a stop. After it, the state is read again: `ready` starts the full daemon
+  in the same process; anything else ends the process.
+- **Setup daemon**: `Lifecycle` and the Unix socket use `HomeAt(SetupDaemonFolder.path)`, so a
+  second setup daemon finds the pid lock and stops. `GuiSetup` uses `DeviceGuard` on the real
+  `Home`. It serves `SetupDaemonServedRpcs` on the socket and `SetupDaemonGuiServedRpcs` on the
+  WebSocket. No state database, no forge, no agent: nothing is written in the home folder before
+  the yes.
+- **Same tab after the yes**: the GUI HTTP server and `GuiSignIn` are built once for the process,
+  outside both modes. So the port and the tab's session token stay, and the tab only reconnects.
+  If the Bun server cannot take the full daemon's routes on the same server, the setup daemon
+  makes a sign-in code for the full daemon and `setup.accept` gives the page its new address.
+- **A folder that is not ours**: `HomeNotOurs`. The GUI never adopts a folder; the page tells
+  the user to run `agent-os setup`.
+- **docs/overview.md** rule 2 changes in the Layers PR: a click on "Set up" in a signed-in GUI
+  page is the same yes as the prompt. The handbook gets the flow with `agent-os open` in PR 10.
 
 ## Order of PRs (each through ship-pull-request)
 
