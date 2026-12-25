@@ -19,7 +19,10 @@ const ANSWER_BUTTONS: ReadonlyArray<{ readonly answer: PermissionAnswer; readonl
 
 function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
   const answer = createToolCallAnswer(props.waiting.request.id)
-  const sending = () => answer.answerState()._tag === "Sending"
+  const sending = () => {
+    const tag = answer.answerState()._tag
+    return tag === "Sending" || tag === "Sent"
+  }
   return (
     <article class="flex flex-col gap-3 border-t border-line py-5">
       <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">

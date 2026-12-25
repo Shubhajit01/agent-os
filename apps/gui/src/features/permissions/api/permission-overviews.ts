@@ -1,4 +1,4 @@
-import type { PermissionOverview, PermissionRequest, Task } from "@agent-os/domain"
+import type { PermissionOverview, PermissionRequest, Task, TaskId } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
@@ -38,7 +38,7 @@ const loadProjectPermissions = (daemon: DaemonClient) =>
   })
 
 /** The title of a task of the project, or its ID when the list does not have it. */
-export const titleOfTask = (permissions: ProjectPermissions, task: string): string =>
+export const titleOfTask = (permissions: ProjectPermissions, task: TaskId): string =>
   permissions.tasks.find((candidate) => candidate.id === task)?.spec.title ?? task
 
 /** Every waiting tool call of every project, oldest first. */

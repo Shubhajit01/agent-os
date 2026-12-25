@@ -6,6 +6,7 @@ import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 export type ToolCallAnswerState =
   | { readonly _tag: "WaitingForTheUser" }
   | { readonly _tag: "Sending" }
+  | { readonly _tag: "Sent" }
   | { readonly _tag: "SendFailed"; readonly reason: string }
 
 export interface ToolCallAnswer {
@@ -25,7 +26,7 @@ export function createToolCallAnswer(request: PermissionRequestId): ToolCallAnsw
     sendAnswer: (answer) => {
       setAnswerState({ _tag: "Sending" })
       askDaemon(daemon["permission.answer"]({ request, answer })).then(
-        () => setAnswerState({ _tag: "WaitingForTheUser" }),
+        () => setAnswerState({ _tag: "Sent" }),
         (error: unknown) => setAnswerState({ _tag: "SendFailed", reason: String(error) }),
       )
     },

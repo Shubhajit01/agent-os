@@ -26,7 +26,7 @@ describe("groupPermissionRules", () => {
         ruleWith("allow", { _tag: "WholeProject" }),
       ],
       "shop-api",
-      (task) => (task === "tsk_1" ? "Password hashing" : task),
+      (task) => (task === "tsk_1" ? "Password hashing" : String(task)),
     )
     expect(groups.map((group) => [group.name, group.rows.map((row) => row.scope)])).toEqual([
       ["ALLOWED", ["Task: Password hashing", "Always in shop-api"]],

@@ -309,6 +309,9 @@ describe("the GUI in a browser", () => {
   }, 30_000)
 
   test("Permissions shows the project's level and changes it", async () => {
+    await callOverUnixSocket((client) =>
+      client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
+    )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await page

@@ -1,4 +1,4 @@
-import type { AutonomyLevel, PermissionRule } from "@agent-os/domain"
+import type { AutonomyLevel, PermissionRule, TaskId } from "@agent-os/domain"
 import { DateTime } from "effect"
 
 /** A rule as the Permissions page shows it. */
@@ -36,7 +36,7 @@ export const shortDayOf = (at: DateTime.Utc): string =>
 const rowOfRule = (
   rule: PermissionRule,
   projectName: string,
-  titleOfTask: (task: string) => string,
+  titleOfTask: (task: TaskId) => string,
 ): PermissionRuleRow => ({
   rule,
   whatItCovers: toolKindInWords(rule.toolKind),
@@ -51,7 +51,7 @@ const rowOfRule = (
 export const groupPermissionRules = (
   rules: ReadonlyArray<PermissionRule>,
   projectName: string,
-  titleOfTask: (task: string) => string,
+  titleOfTask: (task: TaskId) => string,
 ): ReadonlyArray<PermissionRuleGroup> => {
   const rowsWith = (verdict: PermissionRule["verdict"]) =>
     rules

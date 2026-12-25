@@ -134,7 +134,8 @@ marker stays as it is; the page tells you to run `agent-os setup`.
    same handlers, less the forge token and the shutdown. A tab gets in only with a one-time
    sign-in code (`gui.createSignInLink`), which it swaps for a session token (see
    [gui.md](gui.md)). Any other path gets a file of the built GUI from the folder in
-   `AGENT_OS_GUI_FILES`. The pages show only the sidebar so far.
+   `AGENT_OS_GUI_FILES`. Activity and Settings are not built yet. Until `agent-os open` exists, a
+   waiting tool call shows only in the GUI.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
 `daemon restart` is stop, then start.

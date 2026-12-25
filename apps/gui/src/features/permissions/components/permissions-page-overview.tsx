@@ -1,3 +1,4 @@
+import { DEFAULT_AUTONOMY_LEVEL } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import {
@@ -55,7 +56,7 @@ function AutonomyLevelRadios(props: {
                 />
                 <span class="flex items-center gap-2 text-base font-medium">
                   {choice.name}
-                  <Show when={choice.level === "Balanced"}>
+                  <Show when={choice.level === DEFAULT_AUTONOMY_LEVEL}>
                     <span class="text-xs font-normal text-zinc-500">default</span>
                   </Show>
                 </span>
@@ -86,7 +87,8 @@ function RulesYouGave(props: {
         when={groups().length > 0}
         fallback={
           <p class="text-sm text-zinc-500">
-            No rules yet. "Always allow" or "Always deny" on a waiting tool call adds one.
+            No rules yet. "Allow for this task", "Always allow" or "Always deny" on a waiting tool
+            call adds one.
           </p>
         }
       >
