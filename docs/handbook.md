@@ -143,6 +143,10 @@ marker stays as it is; the page tells you to run `agent-os setup`.
    sends the browser on to the link, and opens that page with `open` (macOS) or `xdg-open`
    (Linux). So the code is never on a command line, where other users could read it. With no
    browser, it prints the link: it works once, in the next minute.
+10. When the setting `alerts.desktop` is `on`, it shows an OS notification for each event that
+    blocks work: a question from an agent, a plan that waits for approval, and a tool call that
+    waits for an answer (`DesktopAlerts`, see [gui.md](gui.md)). By default the user has not
+    chosen yet, and nothing shows.
 
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
 `daemon restart` is stop, then start.
@@ -155,7 +159,7 @@ So after an upgrade you run your next command as usual. There is no `agent-os up
 `cd apps/cli && bun run build`, which also builds the GUI and puts its files in the binary). The check works only when `VERSION` changes, so a release bumps it.
 
 **Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `commands/Open.ts`, `Root.ts`, `DaemonProcess`, `GuiLauncher`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
-(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`).
+(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`), `DesktopAlerts` (`alerts/`).
 
 ### Step 4. Connect a forge
 

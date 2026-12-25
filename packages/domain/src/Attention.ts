@@ -40,6 +40,11 @@ const attentionLevelByChangeType: Record<Change["type"], AttentionLevel> = {
   "pr.closed": "routine",
 }
 
+/** The change types that block work: each one gets a desktop alert (`desktopAlertOfChange`). */
+export const CHANGE_TYPES_THAT_BLOCK_WORK: ReadonlyArray<Change["type"]> = (
+  Object.keys(attentionLevelByChangeType) as Array<Change["type"]>
+).filter((type) => attentionLevelByChangeType[type] === "blocksWork")
+
 /** The attention level of one applied change. */
 export const attentionLevelOfChange = (change: Change): AttentionLevel =>
   attentionLevelByChangeType[change.type]

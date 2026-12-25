@@ -49,32 +49,33 @@ flowchart LR
 One folder per module in `packages/daemon/src`. Each has a `README.md` with its purpose and
 disk writes.
 
-| Module      | Services                                                 | Kind                                |
-| ----------- | -------------------------------------------------------- | ----------------------------------- |
-| device      | `Home`, `DeviceGuard`, `DeviceIdentity`                  | infra                               |
-| ids         | `IdGenerator`                                            | infra                               |
-| lifecycle   | `Lifecycle`, `DaemonProcess`, `GuiLauncher`, `ToolProbe` | infra                               |
-| rpc         | `DaemonClient` and its transports                        | port (Unix socket; WebSocket later) |
-| secrets     | `SecretStore`                                            | infra (device-only secrets)         |
-| settings    | `Settings`                                               | infra (device settings)             |
-| forge       | `ForgeConnector`                                         | use case                            |
-| forge       | `ForgeConnectionStore`                                   | infra (`forge` row and token)       |
-| forge       | `ForgeHealthCheck`, `LocalForgeContainer`                | ports (Gitea HTTP API, docker CLI)  |
-| forge       | `ForgeApi`                                               | port (Gitea; a fake for tests)      |
-| git         | `Git`                                                    | port (git CLI)                      |
-| state       | `ProjectStateStore`                                      | infra (one SQLite file)             |
-| project     | `Projects`, `ProjectRegistry`                            | use case, infra (`projects` table)  |
-| agent       | `Agents`                                                 | use case                            |
-| agent       | `AgentRuntime`                                           | port (ACP)                          |
-| requirement | `Requirements`, `Discussions`                            | use case                            |
-| requirement | `RequirementRefinement`                                  | use case (through an agent)         |
-| planning    | `Planning`                                               | use case                            |
-| planning    | `Planner`                                                | domain service (through an agent)   |
-| execution   | `Scheduler`, `TaskRunner`                                | use case                            |
-| execution   | `TaskWorktrees`                                          | infra (git worktrees)               |
-| agent       | `RunLog`                                                 | infra (JSONL run logs)              |
-| permission  | `Permissions`                                            | use case (tool calls, autonomy)     |
-| uninstall   | `Uninstaller`                                            | use case (`agent-os uninstall`)     |
+| Module      | Services                                                 | Kind                                        |
+| ----------- | -------------------------------------------------------- | ------------------------------------------- |
+| device      | `Home`, `DeviceGuard`, `DeviceIdentity`                  | infra                                       |
+| alerts      | `DesktopAlerts`, `DesktopNotifier`                       | use case; port (`osascript`, `notify-send`) |
+| ids         | `IdGenerator`                                            | infra                                       |
+| lifecycle   | `Lifecycle`, `DaemonProcess`, `GuiLauncher`, `ToolProbe` | infra                                       |
+| rpc         | `DaemonClient` and its transports                        | port (Unix socket; WebSocket later)         |
+| secrets     | `SecretStore`                                            | infra (device-only secrets)                 |
+| settings    | `Settings`                                               | infra (device settings)                     |
+| forge       | `ForgeConnector`                                         | use case                                    |
+| forge       | `ForgeConnectionStore`                                   | infra (`forge` row and token)               |
+| forge       | `ForgeHealthCheck`, `LocalForgeContainer`                | ports (Gitea HTTP API, docker CLI)          |
+| forge       | `ForgeApi`                                               | port (Gitea; a fake for tests)              |
+| git         | `Git`                                                    | port (git CLI)                              |
+| state       | `ProjectStateStore`                                      | infra (one SQLite file)                     |
+| project     | `Projects`, `ProjectRegistry`                            | use case, infra (`projects` table)          |
+| agent       | `Agents`                                                 | use case                                    |
+| agent       | `AgentRuntime`                                           | port (ACP)                                  |
+| requirement | `Requirements`, `Discussions`                            | use case                                    |
+| requirement | `RequirementRefinement`                                  | use case (through an agent)                 |
+| planning    | `Planning`                                               | use case                                    |
+| planning    | `Planner`                                                | domain service (through an agent)           |
+| execution   | `Scheduler`, `TaskRunner`                                | use case                                    |
+| execution   | `TaskWorktrees`                                          | infra (git worktrees)                       |
+| agent       | `RunLog`                                                 | infra (JSONL run logs)                      |
+| permission  | `Permissions`                                            | use case (tool calls, autonomy)             |
+| uninstall   | `Uninstaller`                                            | use case (`agent-os uninstall`)             |
 
 Rules:
 

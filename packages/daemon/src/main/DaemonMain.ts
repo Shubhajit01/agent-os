@@ -3,6 +3,11 @@ import { BunServices } from "@effect/platform-bun"
 import { Duration, Effect, Layer, Schedule } from "effect"
 import { AgentRuntimeAcp, AgentsSqlite, RunLog, RunLogFile } from "../agent/index.ts"
 import {
+  DesktopAlerts,
+  DesktopAlertsLive,
+  makeDesktopNotifierSystemCommand,
+} from "../alerts/index.ts"
+import {
   DeviceGuard,
   DeviceGuardLive,
   DeviceIdentity,
@@ -57,7 +62,7 @@ const LifecycleWithSingleInstanceLock = Layer.effectDiscard(
  * The platform services of slice 1, the forge services of slice 2, the project services of
  * slice 3, the agents of slice 4, the requirement services of slices 5 and 5b, the planning of
  * slice 6a, the task runs of slice 6b (the `Scheduler` starts its loops when built) and the PRs
- * and merges of slice 7 (`PullRequestSyncLive`), for a given
+ * and merges of slice 7 (`PullRequestSyncLive`) and the desktop alerts of the GUI plan, for a given
  * Home.
  * The device guard goes first: nothing else is built (and nothing writes to home)
  * until `ensureReady` passes. Then this daemon takes the single-instance lock. Then the state
@@ -83,10 +88,11 @@ export const PlatformLive = Layer.unwrap(
         Layer.provideMerge(TaskRunnerLive),
         Layer.provide(TaskWorktreesLive),
         Layer.provideMerge(RunLogFile),
-        Layer.provideMerge(SettingsSqlite),
       ),
+      DesktopAlertsLive.pipe(Layer.provide(makeDesktopNotifierSystemCommand())),
     ).pipe(
       Layer.provideMerge(ChangeManagerLive),
+      Layer.provideMerge(SettingsSqlite),
       Layer.provideMerge(PermissionsSqlite),
       Layer.provideMerge(AgentsSqlite),
       Layer.provideMerge(AgentRuntimeAcp),
@@ -126,6 +132,7 @@ const serveFullDaemon = Effect.gen(function* () {
   // Start the managed forge container in the background: the daemon never waits for it.
   yield* Effect.forkScoped(forge.ensureOnStart)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
+  yield* Effect.forkScoped((yield* DesktopAlerts).showAlertsWhileTheDaemonRuns)
   yield* lifecycle.awaitShutdown
   yield* Effect.logInfo("agent-os daemon stopping")
 }).pipe(

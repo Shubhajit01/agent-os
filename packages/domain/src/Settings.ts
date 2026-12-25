@@ -6,6 +6,13 @@ import { MergeMode } from "./Review.ts"
  * schema; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
  * has its default.
  */
+/**
+ * Whether the daemon shows an OS notification when work is blocked (docs/plans/local-gui.md, D10).
+ * `notChosen` until the user picks in Setup or Settings: no alert before a yes.
+ */
+export const DesktopAlertsChoice = Schema.Literals(["notChosen", "on", "off"])
+export type DesktopAlertsChoice = typeof DesktopAlertsChoice.Type
+
 export const DeviceSettings = Schema.Struct({
   /** Attempts in flight on this device, over all projects. At least 1. */
   "execution.parallel": Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
@@ -17,6 +24,8 @@ export const DeviceSettings = Schema.Struct({
   "review.merge": MergeMode,
   /** How often the PullRequestSync checks the PRs of a project with the forge. */
   "review.pollSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
+  /** Desktop alerts for work that is blocked and needs the user. */
+  "alerts.desktop": DesktopAlertsChoice,
 })
 export type DeviceSettings = typeof DeviceSettings.Type
 
@@ -26,6 +35,7 @@ export const SettingKey = Schema.Literals([
   "execution.heartbeatSeconds",
   "review.merge",
   "review.pollSeconds",
+  "alerts.desktop",
 ])
 export type SettingKey = typeof SettingKey.Type
 
@@ -35,4 +45,5 @@ export const DEFAULT_SETTINGS: DeviceSettings = {
   "execution.heartbeatSeconds": 60,
   "review.merge": "auto",
   "review.pollSeconds": 30,
+  "alerts.desktop": "notChosen",
 }
