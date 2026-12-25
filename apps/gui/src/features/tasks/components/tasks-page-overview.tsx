@@ -5,6 +5,7 @@ import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
+import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
 import {
   everySchedulerIsPaused,
   groupTasks,
@@ -17,30 +18,6 @@ import {
   workingAgentsText,
 } from "../utils/task-groups.ts"
 import { taskGraphPath } from "../utils/task-paths.ts"
-
-const GROUP_LABEL: Record<TaskGroupName, string> = {
-  WaitingForYou: "WAITING FOR YOU",
-  Running: "RUNNING",
-  InReview: "IN REVIEW",
-  Planned: "PLANNED",
-  Merged: "MERGED",
-}
-
-const GROUP_PILL_CLASS: Record<TaskGroupName, string> = {
-  WaitingForYou: "bg-orange-50 text-orange-700",
-  Running: "bg-green-50 text-green-700",
-  InReview: "bg-blue-50 text-blue-700",
-  Planned: "bg-zinc-100 text-zinc-600",
-  Merged: "bg-violet-50 text-violet-700",
-}
-
-const GROUP_DOT_CLASS: Record<TaskGroupName, string> = {
-  WaitingForYou: "bg-amber-500",
-  Running: "bg-green-500",
-  InReview: "bg-blue-500",
-  Planned: "bg-zinc-300",
-  Merged: "bg-violet-500",
-}
 
 const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_200px_120px]"
 
@@ -101,7 +78,7 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
   const count = () =>
     `${props.group.rows.length} ${props.group.rows.length === 1 ? "task" : "tasks"}`
   return (
-    <section class="flex flex-col" aria-label={GROUP_LABEL[props.group.name]}>
+    <section class="flex flex-col" aria-label={TASK_GROUP_LOOK[props.group.name].label}>
       <button
         type="button"
         class="flex items-center gap-2 py-2 text-left"
@@ -123,9 +100,9 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
           <path d="M19 9L12 15L5 9" />
         </svg>
         <span
-          class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${GROUP_PILL_CLASS[props.group.name]}`}
+          class={`rounded-lg px-2 py-1 text-xs font-semibold tracking-wide ${TASK_GROUP_LOOK[props.group.name].pillClass}`}
         >
-          {GROUP_LABEL[props.group.name]}
+          {TASK_GROUP_LOOK[props.group.name].label}
         </span>
         <span class="text-xs text-zinc-500">· {count()}</span>
       </button>
@@ -137,7 +114,9 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
           <span>Project</span>
         </div>
         <For each={props.group.rows} keyed={(row) => row.task.id}>
-          {(row) => <TaskTableRow row={row()} dotClass={GROUP_DOT_CLASS[props.group.name]} />}
+          {(row) => (
+            <TaskTableRow row={row()} dotClass={TASK_GROUP_LOOK[props.group.name].dotClass} />
+          )}
         </For>
       </Show>
     </section>

@@ -33,14 +33,17 @@ export function RequirementTaskGraphView(props: {
         <span class="text-sm text-zinc-600">{mergedCountText(requirementTasks())}</span>
         <button
           type="button"
-          class="flex h-8 items-center rounded-2xl border border-zinc-200 px-3 text-sm font-medium hover:bg-zinc-100"
+          class="flex h-8 items-center rounded-2xl border border-zinc-200 px-3 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50"
+          disabled={
+            pausing.pausingState()._tag === "Pausing" || pausing.pausingState()._tag === "Resuming"
+          }
           onClick={() =>
             graph().scheduler.status.paused
               ? pausing.resumeProjects([props.project])
               : pausing.pauseProjects([props.project])
           }
         >
-          {graph().scheduler.status.paused ? "Resume" : "Pause"}
+          {graph().scheduler.status.paused ? "Resume project" : "Pause project"}
         </button>
       </header>
       <div class="flex min-h-0 grow">

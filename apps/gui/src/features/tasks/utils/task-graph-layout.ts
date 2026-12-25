@@ -1,10 +1,13 @@
 import type { Task, TaskId } from "@agent-os/domain"
+import ELK, {
+  type ElkEdgeSection,
+  type ElkExtendedEdge,
+  type ElkNode,
+} from "elkjs/lib/elk.bundled.js"
 
-/** The size of one task card on the graph, and the space between cards, in CSS pixels. */
+/** The size of one task card on the graph, in CSS pixels. */
 export const TASK_CARD_WIDTH = 304
 export const TASK_CARD_HEIGHT = 72
-const SPACE_BETWEEN_CARDS = 56
-const SPACE_BETWEEN_ROWS = 80
 
 /** Anything that carries a task: the graph keeps it with the card's place. */
 export interface CarriesTask {
@@ -22,9 +25,9 @@ export interface PlacedTask<Item extends CarriesTask> {
 export interface DependencyLine {
   readonly neededTask: TaskId
   readonly waitingTask: TaskId
-  /** An SVG path: down from the needed card, across, then down to the waiting card. */
+  /** An SVG path along the line's bends, from the needed card to the waiting card. */
   readonly path: string
-  /** An SVG path: the arrow head at the top of the waiting card. */
+  /** An SVG path: the arrow head at the waiting card. */
   readonly arrowHead: string
 }
 
@@ -35,78 +38,78 @@ export interface TaskGraphLayout<Item extends CarriesTask> {
   readonly height: number
 }
 
-/**
- * The row of each task: 0 for a task that needs no task of the graph, else one row below the
- * lowest task it needs. A dependency outside the graph (another requirement) does not count.
- */
-const rowOfEachTask = (tasks: ReadonlyArray<Task>): ReadonlyMap<TaskId, number> => {
-  const tasksById = new Map(tasks.map((task) => [task.id, task]))
-  const rows = new Map<TaskId, number>()
-  const rowOf = (task: Task, path: ReadonlySet<TaskId>): number => {
-    const known = rows.get(task.id)
-    if (known !== undefined) return known
-    const neededRows = task.dependsOn.flatMap((dependencyId) => {
-      const dependency = tasksById.get(dependencyId)
-      if (dependency === undefined || path.has(dependencyId)) return []
-      return [rowOf(dependency, new Set([...path, task.id]))]
-    })
-    const row = neededRows.length === 0 ? 0 : Math.max(...neededRows) + 1
-    rows.set(task.id, row)
-    return row
-  }
-  for (const task of tasks) rowOf(task, new Set())
-  return rows
+const elk = new ELK()
+
+/** ELK's layered layout, top to bottom, with right-angled lines (decision D5 of the GUI plan). */
+const LAYERED_TOP_TO_BOTTOM = {
+  "elk.algorithm": "layered",
+  "elk.direction": "DOWN",
+  "elk.edgeRouting": "ORTHOGONAL",
+  "elk.padding": "[top=0,left=0,bottom=0,right=0]",
+  "elk.spacing.nodeNode": "56",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "80",
 }
 
-const dependencyLineBetween = (
-  needed: PlacedTask<CarriesTask>,
-  waiting: PlacedTask<CarriesTask>,
-): DependencyLine => {
-  const startX = needed.x + TASK_CARD_WIDTH / 2
-  const startY = needed.y + TASK_CARD_HEIGHT
-  const endX = waiting.x + TASK_CARD_WIDTH / 2
-  const endY = waiting.y
-  const turnY = endY - SPACE_BETWEEN_ROWS / 2
+const dependencyEdgeId = (needed: TaskId, waiting: TaskId) => `${needed}>${waiting}`
+
+const pathAlong = (section: ElkEdgeSection): string =>
+  [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+    .join(" ")
+
+const arrowHeadAt = ({ x, y }: { readonly x: number; readonly y: number }): string =>
+  `M ${x - 4} ${y - 6} L ${x} ${y} L ${x + 4} ${y - 6}`
+
+const dependencyLineOf = (edge: ElkExtendedEdge): DependencyLine | undefined => {
+  const [section] = edge.sections ?? []
+  const [needed, waiting] = [edge.sources[0], edge.targets[0]]
+  if (section === undefined || needed === undefined || waiting === undefined) return undefined
   return {
-    neededTask: needed.item.task.id,
-    waitingTask: waiting.item.task.id,
-    path: `M ${startX} ${startY} V ${turnY} H ${endX} V ${endY}`,
-    arrowHead: `M ${endX - 4} ${endY - 6} L ${endX} ${endY} L ${endX + 4} ${endY - 6}`,
+    neededTask: needed as TaskId,
+    waitingTask: waiting as TaskId,
+    path: pathAlong(section),
+    arrowHead: arrowHeadAt(section.endPoint),
   }
 }
 
 /**
- * Where each task card of one requirement goes: rows from the tasks that need nothing at the top
- * to the tasks that wait the longest at the bottom, each row in the middle of the widest one.
+ * Where each task card of one requirement goes, laid out by ELK: the tasks that need nothing at
+ * the top, each task below the tasks it needs. A dependency outside the graph (another
+ * requirement) draws no line.
  */
-export const layOutTaskGraph = <Item extends CarriesTask>(
+export const layOutTaskGraph = async <Item extends CarriesTask>(
   items: ReadonlyArray<Item>,
-): TaskGraphLayout<Item> => {
-  const rows = rowOfEachTask(items.map((item) => item.task))
-  const rowCount = items.length === 0 ? 0 : Math.max(...rows.values()) + 1
-  const itemsInRow = Array.from({ length: rowCount }, (_, row) =>
-    items.filter((item) => rows.get(item.task.id) === row),
+): Promise<TaskGraphLayout<Item>> => {
+  const taskIds = new Set(items.map((item) => item.task.id))
+  const edges = items.flatMap(({ task }) =>
+    task.dependsOn
+      .filter((needed) => taskIds.has(needed))
+      .map((needed) => ({
+        id: dependencyEdgeId(needed, task.id),
+        sources: [needed],
+        targets: [task.id],
+      })),
   )
-  const rowWidth = (count: number) =>
-    count * TASK_CARD_WIDTH + Math.max(0, count - 1) * SPACE_BETWEEN_CARDS
-  const width = Math.max(0, ...itemsInRow.map((row) => rowWidth(row.length)))
-  const placedTasks = itemsInRow.flatMap((rowItems, row) => {
-    const left = (width - rowWidth(rowItems.length)) / 2
-    return rowItems.map(
-      (item, column): PlacedTask<Item> => ({
-        item,
-        x: left + column * (TASK_CARD_WIDTH + SPACE_BETWEEN_CARDS),
-        y: row * (TASK_CARD_HEIGHT + SPACE_BETWEEN_ROWS),
-      }),
-    )
-  })
-  const placedById = new Map(placedTasks.map((placed) => [placed.item.task.id, placed]))
-  const dependencyLines = placedTasks.flatMap((waiting) =>
-    waiting.item.task.dependsOn.flatMap((dependencyId) => {
-      const needed = placedById.get(dependencyId)
-      return needed === undefined ? [] : [dependencyLineBetween(needed, waiting)]
-    }),
-  )
-  const height = rowCount * TASK_CARD_HEIGHT + Math.max(0, rowCount - 1) * SPACE_BETWEEN_ROWS
-  return { placedTasks, dependencyLines, width, height }
+  const graph: ElkNode = {
+    id: "requirement",
+    layoutOptions: LAYERED_TOP_TO_BOTTOM,
+    children: items.map(({ task }) => ({
+      id: task.id,
+      width: TASK_CARD_WIDTH,
+      height: TASK_CARD_HEIGHT,
+    })),
+    edges,
+  }
+  const laidOut = await elk.layout(graph)
+  const placeOf = new Map((laidOut.children ?? []).map((node) => [node.id, node]))
+  return {
+    placedTasks: items.map((item) => ({
+      item,
+      x: placeOf.get(item.task.id)?.x ?? 0,
+      y: placeOf.get(item.task.id)?.y ?? 0,
+    })),
+    dependencyLines: (laidOut.edges ?? []).flatMap((edge) => dependencyLineOf(edge) ?? []),
+    width: laidOut.width ?? 0,
+    height: laidOut.height ?? 0,
+  }
 }

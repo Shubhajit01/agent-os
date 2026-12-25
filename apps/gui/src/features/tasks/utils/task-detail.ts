@@ -1,18 +1,11 @@
 import type { Task } from "@agent-os/domain"
-import { groupOfTask, type TaskGroupName, type TaskRow } from "./task-groups.ts"
-
-const STATUS_WORDS: Record<TaskGroupName, string> = {
-  WaitingForYou: "Waits for you",
-  Running: "Running",
-  InReview: "In review",
-  Planned: "Planned",
-  Merged: "Merged",
-}
+import { TASK_GROUP_LOOK } from "./task-group-look.ts"
+import { groupOfTask, type TaskRow } from "./task-groups.ts"
 
 /** The status word on a task card and in the detail: "Running", "Waits for you", … */
 export const taskStatusWords = (row: TaskRow): string => {
   const group = groupOfTask(row)
-  return group === undefined ? "Discarded" : STATUS_WORDS[group]
+  return group === undefined ? "Discarded" : TASK_GROUP_LOOK[group].statusWords
 }
 
 /** Where the task works: the first path it writes, or nothing. */

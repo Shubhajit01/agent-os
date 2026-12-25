@@ -16,8 +16,9 @@
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/solid": "0.1.0-beta.26",
     "effect": "4.2.1",
-    "solid-js": "2.0.6",
-    "geist": "1.10.0"
+    "elkjs": "0.12.2",
+    "geist": "1.10.0",
+    "solid-js": "2.0.6"
   },
   "devDependencies": {
     "@agent-os/daemon": "workspace:*",

@@ -102,7 +102,7 @@ scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It sh
 `/tasks/<project>/<requirement>/<task>` shows the requirement's current tasks (no discarded ones)
 as cards in rows: a task sits one row below the lowest task it needs, with a line from each needed
 task. A task needed from another requirement draws no line. The header has the merged count and
-"Pause" or "Resume" for the project. The chosen task's panel says why it waits or runs, lists its
+"Pause project" or "Resume project". The chosen task's panel says why it waits or runs, lists its
 acceptance criteria, follows its live log (`task.logs`, the last attempt, until it ends) and links
 its PR.
 

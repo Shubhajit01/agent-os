@@ -81,7 +81,7 @@ export function TaskDetailAside(props: {
           </ul>
         </div>
       </Show>
-      <Show when={task().id} keyed>
+      <Show when={`${task().id}/${task().attempts}`} keyed>
         <TaskLiveLogBox project={props.project} row={props.row} />
       </Show>
       <Show when={task().pr}>

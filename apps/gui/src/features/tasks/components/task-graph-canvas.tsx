@@ -1,16 +1,10 @@
 import type { TaskId } from "@agent-os/domain"
 import { For } from "solid-js"
+import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
 import { taskStatusWords, taskWorkPlace } from "../utils/task-detail.ts"
-import { layOutTaskGraph, TASK_CARD_HEIGHT, TASK_CARD_WIDTH } from "../utils/task-graph-layout.ts"
-import { groupOfTask, type TaskGroupName, type TaskRow } from "../utils/task-groups.ts"
-
-const STATUS_TEXT_CLASS: Record<TaskGroupName, string> = {
-  WaitingForYou: "text-amber-700",
-  Running: "text-orange-700",
-  InReview: "text-blue-700",
-  Planned: "text-zinc-500",
-  Merged: "text-green-700",
-}
+import { TASK_CARD_HEIGHT, TASK_CARD_WIDTH } from "../utils/task-graph-layout.ts"
+import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
+import { groupOfTask, type TaskRow } from "../utils/task-groups.ts"
 
 function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; href: string }) {
   const group = () => groupOfTask(props.row)
@@ -30,7 +24,7 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
     >
       <span class="flex min-w-0 grow flex-col">
         <span class="truncate text-xs text-zinc-500">
-          <span class={`font-medium ${STATUS_TEXT_CLASS[group() ?? "Planned"]}`}>
+          <span class={`font-medium ${TASK_GROUP_LOOK[group() ?? "Planned"].textClass}`}>
             {taskStatusWords(props.row)}
           </span>
           {taskWorkPlace(props.row.task) === undefined ? "" : ` · ${taskWorkPlace(props.row.task)}`}
@@ -47,7 +41,7 @@ export function TaskGraphCanvas(props: {
   chosenTask: TaskId | undefined
   hrefOfTask: (task: TaskId) => string
 }) {
-  const layout = () => layOutTaskGraph(props.rows)
+  const layout = createTaskGraphPlacement(() => props.rows)
   return (
     <div class="relative min-w-0 grow overflow-auto bg-zinc-50 bg-[radial-gradient(#E2E3E8_1px,transparent_1px)] bg-size-[16px_16px] p-16">
       <div
