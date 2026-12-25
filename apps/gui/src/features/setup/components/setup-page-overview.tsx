@@ -1,3 +1,4 @@
+import type { DesktopAlertsChoice } from "@agent-os/domain"
 import type { ToolCheck } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
@@ -172,6 +173,12 @@ function ForgeStepForm(props: { change: SetupChange }) {
   )
 }
 
+const DESKTOP_ALERTS_IN_WORDS: Record<DesktopAlertsChoice, string> = {
+  notChosen: "Only when work is blocked and needs you. You choose.",
+  on: "On: only when work is blocked and needs you.",
+  off: "Off. Turn them on in Settings at any time.",
+}
+
 function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
   const states = () =>
     setupStepStates({
@@ -179,6 +186,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
       tools: missingRequiredTools(props.overview.tools).length === 0,
       forge: props.overview.forge !== undefined,
       codingAgent: props.overview.agents.length > 0,
+      desktopAlerts: props.overview.desktopAlerts !== "notChosen",
     })
   const saving = () => props.change.changeState()._tag === "Saving"
   return (
@@ -238,6 +246,31 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
           </For>
         </div>
       </SetupStep>
+      <SetupStep
+        number={5}
+        state={states().desktopAlerts}
+        title="Desktop alerts"
+        detail={DESKTOP_ALERTS_IN_WORDS[props.overview.desktopAlerts]}
+      >
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class={MAIN_BUTTON}
+            disabled={saving()}
+            onClick={() => props.change.chooseDesktopAlerts("on")}
+          >
+            Turn on
+          </button>
+          <button
+            type="button"
+            class={OUTLINE_BUTTON}
+            disabled={saving()}
+            onClick={() => props.change.chooseDesktopAlerts("off")}
+          >
+            No alerts
+          </button>
+        </div>
+      </SetupStep>
     </ol>
   )
 }
@@ -245,7 +278,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
 const reasonOfFailedStep = (state: SetupChangeState) =>
   state._tag === "SaveFailed" ? state.reason : undefined
 
-/** The Setup page: home folder, tools, forge and coding agent, each step once, in order. */
+/** The Setup page: home folder, tools, forge, coding agent and desktop alerts, in order. */
 export function SetupPageOverview() {
   const change = createSetupChange()
   const overview = createSetupOverview(change.savedChangeCount)

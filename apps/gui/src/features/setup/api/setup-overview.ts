@@ -1,4 +1,4 @@
-import type { Agent, ForgeStatus } from "@agent-os/domain"
+import type { Agent, DesktopAlertsChoice, ForgeStatus } from "@agent-os/domain"
 import type { DaemonStatus, ToolCheck } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
@@ -12,6 +12,7 @@ export interface SetupOverview {
   readonly tools: ReadonlyArray<ToolCheck>
   readonly forge: ForgeStatus | undefined
   readonly agents: ReadonlyArray<Agent>
+  readonly desktopAlerts: DesktopAlertsChoice
 }
 
 const loadSetupOverview = (daemon: DaemonClient) =>
@@ -21,6 +22,7 @@ const loadSetupOverview = (daemon: DaemonClient) =>
       tools: daemon["daemon.doctor"](),
       forge: forgeStatusOrNone(daemon),
       agents: daemon["agent.list"](),
+      desktopAlerts: Effect.map(daemon["settings.get"]({}), (s) => s["alerts.desktop"]),
     },
     { concurrency: "unbounded" },
   )

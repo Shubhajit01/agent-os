@@ -207,9 +207,13 @@ const MERGE_MODE_LABEL: Record<MergeMode, string> = {
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
   const agentsAtOnce = () => props.overview.settings["execution.parallel"]
+  const alertsAreOn = () => props.overview.settings["alerts.desktop"] === "on"
   const saving = () => props.change.changeState()._tag === "Saving"
   return (
-    <SettingsSection title="Running tasks" note="How much work runs at once, and who merges.">
+    <SettingsSection
+      title="Running tasks"
+      note="How much work runs at once, who merges, and when Agent OS alerts you."
+    >
       <SettingRow name="Agents at once" detail="On this computer, over all projects">
         <div class="inline-flex h-8 items-center rounded-lg border border-zinc-200">
           <button
@@ -260,6 +264,21 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
             )}
           </For>
         </div>
+      </SettingRow>
+      <SettingRow name="Desktop alerts" detail="Only when work is blocked and needs you">
+        <button
+          type="button"
+          role="switch"
+          aria-label="Desktop alerts"
+          aria-checked={alertsAreOn() ? "true" : "false"}
+          disabled={saving()}
+          class={`flex h-5 w-9 rounded-xl p-0.5 disabled:opacity-40 ${
+            alertsAreOn() ? "justify-end bg-zinc-900" : "justify-start bg-zinc-200"
+          }`}
+          onClick={() => props.change.setDesktopAlerts(alertsAreOn() ? "off" : "on")}
+        >
+          <span class="size-4 rounded-full bg-white" />
+        </button>
       </SettingRow>
     </SettingsSection>
   )
