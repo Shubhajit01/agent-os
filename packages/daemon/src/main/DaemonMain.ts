@@ -1,5 +1,6 @@
+import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Layer, Schedule } from "effect"
+import { Duration, Effect, Layer, Schedule } from "effect"
 import { AgentRuntimeAcp, AgentsSqlite, RunLog, RunLogFile } from "../agent/index.ts"
 import {
   DeviceGuard,
@@ -97,9 +98,9 @@ export const PlatformLive = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(DeviceGuardLive))
 
-/** D8: run logs older than 14 days go, at start and then each day. */
+/** D8: run logs older than `RUN_LOG_KEPT_FOR_DAYS` go, at start and then each day. */
 const pruneOldRunLogsEachDay = Effect.flatMap(RunLog, (runLog) =>
-  runLog.prune("14 days").pipe(Effect.repeat(Schedule.spaced("1 day"))),
+  runLog.prune(Duration.days(RUN_LOG_KEPT_FOR_DAYS)).pipe(Effect.repeat(Schedule.spaced("1 day"))),
 )
 
 /**

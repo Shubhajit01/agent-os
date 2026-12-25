@@ -15,6 +15,7 @@ import {
   ProjectStateStoreSqlite,
   StateDatabaseSqlite,
   serveDaemon,
+  serveDaemonWithSetupMode,
   socketAnswers,
 } from "@agent-os/daemon"
 import {
@@ -26,7 +27,7 @@ import {
   type RequirementText,
   type UserId,
 } from "@agent-os/domain"
-import { DaemonServedRpcs } from "@agent-os/protocol"
+import { DaemonServedRpcs, SetupDaemonServedRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
@@ -449,4 +450,90 @@ describe("the GUI in a browser", () => {
     await page.getByRole("heading", { name: "The daemon stopped answering" }).waitFor()
     await page.close()
   }, 30_000)
+})
+
+describe("setup from the GUI", () => {
+  let setupParent: string
+  let setupHome: string
+  let setupDaemonFiber: Fiber.Fiber<unknown, unknown>
+  const setupDaemonSocket = () =>
+    join(setupParent, `agent-os-setup-${process.getuid?.()}`, "daemon.sock")
+  const fullDaemonSocket = () => join(setupHome, "daemon.sock")
+
+  const callSetupDaemon = <A, E>(
+    use: (
+      client: RpcClient.FromGroup<typeof SetupDaemonServedRpcs, RpcClientError.RpcClientError>,
+    ) => Effect.Effect<A, E>,
+  ) =>
+    Effect.runPromise(
+      Effect.flatMap(RpcClient.make(SetupDaemonServedRpcs), use).pipe(
+        Effect.scoped,
+        Effect.provide(
+          RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+            Layer.provide(RpcSerialization.layerNdjson),
+            Layer.provide(BunSocket.layerNet({ path: setupDaemonSocket() })),
+            Layer.provide(BunServices.layer),
+          ),
+        ),
+      ),
+    )
+
+  const waitUntilAnswers = async (socketPath: string) => {
+    for (let i = 0; i < 200 && !(await Effect.runPromise(socketAnswers(socketPath))); i++) {
+      await Bun.sleep(20)
+    }
+  }
+
+  beforeAll(async () => {
+    setupParent = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-setup-"))
+    setupHome = join(setupParent, "home")
+    const config = ConfigProvider.fromEnvRecord({
+      AGENT_OS_GUI_FILES: join(guiFolder, "dist"),
+      TMPDIR: setupParent,
+    })
+    setupDaemonFiber = Effect.runFork(
+      serveDaemonWithSetupMode({ setup: true }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            HomeAt(setupHome).pipe(Layer.provideMerge(BunServices.layer)),
+            ConfigProvider.layer(config),
+          ),
+        ),
+      ),
+    )
+    await waitUntilAnswers(setupDaemonSocket())
+  }, 30_000)
+
+  afterAll(async () => {
+    if (await Effect.runPromise(socketAnswers(fullDaemonSocket()))) {
+      await Effect.runPromise(
+        Effect.flatMap(RpcClient.make(DaemonServedRpcs), (client) =>
+          client["daemon.shutdown"](),
+        ).pipe(
+          Effect.scoped,
+          Effect.provide(
+            RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+              Layer.provide(RpcSerialization.layerNdjson),
+              Layer.provide(BunSocket.layerNet({ path: fullDaemonSocket() })),
+              Layer.provide(BunServices.layer),
+            ),
+          ),
+        ),
+      )
+    }
+    await Effect.runPromise(Fiber.await(setupDaemonFiber))
+    await rm(setupParent, { recursive: true, force: true })
+  })
+
+  test("a new computer asks before it makes the folder; after the yes the same tab shows Home", async () => {
+    const { url } = await callSetupDaemon((client) => client["gui.createSignInLink"]())
+    const page = await browser.newPage()
+    await page.goto(Redacted.value(url))
+    await page.getByRole("heading", { name: "Welcome to Agent OS" }).waitFor()
+    await page.getByText(setupHome, { exact: true }).waitFor()
+    await page.getByRole("button", { name: "Make the folder" }).click()
+    await page.getByRole("navigation", { name: "Main" }).waitFor({ timeout: 20_000 })
+    await page.getByRole("img", { name: "Daemon running" }).waitFor()
+    await page.close()
+  }, 40_000)
 })

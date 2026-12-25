@@ -1,14 +1,28 @@
+import type { SetupStatus } from "@agent-os/domain"
 import { DaemonGuiServedRpcs } from "@agent-os/protocol"
-import { Effect, Exit, Layer, Schema, Scope } from "effect"
+import { Effect, Exit, Layer, Schedule, Schema, Scope } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import type { DaemonClient } from "@/lib/daemon-client.ts"
 import { readSignInCodeFromFragment, rpcWebSocketAddress } from "./sign-in-address.ts"
 
+/** A setup status that still waits for the user: the daemon runs in setup mode. */
+export type SetupStatusBeforeReady = Exclude<SetupStatus, { readonly _tag: "Ready" }>
+
 /** Where the page is in connecting to the daemon. */
 export type ConnectionState =
   | { readonly _tag: "Connecting" }
   | { readonly _tag: "Connected"; readonly daemon: DaemonClient }
+  /**
+   * The daemon runs in setup mode: no home folder yet. `acceptSetup` is the user's yes
+   * (`setup.accept`); the page then waits for the full daemon in `FinishingSetup`.
+   */
+  | {
+      readonly _tag: "SetupNeeded"
+      readonly status: SetupStatusBeforeReady
+      readonly acceptSetup: () => void
+    }
+  | { readonly _tag: "FinishingSetup" }
   | { readonly _tag: "SignInNeeded" }
   | { readonly _tag: "ConnectionLost" }
 
@@ -24,6 +38,14 @@ export interface BrowserPage {
 const SESSION_TOKEN_KEY = "agent-os.session-token"
 
 class SignInRefused extends Schema.TaggedError<SignInRefused>()("SignInRefused", {}) {}
+
+class FullDaemonNotReachedYet extends Schema.TaggedError<FullDaemonNotReachedYet>()(
+  "FullDaemonNotReachedYet",
+  {},
+) {}
+
+/** How often, and how long, the page tries to reach the full daemon after the user's yes. */
+const FULL_DAEMON_RETRY = Schedule.max([Schedule.spaced("250 millis"), Schedule.recurs(80)])
 
 const SessionAnswer = Schema.Struct({ token: Schema.NonEmptyString })
 
@@ -97,33 +119,122 @@ const openDaemonClient = (
     )
   })
 
+/** The setup status, or `SignInRefused` (the saved token is forgotten) when the daemon refuses it. */
+const askSetupStatus = (page: BrowserPage, daemon: DaemonClient) =>
+  daemon["setup.status"]().pipe(
+    Effect.tapError(() => Effect.sync(() => page.sessionStorage.removeItem(SESSION_TOKEN_KEY))),
+    Effect.mapError(() => new SignInRefused()),
+  )
+
+/**
+ * One try to reach the full daemon after setup, in a scope of its own that closes if the try
+ * fails. The setup daemon can still answer for a moment: it says `Ready` but has no
+ * `daemon.status`, which the RPC client reports as a defect, so every failure becomes
+ * `FullDaemonNotReachedYet`, which the caller retries.
+ */
+const connectToFullDaemonOnce = (
+  page: BrowserPage,
+  sessionToken: string,
+  scope: Scope.Scope,
+  reportClosed: () => void,
+) =>
+  Effect.gen(function* () {
+    const attemptScope = yield* Scope.fork(scope)
+    return yield* Effect.gen(function* () {
+      const daemon = yield* openDaemonClient(page, sessionToken, attemptScope, reportClosed)
+      const status = yield* daemon["setup.status"]().pipe(Effect.timeout("2 seconds"))
+      if (status._tag !== "Ready") return yield* new FullDaemonNotReachedYet()
+      yield* daemon["daemon.status"]().pipe(Effect.timeout("2 seconds"))
+      return daemon
+    }).pipe(
+      Effect.onError(() => Scope.close(attemptScope, Exit.void)),
+      Effect.catchCause(() => Effect.fail(new FullDaemonNotReachedYet())),
+    )
+  })
+
+/**
+ * Reports each state and keeps the last one, so a closed socket is judged by the state: it is
+ * `ConnectionLost`, except in `FinishingSetup`, where the setup daemon closes its socket on
+ * purpose and failed tries close theirs.
+ */
+const keepLastReportedState = (reportState: (state: ConnectionState) => void) => {
+  let lastReported: ConnectionState = { _tag: "Connecting" }
+  const report = (state: ConnectionState) => {
+    lastReported = state
+    reportState(state)
+  }
+  return {
+    report,
+    reportSocketClosed: () => {
+      if (lastReported._tag !== "FinishingSetup") report({ _tag: "ConnectionLost" })
+    },
+  }
+}
+
+type ConnectionStateReporter = ReturnType<typeof keepLastReportedState>
+
+/**
+ * The user's yes: `setup.accept`, then the full daemon, which starts in the same process on the
+ * same port, so the tab keeps its session token.
+ */
+const finishSetup = (
+  page: BrowserPage,
+  sessionToken: string,
+  setupDaemon: DaemonClient,
+  reporter: ConnectionStateReporter,
+  scope: Scope.Scope,
+) =>
+  Effect.gen(function* () {
+    reporter.report({ _tag: "FinishingSetup" })
+    yield* setupDaemon["setup.accept"]()
+    const daemon = yield* connectToFullDaemonOnce(
+      page,
+      sessionToken,
+      scope,
+      reporter.reportSocketClosed,
+    ).pipe(Effect.retry(FULL_DAEMON_RETRY))
+    reporter.report({ _tag: "Connected", daemon })
+  }).pipe(Effect.catch(() => Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))))
+
 /**
  * Connects the page to the daemon and reports each state, also `ConnectionLost` when the daemon
- * closes the socket later. The connection lives until `scope` closes. A refused token is forgotten, so the next load asks for `agent-os open` again.
+ * closes the socket later. It asks `setup.status` first: a daemon in setup mode gives
+ * `SetupNeeded`, whose yes hands over to the full daemon. The connection lives until `scope`
+ * closes. A refused token is forgotten, so the next load asks for `agent-os open` again.
  */
 export const connectToDaemon = (
   page: BrowserPage,
   reportState: (state: ConnectionState) => void,
   scope: Scope.Scope,
-) =>
-  Effect.gen(function* () {
-    reportState({ _tag: "Connecting" })
+) => {
+  const reporter = keepLastReportedState(reportState)
+  return Effect.gen(function* () {
+    reporter.report({ _tag: "Connecting" })
     const sessionToken = yield* findSessionToken(page)
-    const daemon = yield* openDaemonClient(page, sessionToken, scope, () =>
-      reportState({ _tag: "ConnectionLost" }),
-    )
-    yield* daemon["daemon.status"]().pipe(
-      Effect.tapError(() => Effect.sync(() => page.sessionStorage.removeItem(SESSION_TOKEN_KEY))),
-      Effect.mapError(() => new SignInRefused()),
-    )
-    reportState({ _tag: "Connected", daemon })
+    const daemon = yield* openDaemonClient(page, sessionToken, scope, reporter.reportSocketClosed)
+    const setupStatus = yield* askSetupStatus(page, daemon)
+    if (setupStatus._tag !== "Ready") {
+      reporter.report({
+        _tag: "SetupNeeded",
+        status: setupStatus,
+        acceptSetup: () => {
+          Effect.runFork(
+            Effect.forkIn(finishSetup(page, sessionToken, daemon, reporter, scope), scope),
+          )
+        },
+      })
+      return
+    }
+    yield* daemon["daemon.status"]().pipe(Effect.mapError(() => new SignInRefused()))
+    reporter.report({ _tag: "Connected", daemon })
   }).pipe(
     Effect.catchTag("SignInRefused", () =>
-      Effect.sync(() => reportState({ _tag: "SignInNeeded" })),
+      Effect.sync(() => reporter.report({ _tag: "SignInNeeded" })),
     ),
     Effect.onExit((exit) =>
       Exit.isFailure(exit)
-        ? Effect.sync(() => reportState({ _tag: "ConnectionLost" }))
+        ? Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))
         : Effect.void,
     ),
   )
+}

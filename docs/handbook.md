@@ -103,8 +103,10 @@ writes nowhere else on your computer. If the folder has other files and no marke
 
 From the GUI: `agent-os daemon run --setup` starts the daemon in setup mode when there is no home
 folder. It keeps its socket and pid lock in a private temp folder and serves only setup and the tool
-check to the GUI. A click on "Set up" is the same yes as the prompt (`setup.accept`). Then the same
-process starts the full daemon, and the GUI tab keeps its session. A folder with other files and no
+check to the GUI. The tab opens on "Welcome to Agent OS", which shows the folder and what goes in
+it. A click on "Make the folder" is the same yes as the prompt (`setup.accept`). Then the same
+process starts the full daemon, and the GUI tab keeps its session: it shows "Setting up" until the
+full daemon answers, then Home. A folder with other files and no
 marker stays as it is; the page tells you to run `agent-os setup`.
 
 **Code:** `commands/Setup.ts`, `DeviceGuard`, `GuiSetup`, `SetupDaemonFolder` (`device/`),
