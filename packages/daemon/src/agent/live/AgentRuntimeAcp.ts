@@ -30,6 +30,8 @@ import { VERSION } from "../../version.ts"
 import { AgentRuntime, type AgentSession, type PromptOptions } from "../AgentRuntime.ts"
 import { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../Errors.ts"
 import {
+  answerWithNoAnswerer,
+  requestedToolCallOf,
   type ToolCalls,
   toAgentUpdate,
   toPermissionResponse,
@@ -151,7 +153,12 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
 
           const app = client()
             .onRequest("session/request_permission", ({ params }) =>
-              Promise.resolve(toPermissionResponse(params, access)),
+              Promise.resolve(
+                toPermissionResponse(
+                  params,
+                  answerWithNoAnswerer(access, requestedToolCallOf(params)),
+                ),
+              ),
             )
             .onNotification("session/update", ({ params }) => {
               const update = toAgentUpdate(params.update, tools)

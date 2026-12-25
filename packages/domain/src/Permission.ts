@@ -23,12 +23,12 @@ export const DEFAULT_AUTONOMY_LEVEL: AutonomyLevel = "Balanced"
  * a rule matches: the command for `execute`, the URL for `fetch`, the path for a file tool, else
  * the title.
  */
-export const ToolCallToAllow = Schema.Struct({
+export const RequestedToolCall = Schema.Struct({
   toolKind: Schema.String,
   title: Schema.String,
   subject: Schema.String,
 })
-export type ToolCallToAllow = typeof ToolCallToAllow.Type
+export type RequestedToolCall = typeof RequestedToolCall.Type
 
 /** Where a rule applies: every attempt in the project, or only the attempts of one task. */
 export const PermissionRuleScope = Schema.Union([
@@ -58,7 +58,7 @@ export const PermissionRequest = Schema.Struct({
   project: ProjectId,
   task: TaskId,
   attempt: Schema.Int,
-  toolCall: ToolCallToAllow,
+  toolCall: RequestedToolCall,
   askedAt: Schema.DateTimeUtcFromString,
 })
 export type PermissionRequest = typeof PermissionRequest.Type
@@ -107,7 +107,7 @@ const subjectMatchesPattern = (subject: string, pattern: string): boolean => {
 const ruleAppliesToCall = (
   rule: PermissionRule,
   task: TaskId | undefined,
-  toolCall: ToolCallToAllow,
+  toolCall: RequestedToolCall,
 ): boolean =>
   rule.toolKind === toolCall.toolKind &&
   (rule.scope._tag === "WholeProject" || rule.scope.task === task) &&
@@ -127,7 +127,7 @@ export const decideToolCall = (input: {
   readonly rules: ReadonlyArray<PermissionRule>
   /** The task of the attempt; none for a chat or planning session. */
   readonly task: TaskId | undefined
-  readonly toolCall: ToolCallToAllow
+  readonly toolCall: RequestedToolCall
 }): ToolCallVerdict => {
   const { access, autonomy, rules, task, toolCall } = input
   const kind = toolCall.toolKind

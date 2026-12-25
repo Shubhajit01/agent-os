@@ -3,7 +3,8 @@ import type {
   AgentHandshake,
   AgentLaunch,
   AgentUpdate,
-  ToolCallToAllow,
+  RequestedToolCall,
+  ToolCallVerdict,
 } from "@agent-os/domain"
 import { Context, type Effect, type Scope, type Stream } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "./Errors.ts"
@@ -18,13 +19,13 @@ export interface PromptOptions {
 }
 
 /** Agent OS's answer to one tool call, as the driver sends it on to the agent. */
-export type ToolCallAnswer = "Allowed" | "Denied"
+export type ToolCallAnswer = Exclude<ToolCallVerdict, { readonly _tag: "AskTheUser" }>
 
 /**
  * Answers the tool calls of one agent session (`Permissions.answererForAttempt`). A call that
  * waits for the user takes as long as the user takes; the agent waits for it.
  */
-export type ToolCallAnswerer = (toolCall: ToolCallToAllow) => Effect.Effect<ToolCallAnswer>
+export type ToolCallAnswerer = (toolCall: RequestedToolCall) => Effect.Effect<ToolCallAnswer>
 
 export interface AgentSession {
   readonly sessionId: string
@@ -73,8 +74,9 @@ export class AgentRuntime extends Context.Service<
       /** Added to the daemon's environment for the agent process. */
       readonly env?: Readonly<Record<string, string>>
       /**
-       * Answers each tool call the agent asks for. None: `decideToolCall` with `access`, no
-       * rules, and `Denied` where it says `AskTheUser` (chat and planning).
+       * Answers each tool call the agent asks for. None: `answerWithNoAnswerer` (the ACP
+       * driver), which is `decideToolCall` with `access`, no rules, and `Denied` where it says
+       * `AskTheUser`.
        */
       readonly answerToolCall?: ToolCallAnswerer
     }) => Effect.Effect<

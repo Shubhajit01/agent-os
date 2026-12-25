@@ -173,7 +173,8 @@ change updates the handbook, and (b) moves this section into `docs/permissions.m
   rows (`permission_rules`, `project_autonomy`). `daemon.watch` sends `PermissionRequestsChanged`;
   a waiting request blocks work (Needs you, desktop alert).
 - Careful: the `PullRequestSync` does not merge, the user merges in the forge (as
-  `review.merge` `manual`, for that project only). Hands-off: `fetch` needs no question.
+  `review.merge` `manual`, for that project only). One rule: Careful always means `manual`;
+  Balanced and Hands-off use the device setting `review.merge`. Hands-off: `fetch` needs no question.
 - RPCs (`PermissionRpcs`): `permission.list`, `permission.answer`, `permission.revoke`,
   `permission.setAutonomy`. The level sits with the rules, so it is not in `ProjectRpcs`.
 

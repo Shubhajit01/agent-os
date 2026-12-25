@@ -1,9 +1,16 @@
-import type { AgentAccess, AgentUpdate } from "@agent-os/domain"
+import {
+  type AgentAccess,
+  type AgentUpdate,
+  DEFAULT_AUTONOMY_LEVEL,
+  decideToolCall,
+  type RequestedToolCall,
+} from "@agent-os/domain"
 import type {
   RequestPermissionRequest,
   RequestPermissionResponse,
   SessionUpdate,
 } from "@agentclientprotocol/sdk"
+import type { ToolCallAnswer } from "../AgentRuntime.ts"
 
 type ToolStatus = Extract<AgentUpdate, { _tag: "ToolCall" }>["status"]
 
@@ -52,27 +59,56 @@ export const toAgentUpdate = (update: SessionUpdate, tools: ToolCalls): AgentUpd
   }
 }
 
-/** ACP tool kinds that `read-only` allows. `fetch` (network) is never allowed. */
-const READ_KINDS: ReadonlySet<string> = new Set(["read", "search", "think"])
-/** ACP tool kinds that `workspace-write` allows on top: work in the working folder. */
-const WRITE_KINDS: ReadonlySet<string> = new Set(["edit", "delete", "move", "execute"])
+const textField = (input: unknown, field: string): string | undefined => {
+  if (typeof input !== "object" || input === null) return undefined
+  const value = (input as Record<string, unknown>)[field]
+  return typeof value === "string" ? value : undefined
+}
 
-/** Whether `access` allows a tool call of this ACP `ToolKind` (docs/agents.md, "The interface"). */
-export const allows = (access: AgentAccess, toolKind: string | null | undefined): boolean => {
-  const kind = toolKind ?? "other"
-  return READ_KINDS.has(kind) || (access === "workspace-write" && WRITE_KINDS.has(kind))
+/**
+ * The tool call an ACP agent asks to make, as `decideToolCall` reads it. The subject is the
+ * command, the URL or the path from the raw input, else the first location, else the title.
+ */
+export const requestedToolCallOf = (request: RequestPermissionRequest): RequestedToolCall => {
+  const { toolCall } = request
+  const title = toolCall.title ?? ""
+  const subject =
+    textField(toolCall.rawInput, "command") ??
+    textField(toolCall.rawInput, "url") ??
+    textField(toolCall.rawInput, "path") ??
+    toolCall.locations?.[0]?.path ??
+    title
+  return { toolKind: toolCall.kind ?? "other", title, subject }
+}
+
+/**
+ * The answer of a session that has no answerer (chat, planning, and task attempts until they
+ * get one): `decideToolCall` with no rules at the default level; `AskTheUser` is `Denied`.
+ */
+export const answerWithNoAnswerer = (
+  access: AgentAccess,
+  toolCall: RequestedToolCall,
+): ToolCallAnswer => {
+  const verdict = decideToolCall({
+    access,
+    autonomy: DEFAULT_AUTONOMY_LEVEL,
+    rules: [],
+    task: undefined,
+    toolCall,
+  })
+  return verdict._tag === "AskTheUser" ? { _tag: "Denied" } : verdict
 }
 
 /**
  * The answer to the agent: the option of kind `allow_once` or `reject_once`. Never an
- * `*_always` option: the next call asks again. No such option: `cancelled` (the agent does not
- * run the tool).
+ * `*_always` option: the next call asks again, and the rules stay with Agent OS. No such option:
+ * `cancelled` (the agent does not run the tool).
  */
 export const toPermissionResponse = (
   request: RequestPermissionRequest,
-  access: AgentAccess,
+  answer: ToolCallAnswer,
 ): RequestPermissionResponse => {
-  const kind = allows(access, request.toolCall.kind) ? "allow_once" : "reject_once"
+  const kind = answer._tag === "Allowed" ? "allow_once" : "reject_once"
   const option = request.options.find((o) => o.kind === kind)
   return option === undefined
     ? { outcome: { outcome: "cancelled" } }

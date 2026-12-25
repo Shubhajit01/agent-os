@@ -7,15 +7,15 @@ import {
   type PermissionRule,
   PermissionRuleId,
   ProjectId,
+  type RequestedToolCall,
   TaskId,
-  type ToolCallToAllow,
 } from "./index.ts"
 
 const project = ProjectId.make("prj_01JZ0000000000000000000000")
 const task = TaskId.make("tsk_01JZ0000000000000000000000")
 const otherTask = TaskId.make("tsk_01JZ0000000000000000000001")
 
-const call = (toolKind: string, subject: string): ToolCallToAllow => ({
+const call = (toolKind: string, subject: string): RequestedToolCall => ({
   toolKind,
   title: subject,
   subject,
@@ -37,7 +37,7 @@ const rule = (
 })
 
 const decideInTask = (
-  toolCall: ToolCallToAllow,
+  toolCall: RequestedToolCall,
   rules: ReadonlyArray<PermissionRule> = [],
   autonomy: AutonomyLevel = "Balanced",
 ) => decideToolCall({ access: "workspace-write", autonomy, rules, task, toolCall })._tag
