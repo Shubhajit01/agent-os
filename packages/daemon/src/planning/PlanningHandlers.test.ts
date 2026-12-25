@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 import {
   InvalidPlan,
   PlanInProgress,
+  PlanNotWaitingForApproval,
   type ProjectId,
+  type Requirement,
   type RequirementId,
   RequirementNotLocked,
   type RequirementVersion,
@@ -43,6 +45,13 @@ const task: Task = {
   reworkRounds: 0,
 }
 
+const requirement = {
+  id: R,
+  version: 1 as RequirementVersion,
+  text: "Do it",
+  status: "planned",
+} as Requirement
+
 /** The projects that the handlers woke the scheduler for. */
 const woken: Array<ProjectId> = []
 
@@ -67,6 +76,12 @@ const withClient = <A, E>(
                     : id === BUSY
                       ? Effect.fail(new PlanInProgress({ project: P }))
                       : Effect.fail(new InvalidPlan({ reason: "cycle between t1, t2" })),
+              approvePlan: (_project, id) =>
+                id === R
+                  ? Effect.succeed(requirement)
+                  : Effect.fail(
+                      new PlanNotWaitingForApproval({ requirement: id, status: "planned" }),
+                    ),
               tasks: () => Effect.succeed([task]),
             }),
           ),
@@ -90,11 +105,13 @@ describe("PlanningHandlersLive", () => {
       Effect.all({
         planned: c["requirement.plan"]({ project: P, requirement: R }),
         listed: c["task.list"]({ project: P }),
+        approved: c["requirement.approvePlan"]({ project: P, requirement: R }),
       }),
     )
     expect(result.planned).toEqual([task])
     expect(result.listed).toEqual([task])
-    expect(woken).toEqual([P])
+    expect(result.approved).toEqual(requirement)
+    expect(woken).toEqual([P, P])
   })
 
   test("errors are ApiError with code = tag", async () => {
@@ -103,12 +120,14 @@ describe("PlanningHandlersLive", () => {
         Effect.flip(c["requirement.plan"]({ project: P, requirement: DRAFT })),
         Effect.flip(c["requirement.plan"]({ project: P, requirement: BUSY })),
         Effect.flip(c["requirement.plan"]({ project: P, requirement: BAD })),
+        Effect.flip(c["requirement.approvePlan"]({ project: P, requirement: DRAFT })),
       ]),
     )
     expect(result.map((e) => [e._tag, e.code])).toEqual([
       ["ApiError", "RequirementNotLocked"],
       ["ApiError", "PlanInProgress"],
       ["ApiError", "InvalidPlan"],
+      ["ApiError", "PlanNotWaitingForApproval"],
     ])
   })
 })

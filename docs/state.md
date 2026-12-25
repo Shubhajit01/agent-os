@@ -113,7 +113,7 @@ A file with a migration that this agent-os does not know (a newer agent-os migra
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Requirement | `requirement.created` {replaces?}, `requirement.message`, `requirement.shaped`, `requirement.locked`, `requirement.replaced` {by}, `requirement.cancelled`                 |
 | Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                                                                                        |
-| Planning    | `task.planned`, `task.edge.added`, `task.edge.removed` (only to a discarded task)                                                                                          |
+| Planning    | `task.planned`, `task.edge.added`, `task.edge.removed` (only to a discarded task), `requirement.plan.approval.asked`, `requirement.plan.approved` (Careful)                |
 | Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note) |
 | Result      | `task.verified` (PR title and body), `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`, `task.rework.needed` (back to planned)      |
 | Change      | `task.discarded` (any unfinished status), `pr.closed` (the PR of a discarded task; the one change a final task takes)                                                      |
@@ -142,7 +142,7 @@ stateDiagram-v2
 Any open status goes to `failed` or `discarded`. `done`, `failed` and `discarded` are final:
 `applyChange` refuses any change to them (`InvalidChange`), except `pr.closed`, which records the forge. The status says why a task ended; there is no
 reason enum. `ready` is not stored: a task is ready when it is `planned`, all its dependencies are
-done, no open discussion names it, no task in flight (`claimed` to `in_review`) conflicts with it
+done, no open discussion names it, its requirement is not `waiting_for_approval`, no task in flight (`claimed` to `in_review`) conflicts with it
 (R4), and no older candidate conflicts with it (R5). R1 to R3 are SQL; R4 and R5 are
 `TaskGraph.keepReadyTasksWithNoConflict` (conflicts as in [planning.md](planning.md)). An older candidate held by R4
 still holds younger ones, so a task with a large footprint is not passed over.
@@ -151,17 +151,20 @@ still holds younger ones, so a task with a large footprint is not passed over.
 
 The store derives the status each time a change touches the requirement (`refreshRequirement`),
 except `replaced` and `cancelled`: they are set by their change and never change again.
+`waiting_for_approval` is set by `requirement.plan.approval.asked` (only when no task of it has
+started) and stays until `requirement.plan.approved`.
 
-| Status      | When                                                                   |
-| ----------- | ---------------------------------------------------------------------- |
-| `draft`     | Created; in refinement. The chat and the structured form can change    |
-| `blocked`   | A discussion about it is open (nothing opens one now)                  |
-| `locked`    | The user locked it. The structured form is fixed. No tasks yet         |
-| `planned`   | Has tasks, and at least one is not final                               |
-| `done`      | Every task is `done`                                                   |
-| `failed`    | A task failed. This happens at once, also while other tasks still run  |
-| `replaced`  | A newer requirement replaced it (`req change`, then `req lock`). Final |
-| `cancelled` | The user cancelled it (`req cancel`). Final                            |
+| Status                 | When                                                                   |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `draft`                | Created; in refinement. The chat and the structured form can change    |
+| `blocked`              | A discussion about it is open (nothing opens one now)                  |
+| `locked`               | The user locked it. The structured form is fixed. No tasks yet         |
+| `waiting_for_approval` | Planned at Careful; no task starts until `requirement.plan.approved`   |
+| `planned`              | Has tasks, and at least one is not final                               |
+| `done`                 | Every task is `done`                                                   |
+| `failed`               | A task failed. This happens at once, also while other tasks still run  |
+| `replaced`             | A newer requirement replaced it (`req change`, then `req lock`). Final |
+| `cancelled`            | The user cancelled it (`req cancel`). Final                            |
 
 A requirement becomes `replaced` or `cancelled` only with no unfinished task left: its unfinished
 tasks are discarded first, in the same transaction.

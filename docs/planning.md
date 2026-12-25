@@ -6,15 +6,22 @@ check. The tasks then run on their own: see [execution.md](execution.md).
 
 ## What the user does
 
-| Command                  | RPC                | What happens                                                                                                                |
-| ------------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `agent-os req plan <id>` | `requirement.plan` | An agent makes a plan. The tasks are stored (status `planned`); the requirement becomes `planned`. The CLI prints the tasks |
-| `agent-os tasks`         | `task.list`        | Tasks of the project: id, status, title, requirement, depends on                                                            |
-| `agent-os req show <id>` | `requirement.get`  | Progress counts the tasks                                                                                                   |
+| Command                  | RPC                       | What happens                                                                                                                |
+| ------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `agent-os req plan <id>` | `requirement.plan`        | An agent makes a plan. The tasks are stored (status `planned`); the requirement becomes `planned`. The CLI prints the tasks |
+| `agent-os tasks`         | `task.list`               | Tasks of the project: id, status, title, requirement, depends on                                                            |
+| `agent-os req show <id>` | `requirement.get`         | Progress counts the tasks                                                                                                   |
+| GUI: "Approve plan"      | `requirement.approvePlan` | Careful only: the requirement waits for this before its tasks can start. Then it is `planned`                               |
 
 `req plan` works on a `locked` requirement only. A `draft` or an already `planned` requirement gives
 `RequirementNotLocked`. The user starts a plan: nothing plans on lock. The agent gets the requirement
 text, the structured form and open work, with read-only access to the repo. It does not get the chat.
+
+At the `Careful` level ([permissions.md](permissions.md)) the plan's transaction also applies
+`requirement.plan.approval.asked`: the requirement is `waiting_for_approval`, and none of its tasks
+is ready. `requirement.approvePlan` applies `requirement.plan.approved` (else
+`PlanNotWaitingForApproval`), and the scheduler wakes. To turn a plan down, cancel or change the
+requirement (`waiting_for_approval` is a status they accept).
 
 ## Flow
 
@@ -70,13 +77,13 @@ checks `locked` and `TaskGraph.deriveDependenciesAndConflicts` (V1) again before
 
 ## Services
 
-| Service    | Kind                       | Interface                                                                                                         |
-| ---------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `Planner`  | domain service (via agent) | `plan({ launch, repo, requirement, openWork }) -> PlanDraft`. Writes nothing. Errors: `InvalidPlan`, agent errors |
-| `Planning` | use case                   | `plan(project, requirement) -> Task[]`, `tasks(project) -> Task[]`                                                |
+| Service    | Kind                       | Interface                                                                                                              |
+| ---------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Planner`  | domain service (via agent) | `plan({ launch, repo, requirement, openWork }) -> PlanDraft`. Writes nothing. Errors: `InvalidPlan`, agent errors      |
+| `Planning` | use case                   | `plan(project, requirement) -> Task[]`, `approvePlan(project, requirement) -> Requirement`, `tasks(project) -> Task[]` |
 
 Live Layers: `PlannerAgent` (the prompt with facts and open work, then `TaskGraph.deriveDependenciesAndConflicts`) and
-`PlanningLive`. RPC group `PlanningRpcs`: `requirement.plan` and `task.list`.
+`PlanningLive`. RPC group `PlanningRpcs`: `requirement.plan`, `requirement.approvePlan` and `task.list`.
 
 Domain: `PlanDraftTask` (a local `key` such as `t1`, and the `TaskSpec` facts), `PlanDraft`
 (`{ tasks }`, the `outputSchema` of the planning turn), `Contract`, `RepoPath`, `TaskGraph`.

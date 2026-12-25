@@ -209,12 +209,15 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("a new requirement opens its panel; the chat streams; Lock and plan plans it", async () => {
+  test("a new requirement opens its panel; the chat streams; Lock and plan plans it; at Careful the user approves the plan", async () => {
     await callOverUnixSocket((client) =>
       client["agent.add"]({
         name: AgentName.make("fake"),
         launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "refine", "slow"] },
       }),
+    )
+    await callOverUnixSocket((client) =>
+      client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
@@ -232,6 +235,9 @@ describe("the GUI in a browser", () => {
     await panel.getByText("Users log in with an email magic link").waitFor()
     await panel.getByRole("button", { name: "Lock and plan" }).click()
     await panel.getByRole("button", { name: "The agent plans the tasks" }).waitFor()
+    await panel.getByText("Plan waits for you", { exact: true }).waitFor()
+    await panel.getByRole("link", { name: "See the tasks" }).waitFor()
+    await panel.getByRole("button", { name: "Approve plan" }).click()
     await panel.getByText("Planned", { exact: true }).waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
     await page.getByRole("link", { name: /Log in by email/ }).waitFor()

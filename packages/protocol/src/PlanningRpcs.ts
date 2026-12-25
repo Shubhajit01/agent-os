@@ -1,4 +1,4 @@
-import { ProjectId, RequirementId, Task } from "@agent-os/domain"
+import { ProjectId, Requirement, RequirementId, Task } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -13,6 +13,15 @@ export const PlanningRpcs = RpcGroup.make(
   Rpc.make("requirement.plan", {
     payload: { project: ProjectId, requirement: RequirementId },
     success: Schema.Array(Task),
+    error: ApiError,
+  }),
+  /**
+   * The user approves the plan of a requirement that is `waiting_for_approval` (Careful, in the
+   * GUI's requirement panel). Its tasks can start. Returns the requirement.
+   */
+  Rpc.make("requirement.approvePlan", {
+    payload: { project: ProjectId, requirement: RequirementId },
+    success: Requirement,
     error: ApiError,
   }),
   /** `agent-os tasks`: every task of the project, oldest first. */

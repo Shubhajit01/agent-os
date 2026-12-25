@@ -3,6 +3,7 @@ import {
   FinalTaskStatus,
   type GraphEdge,
   PlanInProgress,
+  PlanNotWaitingForApproval,
   type ProjectId,
   type Requirement,
   type RequirementId,
@@ -15,6 +16,7 @@ import { Effect, Layer, Option, Result } from "effect"
 import { Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
+import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { ChangeManager } from "../ChangeManager.ts"
@@ -25,8 +27,9 @@ import { Planning } from "../Planning.ts"
  * `Planning` on the Core state (docs/planning.md): the default agent plans a locked
  * requirement through `Planner`; the plan is stored in one transaction. Changes are made by
  * this daemon for the local user. A replacement (slice 8) gets `ChangeManager.replacementContext`,
- * and the tasks that waited for its discarded work wait for the new providers. Needs `Projects`,
- * `Agents`, `Planner`, `ChangeManager`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
+ * and the tasks that waited for its discarded work wait for the new providers. At Careful the plan
+ * waits for the user's approval. Needs `Projects`, `Agents`, `Planner`, `ChangeManager`,
+ * `Permissions`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
  */
 const FINAL: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
 const UNSUCCESSFUL: ReadonlySet<string> = new Set(UnsuccessfulTaskStatus.literals)
@@ -39,6 +42,7 @@ export const PlanningLive = Layer.effect(
     const planner = yield* Planner
     const changes = yield* ChangeManager
     const ids = yield* IdGenerator
+    const permissions = yield* Permissions
     const state = yield* ProjectStateStore
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
@@ -106,6 +110,16 @@ export const PlanningLive = Layer.effect(
             actor,
           )
         }
+      })
+
+    const askForApprovalAtCareful = (project: ProjectId, id: RequirementId) =>
+      Effect.gen(function* () {
+        if ((yield* permissions.autonomyOf(project)) !== "Careful") return
+        yield* state.applyChange(
+          project,
+          { type: "requirement.plan.approval.asked", payload: { requirement: id } },
+          actor,
+        )
       })
 
     const withReplacement = (replacement: ReplacementContext | undefined) =>
@@ -191,6 +205,7 @@ export const PlanningLive = Layer.effect(
                   yield* stopWaitingForUnsuccessfulProviders(project, edge)
                 }
                 yield* addEdges([...graph.success.edges, ...graph.success.edgesFromWaitingTasks])
+                yield* askForApprovalAtCareful(project, id)
               }),
             )
             const planned = new Set(taskIds.values())
@@ -201,6 +216,27 @@ export const PlanningLive = Layer.effect(
           }),
         ),
 
+      approvePlan: (project, id) =>
+        Effect.gen(function* () {
+          yield* projects.get(project)
+          yield* state.transaction(
+            Effect.gen(function* () {
+              const requirement = yield* state.requirement(project, id)
+              if (requirement.status !== "waiting_for_approval") {
+                return yield* new PlanNotWaitingForApproval({
+                  requirement: id,
+                  status: requirement.status,
+                })
+              }
+              yield* state.applyChange(
+                project,
+                { type: "requirement.plan.approved", payload: { requirement: id } },
+                actor,
+              )
+            }),
+          )
+          return yield* state.requirement(project, id)
+        }),
       tasks: (project) => state.tasks(project),
     })
   }),

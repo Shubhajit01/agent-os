@@ -15,6 +15,7 @@ export type AttentionLevel = typeof AttentionLevel.Type
  */
 const attentionLevelByChangeType: Record<Change["type"], AttentionLevel> = {
   "discussion.opened": "blocksWork",
+  "requirement.plan.approval.asked": "blocksWork",
   "requirement.shaped": "decisionSoon",
   "task.failed": "decisionSoon",
   "requirement.locked": "goodNews",
@@ -25,6 +26,7 @@ const attentionLevelByChangeType: Record<Change["type"], AttentionLevel> = {
   "requirement.cancelled": "routine",
   "discussion.resolved": "routine",
   "task.planned": "routine",
+  "requirement.plan.approved": "routine",
   "task.edge.added": "routine",
   "task.edge.removed": "routine",
   "task.claimed": "routine",
