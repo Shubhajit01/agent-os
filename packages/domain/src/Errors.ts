@@ -62,16 +62,16 @@ export class RequirementHasDependents extends Schema.TaggedError<RequirementHasD
   { requirement: RequirementId, dependents: Schema.Array(TaskId) },
 ) {}
 
-/**
- * A plan is already running in this project on this daemon (one plan per project at a time:
- * a plan reads the project's open work). Wait for it to end, then plan again.
- */
 /** `requirement.approvePlan`: the requirement does not wait for the user's approval. */
 export class PlanNotWaitingForApproval extends Schema.TaggedError<PlanNotWaitingForApproval>()(
   "PlanNotWaitingForApproval",
   { requirement: RequirementId, status: RequirementStatus },
 ) {}
 
+/**
+ * A plan is already running in this project on this daemon (one plan per project at a time:
+ * a plan reads the project's open work). Wait for it to end, then plan again.
+ */
 export class PlanInProgress extends Schema.TaggedError<PlanInProgress>()("PlanInProgress", {
   project: ProjectId,
 }) {}

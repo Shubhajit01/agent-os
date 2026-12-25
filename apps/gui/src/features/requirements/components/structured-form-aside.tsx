@@ -1,5 +1,6 @@
 import type { ProjectId, RequirementDetail } from "@agent-os/domain"
 import { For, Match, Show, Switch } from "solid-js"
+import { taskGraphPath } from "@/lib/task-paths.ts"
 import type { LockAndPlan } from "../stores/lock-and-plan.ts"
 import type { PlanApproval } from "../stores/plan-approval.ts"
 import { canLock, canPlan, lockReadinessChecks } from "../utils/lock-readiness.ts"
@@ -102,6 +103,10 @@ function PlanApprovalControls(props: {
   detail: RequirementDetail
   approval: PlanApproval
 }) {
+  const approvalIsBusy = () => {
+    const tag = props.approval.planApprovalState()._tag
+    return tag === "Approving" || tag === "Approved"
+  }
   return (
     <>
       <div class="flex flex-col gap-1">
@@ -113,7 +118,7 @@ function PlanApprovalControls(props: {
         </span>
       </div>
       <a
-        href={`/tasks/${props.project}/${props.detail.requirement.id}`}
+        href={taskGraphPath(props.project, props.detail.requirement.id)}
         class="text-sm text-zinc-700 underline underline-offset-4"
       >
         See the tasks
@@ -121,7 +126,7 @@ function PlanApprovalControls(props: {
       <button
         type="button"
         class="h-10 rounded-xl bg-zinc-900 text-sm font-medium text-white disabled:opacity-50"
-        disabled={props.approval.planApprovalState()._tag !== "WaitingForTheUser"}
+        disabled={approvalIsBusy()}
         onClick={() => props.approval.approvePlan()}
       >
         <Show
