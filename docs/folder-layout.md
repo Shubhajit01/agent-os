@@ -19,19 +19,19 @@ below (see [lint/README.md](../lint/README.md)).
 
 `packages/daemon/src/<feature>/`, one per module of [overview.md](overview.md):
 
-| Feature                                                                                | Holds                                                                       |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Feature                                                                                | Holds                                                                          |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `device`                                                                               | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`, `FolderBrowser` |
-| `ids`                                                                                  | `IdGenerator`                                                               |
-| `secrets`                                                                              | `SecretStore` (backends: OS keychain, 0600 files)                           |
-| `sql`                                                                                  | Schema helpers that map domain models to SQLite rows                        |
-| `lifecycle`                                                                            | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers |
-| `rpc`                                                                                  | `DaemonClient` and the transports (`...UnixSocket`, `...WebSocket`)         |
-| `main`                                                                                 | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                |
-| `forge`                                                                                | `ForgeConnector` and its ports, forge RPC handlers                          |
-| `uninstall`                                                                            | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)      |
-| `gui`                                                                                  | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                   |
-| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution`, `settings` | Interfaces; no live Layer yet for some                                      |
+| `ids`                                                                                  | `IdGenerator`                                                                  |
+| `secrets`                                                                              | `SecretStore` (backends: OS keychain, 0600 files)                              |
+| `sql`                                                                                  | Schema helpers that map domain models to SQLite rows                           |
+| `lifecycle`                                                                            | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers    |
+| `rpc`                                                                                  | `DaemonClient` and the transports (`...UnixSocket`, `...WebSocket`)            |
+| `main`                                                                                 | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                   |
+| `forge`                                                                                | `ForgeConnector` and its ports, forge RPC handlers                             |
+| `uninstall`                                                                            | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)         |
+| `gui`                                                                                  | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                      |
+| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution`, `settings` | Interfaces; no live Layer yet for some                                         |
 
 `src/index.ts` re-exports each feature's `index.ts`. `src/version.ts` is shared.
 
