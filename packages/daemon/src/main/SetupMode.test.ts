@@ -124,6 +124,9 @@ describe("setup mode", () => {
     const fullDaemonStatus = await Effect.runPromise(
       callOverWebSocket(signInLink, token, (client) => client["daemon.status"]()),
     )
+    const fullDaemonSetupStatus = await Effect.runPromise(
+      callOverWebSocket(signInLink, token, (client) => client["setup.status"]()),
+    )
     await Effect.runPromise(
       callOverUnixSocket(fullDaemonSocket(), (client) => client["daemon.shutdown"]()),
     )
@@ -133,6 +136,7 @@ describe("setup mode", () => {
     expect(statusCallIsRefused._tag).toBe("Failure")
     expect(accepted).toEqual({ _tag: "Ready", home })
     expect(fullDaemonStatus.home).toBe(home)
+    expect(fullDaemonSetupStatus).toEqual({ _tag: "Ready", home })
   })
 
   test("a stop before consent ends the process and makes no home folder", async () => {

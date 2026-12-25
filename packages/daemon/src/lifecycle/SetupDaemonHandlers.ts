@@ -1,6 +1,6 @@
 import { DaemonCoreRpcs, SetupRpcs, toApiError } from "@agent-os/protocol"
 import { Effect, Layer } from "effect"
-import { GuiSetup } from "../device/index.ts"
+import { GuiSetup, Home } from "../device/index.ts"
 import { checkDoctorTools, stopAfterTheReply } from "./DaemonHandlers.ts"
 import { Lifecycle } from "./Lifecycle.ts"
 import { ToolProbe } from "./ToolProbe.ts"
@@ -40,4 +40,16 @@ const SetupHandlersLive = SetupRpcs.toLayer(
 export const SetupDaemonHandlersLive = Layer.mergeAll(
   SetupDaemonCoreHandlersLive,
   SetupHandlersLive,
+)
+
+/**
+ * `setup.status` and `setup.accept` of the full daemon: setup is done, so both answer `Ready`. A GUI
+ * tab asks `setup.status` first, so the same page works on a setup daemon and on a full daemon.
+ */
+export const SetupFinishedHandlersLive = SetupRpcs.toLayer(
+  Effect.gen(function* () {
+    const { root } = yield* Home
+    const ready = Effect.succeed({ _tag: "Ready" as const, home: root })
+    return { "setup.status": () => ready, "setup.accept": () => ready }
+  }),
 )

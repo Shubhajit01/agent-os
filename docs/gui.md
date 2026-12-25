@@ -184,6 +184,13 @@ daemon stops and the same process starts the full daemon on the same GUI port. S
 tab reconnects with its token and gets the full API. `HomeNotOurs`: the folder is not ours; the GUI
 never adopts it.
 
+The tab asks `setup.status` before anything else; the full daemon serves it too and always answers
+`Ready` (`SetupFinishedHandlersLive`). `WaitingForConsent` shows "Welcome to Agent OS" with the
+folder and what goes in it; `HomeNotOurs` tells the user to run `agent-os setup`. "Make the folder"
+calls `setup.accept`, shows "Setting up", and tries the full daemon every 250 ms for 20 s, each
+time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
+the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then Home.
+
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`
