@@ -73,6 +73,7 @@ disk writes.
 | execution   | `Scheduler`, `TaskRunner`                 | use case                            |
 | execution   | `TaskWorktrees`                           | infra (git worktrees)               |
 | agent       | `RunLog`                                  | infra (JSONL run logs)              |
+| permission  | `Permissions`                             | use case (tool calls, autonomy)     |
 | uninstall   | `Uninstaller`                             | use case (`agent-os uninstall`)     |
 
 Rules:

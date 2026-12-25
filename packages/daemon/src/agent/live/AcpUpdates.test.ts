@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import type { RequestPermissionRequest } from "@agentclientprotocol/sdk"
 import {
-  allows,
+  answerFromAccessAlone,
+  requestedToolCallOf,
   type ToolCalls,
   toAgentUpdate,
   toPermissionResponse,
@@ -51,30 +52,44 @@ describe("ACP mapping", () => {
 
   test("permissions: once only, never an always option", () => {
     const all = request(["allow_always", "allow_once", "reject_always", "reject_once"])
-    expect(toPermissionResponse(all, "workspace-write")).toEqual({
+    expect(toPermissionResponse(all, { _tag: "Allowed" })).toEqual({
       outcome: { outcome: "selected", optionId: "allow_once" },
     })
-    expect(toPermissionResponse(all, "read-only")).toEqual({
+    expect(toPermissionResponse(all, { _tag: "Denied" })).toEqual({
       outcome: { outcome: "selected", optionId: "reject_once" },
     })
     const always = request(["allow_always", "reject_always"])
-    expect(toPermissionResponse(always, "workspace-write")).toEqual({
+    expect(toPermissionResponse(always, { _tag: "Allowed" })).toEqual({
       outcome: { outcome: "cancelled" },
     })
   })
 
-  test("access: read-only reads; workspace-write also edits and runs; never fetch", () => {
+  test("with no answerer: read-only reads; workspace-write also edits and runs; never fetch", () => {
+    const answer = (access: "read-only" | "workspace-write", toolKind: string) =>
+      answerFromAccessAlone(access, { toolKind, title: "t", subject: "s" })._tag
     for (const kind of ["read", "search", "think"]) {
-      expect(allows("read-only", kind)).toBe(true)
-      expect(allows("workspace-write", kind)).toBe(true)
+      expect(answer("read-only", kind)).toBe("Allowed")
+      expect(answer("workspace-write", kind)).toBe("Allowed")
     }
     for (const kind of ["edit", "delete", "move", "execute"]) {
-      expect(allows("read-only", kind)).toBe(false)
-      expect(allows("workspace-write", kind)).toBe(true)
+      expect(answer("read-only", kind)).toBe("Denied")
+      expect(answer("workspace-write", kind)).toBe("Allowed")
     }
-    for (const kind of ["fetch", "switch_mode", "other", undefined]) {
-      expect(allows("workspace-write", kind)).toBe(false)
+    for (const kind of ["fetch", "switch_mode", "other"]) {
+      expect(answer("workspace-write", kind)).toBe("Denied")
     }
+  })
+
+  test("the subject of a tool call is its command, else its path, else its title", () => {
+    const asked = (toolCall: object) =>
+      requestedToolCallOf({ sessionId: "s", options: [], toolCall } as never).subject
+    expect(asked({ toolCallId: "t", kind: "execute", rawInput: { command: "bun test" } })).toBe(
+      "bun test",
+    )
+    expect(asked({ toolCallId: "t", kind: "edit", locations: [{ path: "/w/a.ts" }] })).toBe(
+      "/w/a.ts",
+    )
+    expect(asked({ toolCallId: "t", title: "Think" })).toBe("Think")
   })
 
   test("result: trimmed text; with a schema, a JSON code fence is removed", () => {
