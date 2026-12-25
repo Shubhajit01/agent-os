@@ -1,4 +1,4 @@
-import { ProjectId } from "@agent-os/domain"
+import { ProjectAppearance, ProjectId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -25,6 +25,8 @@ export const ProjectSummary = Schema.Struct({
   forge: Schema.optionalKey(ProjectForge),
   /** `missing`: the repo was moved or deleted. Run `agent-os projects forget <id>`. */
   status: Schema.Literals(["ok", "missing"]),
+  /** Not set until the user picks an icon and a color. */
+  appearance: Schema.optionalKey(ProjectAppearance),
 })
 
 /**

@@ -1,12 +1,17 @@
 import { AgentRpcs } from "./AgentRpcs.ts"
 import { DaemonCoreRpcs } from "./DaemonCoreRpcs.ts"
+import { DeviceRpcs } from "./DeviceRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
 import { PlanningRpcs } from "./PlanningRpcs.ts"
+import { ProjectAppearanceRpcs } from "./ProjectAppearanceRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
+import { ProjectStateRpcs } from "./ProjectStateRpcs.ts"
+import { RequirementChatTurnRpcs } from "./RequirementChatTurnRpcs.ts"
 import { RequirementRefinementRpcs } from "./RequirementRefinementRpcs.ts"
 import { RequirementRpcs } from "./RequirementRpcs.ts"
 import { SchedulerRpcs } from "./SchedulerRpcs.ts"
 import { SettingsRpcs } from "./SettingsRpcs.ts"
+import { SetupRpcs } from "./SetupRpcs.ts"
 import { TaskRpcs } from "./TaskRpcs.ts"
 
 /**
@@ -40,4 +45,17 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   TaskRpcs,
   SchedulerRpcs,
   SettingsRpcs,
+  ProjectStateRpcs,
+  ProjectAppearanceRpcs,
+  RequirementChatTurnRpcs,
+  DeviceRpcs,
+  SetupRpcs,
 ) {}
+
+/**
+ * What the local GUI may call over the WebSocket (docs/plans/local-gui.md, D4): the whole API less
+ * the forge token (`task.gitCredential`, for git only) and `daemon.shutdown`.
+ */
+export const rpcsTheGuiNeverGets = ["task.gitCredential", "daemon.shutdown"] as const
+
+export class DaemonGuiRpcs extends DaemonRpcs.omit(...rpcsTheGuiNeverGets) {}
