@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
-import type { AgentAccess, AgentLaunch, AgentUpdate } from "@agent-os/domain"
+import type { AgentAccess, AgentLaunch, AgentUpdate, RequestedToolCall } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Duration, Effect, Exit, Layer, Stream } from "effect"
 import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
@@ -109,6 +109,37 @@ describe.concurrent("AgentRuntimeAcp", () => {
       { _tag: "Message", text: "done" },
       { _tag: "TurnEnded", stopReason: "end_turn", result: "done" },
     ])
+  })
+
+  test("open: the given answerer decides each tool call, and gets what the agent asks", async () => {
+    const asked: Array<RequestedToolCall> = []
+    const exit = await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* AgentRuntime
+          const session = yield* runtime.open({
+            launch: fake("ok"),
+            cwd: import.meta.dir,
+            access: "workspace-write",
+            answerToolCall: (toolCall) =>
+              Effect.sync(() => {
+                asked.push(toolCall)
+                return { _tag: "Denied" } as const
+              }).pipe(Effect.delay("20 millis")),
+          })
+          return yield* Stream.runCollect(session.prompt("hello"))
+        }),
+      ),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(asked).toEqual([{ toolKind: "edit", title: "Edit a.txt", subject: "Edit a.txt" }])
+    expect(exit.value).toContainEqual({
+      _tag: "ToolCall",
+      id: "t1",
+      kind: "edit",
+      title: "Edit a.txt",
+      status: "failed",
+    })
   })
 
   test("open: env is added to the agent process's environment", async () => {

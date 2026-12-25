@@ -188,4 +188,22 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   ]),
   // The local GUI: the icon and color the user picked for a project (JSON), none until then.
   "9_project_appearance": statements([`ALTER TABLE projects ADD COLUMN appearance TEXT`]),
+  // What agents may do (docs/permissions.md): the rules the user gave and each project's autonomy
+  // level. Both go with their project (forget deletes the project row).
+  "10_permissions": statements([
+    `CREATE TABLE permission_rules (
+      id TEXT PRIMARY KEY,
+      project TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+      verdict TEXT NOT NULL,
+      tool_kind TEXT NOT NULL,
+      subject_pattern TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      given_at TEXT NOT NULL
+    ) STRICT`,
+    `CREATE INDEX permission_rules_project ON permission_rules (project)`,
+    `CREATE TABLE project_autonomy (
+      project TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+      autonomy TEXT NOT NULL
+    ) STRICT`,
+  ]),
 }

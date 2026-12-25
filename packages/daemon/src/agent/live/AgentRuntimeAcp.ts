@@ -4,6 +4,7 @@ import {
   type AgentLaunch,
   type AgentUpdate,
   launchName,
+  type RequestedToolCall,
 } from "@agent-os/domain"
 import {
   type AuthMethod,
@@ -12,6 +13,7 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   RequestError,
+  type RequestPermissionResponse,
 } from "@agentclientprotocol/sdk"
 import {
   type Cause,
@@ -27,7 +29,13 @@ import {
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { VERSION } from "../../version.ts"
-import { AgentRuntime, type AgentSession, type PromptOptions } from "../AgentRuntime.ts"
+import {
+  AgentRuntime,
+  type AgentSession,
+  type PromptOptions,
+  type ToolCallAnswer,
+  type ToolCallAnswerer,
+} from "../AgentRuntime.ts"
 import { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../Errors.ts"
 import {
   answerFromAccessAlone,
@@ -95,6 +103,15 @@ const acpLaunch = (launch: AgentLaunch): Effect.Effect<AcpLaunch, AgentStartErro
       )
 
 /**
+ * One tool call the agent waits on: ACP's request handler is a promise, so the answer goes back
+ * through `reply`, while the answerer runs as an Effect in the session's scope.
+ */
+interface ToolCallToAnswer {
+  readonly toolCall: RequestedToolCall
+  readonly reply: (answer: ToolCallAnswer) => void
+}
+
+/**
  * `AgentRuntime` over ACP 1 with `@agentclientprotocol/sdk`: the adapter is a child process
  * (Effect `ChildProcessSpawner`), ndjson over its stdin and stdout. Agent OS offers no client
  * capability, so the agent works on files itself in `cwd`. Stderr is logged at debug level; its
@@ -112,6 +129,8 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
         launch: AcpLaunch,
         access: AgentAccess,
         env: Readonly<Record<string, string>> = {},
+        answerToolCall: ToolCallAnswerer = (toolCall) =>
+          Effect.succeed(answerFromAccessAlone(access, toolCall)),
       ): Effect.Effect<Connection, AgentStartError, Scope.Scope> =>
         Effect.gen(function* () {
           const startError = (reason: string) =>
@@ -151,14 +170,26 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const turn = yield* Ref.make<Turn | undefined>(undefined)
           const tools: ToolCalls = new Map()
 
+          const toolCallsToAnswer = yield* Queue.unbounded<ToolCallToAnswer>()
+          yield* Stream.fromQueue(toolCallsToAnswer).pipe(
+            Stream.mapEffect(
+              ({ toolCall, reply }) => answerToolCall(toolCall).pipe(Effect.map(reply)),
+              { concurrency: "unbounded" },
+            ),
+            Stream.runDrain,
+            Effect.forkScoped,
+          )
+
           const app = client()
-            .onRequest("session/request_permission", ({ params }) =>
-              Promise.resolve(
-                toPermissionResponse(
-                  params,
-                  answerFromAccessAlone(access, requestedToolCallOf(params)),
-                ),
-              ),
+            .onRequest(
+              "session/request_permission",
+              ({ params }) =>
+                new Promise<RequestPermissionResponse>((resolve) => {
+                  Queue.offerUnsafe(toolCallsToAnswer, {
+                    toolCall: requestedToolCallOf(params),
+                    reply: (answer) => resolve(toPermissionResponse(params, answer)),
+                  })
+                }),
             )
             .onNotification("session/update", ({ params }) => {
               const update = toAgentUpdate(params.update, tools)
@@ -261,7 +292,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
         Effect.gen(function* () {
           const launch = yield* acpLaunch(input.launch)
           const { cwd, access } = input
-          const c = yield* connect(launch, access, input.env)
+          const c = yield* connect(launch, access, input.env, input.answerToolCall)
           const init = yield* initialize(c)
           const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
           const { sessionId } = yield* c

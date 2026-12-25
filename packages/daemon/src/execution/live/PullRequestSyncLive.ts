@@ -16,6 +16,7 @@ import {
 import { Effect, Layer, Option } from "effect"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi, type RepoRef } from "../../forge/index.ts"
+import { Permissions } from "../../permission/index.ts"
 import { type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
@@ -68,6 +69,7 @@ export const PullRequestSyncLive = Layer.effect(
     const forge = yield* ForgeApi
     const registry = yield* ProjectRegistry
     const settings = yield* Settings
+    const permissions = yield* Permissions
     const workspaces = yield* TaskWorktrees
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
@@ -329,12 +331,20 @@ export const PullRequestSyncLive = Layer.effect(
       return Effect.succeed(NO_COUNT)
     }
 
+    /** Careful: the user merges each PR. The other levels follow the device setting. */
+    const mergeModeOfProject = (project: ProjectId) =>
+      Effect.gen(function* () {
+        const autonomy = yield* permissions.autonomyOf(project)
+        if (autonomy === "Careful") return "manual" as const
+        return (yield* settings.get)["review.merge"]
+      })
+
     const syncPullRequestsOfProject = (project: ProjectId) =>
       Effect.gen(function* () {
         const record = yield* projectRecordOf(project)
         if (record.forge.pushedAt === undefined) return NOTHING_DONE
         const projectForge = projectForgeOf(record)
-        const mergeMode = (yield* settings.get)["review.merge"]
+        const mergeMode = yield* mergeModeOfProject(project)
         const report: Record<ReportCount, number> = { ...NOTHING_DONE }
         for (const listed of yield* store.tasks(project)) {
           const task = yield* readTaskAgain(project, listed)

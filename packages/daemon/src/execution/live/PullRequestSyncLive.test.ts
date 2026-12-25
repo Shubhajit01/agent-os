@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
   type Actor,
+  type AutonomyLevel,
   DEFAULT_SETTINGS,
   type DeviceId,
   type DiscussionId,
@@ -16,6 +17,7 @@ import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Layer } from "effect"
 import { DeviceIdentity } from "../../device/index.ts"
 import { FakeForge, forgeApiFake } from "../../forge/index.ts"
+import { Permissions } from "../../permission/index.ts"
 import { type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import {
@@ -77,7 +79,11 @@ interface Setup {
 
 const run = <A>(
   body: (setup: Setup) => Effect.Effect<A, unknown>,
-  options: { readonly mergeMode?: MergeMode; readonly pushed?: boolean } = {},
+  options: {
+    readonly mergeMode?: MergeMode
+    readonly pushed?: boolean
+    readonly autonomy?: AutonomyLevel
+  } = {},
 ) => {
   const forge = new FakeForge()
   const deletedTaskBranches: Array<TaskId> = []
@@ -90,6 +96,14 @@ const run = <A>(
   const layer = PullRequestSyncLive.pipe(
     Layer.provide([
       forgeApiFake(forge),
+      Layer.succeed(Permissions, {
+        answererForAttempt: () => Effect.die("unused"),
+        overview: () => Effect.die("unused"),
+        answer: () => Effect.die("unused"),
+        revoke: () => Effect.die("unused"),
+        autonomyOf: () => Effect.succeed(options.autonomy ?? "Balanced"),
+        setAutonomy: () => Effect.die("unused"),
+      }),
       Layer.succeed(Settings, {
         get: Effect.succeed({ ...DEFAULT_SETTINGS, "review.merge": options.mergeMode ?? "auto" }),
         set: () => Effect.die("unused"),
@@ -248,6 +262,22 @@ describe("PullRequestSyncLive", () => {
       status: "done",
       deletedTaskBranches: [T(1)],
     })
+  })
+
+  test("Careful: the user merges, also when the device setting is auto", async () => {
+    const result = await run(
+      ({ syncPullRequests, forge, verify, statusOf }) =>
+        Effect.gen(function* () {
+          yield* verify(1)
+          yield* syncPullRequests
+          const waited = counts(yield* syncPullRequests)
+          forge.mergeAsPerson(1)
+          const afterMerge = counts(yield* syncPullRequests)
+          return { waited, afterMerge, status: yield* statusOf(1) }
+        }),
+      { mergeMode: "auto", autonomy: "Careful" },
+    )
+    expect(result).toEqual({ waited: {}, afterMerge: { completedTasks: 1 }, status: "done" })
   })
 
   test("a PR closed with no merge fails the task, and so the requirement", async () => {

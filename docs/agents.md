@@ -57,9 +57,10 @@ the same for every driver, use cases do not know which driver runs.
 | Stop a run                    | Interrupt the stream (cancel the turn); close the scope (stop the agent)          |
 | Not logged in                 | `AgentAuthRequired` from `open` or the first `prompt`; the CLI says how to log in |
 
-Access has two levels, and no network in either. `read-only` allows tool kinds `read`, `search` and
-`think`. `workspace-write` also allows `edit`, `delete`, `move` and `execute`. The kind `fetch` is
-always denied.
+Access has two levels. `read-only` allows tool kinds `read`, `search` and `think`.
+`workspace-write` also allows `edit`, `delete`, `move` and `execute`. Anything else (`fetch`, for
+example) is decided by the answerer that `open` gets (`answerToolCall`); with none, it is denied.
+The rules: [permissions.md](permissions.md).
 
 Errors (`agent/Errors.ts`): `AgentNotFound`, `AgentAlreadyExists`, `AgentStartError` (with the npm
 package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`).
@@ -68,7 +69,7 @@ package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP
 
 - The adapter is a child process (Effect `ChildProcessSpawner`), ndjson over stdio, through the SDK's `ndJsonStream` and client app. The SDK stays behind the `AgentRuntime` interface.
 - Agent OS speaks ACP 1 (`PROTOCOL_VERSION`). Another version in the answer gives `AgentProtocolError`.
-- No client capabilities (`fs`, `terminal`): the agent reads and writes files itself in `cwd`. Each tool call it wants to run is checked against the session's `access`. The answer is the agent's `allow_once` or `reject_once` option. Never `allow_always`.
+- No client capabilities (`fs`, `terminal`): the agent reads and writes files itself in `cwd`. Each tool call it wants to run goes to the session's answerer (`answerToolCall`, else `answerFromAccessAlone`), as a `RequestedToolCall`. A call can wait for the user; the driver answers in the session's scope. The answer is the agent's `allow_once` or `reject_once` option. Never `allow_always`.
 - The child gets the daemon's environment (the agent finds the user's login) and nothing from the `SecretStore`. Stderr goes to `daemon.log`. Its last lines go into `AgentStartError`.
 - Time limits: 30 s for `initialize` (a first `npx` run is slow), 30 s for `session/new`. A prompt turn has no limit here: the caller sets it.
 - ACP has no structured output. The driver asks for JSON only in the prompt, removes a code fence, and puts the text in `result`. The caller decodes it and fails on bad JSON.

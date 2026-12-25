@@ -290,6 +290,10 @@ Each claim starts one **attempt** in the background, outside the machine.
 1. It makes a git worktree of your clone on branch `agent-os/<task>`, in
    `~/.agent-os/work/<project>/<task>/` (`TaskWorktrees.prepare`). Your own folder is not touched.
 2. It starts the agent in the worktree with **workspace-write** access, and records `task.started`.
+   Each tool call the agent asks for is answered in code (`decideToolCall`): reading and work in
+   the worktree are allowed, a rule you gave decides next, and anything else (network access, for
+   example) waits for your answer on the GUI's Permissions page. The agent waits too. At the
+   Hands-off level, network access needs no question. Rules: [permissions.md](permissions.md).
 3. It renews the claim (heartbeat) while the agent works. If the claim is lost, the attempt stops.
 4. It sends the task, its facts and its acceptance criteria. The agent writes code, commits with
    Conventional Commits messages, and pushes the branch. The push gets a token from
@@ -320,7 +324,8 @@ Each claim starts one **attempt** in the background, outside the machine.
 ### Step 11. Review and merge
 
 **You:** nothing. You can review in the forge. "Request changes" sends the task back to the agent.
-`agent-os settings set review.merge manual` lets you merge by hand.
+`agent-os settings set review.merge manual` lets you merge by hand. A project at the Careful level
+always waits for you to merge.
 
 **System:** At the start of each round, `PullRequestSync.syncPullRequests` does at most one step for
 each task:
@@ -335,7 +340,7 @@ each task:
    - Conflict, failed check, or changes asked: it sends the task back (`task.rework.needed`). The
      task goes back to `planned` and keeps its branch and PR. The next attempt gets the reason.
      After 3 rework rounds, the task fails.
-   - Checks pending, or merge is `manual`: it waits.
+   - Checks pending, or merge is `manual` (or the project is Careful): it waits.
    - A person merged the PR: `task.done`. A person closed it: `task.failed`.
 3. **`discarded` task with an open PR:** it closes the PR with a comment (`pr.closed`).
 
@@ -414,17 +419,19 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 
 ## Questions you may ask
 
-| Question                             | Answer                                                                                          |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                   |
-| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.       |
-| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.     |
-| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.       |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                |
-| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).        |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.      |
-| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready. |
-| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.              |
+| Question                             | Answer                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                    |
+| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                        |
+| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                      |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                        |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                 |
+| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).                         |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                       |
+| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                  |
+| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                               |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it in the GUI (Permissions). |
+| How do I let agents do more?         | Pick Hands-off for the project, or answer "allow always" once. `permission.revoke` takes it back.                |
 
 ## Where to look in the code
 
@@ -441,4 +448,5 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | GUI sign-in        | none yet                                 | `GuiSignInRpcs`                                | `gui/`, `rpc/`                          |
 | GUI live updates   | none                                     | `ProjectStateRpcs`                             | `state/` (`DaemonEvents`)               |
 | GUI repo picker    | none                                     | `DeviceRpcs`                                   | `device/` (`FolderBrowser`)             |
+| Permissions        | none                                     | `PermissionRpcs`                               | `permission/` (`Permissions`)           |
 | All state writes   |                                          |                                                | `state/` (`ProjectStateStore`)          |

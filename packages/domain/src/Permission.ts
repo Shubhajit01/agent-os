@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import type { AgentAccess } from "./Agent.ts"
 import { PermissionRequestId, PermissionRuleId, ProjectId, TaskId } from "./Ids.ts"
 
-// What agents may do in a project (docs/plans/local-gui.md, "Permissions (PR 8)"). Agent OS
+// What agents may do in a project (docs/permissions.md). Agent OS
 // answers each tool call of an agent in code; the agent never decides for itself.
 
 /**
@@ -114,7 +114,7 @@ const ruleAppliesToCall = (
   subjectMatchesPattern(toolCall.subject, rule.subjectPattern)
 
 /**
- * The one rule for each tool call (docs/plans/local-gui.md, "Permissions (PR 8)"):
+ * The one rule for each tool call (docs/permissions.md):
  * 1. A `read-only` session (chat, planning) gets only reading and thinking. Never a question.
  * 2. A rule the user gave decides next; a `deny` rule wins over an `allow` rule.
  * 3. Reading, thinking and work in the worktree are allowed.

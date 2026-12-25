@@ -5,6 +5,7 @@ import { SchedulerHandlersLive, TaskAttemptHandlersLive } from "../../execution/
 import { ForgeHandlersLive } from "../../forge/index.ts"
 import { GuiSignInHandlersLive } from "../../gui/index.ts"
 import { DaemonHandlersLive } from "../../lifecycle/index.ts"
+import { PermissionHandlersLive } from "../../permission/index.ts"
 import { PlanningHandlersLive } from "../../planning/index.ts"
 import { ProjectHandlersLive } from "../../project/index.ts"
 import {
@@ -32,4 +33,5 @@ export const DaemonHandlersForEveryTransport = Layer.mergeAll(
   GuiSignInHandlersLive,
   ProjectStateHandlersLive,
   FolderBrowserHandlersLive,
+  PermissionHandlersLive,
 )
