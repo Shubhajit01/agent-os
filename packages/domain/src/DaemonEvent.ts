@@ -20,6 +20,18 @@ export const SchedulerStatusChanged = Schema.TaggedStruct("SchedulerStatusChange
   status: SchedulerStatus,
 })
 
+/**
+ * A task's agent asked the user for a tool call, or a waiting request ended (answered, or its
+ * attempt stopped). It blocks work: the GUI shows it under Needs you and as a desktop alert.
+ */
+export const PermissionRequestsChanged = Schema.TaggedStruct("PermissionRequestsChanged", {
+  project: ProjectId,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
-export const DaemonEvent = Schema.Union([ProjectChangeApplied, SchedulerStatusChanged])
+export const DaemonEvent = Schema.Union([
+  ProjectChangeApplied,
+  SchedulerStatusChanged,
+  PermissionRequestsChanged,
+])
 export type DaemonEvent = typeof DaemonEvent.Type

@@ -1,5 +1,13 @@
 import { Schema } from "effect"
-import { DeviceId, DiscussionId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
+import {
+  DeviceId,
+  DiscussionId,
+  PermissionRequestId,
+  PermissionRuleId,
+  ProjectId,
+  RequirementId,
+  TaskId,
+} from "./Ids.ts"
 import { RequirementStatus } from "./Requirement.ts"
 import { TaskStatus } from "./Task.ts"
 
@@ -115,3 +123,17 @@ export class InvalidSetting extends Schema.TaggedError<InvalidSetting>()("Invali
   key: Schema.String,
   reason: Schema.String,
 }) {}
+
+/**
+ * The request is not waiting: the user answered it already, or its attempt ended (the agent
+ * stopped, so nothing waits for the answer).
+ */
+export class PermissionRequestNotWaiting extends Schema.TaggedError<PermissionRequestNotWaiting>()(
+  "PermissionRequestNotWaiting",
+  { request: PermissionRequestId },
+) {}
+
+export class PermissionRuleNotFound extends Schema.TaggedError<PermissionRuleNotFound>()(
+  "PermissionRuleNotFound",
+  { rule: PermissionRuleId },
+) {}

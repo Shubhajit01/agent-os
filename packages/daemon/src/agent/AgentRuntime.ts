@@ -1,4 +1,10 @@
-import type { AgentAccess, AgentHandshake, AgentLaunch, AgentUpdate } from "@agent-os/domain"
+import type {
+  AgentAccess,
+  AgentHandshake,
+  AgentLaunch,
+  AgentUpdate,
+  ToolCallToAllow,
+} from "@agent-os/domain"
 import { Context, type Effect, type Scope, type Stream } from "effect"
 import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "./Errors.ts"
 
@@ -10,6 +16,15 @@ export interface PromptOptions {
    */
   readonly outputSchema?: Readonly<Record<string, unknown>>
 }
+
+/** Agent OS's answer to one tool call, as the driver sends it on to the agent. */
+export type ToolCallAnswer = "Allowed" | "Denied"
+
+/**
+ * Answers the tool calls of one agent session (`Permissions.answererForAttempt`). A call that
+ * waits for the user takes as long as the user takes; the agent waits for it.
+ */
+export type ToolCallAnswerer = (toolCall: ToolCallToAllow) => Effect.Effect<ToolCallAnswer>
 
 export interface AgentSession {
   readonly sessionId: string
@@ -57,6 +72,11 @@ export class AgentRuntime extends Context.Service<
       readonly access: AgentAccess
       /** Added to the daemon's environment for the agent process. */
       readonly env?: Readonly<Record<string, string>>
+      /**
+       * Answers each tool call the agent asks for. None: `decideToolCall` with `access`, no
+       * rules, and `Denied` where it says `AskTheUser` (chat and planning).
+       */
+      readonly answerToolCall?: ToolCallAnswerer
     }) => Effect.Effect<
       AgentSession,
       AgentStartError | AgentProtocolError | AgentAuthRequired,

@@ -30,6 +30,12 @@ export type DiscussionId = typeof DiscussionId.Type
 export const AgentId = prefixed("agt").pipe(Schema.brand("AgentId"))
 export type AgentId = typeof AgentId.Type
 
+export const PermissionRuleId = prefixed("prm").pipe(Schema.brand("PermissionRuleId"))
+export type PermissionRuleId = typeof PermissionRuleId.Type
+
+export const PermissionRequestId = prefixed("ask").pipe(Schema.brand("PermissionRequestId"))
+export type PermissionRequestId = typeof PermissionRequestId.Type
+
 /** The prefix of each ID kind, for the ID generator. */
 export const IdPrefix = {
   device: "dmn",
@@ -39,5 +45,7 @@ export const IdPrefix = {
   task: "tsk",
   discussion: "dsc",
   agent: "agt",
+  permissionRule: "prm",
+  permissionRequest: "ask",
 } as const
 export type IdKind = keyof typeof IdPrefix

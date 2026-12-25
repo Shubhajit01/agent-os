@@ -3,6 +3,7 @@ import { DaemonCoreRpcs } from "./DaemonCoreRpcs.ts"
 import { DeviceRpcs } from "./DeviceRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
 import { GuiSignInRpcs } from "./GuiSignInRpcs.ts"
+import { PermissionRpcs } from "./PermissionRpcs.ts"
 import { PlanningRpcs } from "./PlanningRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
 import { ProjectStateRpcs } from "./ProjectStateRpcs.ts"
@@ -51,6 +52,7 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   DeviceRpcs,
   SetupRpcs,
   GuiSignInRpcs,
+  PermissionRpcs,
 ) {}
 
 /**
