@@ -13,7 +13,7 @@ const createNumberBeforeCommit = (savedNumber: () => number) => {
   return { number, setNumber, goBackToSavedNumber: () => setNumber(savedNumber()) }
 }
 
-const STEP_BUTTON = "focus-ring size-8 rounded-lg data-disabled:opacity-40"
+const STEP_BUTTON = "focus-ring size-8 rounded-lg data-disabled:opacity-50"
 
 /** A small whole number with a minus and a plus button. The user can also type it. */
 export function NumberStepper(props: {
@@ -28,6 +28,7 @@ export function NumberStepper(props: {
   return (
     <NumberInput
       min={props.min}
+      smallStep={1}
       value={beforeCommit.number()}
       disabled={props.disabled ?? false}
       onValueChange={(value) => beforeCommit.setNumber(value)}

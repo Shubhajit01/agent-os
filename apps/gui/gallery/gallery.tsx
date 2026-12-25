@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { createSignal, For } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { Button, ButtonLink, IconButton } from "@/ui/button.tsx"
+import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
 import {
@@ -77,6 +77,9 @@ function Buttons() {
       <IconButton label="Add, small" size="small">
         <SolarIcon name="add" size={16} />
       </IconButton>
+      <RowButton>
+        <SolarIcon name="folder" size={18} />A row of a list
+      </RowButton>
       <output aria-label="Presses">{pressCount()}</output>
     </Example>
   )

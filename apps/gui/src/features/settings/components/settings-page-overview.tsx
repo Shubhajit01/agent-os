@@ -5,6 +5,13 @@ import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button, ButtonLink } from "@/ui/button.tsx"
+import { NumberStepper } from "@/ui/number-stepper.tsx"
+import { SectionHeading } from "@/ui/page-header.tsx"
+import { SegmentedControl } from "@/ui/segmented-control.tsx"
+import { StatusDot } from "@/ui/status-dot.tsx"
+import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import {
@@ -19,16 +26,11 @@ import {
 } from "../stores/settings-change.ts"
 import { agentDetail, startedAgo } from "../utils/settings-words.ts"
 
-const QUIET_BUTTON = "h-8 rounded-lg px-2 text-sm whitespace-nowrap text-zinc-600 hover:bg-zinc-50"
-const DANGER_BUTTON = "h-8 rounded-lg px-2 text-sm whitespace-nowrap text-red-700 hover:bg-red-50"
-const OUTLINE_BUTTON =
-  "inline-flex h-8 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 text-sm font-medium whitespace-nowrap hover:bg-zinc-50 disabled:opacity-50"
-
 function SettingsSection(props: { title: string; note: string; children: JSX.Element }) {
   return (
     <section aria-label={props.title} class="flex flex-col gap-4">
       <div class="flex flex-col gap-1">
-        <h2 class="text-xl font-semibold">{props.title}</h2>
+        <SectionHeading>{props.title}</SectionHeading>
         <p class="text-sm text-zinc-600">{props.note}</p>
       </div>
       <div class="flex flex-col">{props.children}</div>
@@ -58,16 +60,15 @@ function ConfirmedDangerButton(props: {
   change: SettingsChange
 }) {
   return (
-    <button
-      type="button"
-      class={`${DANGER_BUTTON} disabled:opacity-40`}
+    <Button
+      variant="danger"
       disabled={props.change.changeState()._tag === "Saving"}
       onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
     >
       {props.confirmation.waitingForSecondPress() === props.confirmationKey
         ? props.askAgain
         : props.label}
-    </button>
+    </Button>
   )
 }
 
@@ -82,7 +83,7 @@ function ThisComputer(props: { overview: SettingsOverview }) {
         name="Daemon"
         detail={
           <span class="inline-flex items-center gap-2">
-            <span aria-hidden="true" class="size-2 rounded-full bg-green-500" />
+            <StatusDot tone="green" />
             Running · v{props.overview.daemon.version} ·{" "}
             {startedAgo(props.overview.daemon.startedAt, new Date())}
           </span>
@@ -128,15 +129,13 @@ function CodingAgents(props: {
       <div class="flex flex-wrap gap-2 pt-2">
         <For each={presetsNotAdded(props.overview.agents)}>
           {(name) => (
-            <button
-              type="button"
-              class={OUTLINE_BUTTON}
+            <Button
               disabled={props.change.changeState()._tag === "Saving"}
               onClick={() => props.change.addPresetAgent(name)}
             >
               <span aria-hidden="true">+</span>
               Add {name}
-            </button>
+            </Button>
           )}
         </For>
       </div>
@@ -164,9 +163,7 @@ function Forge(props: {
         when={props.overview.forge}
         fallback={
           <SettingRow name="No forge" detail="Agents need one to open pull requests.">
-            <a href="/setup" class={OUTLINE_BUTTON}>
-              Set up a forge
-            </a>
+            <ButtonLink href="/setup">Set up a forge</ButtonLink>
           </SettingRow>
         }
       >
@@ -175,17 +172,18 @@ function Forge(props: {
             name={forge().connection.mode === "managed" ? "Managed Gitea" : "Gitea"}
             detail={
               <span class="inline-flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  class={`size-2 rounded-full ${forge().health.reachable && forge().health.authenticated ? "bg-green-500" : "bg-amber-500"}`}
+                <StatusDot
+                  tone={
+                    forge().health.reachable && forge().health.authenticated ? "green" : "amber"
+                  }
                 />
                 {forgeHealthInWords(forge())}
               </span>
             }
           >
-            <a href={forge().connection.url} target="_blank" rel="noreferrer" class={QUIET_BUTTON}>
-              <span class="inline-flex h-8 items-center">Open</span>
-            </a>
+            <ButtonLink href={forge().connection.url} opensNewTab variant="quiet">
+              Open
+            </ButtonLink>
             <ConfirmedDangerButton
               confirmation={props.confirmation}
               change={props.change}
@@ -206,9 +204,13 @@ const MERGE_MODE_LABEL: Record<MergeMode, string> = {
   manual: "You, in the forge",
 }
 
+const MERGE_MODES = MergeMode.literals.map((mode) => ({
+  value: mode,
+  label: MERGE_MODE_LABEL[mode],
+}))
+
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
   const agentsAtOnce = () => props.overview.settings["execution.parallel"]
-  const alertsAreOn = () => props.overview.settings["alerts.desktop"] === "on"
   const saving = () => props.change.changeState()._tag === "Saving"
   return (
     <SettingsSection
@@ -216,70 +218,33 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
       note="How much work runs at once, who merges, and when Agent OS alerts you."
     >
       <SettingRow name="Agents at once" detail="On this computer, over all projects">
-        <div class="inline-flex h-8 items-center rounded-lg border border-zinc-200">
-          <button
-            type="button"
-            aria-label="Fewer"
-            class="size-8 disabled:opacity-40"
-            disabled={saving() || agentsAtOnce() <= 1}
-            onClick={() => props.change.setAgentsAtOnce(agentsAtOnce() - 1)}
-          >
-            −
-          </button>
-          <span class="min-w-6 text-center text-sm tabular-nums">{agentsAtOnce()}</span>
-          <button
-            type="button"
-            aria-label="More"
-            class="size-8 disabled:opacity-40"
-            disabled={saving()}
-            onClick={() => props.change.setAgentsAtOnce(agentsAtOnce() + 1)}
-          >
-            +
-          </button>
-        </div>
+        <NumberStepper
+          label="Agents at once"
+          value={agentsAtOnce()}
+          min={1}
+          disabled={saving()}
+          onValueCommit={(count) => props.change.setAgentsAtOnce(count)}
+        />
       </SettingRow>
       <SettingRow
         name="Who merges"
         detail="A project at Careful always waits for you (Permissions)"
       >
-        <div role="radiogroup" aria-label="Who merges" class="inline-flex gap-1">
-          <For each={MergeMode.literals}>
-            {(mode) => (
-              <label
-                class={`flex h-8 cursor-pointer items-center rounded-lg px-3 text-sm ${
-                  props.overview.settings["review.merge"] === mode
-                    ? "bg-zinc-900 font-medium text-white"
-                    : "border border-zinc-200 text-zinc-700"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="who-merges"
-                  class="sr-only"
-                  checked={props.overview.settings["review.merge"] === mode}
-                  disabled={saving()}
-                  onChange={() => props.change.setMergeMode(mode)}
-                />
-                {MERGE_MODE_LABEL[mode]}
-              </label>
-            )}
-          </For>
-        </div>
+        <SegmentedControl
+          label="Who merges"
+          items={MERGE_MODES}
+          value={props.overview.settings["review.merge"]}
+          disabled={saving()}
+          onValueChange={(mode) => props.change.setMergeMode(mode)}
+        />
       </SettingRow>
       <SettingRow name="Desktop alerts" detail="Only when work is blocked and needs you">
-        <button
-          type="button"
-          role="switch"
-          aria-label="Desktop alerts"
-          aria-checked={alertsAreOn() ? "true" : "false"}
+        <Switch
+          label="Desktop alerts"
+          checked={props.overview.settings["alerts.desktop"] === "on"}
           disabled={saving()}
-          class={`flex h-5 w-9 rounded-xl p-0.5 disabled:opacity-40 ${
-            alertsAreOn() ? "justify-end bg-zinc-900" : "justify-start bg-zinc-200"
-          }`}
-          onClick={() => props.change.setDesktopAlerts(alertsAreOn() ? "off" : "on")}
-        >
-          <span class="size-4 rounded-full bg-white" />
-        </button>
+          onCheckedChange={(isOn) => props.change.setDesktopAlerts(isOn ? "on" : "off")}
+        />
       </SettingRow>
     </SettingsSection>
   )
@@ -310,9 +275,8 @@ function Projects(props: {
                 <span class="text-xs text-amber-700">Folder missing</span>
               </Show>
               <span class="grow" />
-              <button
-                type="button"
-                class={QUIET_BUTTON}
+              <Button
+                variant="quiet"
                 aria-expanded={props.lookEditing.draft()?.project === project.id ? "true" : "false"}
                 onClick={() =>
                   props.lookEditing.start(
@@ -322,7 +286,7 @@ function Projects(props: {
                 }
               >
                 Icon and color
-              </button>
+              </Button>
               <ConfirmedDangerButton
                 confirmation={props.confirmation}
                 change={props.change}
@@ -336,14 +300,11 @@ function Projects(props: {
               {(draft) => (
                 <div class="flex flex-col gap-6 pb-6 pl-7">
                   <ProjectLookPicker
-                    name={`look-${project.id}`}
                     appearance={draft().appearance}
                     onChange={(appearance) => props.lookEditing.pick(appearance)}
                   />
                   <div class="flex gap-2">
-                    <button
-                      type="button"
-                      class={OUTLINE_BUTTON}
+                    <Button
                       disabled={props.change.changeState()._tag === "Saving"}
                       onClick={() => {
                         props.change.setProjectAppearance(project.id, draft().appearance)
@@ -351,14 +312,10 @@ function Projects(props: {
                       }}
                     >
                       Save look
-                    </button>
-                    <button
-                      type="button"
-                      class={QUIET_BUTTON}
-                      onClick={() => props.lookEditing.stop()}
-                    >
+                    </Button>
+                    <Button variant="quiet" onClick={() => props.lookEditing.stop()}>
                       Cancel
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
@@ -382,11 +339,7 @@ export function SettingsPageOverview() {
   return (
     <Loading fallback={<p class="text-zinc-500">Loading</p>}>
       <Show when={reasonOfFailedSave(change.changeState())}>
-        {(reason) => (
-          <span class="text-xs text-red-700" role="alert">
-            The change was not saved: {reason()}
-          </span>
-        )}
+        {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <ThisComputer overview={overview()} />

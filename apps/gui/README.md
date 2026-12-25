@@ -50,6 +50,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | The user needs to                     | Part                                                                     |
 | ------------------------------------- | ------------------------------------------------------------------------ |
 | Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                                     |
+| Open or choose a row of a list        | `RowButton`                                                              |
 | Write one line                        | `Input` in a `Field` with `FieldLabel`, `FieldDescription`, `FieldError` |
 | Write a message                       | `Composer`                                                               |
 | Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)                 |

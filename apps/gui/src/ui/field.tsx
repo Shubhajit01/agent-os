@@ -25,5 +25,5 @@ export function FieldDescription(
 
 /** Shows while its `Field` is `invalid`. */
 export function FieldError(props: Omit<ComponentProps<typeof UnstyledFieldError>, "class">) {
-  return <UnstyledFieldError {...props} class={alertTextLook({ tone: "error" })} />
+  return <UnstyledFieldError role="alert" {...props} class={alertTextLook({ tone: "error" })} />
 }
