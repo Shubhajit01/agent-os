@@ -24,6 +24,7 @@ import { ForgeConnector, ForgeLive } from "../forge/index.ts"
 import { GuiSignInMemory } from "../gui/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
+import { PermissionsSqlite } from "../permission/index.ts"
 import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index.ts"
 import { ProjectLive } from "../project/index.ts"
 import {
@@ -82,6 +83,7 @@ export const PlatformLive = Layer.unwrap(
         Layer.provide(TaskWorktreesLive),
         Layer.provideMerge(RunLogFile),
         Layer.provideMerge(SettingsSqlite),
+        Layer.provideMerge(PermissionsSqlite),
       ),
     ).pipe(
       Layer.provideMerge(ChangeManagerLive),

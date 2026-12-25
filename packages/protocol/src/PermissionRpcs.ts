@@ -11,7 +11,7 @@ import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
 // What agents may do in a project: the Permissions screen of the GUI
-// (docs/plans/local-gui.md, "Permissions (PR 8)").
+// (docs/permissions.md).
 // Handlers: the `permission` feature (`PermissionHandlers`).
 
 export const PermissionRpcs = RpcGroup.make(

@@ -57,6 +57,9 @@ applies the kept events. No change falls between the two.
   after the commit. The tab gets its attention level from `attentionLevelOfChange`.
 - `SchedulerStatusChanged`: the scheduler of a project paused or resumed, or an attempt started or
   ended.
+- `PermissionRequestsChanged`: a tool call that goes through `Permissions.answererForAttempt`
+  started to wait for the user, or a waiting one ended ([permissions.md](permissions.md)). It
+  blocks work.
 
 `DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
 the daemon never waits for a tab. `project.history` gives the Activity screen one page of a

@@ -20,7 +20,7 @@ import { TaskRpcs } from "./TaskRpcs.ts"
  *
  * The groups the daemon serves today: slice 1 core, slice 2 forge, slice 3 project, slice 4
  * agents, slice 5 requirements and discussions, slice 5b requirement refinement, slice 6a planning,
- * slice 6b scheduler, settings and task attempts, the GUI sign-in link, the GUI watch and history, and the GUI folder picker. Other groups join as
+ * slice 6b scheduler, settings and task attempts, the GUI sign-in link, the GUI watch and history, the GUI folder picker, and permissions. Other groups join as
  * their modules get Layers. Server and client both use this group.
  */
 export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
@@ -36,6 +36,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   GuiSignInRpcs,
   ProjectStateRpcs,
   DeviceRpcs,
+  PermissionRpcs,
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(

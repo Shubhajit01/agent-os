@@ -151,48 +151,11 @@ sequenceDiagram
 
 ## Permissions (PR 8)
 
-PR 8 comes in four parts: (a) the interfaces; (b) the Layers: `Permissions`, the ACP driver and
-the task runner use the answerer, Careful merges; (c) Careful: the user approves the plan (its own
-interfaces: a requirement status and a change); (d) the Permissions screen. Each part with a flow
-change updates the handbook, and (b) moves this section into `docs/permissions.md`.
-
-- Domain (`Permission.ts`): `AutonomyLevel` (`Careful`, `Balanced` as the default, `HandsOff`),
-  `RequestedToolCall`, `PermissionRule` (allow or deny, a tool kind, a subject pattern with `*`,
-  scope `WholeProject` or `OneTask`), `PermissionRequest` (waits for the user),
-  `PermissionAnswer`, `PermissionOverview`, and the pure rule `decideToolCall`.
-- How a tool call is answered (`decideToolCall`): a `read-only` session (chat, planning) only
-  reads, never asks. Else a rule the user gave decides (`deny` wins). Else reading and work in
-  the worktree are allowed, `HandsOff` also allows `fetch`, and the rest waits for the user. With
-  no rules this gives the same answers as the code today, except that "waits for the user"
-  replaces "denied" for a task attempt.
-- `Permissions` (new `permission` feature): `answererForAttempt` (scoped to the attempt), then
-  `overview`, `answer`, `revoke`, `autonomyOf`, `setAutonomy`. `AgentRuntime.open` takes an
-  optional `answerToolCall`; the driver sends `allow_once` or `reject_once`, never an `*_always`
-  option, so the rules stay with Agent OS.
-- Waiting requests live in daemon memory; an attempt that stops ends them. Rules and levels are
-  rows (`permission_rules`, `project_autonomy`). `daemon.watch` sends `PermissionRequestsChanged`;
-  a waiting request blocks work (Needs you, desktop alert).
-- Careful: the `PullRequestSync` does not merge, the user merges in the forge (as
-  `review.merge` `manual`, for that project only). One rule: Careful always means `manual`;
-  Balanced and Hands-off use the device setting `review.merge`. Hands-off: `fetch` needs no question.
-- RPCs (`PermissionRpcs`): `permission.overview`, `permission.answer`, `permission.revoke`,
-  `permission.setAutonomy`. The level sits with the rules, so it is not in `ProjectRpcs`.
-
-```mermaid
-sequenceDiagram
-  participant A as agent (task attempt)
-  participant R as AgentRuntimeAcp
-  participant P as Permissions
-  participant T as GUI tab
-  A->>R: session/request_permission (fetch npmjs.org)
-  R->>P: answerToolCall
-  P->>P: decideToolCall: AskTheUser
-  P-->>T: PermissionRequestsChanged
-  T->>P: permission.answer AllowAlways
-  P->>P: save rule (WholeProject)
-  P->>R: Allowed
-  R->>A: allow_once
-```
+PR 8 comes in four parts: (a) the interfaces; (b) the Layers (built: see
+[docs/permissions.md](../permissions.md)); (c) Careful: the user approves the plan (its own
+interfaces: a requirement status and a change); (d) the Permissions screen, and the task runner
+passes `answererForAttempt` to `AgentRuntime.open` in the same PR, so a waiting tool call always
+has a screen that answers it.
 
 ## Order of PRs (each through ship-pull-request)
 

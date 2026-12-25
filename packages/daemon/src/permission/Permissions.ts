@@ -15,7 +15,7 @@ import type { ToolCallAnswerer } from "../agent/index.ts"
 import type { StateError } from "../state/index.ts"
 
 /**
- * What agents may do in each project (docs/plans/local-gui.md, "Permissions (PR 8)"): the
+ * What agents may do in each project (docs/permissions.md): the
  * autonomy level, the rules the user gave, and the tool calls that wait for the user. Each tool
  * call is decided by `decideToolCall` (domain); only `AskTheUser` makes a waiting request.
  *

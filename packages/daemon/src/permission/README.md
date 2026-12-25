@@ -7,8 +7,11 @@ calls that wait for the user.
   `AgentRuntime.open`), `overview`, `answer`, `revoke`, `autonomyOf`, `setAutonomy`. Each tool
   call is decided by `decideToolCall` in `@agent-os/domain`.
 
-- Docs: [docs/plans/local-gui.md](../../../../docs/plans/local-gui.md), "Permissions (PR 8)".
-- Live: none yet.
-- Writes to disk: none yet. The live Layer will write the `permission_rules` and
-  `project_autonomy` tables (SQLite), through `SqlClient`.
+- `PermissionHandlers.ts`: handlers for `PermissionRpcs`, transport-free.
+
+- Docs: [docs/permissions.md](../../../../docs/permissions.md).
+- Live: `PermissionsSqlite` (`live/`): rules and levels in the state database, waiting requests in
+  memory.
+- Writes to disk: the `permission_rules` and `project_autonomy` tables (SQLite), through
+  `SqlClient`.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

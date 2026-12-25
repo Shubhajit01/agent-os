@@ -320,7 +320,8 @@ Each claim starts one **attempt** in the background, outside the machine.
 ### Step 11. Review and merge
 
 **You:** nothing. You can review in the forge. "Request changes" sends the task back to the agent.
-`agent-os settings set review.merge manual` lets you merge by hand.
+`agent-os settings set review.merge manual` lets you merge by hand. A project at the Careful level
+always waits for you to merge.
 
 **System:** At the start of each round, `PullRequestSync.syncPullRequests` does at most one step for
 each task:
@@ -335,7 +336,7 @@ each task:
    - Conflict, failed check, or changes asked: it sends the task back (`task.rework.needed`). The
      task goes back to `planned` and keeps its branch and PR. The next attempt gets the reason.
      After 3 rework rounds, the task fails.
-   - Checks pending, or merge is `manual`: it waits.
+   - Checks pending, or merge is `manual` (or the project is Careful): it waits.
    - A person merged the PR: `task.done`. A person closed it: `task.failed`.
 3. **`discarded` task with an open PR:** it closes the PR with a comment (`pr.closed`).
 
@@ -441,4 +442,5 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | GUI sign-in        | none yet                                 | `GuiSignInRpcs`                                | `gui/`, `rpc/`                          |
 | GUI live updates   | none                                     | `ProjectStateRpcs`                             | `state/` (`DaemonEvents`)               |
 | GUI repo picker    | none                                     | `DeviceRpcs`                                   | `device/` (`FolderBrowser`)             |
+| Permissions        | none                                     | `PermissionRpcs`                               | `permission/` (`Permissions`)           |
 | All state writes   |                                          |                                                | `state/` (`ProjectStateStore`)          |
