@@ -7,6 +7,7 @@ import { Button, IconButton, RowButton } from "@/ui/button.tsx"
 import { Dialog, DialogHeader } from "@/ui/dialog.tsx"
 import { Field, FieldDescription, FieldLabel } from "@/ui/field.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
+import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createFolderListing, type FolderListingResult } from "../api/folder-listing.ts"
 import {
@@ -51,11 +52,20 @@ function RepoFolderStep(props: { adding: ProjectAdding }) {
       <p class="text-sm text-zinc-600">
         Pick the git repo the agents work on. Folders that are repos say so.
       </p>
-      <Loading fallback={<p class="h-80 text-sm text-zinc-500">Loading folders</p>}>
+      <Loading
+        fallback={
+          <LoadingPlaceholder label="Loading folders" class="flex flex-col gap-2">
+            <Skeleton class="h-8 w-2/3" />
+            <div class="flex h-80 flex-col gap-0.5">
+              <For each={[1, 2, 3, 4, 5, 6]}>{() => <Skeleton class="my-1.5 h-6" />}</For>
+            </div>
+          </LoadingPlaceholder>
+        }
+      >
         <Show
           when={listedFolders(listing())}
           fallback={
-            <p class="h-80 text-sm text-red-700" role="alert">
+            <p class="h-[22rem] text-sm text-red-700" role="alert">
               {notReadableReason(listing())}
             </p>
           }

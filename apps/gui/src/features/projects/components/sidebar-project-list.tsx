@@ -1,7 +1,8 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { IconButton } from "@/ui/button.tsx"
+import { Button, IconButton } from "@/ui/button.tsx"
+import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
 import { createAddProjectDialogOpening } from "../stores/add-project-dialog-opening.ts"
@@ -9,10 +10,30 @@ import { AddProjectDialog } from "./add-project-dialog.tsx"
 
 function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
   return (
-    <li class="flex min-h-10 items-center gap-3 rounded-lg px-3 text-zinc-700">
+    <li class="flex min-h-9 items-center gap-3 rounded-lg px-3 text-zinc-700">
       <ProjectIcon appearance={props.project.appearance} />
-      <span>{props.project.name}</span>
+      <span class="min-w-0 truncate" title={props.project.name}>
+        {props.project.name}
+      </span>
     </li>
+  )
+}
+
+/** In the place of the project list while there is none: what a project is, and the way to add one. */
+function NoProjectYet(props: { onAddProject: () => void }) {
+  return (
+    <div class="mx-1 mt-1 flex flex-col gap-3 rounded-xl border border-line bg-zinc-50 p-3">
+      <div class="flex flex-col gap-1">
+        <p class="text-sm font-medium text-zinc-900">No project yet</p>
+        <p class="text-xs leading-5 text-zinc-600">
+          A project is a git repo that agents work on. Add one to start.
+        </p>
+      </div>
+      <Button variant="primary" onClick={() => props.onAddProject()}>
+        <SolarIcon name="add" size={16} />
+        New project
+      </Button>
+    </div>
   )
 }
 
@@ -22,7 +43,7 @@ export function SidebarProjectList() {
   const addProjectDialog = createAddProjectDialogOpening()
   return (
     <section aria-labelledby="sidebar-projects-heading">
-      <div class="mx-3 mt-6 mb-1 flex items-center">
+      <div class="mx-3 mt-5 mb-1 flex items-center">
         <h2 id="sidebar-projects-heading" class="grow text-xs text-zinc-500">
           Projects
         </h2>
@@ -30,12 +51,24 @@ export function SidebarProjectList() {
           <SolarIcon name="add" size={16} />
         </IconButton>
       </div>
-      <Loading fallback={<p class="px-3 text-zinc-500">Loading projects</p>}>
-        <ul class="flex flex-col gap-1">
-          <For each={projects()} keyed={(project) => project.id}>
-            {(project) => <SidebarProjectRow project={project()} />}
-          </For>
-        </ul>
+      <Loading
+        fallback={
+          <LoadingPlaceholder label="Loading projects" class="flex flex-col gap-0.5">
+            <Skeleton class="mx-3 my-2.5 h-4" />
+            <Skeleton class="mx-3 my-2.5 h-4 w-2/3" />
+          </LoadingPlaceholder>
+        }
+      >
+        <Show
+          when={projects().length > 0}
+          fallback={<NoProjectYet onAddProject={() => addProjectDialog.show()} />}
+        >
+          <ul class="flex flex-col gap-0.5">
+            <For each={projects()} keyed={(project) => project.id}>
+              {(project) => <SidebarProjectRow project={project()} />}
+            </For>
+          </ul>
+        </Show>
       </Loading>
       <Show when={addProjectDialog.isOpen()}>
         <AddProjectDialog

@@ -3,6 +3,7 @@ import type { ToolCheck } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
+import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
@@ -259,7 +260,7 @@ export function SetupPageOverview() {
   const change = createSetupChange()
   const overview = createSetupOverview(change.savedChangeCount)
   return (
-    <Loading fallback={<p class="text-zinc-500">Loading</p>}>
+    <Loading fallback={<PageSectionsLoading label="Loading setup" sectionCount={3} />}>
       <Show when={reasonOfFailedStep(change.changeState())}>
         {(reason) => <AlertText>Not saved: {reason()}</AlertText>}
       </Show>
@@ -267,7 +268,7 @@ export function SetupPageOverview() {
       <SetupSteps overview={overview()} change={change} />
       <div class="flex items-center gap-2 border-t border-zinc-100 pt-2">
         <span class="text-sm text-zinc-500">
-          Then add your first project with + in the sidebar.
+          Then add your first project: New project in the sidebar.
         </span>
         <span class="grow" />
         <ButtonLink href="/" variant="quiet">

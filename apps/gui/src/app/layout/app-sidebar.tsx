@@ -16,7 +16,7 @@ function SidebarLink(props: { path: string; label: string; icon: SolarIconName }
   return (
     <a
       href={props.path}
-      class="flex min-h-10 items-center gap-3 rounded-lg px-3 text-zinc-700 hover:bg-zinc-100 aria-[current=page]:bg-zinc-100 aria-[current=page]:font-medium aria-[current=page]:text-zinc-900 [&>svg]:text-zinc-500"
+      class="flex min-h-9 items-center gap-3 rounded-lg px-3 text-zinc-700 hover:bg-zinc-100 aria-[current=page]:bg-zinc-100 aria-[current=page]:font-medium aria-[current=page]:text-zinc-900 [&>svg]:text-zinc-500"
     >
       <SolarIcon name={props.icon} />
       <span>{props.label}</span>
@@ -27,7 +27,7 @@ function SidebarLink(props: { path: string; label: string; icon: SolarIconName }
 function AgentOsLogo() {
   return (
     <span
-      class="mx-3 mb-4 flex size-6 items-center justify-center rounded-lg bg-brand"
+      class="mx-3 mb-3 flex size-6 items-center justify-center rounded-lg bg-brand"
       role="img"
       aria-label="Agent OS"
     >
@@ -50,7 +50,7 @@ export function AppSidebar() {
   return (
     <nav class="flex w-62 shrink-0 flex-col gap-1 border-r border-line px-3 py-4" aria-label="Main">
       <AgentOsLogo />
-      <ul class="flex flex-col gap-1">
+      <ul class="flex flex-col gap-0.5">
         <For each={MAIN_PAGES}>
           {(page) => (
             <li>

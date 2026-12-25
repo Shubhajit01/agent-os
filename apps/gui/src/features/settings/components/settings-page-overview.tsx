@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
@@ -337,7 +338,7 @@ export function SettingsPageOverview() {
   const lookEditing = createProjectLookEditing()
   const overview = createSettingsOverview(change.savedChangeCount)
   return (
-    <Loading fallback={<p class="text-zinc-500">Loading</p>}>
+    <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={4} />}>
       <Show when={reasonOfFailedSave(change.changeState())}>
         {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
