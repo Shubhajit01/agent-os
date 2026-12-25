@@ -1,5 +1,5 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
-import { useNavigate } from "@solidjs/router"
+import { useLocation, useNavigate } from "@solidjs/router"
 import { HomeOverview } from "@/features/requirements/components/home-overview.tsx"
 import { NewRequirementComposerBox } from "@/features/requirements/components/new-requirement-composer-box.tsx"
 
@@ -8,9 +8,15 @@ export interface NewRequirementOpening {
   readonly firstMessage: string
 }
 
+/** The history state that opens Home with the cursor in the box for a new requirement. */
+export interface HomeOpening {
+  readonly focusNewRequirementBox: boolean
+}
+
 /** Home: what needs the user, how each requirement goes, and the box for a new requirement. */
 export function HomePage() {
   const navigate = useNavigate()
+  const location = useLocation<HomeOpening>()
   const openNewRequirement = (
     project: ProjectId,
     requirement: RequirementId,
@@ -22,7 +28,11 @@ export function HomePage() {
   return (
     <main class="mx-auto flex w-full max-w-215 grow flex-col gap-14 px-8 pt-20 pb-8">
       <HomeOverview />
-      <NewRequirementComposerBox openNewRequirement={openNewRequirement} />
+      <NewRequirementComposerBox
+        openNewRequirement={openNewRequirement}
+        focusAtStart={location.state?.focusNewRequirementBox === true}
+        onFocusedAtStart={() => navigate(location.pathname, { replace: true, state: {} })}
+      />
     </main>
   )
 }

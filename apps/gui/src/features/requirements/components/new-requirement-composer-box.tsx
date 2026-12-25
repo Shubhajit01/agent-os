@@ -9,6 +9,9 @@ import { createNewRequirementComposer } from "../stores/new-requirement-composer
  */
 export function NewRequirementComposerBox(props: {
   openNewRequirement: (project: ProjectId, requirement: RequirementId, firstMessage: string) => void
+  /** `true`: the cursor starts in the box ("New requirement" on the Requirements page). */
+  focusAtStart: boolean
+  onFocusedAtStart: () => void
 }) {
   const choices = createNewRequirementChoices()
   const composer = createNewRequirementComposer(props.openNewRequirement)
@@ -16,6 +19,13 @@ export function NewRequirementComposerBox(props: {
   const send = () => {
     const project = projectForNewRequirement()
     if (project !== undefined) composer.createRequirement(project)
+  }
+  const focusOnceShown = (textBox: HTMLTextAreaElement) => {
+    if (!props.focusAtStart) return
+    requestAnimationFrame(() => {
+      textBox.focus()
+      props.onFocusedAtStart()
+    })
   }
   return (
     <Loading>
@@ -32,6 +42,7 @@ export function NewRequirementComposerBox(props: {
           </label>
           <textarea
             id="new-requirement-text"
+            ref={focusOnceShown}
             rows={2}
             placeholder="Say what you want built…"
             class="resize-none bg-transparent text-base outline-none"

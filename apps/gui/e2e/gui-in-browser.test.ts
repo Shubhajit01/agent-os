@@ -238,6 +238,36 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Requirements groups every requirement by what happens next", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Requirements" })
+      .click()
+    await page
+      .getByRole("region", { name: "ON TRACK" })
+      .getByRole("link", { name: /Log in by email/ })
+      .waitFor()
+    await page
+      .getByRole("region", { name: "DRAFT" })
+      .getByRole("link", { name: /Rate-limit the public API/ })
+      .waitFor()
+    await page.getByRole("tab", { name: "shop-api" }).click()
+    for (const round of [1, 2]) {
+      await page.getByRole("button", { name: "New requirement" }).click()
+      await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
+      await page.waitForFunction(() => document.activeElement?.id === "new-requirement-text")
+      if (round === 1) {
+        await page
+          .getByRole("navigation", { name: "Main" })
+          .getByRole("link", { name: "Requirements" })
+          .click()
+      }
+    }
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()

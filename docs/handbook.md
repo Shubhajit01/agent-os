@@ -424,6 +424,7 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | Why did my project pause?            | `agent-os scheduler` shows the reason. Fix it, then `agent-os scheduler resume`.                |
 | How do I see what an agent did?      | `agent-os logs <task>` (add `-a <n>` for an older attempt).                                     |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready. |
+| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.              |
 
 ## Where to look in the code
 
