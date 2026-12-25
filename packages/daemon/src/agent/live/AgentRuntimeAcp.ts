@@ -29,6 +29,7 @@ import {
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { VERSION } from "../../version.ts"
+import { AgentAdapters } from "../AgentAdapters.ts"
 import {
   AgentRuntime,
   type AgentSession,
@@ -125,6 +126,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const timeout = options.timeout ?? Duration.seconds(30)
+      const { commandSearchPath } = yield* AgentAdapters
 
       const connect = (
         launch: AcpLaunch,
@@ -141,7 +143,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             .spawn(
               ChildProcess.make(launch.command, [...launch.args], {
                 stdin: Stream.fromQueue(input),
-                env,
+                env: { PATH: commandSearchPath, ...env },
                 extendEnv: true,
               }),
             )

@@ -43,6 +43,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
       const setupTimeout = options.setupTimeout ?? "10 minutes"
       const initTimeout = options.initTimeout ?? "10 minutes"
       const agentAddTimeout = options.agentAddTimeout ?? "1 minute"
+      const agentAddWithInstallTimeout = "6 minutes"
       const chatTimeout = options.chatTimeout ?? "10 minutes"
 
       const unreachable = (message: string) => new DaemonUnreachable({ socketPath, message })
@@ -195,10 +196,15 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
         projectInit: (input) => callApi((c) => c["project.init"](input), initTimeout),
         projectList: callApiOnly((c) => c["project.list"]()),
         projectForget: (id) => callApiOnly((c) => c["project.forget"]({ id })),
-        agentAdd: (name, launch) =>
+        agentAdd: (name, launch, installAdapter) =>
           callApiOnly(
-            (c) => c["agent.add"]({ name, ...(launch === undefined ? {} : { launch }) }),
-            agentAddTimeout,
+            (c) =>
+              c["agent.add"]({
+                name,
+                ...(launch === undefined ? {} : { launch }),
+                ...(installAdapter === true ? { installAdapter } : {}),
+              }),
+            installAdapter === true ? agentAddWithInstallTimeout : agentAddTimeout,
           ),
         agentList: callApiOnly((c) => c["agent.list"]()),
         agentRemove: (name) => callApiOnly((c) => c["agent.remove"]({ name })),

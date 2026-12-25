@@ -7,6 +7,11 @@ import type {
 } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
+import {
+  type AdapterInstall,
+  adapterIsNotInstalled,
+  createAdapterInstall,
+} from "@/lib/adapter-install.ts"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
@@ -23,7 +28,9 @@ export interface SettingsChange {
   readonly setAgentsAtOnce: (count: number) => void
   readonly setMergeMode: (mode: MergeMode) => void
   readonly setDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
+  /** Adds claude or codex; a missing ACP adapter opens the offer in `adapterInstall`. */
   readonly addPresetAgent: (name: AgentName) => void
+  readonly adapterInstall: AdapterInstall
   readonly removeAgent: (name: AgentName) => void
   readonly disconnectForge: () => void
   readonly forgetProject: (project: ProjectId) => void
@@ -37,6 +44,7 @@ export function createSettingsChange(): SettingsChange {
     _tag: "NothingToSave",
   })
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
+  const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
   const save = (request: Effect.Effect<unknown, unknown>) => {
     setChangeState({ _tag: "Saving" })
     void askDaemon(
@@ -58,7 +66,15 @@ export function createSettingsChange(): SettingsChange {
     setMergeMode: (mode) => save(daemon["settings.set"]({ key: "review.merge", value: mode })),
     setDesktopAlerts: (choice) =>
       save(daemon["settings.set"]({ key: "alerts.desktop", value: choice })),
-    addPresetAgent: (name) => save(daemon["agent.add"]({ name })),
+    addPresetAgent: (name) =>
+      save(
+        daemon["agent.add"]({ name }).pipe(
+          Effect.catchIf(adapterIsNotInstalled, () =>
+            Effect.sync(() => adapterInstall.askToInstallAdapterOf(name)),
+          ),
+        ),
+      ),
+    adapterInstall,
     removeAgent: (name) => save(daemon["agent.remove"]({ name })),
     disconnectForge: () => save(daemon["forge.disconnect"]()),
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),

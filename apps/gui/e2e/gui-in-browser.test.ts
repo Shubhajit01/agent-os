@@ -400,6 +400,23 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Add codex asks before Agent OS installs its missing adapter; Not now installs nothing", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    const agents = page.getByRole("region", { name: "Coding agents" })
+    await agents.getByRole("button", { name: "Add codex" }).click()
+    const offer = page.getByRole("dialog", { name: "Install the Codex adapter?" })
+    await offer.getByText("@agentclientprotocol/codex-acp").waitFor()
+    await offer.getByRole("button", { name: "Not now" }).click()
+    await offer.waitFor({ state: "detached" })
+    expect(await agents.getByRole("button", { name: "Add codex" }).isEnabled()).toBe(true)
+    await page.close()
+  }, 30_000)
+
   test("Add a project walks to a git repo, then its name and look; with no forge it says why", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())

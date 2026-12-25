@@ -89,10 +89,14 @@ export class DaemonClient extends Context.Service<
       DaemonCallError | ApiError
     >
     readonly projectForget: (id: ProjectId) => Effect.Effect<void, DaemonCallError | ApiError>
-    /** `agent-os agent add` (slice 4): the daemon starts the adapter for the handshake. */
+    /**
+     * `agent-os agent add` (slice 4): the daemon starts the adapter for the handshake.
+     * `installAdapter`: the user agreed that Agent OS installs a preset's missing adapter first.
+     */
     readonly agentAdd: (
       name: AgentName,
       launch: AgentLaunch | undefined,
+      installAdapter?: boolean,
     ) => Effect.Effect<Agent, DaemonCallError | ApiError>
     readonly agentList: Effect.Effect<ReadonlyArray<Agent>, DaemonCallError | ApiError>
     readonly agentRemove: (name: AgentName) => Effect.Effect<void, DaemonCallError | ApiError>

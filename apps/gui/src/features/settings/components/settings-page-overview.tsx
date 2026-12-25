@@ -1,6 +1,7 @@
 import { type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
+import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
@@ -340,6 +341,7 @@ export function SettingsPageOverview() {
       <Show when={reasonOfFailedSave(change.changeState())}>
         {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
+      <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <ThisComputer overview={overview()} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
