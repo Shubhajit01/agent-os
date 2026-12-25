@@ -64,6 +64,16 @@ project's history, newest first. Each page ends with `nextPageBefore` (the posit
 row), which the tab passes as `before` for the next page; rows written at the same time are never
 lost.
 
+## Home
+
+Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
+`task.list`, and loads again after each `daemon.watch` event (close events count once). It shows:
+
+- the greeting and one line: how many questions wait, and how many requirements are on track;
+- "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
+- the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
+  (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel.
+
 ## Add a project
 
 - `device.listFolders(path)` is the repo picker. `FolderBrowser` lists the folders in `path` (an

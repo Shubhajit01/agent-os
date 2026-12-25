@@ -6,13 +6,28 @@ import {
   Consent,
   DeviceGuard,
   DeviceGuardLive,
+  DeviceIdentitySqlite,
   HomeAt,
+  IdGeneratorLive,
+  ProjectRegistry,
+  ProjectRegistrySqlite,
+  ProjectStateStore,
+  ProjectStateStoreSqlite,
+  StateDatabaseSqlite,
   serveDaemon,
   socketAnswers,
 } from "@agent-os/daemon"
+import type {
+  DiscussionId,
+  ProjectId,
+  RequirementId,
+  RequirementMessageText,
+  RequirementText,
+  UserId,
+} from "@agent-os/domain"
 import { DaemonCoreRpcs, GuiSignInRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { ConfigProvider, Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium } from "playwright"
 
@@ -39,6 +54,72 @@ const callOverUnixSocket = <A, E>(
           Layer.provide(BunSocket.layerNet({ path: socket() })),
           Layer.provide(BunServices.layer),
         ),
+      ),
+    ),
+  )
+
+const SEEDED_PROJECT = "prj_01JGQ5000000000000000000P1" as ProjectId
+
+/** One project with a draft that has an open question, and a second draft, as Home shows them. */
+const seedHomeRequirements = () =>
+  Effect.gen(function* () {
+    const registry = yield* ProjectRegistry
+    const state = yield* ProjectStateStore
+    yield* registry.save({
+      id: SEEDED_PROJECT,
+      repo: root,
+      name: "shop-api",
+      createdAt: DateTime.makeUnsafe("2026-12-25T00:00:00Z"),
+      forge: {
+        provider: "gitea",
+        url: "http://127.0.0.1:3330",
+        owner: "agent-os",
+        name: "shop-api",
+        branch: "main",
+      },
+    })
+    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
+    const apply = (change: Parameters<typeof state.applyChange>[1]) =>
+      state.applyChange(SEEDED_PROJECT, change, actor)
+    yield* apply({
+      type: "requirement.created",
+      payload: {
+        requirement: "req_01JGQ5000000000000000000R1" as RequirementId,
+        text: "Export tasks as CSV" as RequirementText,
+      },
+    })
+    yield* apply({
+      type: "discussion.opened",
+      payload: {
+        discussion: "dsc_01JGQ5000000000000000000D1" as DiscussionId,
+        requirement: "req_01JGQ5000000000000000000R1" as RequirementId,
+        question: "If the export fails half-way, should the partial file stay?",
+        blocks: [],
+      },
+    })
+    yield* apply({
+      type: "requirement.created",
+      payload: {
+        requirement: "req_01JGQ5000000000000000000R2" as RequirementId,
+        text: "Rate-limit the public API" as RequirementText,
+      },
+    })
+    yield* apply({
+      type: "requirement.message",
+      payload: {
+        requirement: "req_01JGQ5000000000000000000R2" as RequirementId,
+        role: "user",
+        text: "Per API key, 600 a minute." as RequirementMessageText,
+      },
+    })
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(ProjectRegistrySqlite, ProjectStateStoreSqlite).pipe(
+        Layer.provideMerge(DeviceIdentitySqlite),
+        Layer.provideMerge(IdGeneratorLive),
+        Layer.provideMerge(StateDatabaseSqlite),
+        Layer.provideMerge(DeviceGuardLive),
+        Layer.provideMerge(env()),
       ),
     ),
   )
@@ -70,6 +151,7 @@ beforeAll(async () => {
       )
     }).pipe(Effect.provide(DeviceGuardLive.pipe(Layer.provide(env())))),
   )
+  await Effect.runPromise(seedHomeRequirements())
   const builtGuiFiles = ConfigProvider.fromEnvRecord({
     AGENT_OS_GUI_FILES: join(guiFolder, "dist"),
   })
@@ -98,10 +180,27 @@ describe("the GUI in a browser", () => {
       .waitFor()
     await page.getByRole("img", { name: "Daemon running" }).waitFor()
     expect(new URL(page.url()).hash).toBe("")
-    await page.getByRole("link", { name: "Tasks" }).click()
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Tasks" })
+      .click()
     await page.getByRole("heading", { name: "Tasks" }).waitFor()
     await page.reload()
     await page.getByRole("img", { name: "Daemon running" }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("Home shows the open question and the requirements; an answer clears the question", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
+    await page.getByText("1 thing needs you. 1 requirement is moving.").waitFor()
+    await page.getByRole("heading", { name: "If the export fails half-way" }).waitFor()
+    await page.getByRole("link", { name: /Rate-limit the public API/ }).waitFor()
+    await page.getByRole("textbox", { name: "Your answer" }).fill("Delete it, and show the error.")
+    await page.getByRole("button", { name: "Answer" }).click()
+    await page.getByText("Nothing needs you. 2 requirements are moving.").waitFor()
+    expect(await page.getByRole("heading", { name: "Needs you" }).count()).toBe(0)
     await page.close()
   }, 30_000)
 

@@ -1,15 +1,12 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading } from "solid-js"
-import { ProjectIconDrawing } from "@/components/icons/icon-drawings.tsx"
+import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
-import { projectColorClass } from "../utils/project-color-class.ts"
 
 function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
   return (
     <li class="flex min-h-10 items-center gap-3 rounded-lg px-3 text-zinc-700">
-      <span class={projectColorClass[props.project.appearance?.color ?? "orange"]}>
-        <ProjectIconDrawing icon={props.project.appearance?.icon ?? "programming"} />
-      </span>
+      <ProjectIcon appearance={props.project.appearance} />
       <span>{props.project.name}</span>
     </li>
   )
