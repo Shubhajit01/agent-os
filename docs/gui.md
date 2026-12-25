@@ -195,13 +195,14 @@ in `<TMPDIR>/agent-os-setup-<uid>` (mode 0700, checked at each start). On the so
 `SetupDaemonServedRpcs`; to the GUI only `setup.status`, `setup.accept` and `daemon.doctor`.
 `setup.accept` makes the home folder with consent `via: "gui"` (`GuiSetup`), replies, then the setup
 daemon stops and the same process starts the full daemon on the same GUI port. Sessions stay, so the
-tab reconnects with its token and gets the full API. `HomeNotOurs`: the folder is not ours; the GUI
-never adopts it.
+tab reconnects with its token and gets the full API. `HomeNotOurs`: the folder is there but has no
+marker; `setup.accept` adopts it only when its payload says `adoptExisting: true`.
 
 The tab asks `setup.status` before anything else; the full daemon serves it too and always answers
 `Ready` (`SetupFinishedHandlersLive`). `WaitingForConsent` shows "Welcome to Agent OS" with the
-folder and what goes in it; `HomeNotOurs` tells the user to run `agent-os setup`. "Make the folder"
-calls `setup.accept`, shows "Setting up", and tries the full daemon about 80 times, 250 ms apart
+folder and what goes in it; `HomeNotOurs` shows "Use this folder for Agent OS?" with the first 20
+names in the folder (`firstEntries`, `entryCount`). "Make the folder" or "Use this folder" calls
+`setup.accept` (`adoptExisting` is true only on the second page), shows "Setting up", and tries the full daemon about 80 times, 250 ms apart
 (each try waits at most 4 s), each time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
 the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then the setup
 daemon's client closes and the tab goes to `/setup`.

@@ -144,8 +144,9 @@ sequenceDiagram
   outside both modes. So the port and the tab's session token stay, and the tab only reconnects.
   If the Bun server cannot take the full daemon's routes on the same server, the setup daemon
   makes a sign-in code for the full daemon and `setup.accept` gives the page its new address.
-- **A folder that is not ours**: `HomeNotOurs`. The GUI never adopts a folder; the page tells
-  the user to run `agent-os setup`.
+- **A folder that is not ours**: `HomeNotOurs`. The page lists what is in the folder and asks
+  "Use this folder for Agent OS?"; that yes is the same as the adopt prompt of `agent-os setup`
+  (changed after the first real try: a GUI user must not need the CLI).
 - **docs/overview.md** rule 2 changes in the Layers PR: a click on "Set up" in a signed-in GUI
   page is the same yes as the prompt. The handbook gets the flow with `agent-os open` in PR 10.
 
