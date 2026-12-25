@@ -1,4 +1,4 @@
-import type { ForgeStatus, MergeMode, ProjectId } from "@agent-os/domain"
+import { type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
@@ -198,10 +198,15 @@ function Forge(props: {
   )
 }
 
-const MERGE_MODES: ReadonlyArray<{ value: MergeMode; label: string }> = [
-  { value: "auto", label: "Agent OS, when checks pass" },
-  { value: "manual", label: "You, in the forge" },
-]
+const MERGE_MODE_LABEL: Record<MergeMode, string> = {
+  auto: "Agent OS, when checks pass",
+  manual: "You, in the forge",
+}
+
+const MERGE_MODES = MergeMode.literals.map((mode) => ({
+  value: mode,
+  label: MERGE_MODE_LABEL[mode],
+}))
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
   const agentsAtOnce = () => props.overview.settings["execution.parallel"]

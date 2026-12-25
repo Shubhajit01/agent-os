@@ -371,7 +371,10 @@ describe("the GUI in a browser", () => {
     const agentsAtOnce = running.getByRole("textbox", { name: "Agents at once" })
     expect(await agentsAtOnce.inputValue()).toBe("2")
     await running.getByRole("button", { name: "More" }).click()
-    await page.waitForFunction(() => document.querySelector("input")?.value === "3")
+    await page.waitForFunction(
+      () =>
+        document.querySelector<HTMLInputElement>('[aria-label="Agents at once"]')?.value === "3",
+    )
     const desktopAlerts = running.getByRole("switch", { name: "Desktop alerts" })
     expect(await desktopAlerts.getAttribute("aria-checked")).toBe("false")
     await desktopAlerts.click()
@@ -416,6 +419,7 @@ describe("the GUI in a browser", () => {
     expect(await lookDialog.getByLabel("Name").inputValue()).toBe("shop-api")
     await lookDialog.getByRole("radio", { name: "blue" }).click()
     await lookDialog.getByRole("radio", { name: "rocket-2" }).click()
+    await page.mouse.click(5, 5)
     await lookDialog.getByRole("button", { name: "Add project" }).click()
     await lookDialog
       .getByRole("alert")

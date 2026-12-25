@@ -160,7 +160,7 @@ const chosenRepo = (step: AddProjectStep) => (step._tag === "ChoosingLook" ? ste
 export function AddProjectDialog(props: { onClose: () => void; onAdded: () => void }) {
   const adding = createProjectAdding(() => props.onAdded())
   return (
-    <Dialog open onClose={() => props.onClose()}>
+    <Dialog open closeOnOutsidePress={false} onClose={() => props.onClose()}>
       <Switch>
         <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
           <DialogHeader overline="Add a project · step 1 of 2" title="Which repo?" />
