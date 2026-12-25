@@ -72,10 +72,10 @@ export const refinementPrompt = (
   ].join("\n")
 
 /**
- * One step of a turn's progress as chat updates. The state is the reply shown last: an update
- * goes out only when the reply grew.
+ * The chat updates of one step of the agent's turn: the reply when it grew (the state is the
+ * reply shown last), or `ChatTurnFinished` with the decoded turn.
  */
-const replyGrowth = (
+const chatUpdatesOfTurnProgress = (
   replyShown: string,
   progress: AgentJsonTurnProgress<RefinementTurn>,
 ): readonly [string, ReadonlyArray<ChatTurnUpdate>] => {
@@ -186,7 +186,7 @@ export const RequirementRefinementLive = Layer.effect(
               what: "a refinement turn",
             }).pipe(
               Stream.provideService(AgentRuntime, runtime),
-              Stream.mapAccum(() => "", replyGrowth),
+              Stream.mapAccum(() => "", chatUpdatesOfTurnProgress),
               Stream.mapEffect((update) => saveTurnWhenFinished(project, id, update)),
             )
           }),

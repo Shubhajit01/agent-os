@@ -23,31 +23,33 @@ export type AgentJsonTurnProgress<A> =
   | { readonly _tag: "AnswerDecoded"; readonly answer: A }
 
 type TurnEnded = Extract<AgentUpdate, { readonly _tag: "TurnEnded" }>
-type TurnOutcome =
+
+/** What the turn's updates say, as the steps of a JSON turn. */
+type JsonTurnStep =
   | { readonly _tag: "AnswerTextSoFar"; readonly text: string }
   | TurnEnded
   | { readonly _tag: "TurnDidNotEnd" }
 
-interface AnswerWrittenSoFar {
-  readonly answerText: string
-  readonly turnEnded: boolean
-}
+/** Where the turn is: the agent writes its answer, or the turn has ended. */
+type JsonTurnState =
+  { readonly _tag: "WritingAnswer"; readonly answerText: string } | { readonly _tag: "Ended" }
 
-/** One agent update as turn outcomes; the state is the answer text so far. */
-const outcomesOfUpdate = (
-  soFar: AnswerWrittenSoFar,
+/** The steps that one agent update gives, and the turn's next state. */
+const stepsOfUpdate = (
+  state: JsonTurnState,
   update: AgentUpdate,
-): readonly [AnswerWrittenSoFar, ReadonlyArray<TurnOutcome>] => {
+): readonly [JsonTurnState, ReadonlyArray<JsonTurnStep>] => {
+  if (state._tag === "Ended") return [state, []]
   if (update._tag === "Message") {
-    const answerText = soFar.answerText + update.text
-    return [{ ...soFar, answerText }, [{ _tag: "AnswerTextSoFar", text: answerText }]]
+    const answerText = state.answerText + update.text
+    return [{ _tag: "WritingAnswer", answerText }, [{ _tag: "AnswerTextSoFar", text: answerText }]]
   }
-  if (update._tag === "TurnEnded") return [{ ...soFar, turnEnded: true }, [update]]
-  return [soFar, []]
+  if (update._tag === "TurnEnded") return [{ _tag: "Ended" }, [update]]
+  return [state, []]
 }
 
-const outcomesAtStreamEnd = (soFar: AnswerWrittenSoFar): ReadonlyArray<TurnOutcome> =>
-  soFar.turnEnded ? [] : [{ _tag: "TurnDidNotEnd" }]
+const stepsAtStreamEnd = (state: JsonTurnState): ReadonlyArray<JsonTurnStep> =>
+  state._tag === "Ended" ? [] : [{ _tag: "TurnDidNotEnd" }]
 
 /**
  * One prompt in a new agent session whose final answer is JSON of `schema` (the prompt's
@@ -85,18 +87,18 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
           )
         })
 
-      const progressOf = (
-        outcome: TurnOutcome,
+      const progressOfStep = (
+        step: JsonTurnStep,
       ): Effect.Effect<
         AgentJsonTurnProgress<S["Type"]>,
         AgentProtocolError,
         S["DecodingServices"]
       > => {
-        if (outcome._tag === "AnswerTextSoFar") return Effect.succeed(outcome)
-        if (outcome._tag === "TurnDidNotEnd") {
+        if (step._tag === "AnswerTextSoFar") return Effect.succeed(step)
+        if (step._tag === "TurnDidNotEnd") {
           return Effect.fail(new AgentProtocolError({ reason: "the turn did not end" }))
         }
-        return Effect.map(answerOfTurnEnd(outcome), (answer) => ({
+        return Effect.map(answerOfTurnEnd(step), (answer) => ({
           _tag: "AnswerDecoded" as const,
           answer,
         }))
@@ -104,11 +106,11 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
 
       return session.prompt(input.prompt, { outputSchema: jsonSchemaOf(input.schema) }).pipe(
         Stream.mapAccum(
-          (): AnswerWrittenSoFar => ({ answerText: "", turnEnded: false }),
-          outcomesOfUpdate,
-          { onHalt: outcomesAtStreamEnd },
+          (): JsonTurnState => ({ _tag: "WritingAnswer", answerText: "" }),
+          stepsOfUpdate,
+          { onHalt: stepsAtStreamEnd },
         ),
-        Stream.mapEffect(progressOf),
+        Stream.mapEffect(progressOfStep),
       )
     }),
   )
