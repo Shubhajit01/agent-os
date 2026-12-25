@@ -66,6 +66,14 @@ export const Change = Schema.Union([
     parent: Schema.optionalKey(TaskId),
     spec: TaskSpec,
   }),
+  /**
+   * At Careful, in the plan's transaction: the requirement becomes `waiting_for_approval`, and
+   * none of its tasks is ready until `requirement.plan.approved`. Only when it is `planned` and
+   * no task of it has started.
+   */
+  def("requirement.plan.approval.asked", { requirement: RequirementId }),
+  /** The user approved the plan: the requirement is `planned` again. Only when it waits. */
+  def("requirement.plan.approved", { requirement: RequirementId }),
   /** One row of the `edges` table: `from` waits for `to`. Refused if it makes a cycle. */
   def("task.edge.added", { from: TaskId, to: TaskId }),
   /**

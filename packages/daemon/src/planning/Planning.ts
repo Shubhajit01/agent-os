@@ -1,8 +1,10 @@
 import type {
   InvalidPlan,
   PlanInProgress,
+  PlanNotWaitingForApproval,
   ProjectId,
   ProjectNotFound,
+  Requirement,
   RequirementId,
   RequirementNotFound,
   RequirementNotLocked,
@@ -38,7 +40,9 @@ export class Planning extends Context.Service<
      * 5. One transaction: check again that the requirement is `locked`, and `TaskGraph.derive`
      *    again with the open tasks read now (V1); then task.planned for each task (the
      *    requirement's version, the facts in its spec) and task.edge.added for each derived
-     *    edge. The requirement becomes `planned`.
+     *    edge. The requirement becomes `planned`. At Careful (`Permissions.autonomyOf`), also
+     *    requirement.plan.approval.asked: it becomes `waiting_for_approval`, and no task of it
+     *    starts until `approvePlan`.
      * On any failure nothing is stored. Returns the new tasks, in the order of the draft.
      */
     readonly planRequirement: (
@@ -56,6 +60,18 @@ export class Planning extends Context.Service<
       | AgentAuthRequired
       | InvalidPlan
       | ChangeError
+    >
+    /**
+     * The user approves the plan of a requirement that is `waiting_for_approval` (Careful):
+     * requirement.plan.approved, and it is `planned`. Else `PlanNotWaitingForApproval`. To turn
+     * a plan down, the user cancels or changes the requirement. Returns the requirement.
+     */
+    readonly approvePlan: (
+      project: ProjectId,
+      requirement: RequirementId,
+    ) => Effect.Effect<
+      Requirement,
+      ProjectNotFound | RequirementNotFound | PlanNotWaitingForApproval | ChangeError
     >
     /** ProjectStateStore.tasks: every task of the project, oldest first. */
     readonly tasks: (project: ProjectId) => Effect.Effect<ReadonlyArray<Task>, StateError>

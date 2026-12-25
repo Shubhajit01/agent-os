@@ -24,7 +24,12 @@ const GROUP_ORDER: ReadonlyArray<RequirementGroupName> = ["WaitingForYou", "OnTr
 export const groupOfRequirement = (row: RequirementRow): RequirementGroupName | undefined => {
   const { status } = row.requirement
   if (status === "replaced" || status === "cancelled") return undefined
-  if (row.openQuestions.length > 0 || status === "failed" || status === "blocked") {
+  if (
+    row.openQuestions.length > 0 ||
+    status === "failed" ||
+    status === "blocked" ||
+    status === "waiting_for_approval"
+  ) {
     return "WaitingForYou"
   }
   if (status === "done") return "Done"
@@ -53,6 +58,8 @@ export const requirementNote = (row: RequirementRow): string => {
         : "Draft, ready to lock"
     case "locked":
       return "Locked, not planned yet"
+    case "waiting_for_approval":
+      return "The plan waits for your approval"
     case "planned":
       return running > 0 ? `${running} ${running === 1 ? "task" : "tasks"} running` : "Planned"
     case "failed":

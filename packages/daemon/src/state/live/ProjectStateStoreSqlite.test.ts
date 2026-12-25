@@ -996,6 +996,67 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
     expect(result).toEqual({ status: "cancelled", again: "InvalidChange" })
   })
 
+  test("a plan that waits for approval has no ready task until the user approves it", async () => {
+    const asked: Change = { type: "requirement.plan.approval.asked", payload: { requirement: R } }
+    const approved: Change = { type: "requirement.plan.approved", payload: { requirement: R } }
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        const approveTooEarly = yield* failure(apply(s, approved))
+        yield* plan(s, 2)
+        yield* apply(s, asked)
+        const waiting = {
+          status: (yield* s.requirement(P, R)).status,
+          ready: (yield* s.readyTasks(P)).length,
+          askAgain: (yield* failure(apply(s, asked)))?._tag,
+        }
+        yield* apply(s, approved)
+        return {
+          approveTooEarly: approveTooEarly?._tag,
+          waiting,
+          status: (yield* s.requirement(P, R)).status,
+          ready: (yield* s.readyTasks(P)).map((t) => t.id),
+        }
+      }),
+    )
+    expect(result).toEqual({
+      approveTooEarly: "InvalidChange",
+      waiting: { status: "waiting_for_approval", ready: 0, askAgain: "InvalidChange" },
+      status: "planned",
+      ready: [T(1), T(2)],
+    })
+  })
+
+  test("approval is asked only before any task starts", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* s.claim(P, T(1), "5 minutes")
+        const afterClaim = yield* failure(
+          apply(s, { type: "requirement.plan.approval.asked", payload: { requirement: R } }),
+        )
+        yield* apply(s, { type: "task.released", payload: { task: T(1) } })
+        const afterAttempt = yield* failure(
+          apply(s, { type: "requirement.plan.approval.asked", payload: { requirement: R } }),
+        )
+        return { afterClaim: afterClaim?._tag, afterAttempt: afterAttempt?._tag }
+      }),
+    )
+    expect(result).toEqual({ afterClaim: "InvalidChange", afterAttempt: "InvalidChange" })
+  })
+
+  test("a plan that waits for approval can be cancelled", async () => {
+    const cancelled = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        yield* apply(s, { type: "requirement.plan.approval.asked", payload: { requirement: R } })
+        yield* apply(s, { type: "task.discarded", payload: { task: T(1) } })
+        yield* apply(s, { type: "requirement.cancelled", payload: { requirement: R } })
+        return (yield* s.requirement(P, R)).status
+      }),
+    )
+    expect(cancelled).toBe("cancelled")
+  })
+
   test("pr.closed records the close of a discarded task's PR, once; not while in review", async () => {
     const result = await run((s) =>
       Effect.gen(function* () {

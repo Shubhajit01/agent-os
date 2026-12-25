@@ -3,6 +3,7 @@ import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
+import { taskGraphPath } from "@/lib/task-paths.ts"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
@@ -17,7 +18,6 @@ import {
   taskNote,
   workingAgentsText,
 } from "../utils/task-groups.ts"
-import { taskGraphPath } from "../utils/task-paths.ts"
 
 const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_200px_120px]"
 

@@ -3,6 +3,7 @@ import { Loading, onSettled } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createRequirementPanelData } from "../api/requirement-panel-data.ts"
 import { createLockAndPlan } from "../stores/lock-and-plan.ts"
+import { createPlanApproval } from "../stores/plan-approval.ts"
 import { createRequirementChat } from "../stores/requirement-chat.ts"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"
 import { StructuredFormAside } from "./structured-form-aside.tsx"
@@ -10,6 +11,7 @@ import { StructuredFormAside } from "./structured-form-aside.tsx"
 const STATUS_LABEL: Partial<Record<RequirementStatus, string>> = {
   draft: "Draft · refining",
   locked: "Locked",
+  waiting_for_approval: "Plan waits for you",
   planned: "Planned",
 }
 
@@ -52,6 +54,7 @@ export function RequirementPanel(props: {
   const panelData = createRequirementPanelData(props.project, props.requirement)
   const chat = createRequirementChat(props.project, props.requirement)
   const lock = createLockAndPlan(props.project, props.requirement)
+  const approval = createPlanApproval(props.project, props.requirement)
   onSettled(() => {
     if (props.firstMessage === undefined) return
     chat.sendMessage(0, props.firstMessage)
@@ -95,7 +98,12 @@ export function RequirementPanel(props: {
               panelData().agentName !== undefined
             }
           />
-          <StructuredFormAside detail={panelData().detail} lock={lock} />
+          <StructuredFormAside
+            project={props.project}
+            detail={panelData().detail}
+            lock={lock}
+            approval={approval}
+          />
         </div>
       </Loading>
     </section>

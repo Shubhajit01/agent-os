@@ -91,6 +91,8 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return `Tasks of other requirements wait for this requirement's work: ${error.message}\nCancel or change those requirements first, or change this one: agent-os req change <id> "<what changes>"`
     case "PlanInProgress":
       return "A plan is running in this project. Wait for it to end, then try again."
+    case "PlanNotWaitingForApproval":
+      return "This requirement's plan does not wait for your approval."
     case "InvalidPlan":
       return `The agent's plan breaks a rule: ${error.message}\nNothing was saved. Run agent-os req plan <id> again.`
     case "TaskNotFound":

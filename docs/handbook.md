@@ -242,10 +242,13 @@ step 12.
    V8: for example, no loop, and each need has one provider. A bad plan gives `InvalidPlan` and
    nothing is stored.
 6. It gives each task an ID and stores all tasks and edges in one transaction (`task.planned`,
-   `task.edge.added`). The requirement becomes `planned`.
-7. It wakes the scheduler of the project. Work starts now.
+   `task.edge.added`). The requirement becomes `planned`. If the project is **Careful**, the same
+   transaction makes it `waiting_for_approval` (`requirement.plan.approval.asked`).
+7. It wakes the scheduler of the project. Work starts now, except at Careful: no task starts
+   until you press "Approve plan" in the requirement panel (`requirement.approvePlan`,
+   `requirement.plan.approved`). To turn the plan down, cancel or change the requirement.
 
-**Code:** `PlanningHandlers.ts`, `Planning` (`PlanningLive`), `Planner` (`PlannerAgent`),
+**Code:** `PlanningHandlers.ts`, `Planning` (`PlanningLive`, `approvePlan`), `Planner` (`PlannerAgent`),
 `domain/TaskGraph`. Full rules: [planning.md](planning.md).
 
 ### Step 10. Tasks run on their own
@@ -277,6 +280,7 @@ stateDiagram-v2
 **Which tasks are ready?** A task is ready when all of these are true:
 
 - It is `planned`.
+- Its requirement does not wait for you to approve the plan (Careful).
 - Every task that it depends on is `done` (merged).
 - No open question names it.
 - No running task has a conflict with it.

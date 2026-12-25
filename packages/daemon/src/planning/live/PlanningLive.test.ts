@@ -4,6 +4,7 @@ import {
   type AgentId,
   type AgentLaunch,
   type AgentName,
+  type AutonomyLevel,
   type Contract,
   type DeviceId,
   InvalidPlan,
@@ -22,6 +23,7 @@ import { DateTime, Deferred, Effect, Fiber, Layer } from "effect"
 import { AgentNotFound, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
+import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
 import {
   makeStateDatabaseForTests,
@@ -78,7 +80,11 @@ interface Hooks {
 const run = <A, E>(
   answer: Answer | ReadonlyArray<Answer>,
   body: Effect.Effect<A, E, Planning | ProjectStateStore | ChangeManager>,
-  options: { readonly noAgent?: boolean; readonly hooks?: Hooks } = {},
+  options: {
+    readonly noAgent?: boolean
+    readonly hooks?: Hooks
+    readonly autonomy?: AutonomyLevel
+  } = {},
 ) => {
   const answers = Array.isArray(answer) ? [...answer] : [answer as Answer]
   const calls: Array<Parameters<Planner["Service"]["askAgentForTasks"]>[0]> = []
@@ -97,6 +103,9 @@ const run = <A, E>(
                 const next = (answers.length > 1 ? answers.shift() : answers[0]) as Answer
                 return next instanceof InvalidPlan ? yield* next : next
               }),
+          }),
+          Layer.mock(Permissions)({
+            autonomyOf: () => Effect.succeed(options.autonomy ?? "Balanced"),
           }),
           Layer.mock(Agents)({
             default: options.noAgent
@@ -159,6 +168,40 @@ const requirement = (lock = true, id: RequirementId = R) =>
   })
 
 describe("PlanningLive", () => {
+  test("Careful: the plan waits for the user's approval; approvePlan lets its tasks start", async () => {
+    const { result } = await run(
+      { tasks: [task("api")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const p = yield* Planning
+        const s = yield* ProjectStateStore
+        const tooEarly = yield* Effect.flip(p.approvePlan(P, R))
+        yield* p.planRequirement(P, R)
+        const waiting = {
+          status: (yield* s.requirement(P, R)).status,
+          ready: (yield* s.readyTasks(P)).length,
+        }
+        const approved = yield* p.approvePlan(P, R)
+        const again = yield* Effect.flip(p.approvePlan(P, R))
+        return {
+          tooEarly: tooEarly._tag,
+          waiting,
+          approved: approved.status,
+          ready: (yield* s.readyTasks(P)).length,
+          again: again._tag,
+        }
+      }),
+      { autonomy: "Careful" },
+    )
+    expect(result).toEqual({
+      tooEarly: "PlanNotWaitingForApproval",
+      waiting: { status: "waiting_for_approval", ready: 0 },
+      approved: "planned",
+      ready: 1,
+      again: "PlanNotWaitingForApproval",
+    })
+  })
+
   test("plan: the default agent plans in the repo; tasks and edges stored; requirement planned", async () => {
     const draft = { tasks: [task("api"), task("ui", ["api"]), task("docs", ["api", "ui"])] }
     const { result, calls } = await run(

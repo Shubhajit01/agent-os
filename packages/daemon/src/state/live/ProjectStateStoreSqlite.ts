@@ -71,6 +71,8 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
     case "requirement.locked":
     case "requirement.replaced":
     case "requirement.cancelled":
+    case "requirement.plan.approval.asked":
+    case "requirement.plan.approved":
       return change.payload.requirement
     case "discussion.opened":
     case "discussion.resolved":
@@ -256,8 +258,14 @@ const ProjectStateStoreOnly = Layer.effect(
           WHERE project_id = ${r.project} AND subject = ${r.id} ORDER BY seq`,
     })
 
-    /** Planned, unclaimed, every dependency done, and no open discussion names it (invariant 8). */
+    /**
+     * Planned, unclaimed, every dependency done, no open discussion names it (invariant 8), and
+     * its requirement does not wait for the user to approve the plan.
+     */
     const READY = `AND t.status = 'planned' AND t.claimed_by IS NULL
+      AND NOT EXISTS (SELECT 1 FROM requirements r
+        WHERE r.project_id = t.project_id AND r.id = t.requirement_id
+          AND r.status = 'waiting_for_approval')
       AND NOT EXISTS (SELECT 1 FROM edges e JOIN tasks d
         ON d.project_id = e.project_id AND d.id = e.to_task
         WHERE e.project_id = t.project_id AND e.from_task = t.id AND d.status <> 'done')
@@ -297,6 +305,7 @@ const ProjectStateStoreOnly = Layer.effect(
     /**
      * After a requirement's state changes: `blocked` while a discussion is open, then `failed`
      * as soon as a task of its current version failed (owner, 2026-12-16), else derived.
+     * `waiting_for_approval` stays until `requirement.plan.approved`, while a task is unfinished.
      */
     const refreshRequirement = (project: ProjectId, id: string) =>
       Effect.gen(function* () {
@@ -321,7 +330,9 @@ const ProjectStateStoreOnly = Layer.effect(
               : (tasks?.n ?? 0) > 0
                 ? tasks?.n === tasks?.done
                   ? "done"
-                  : "planned"
+                  : req.status === "waiting_for_approval"
+                    ? "waiting_for_approval"
+                    : "planned"
                 : req.lockedAt !== undefined
                   ? "locked"
                   : "draft"
@@ -467,6 +478,35 @@ const ProjectStateStoreOnly = Layer.effect(
             yield* refuseUnfinishedTasksOf(requirement)
             yield* run(sql`UPDATE requirements SET status = 'cancelled'
               WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.plan.approval.asked": {
+            const { requirement } = change.payload
+            const req = yield* requirementRow(project, requirement)
+            if (req?.status !== "planned") {
+              return yield* invalid(`requirement ${requirement} is ${req?.status ?? "missing"}`)
+            }
+            const [started] = yield* run(
+              sql<{ n: number }>`SELECT count(*) AS n FROM tasks
+                WHERE project_id = ${project} AND requirement_id = ${requirement}
+                  AND (status <> 'planned' OR attempts > 0)`,
+            )
+            if ((started?.n ?? 0) > 0) {
+              return yield* invalid(`requirement ${requirement} has tasks that started`)
+            }
+            yield* run(sql`UPDATE requirements SET status = 'waiting_for_approval'
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.plan.approved": {
+            const { requirement } = change.payload
+            const req = yield* requirementRow(project, requirement)
+            if (req?.status !== "waiting_for_approval") {
+              return yield* invalid(`requirement ${requirement} is ${req?.status ?? "missing"}`)
+            }
+            yield* run(sql`UPDATE requirements SET status = 'planned'
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            yield* refreshRequirement(project, requirement)
             return
           }
           case "discussion.opened": {

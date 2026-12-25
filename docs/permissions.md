@@ -10,9 +10,14 @@ user has not picked one.
 
 | Level      | What changes                                                                    |
 | ---------- | ------------------------------------------------------------------------------- |
-| `Careful`  | No PR merges on its own: the user merges each one in the forge.                 |
+| `Careful`  | The user approves each plan, and merges each PR in the forge.                   |
 | `Balanced` | Locking a requirement is the user's approval. A PR merges when the checks pass. |
 | `HandsOff` | As `Balanced`, and network access (`fetch`) needs no question.                  |
+
+Plan approval: at `Careful`, a new plan makes the requirement `waiting_for_approval`
+(`requirement.plan.approval.asked`, in the plan's transaction). No task of it is ready until the
+user approves (`requirement.approvePlan`, the "Approve plan" button in the requirement panel). To
+turn a plan down, the user cancels or changes the requirement. Details: [planning.md](planning.md).
 
 Who merges: `Careful` always means the user (as `review.merge` `manual`, for that project only).
 `Balanced` and `HandsOff` follow the device setting `review.merge`

@@ -1,6 +1,8 @@
-import type { RequirementDetail } from "@agent-os/domain"
+import type { ProjectId, RequirementDetail } from "@agent-os/domain"
 import { For, Match, Show, Switch } from "solid-js"
+import { taskGraphPath } from "@/lib/task-paths.ts"
 import type { LockAndPlan } from "../stores/lock-and-plan.ts"
+import type { PlanApproval } from "../stores/plan-approval.ts"
 import { canLock, canPlan, lockReadinessChecks } from "../utils/lock-readiness.ts"
 
 function FormList(props: { heading: string; items: ReadonlyArray<string>; numbered?: boolean }) {
@@ -96,8 +98,63 @@ function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPl
   )
 }
 
-/** The structured form the agent fills; "Lock and plan" for a draft, "Plan" for a locked one. */
-export function StructuredFormAside(props: { detail: RequirementDetail; lock: LockAndPlan }) {
+function PlanApprovalControls(props: {
+  project: ProjectId
+  detail: RequirementDetail
+  approval: PlanApproval
+}) {
+  const approvalIsBusy = () => {
+    const tag = props.approval.planApprovalState()._tag
+    return tag === "Approving" || tag === "Approved"
+  }
+  return (
+    <>
+      <div class="flex flex-col gap-1">
+        <span class="text-sm font-medium">The plan waits for you</span>
+        <span class="text-xs leading-snug text-zinc-500">
+          The agent planned {props.detail.progress.total}{" "}
+          {props.detail.progress.total === 1 ? "task" : "tasks"}. No task starts before you approve.
+          To turn the plan down, cancel or change the requirement.
+        </span>
+      </div>
+      <a
+        href={taskGraphPath(props.project, props.detail.requirement.id)}
+        class="text-sm text-zinc-700 underline underline-offset-4"
+      >
+        See the tasks
+      </a>
+      <button
+        type="button"
+        class="h-10 rounded-xl bg-zinc-900 text-sm font-medium text-white disabled:opacity-50"
+        disabled={approvalIsBusy()}
+        onClick={() => props.approval.approvePlan()}
+      >
+        <Show
+          when={props.approval.planApprovalState()._tag === "Approving"}
+          fallback="Approve plan"
+        >
+          Approving
+        </Show>
+      </button>
+      <Show when={props.approval.planApprovalState()._tag === "Failed"}>
+        <span class="text-xs text-red-700" role="alert">
+          The approval did not finish. Try again.
+        </span>
+      </Show>
+    </>
+  )
+}
+
+/**
+ * The structured form the agent fills; "Lock and plan" for a draft, "Plan" for a locked one,
+ * "Approve plan" for a plan that waits for the user.
+ */
+export function StructuredFormAside(props: {
+  project: ProjectId
+  detail: RequirementDetail
+  lock: LockAndPlan
+  approval: PlanApproval
+}) {
   const form = () => props.detail.requirement.structured
   return (
     <aside class="flex max-w-95 min-w-0 flex-[1_1_320px] flex-col gap-5 border-l border-line p-6">
@@ -133,6 +190,13 @@ export function StructuredFormAside(props: { detail: RequirementDetail; lock: Lo
         }
       >
         <LockAndPlanControls detail={props.detail} lock={props.lock} />
+      </Show>
+      <Show when={props.detail.requirement.status === "waiting_for_approval"}>
+        <PlanApprovalControls
+          project={props.project}
+          detail={props.detail}
+          approval={props.approval}
+        />
       </Show>
     </aside>
   )

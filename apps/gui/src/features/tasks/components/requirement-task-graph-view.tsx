@@ -1,10 +1,10 @@
 import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { taskGraphPath } from "@/lib/task-paths.ts"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
 import { createSchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { mergedCountText } from "../utils/task-detail.ts"
-import { taskGraphPath } from "../utils/task-paths.ts"
 import { TaskDetailAside } from "./task-detail-aside.tsx"
 import { TaskGraphCanvas } from "./task-graph-canvas.tsx"
 

@@ -152,8 +152,8 @@ sequenceDiagram
 ## Permissions (PR 8)
 
 PR 8 comes in four parts: (a) the interfaces; (b) the Layers (built: see
-[docs/permissions.md](../permissions.md)); (c) Careful: the user approves the plan (its own
-interfaces: a requirement status and a change); (d) the Permissions screen, and the task runner
+[docs/permissions.md](../permissions.md)); (c) Careful: the user approves the plan (built: see
+[docs/planning.md](../planning.md)); (d) the Permissions screen, and the task runner
 passes `answererForAttempt` to `AgentRuntime.open` in the same PR, so a waiting tool call always
 has a screen that answers it.
 

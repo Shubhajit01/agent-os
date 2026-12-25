@@ -107,7 +107,7 @@ sequenceDiagram
   participant S as ProjectStateStore
   participant P as Planning
   U->>D: req change req_old "Allow passwords too": requirement.change
-  D->>CM: startChange: req_old locked, planned, failed or blocked? else RequirementCannotBeReplaced
+  D->>CM: startChange: req_old locked, waiting_for_approval, planned, failed or blocked? else RequirementCannotBeReplaced
   CM->>S: apply requirement.created {replaces: req_old} (draft)
   U->>D: requirement.chatTurn (each turn has req_old's text and structured form)
   U->>D: req lock req_new: requirement.lock
@@ -126,7 +126,7 @@ Rules:
 - The PullRequestSync closes the open PR of a discarded task with a comment, applies `pr.closed`, and deletes the local branch. The forge branch stays ([review.md](review.md)).
 - A task of another requirement that waited for a discarded or failed task keeps waiting. The new plan must provide the contract again (V8, [planning.md](planning.md)); the task then waits for the new provider. A change of a change that was never planned still owes the work of the oldest form.
 - `req cancel` is refused (`RequirementHasDependents`) while such a task waits for the requirement or for an older form it replaced.
-- Only a `locked`, `planned`, `failed` or `blocked` requirement can be replaced or cancelled (`RequirementCannotBeReplaced`). A draft: chat more. A done one: add a new requirement.
+- Only a `locked`, `waiting_for_approval`, `planned`, `failed` or `blocked` requirement can be replaced or cancelled (`RequirementCannotBeReplaced`). A draft: chat more. A done one: add a new requirement. Cancel or change is how the user turns down a plan that waits for approval (Careful).
 
 ## Show a requirement
 

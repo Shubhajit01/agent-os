@@ -31,6 +31,7 @@ export const RequirementStatus = Schema.Literals([
   "draft", // in refinement: the user chats with an agent; it can change
   "blocked", // a discussion is open (ADR-5). Nothing opens one now: discuss is deferred
   "locked", // the user locked it: text and structured form never change again
+  "waiting_for_approval", // planned at Careful: no task starts until the user approves the plan
   "planned", // has a task subtree for its current version
   "done", // every task of the current subtree is done
   "failed", // a task of the current subtree failed (at once, also while others run)
@@ -41,10 +42,11 @@ export type RequirementStatus = typeof RequirementStatus.Type
 
 /**
  * The statuses a requirement can be replaced or cancelled from (slice 8, C6). Not `draft`: chat
- * more instead. Not `done`: add a new requirement. Not `replaced` or `cancelled`: they are final.
+ * more instead. `waiting_for_approval`: this is how the user turns a plan down. Not `done`: add a new requirement. Not `replaced` or `cancelled`: they are final.
  */
 export const ReplaceableRequirementStatus = RequirementStatus.pick([
   "locked",
+  "waiting_for_approval",
   "planned",
   "failed",
   "blocked",

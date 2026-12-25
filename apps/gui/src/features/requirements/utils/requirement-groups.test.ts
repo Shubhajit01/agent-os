@@ -50,10 +50,11 @@ const STATUSES: ReadonlyArray<RequirementStatus> = [
 ]
 
 describe("groupRequirements", () => {
-  test("a question or a failure waits for you; done is its own group; replaced and cancelled are hidden", () => {
+  test("a question, a failure or a plan to approve waits for you; done is its own group; replaced and cancelled are hidden", () => {
     const groups = groupRequirements([
       rowWith("planned", { openQuestions: [question] }),
       rowWith("failed"),
+      rowWith("waiting_for_approval"),
       rowWith("draft"),
       rowWith("done"),
       rowWith("replaced"),
@@ -62,7 +63,7 @@ describe("groupRequirements", () => {
     expect(
       groups.map((group) => [group.name, group.rows.map((row) => row.requirement.status)]),
     ).toEqual([
-      ["WaitingForYou", ["planned", "failed"]],
+      ["WaitingForYou", ["planned", "failed", "waiting_for_approval"]],
       ["OnTrack", ["draft"]],
       ["Done", ["done"]],
     ])

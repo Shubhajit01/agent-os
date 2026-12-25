@@ -43,7 +43,7 @@ export class RequirementNotLocked extends Schema.TaggedError<RequirementNotLocke
 ) {}
 
 /**
- * Only a `locked`, `planned`, `failed` or `blocked` requirement can be replaced (`req change`) or
+ * Only a `locked`, `waiting_for_approval`, `planned`, `failed` or `blocked` requirement can be replaced (`req change`) or
  * cancelled (`req cancel`) (slice 8, C6). A draft: chat more. A done one: add a new requirement.
  * A replaced or cancelled one: change the newest one.
  */
@@ -60,6 +60,12 @@ export class RequirementCannotBeReplaced extends Schema.TaggedError<RequirementC
 export class RequirementHasDependents extends Schema.TaggedError<RequirementHasDependents>()(
   "RequirementHasDependents",
   { requirement: RequirementId, dependents: Schema.Array(TaskId) },
+) {}
+
+/** `requirement.approvePlan`: the requirement does not wait for the user's approval. */
+export class PlanNotWaitingForApproval extends Schema.TaggedError<PlanNotWaitingForApproval>()(
+  "PlanNotWaitingForApproval",
+  { requirement: RequirementId, status: RequirementStatus },
 ) {}
 
 /**
