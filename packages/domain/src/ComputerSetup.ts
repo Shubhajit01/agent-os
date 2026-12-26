@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { AgentName } from "./Agent.ts"
 
-// What this computer needs before the first project (docs/plans/guided-setup.md). Sent by
+// What this computer needs before the first project (docs/setup.md). Sent by
 // `computerSetup.watch`; the setup wizard draws it.
 
 /** The parts, in the order the wizard shows them. The forge needs Docker when Agent OS runs it. */

@@ -198,7 +198,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         const dockerRuns = yield* installLine("docker", docker.installAndStart)
         if (dockerRuns) yield* connectForge({ _tag: "Managed" })
         else yield* forgetInstallState("forge")
-      }).pipe(Effect.onInterrupt(() => forgetInstallState("forge")))
+      }).pipe(Effect.onError(() => forgetInstallState("forge")))
 
       const installForge = (chosen: ForgeTarget | undefined) =>
         Effect.gen(function* () {

@@ -174,14 +174,13 @@ So after an upgrade you run your next command as usual. There is no `agent-os up
 the token works. It saves the connection in the `forge` table. It saves the token in your OS
 keychain, never in the database, a log or a command line.
 
-In the GUI, the Setup page (`/setup`, also "Set up a forge" in Settings) asks the same: "Managed
-Gitea" or "My own Gitea" with its address and a token, then `forge.setup`. The token goes out only
-in that call.
-
-Agent OS can also install what is missing (`computerSetup.install`, for the GUI): git, Docker
-Desktop on a Mac, then the managed Gitea, and the coding agents. The install runs in the daemon, so
-a closed tab does not stop it, and `computerSetup.watch` streams what it does now. You accept
-Docker's terms in Docker's own window. Full rules: [setup.md](setup.md).
+In the GUI, the Setup page (`/setup`, also "Set up a forge" in Settings) does steps 4 and 6 with one
+press. It lists git, Docker, the forge and the coding agents, and says what is ready. You pick the
+forge ("Managed Gitea", or "My own Gitea" with its address and a token), the agents and desktop
+alerts, then press "Install" (`computerSetup.install`). Agent OS installs git and Docker Desktop on
+a Mac, then the managed Gitea, and the agents. The page shows what it does now
+(`computerSetup.watch`). The install runs in the daemon, so a closed window does not stop it. You
+accept Docker's terms in Docker's own window. Full rules: [setup.md](setup.md).
 
 **Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForgeContainer`, `ForgeHealthCheck`,
 `ForgeConnectionStore` (`forge/`), `SecretStore` (`secrets/`). Full rules: [forge.md](forge.md).
@@ -201,7 +200,8 @@ Docker's terms in Docker's own window. Full rules: [setup.md](setup.md).
 
 Each step saves its result first, so `init` again continues from where it stopped.
 
-In the GUI, press + next to "Projects" in the sidebar. The folder picker lists your folders
+In the GUI, press "Add a project" (or + next to "Projects" in the sidebar). While something from
+steps 1 to 6 is missing, that press goes to the Setup page first. The folder picker lists your folders
 (`device.listFolders`, read-only), git repos first and marked. For the folder you are in, the
 daemon says what adding it would do (`project.folderUse`, read-only). You go into the folder you want and
 press "Use this folder". A folder that is already a project shows its icon and name, and you
@@ -225,11 +225,10 @@ rules: [projects.md](projects.md).
 agent in the `agents` table. The first agent is the default. Agent OS never holds the agent's login.
 
 When the adapter is missing, Agent OS can install it for you: the CLI asks yes or no (with no
-terminal, add `--install-adapter`), and the GUI asks "Install the Claude adapter?" first. Agent OS then downloads
+terminal, add `--install-adapter`), and the GUI asks "Install the Claude Code adapter?" first. Agent OS then downloads
 it from npm into `~/.agent-os/tools` with its own Bun, and adds the agent. No admin rights.
 
-In the GUI, the Setup page's fourth step has "Add claude" and "Add codex" (`agent.add`). Its last
-step asks about desktop alerts: "Turn on" or "No alerts" (the setting `alerts.desktop`, see step 3).
+In the GUI, the Setup page adds the agents you pick (see step 4), and Settings adds one later.
 
 **Code:** `commands/Agents.ts`, `Agents`, `AgentAdapters`, `AgentRuntime` (`agent/`). Full rules:
 [agents.md](agents.md).

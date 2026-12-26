@@ -199,8 +199,9 @@ requirement"), then calls `requirement.cancel`.
 ## Add a project
 
 The + next to "Projects" in the sidebar opens the dialog (it shows only when there is a project);
-with no project yet, the sidebar shows "No project yet" (`EmptyState` size `compact`) with an
-`outline` "Add a project" button in the place of the list. Step 1 ("Choose a project folder")
+with no project yet, the sidebar shows "Your projects show here" (`EmptyState` size `compact`) with an
+`outline` "Add a project" button in the place of the heading and the list. The dialog opens only when
+this computer is ready (see "Setup page"). Step 1 ("Choose a project folder")
 starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
 the folders, git repositories first with their own icon and "Repository". A press on a folder
 opens it; the path takes the user back. A folder that is already a project (its path is in
@@ -251,26 +252,46 @@ daemon's client closes and the tab goes to `/setup`.
 
 ## Setup page
 
-`/setup` loads `daemon.status`, `daemon.doctor`, `forge.status` (none when no forge is connected)
-`agent.list` and `settings.get`, again after each `daemon.watch` event and after each of its own steps. The steps
-are Home folder (always done here), Tools (every required tool found), Forge, Coding agent and Desktop
-alerts (`alerts.desktop` is not `notChosen`).
-`setupStepStates` marks the first step with no result as the one to do now; only that step shows
-its form. Forge: "Managed Gitea" or "My own Gitea" (address and token, the token kept in memory
-and sent as `Redacted`), then `forge.setup`. Coding agent: "Add claude" / "Add codex" for the
-presets not added (`agent.add`, the same `presetsNotAdded` and install offer as Settings). A failed step shows the
-daemon's message. "Do the rest later" goes to Home. Desktop alerts: "Turn on" or "No alerts" (`settings.set alerts.desktop`
-`on` or `off`); see "Desktop alerts" above.
+`/setup` is like the install wizard of a desktop app: one list, one main button, no sidebar. What each
+line means and how the daemon installs it: [setup.md](setup.md).
 
-**Missing tools.** The daemon can install git and Docker Desktop on a Mac ([setup.md](setup.md)), but the
-Setup page does not use it yet. The page helps the user to install them (`toolInstallHelp`, for the system in
-the browser's user agent: the tab runs on the same computer):
+```mermaid
+stateDiagram-v2
+  direction LR
+  Choosing --> Installing: Install
+  Installing --> Finished: every part and one agent are ready
+  Installing --> Choosing: Stop the install, or a part failed
+  Finished --> [*]: Add a project
+```
 
-- Tools, with no git: the command or installer for this system, the official
-  page, and "Check again", which loads `daemon.doctor` again with no reload.
-- Forge, "Managed Gitea" with no `docker`: the same help for Docker Desktop (Linux: Docker Engine), and "Start the forge" is off until Docker is found.
-- `forge.setup` fails with `DockerUnavailable` (Docker is installed, but its engine does not
-  answer): "Open Docker Desktop" (Linux: `sudo systemctl start docker`), then start the forge again.
+`AppLayout` watches `computerSetup.watch` for the whole app (`createComputerSetupWatch`), so the page and
+every "Add a project" see each change at once. `phaseOfSetup` gives the page's phase:
+
+- **Choosing.** Each line says "Ready", "Will be installed" or "Will be started". The user picks the forge
+  ("Managed Gitea", or "My own Gitea" with its address and a token, which stays in memory and goes out
+  `Redacted`), the agents (Claude Code is picked at first when there is none) and desktop alerts (on at
+  first). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
+  `computerSetup.install`. With their own Gitea, Docker says "Not needed". When only Docker or the forge
+  stopped, the button is "Start Docker Desktop" or "Start the forge".
+- **Installing.** The same lines show a spinner, what runs now, and a bar with megabytes for a download.
+  A line says so when the user must act in Docker's or Apple's window. A closed window stops nothing.
+- **Finished.** "Add a project" is the main button.
+
+A failed line shows the daemon's reason, and the button is "Try again". An own Gitea that refuses its token
+asks for the address and a new token.
+
+On Linux and Windows, Agent OS cannot install git or Docker (it never asks for admin rights). The line
+then shows the command or the official page (`helpForTool`), and "Install" is off until the tool is there. The
+daemon looks again every 10 seconds, so the page needs no "Check again".
+
+**Setup comes before the first project.** While the computer is not ready (`computerIsReady`):
+
+- the app opens on Setup when there is no project (`createSetupBeforeHome`, once for each load, so that "Do
+  the rest later" works);
+- the empty pages and the sidebar show "Finish setup" in the place of "Add a project"
+  (`FirstProjectStepButton`), and the + in the sidebar goes to Setup;
+- with projects, the sidebar says what is wrong, such as "Docker Desktop is not running"
+  (`SetupProblemNotice`).
 
 ## Desktop alerts
 
@@ -279,7 +300,7 @@ agent (`discussion.opened`), a plan that waits for approval (`requirement.plan.a
 and a new tool call that waits for an answer (`PermissionRequestsChanged`; each waiting request
 shows once). Nothing else gets an alert. `DesktopAlerts` (`alerts/`) reads the setting
 `alerts.desktop` at each event: `notChosen` (the default) and `off` show nothing, `on` shows. So no
-alert shows before the user says yes (in Setup step 5, with the Settings switch, or with
+alert shows before the user says yes (with "Install" on the Setup page, with the Settings switch, or with
 `agent-os settings set alerts.desktop on`). The texts come from `desktopAlertOfChange` and
 `desktopAlertOfPermissionRequest` (domain): the project name in the title, the question or the
 tool call in the body (at most 200 characters). `DesktopNotifierSystemCommand` runs `osascript`
@@ -299,9 +320,9 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 
 | CLI                                                         | GUI                                                                               |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `setup`, `doctor`                                           | Setup from the GUI, Setup page (tools, with install help)                         |
+| `setup`, `doctor`                                           | Setup from the GUI, Setup page (it also installs)                                 |
 | `init`, `projects list`, `projects forget`                  | Add a project; sidebar; Settings, Projects                                        |
-| `forge setup`, `forge status`, `forge disconnect`, `status` | Setup, Forge step; Settings                                                       |
+| `forge setup`, `forge status`, `forge disconnect`, `status` | Setup; Settings                                                                   |
 | `agent add`, `agent list`, `agent remove`                   | Settings, Agents (installs a missing adapter after a yes); Setup                  |
 | `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                                     |
 | `req lock`, `req plan`                                      | Requirement panel: Lock and plan, Plan (and Approve plan, which only the GUI has) |
@@ -340,7 +361,7 @@ A page with nothing to show has a title and at most one button (`EmptyState`), a
 empty groups or tabs:
 
 - **No project yet** (every page, `NoProjectYetState`): "Add a project", the page's only main
-  action. The sidebar card, the pages and the + button all open one dialog, which the app layout
+  action, or "Finish setup" while this computer is not ready. The sidebar card, the pages and the + button all open one dialog, which the app layout
   holds (`useAddProjectDialogOpening`).
 - **No requirement yet** (Home, Requirements).
 - **No task yet** (Tasks).

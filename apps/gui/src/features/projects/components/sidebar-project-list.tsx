@@ -1,7 +1,8 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Show } from "solid-js"
-import { AddProjectButton } from "@/components/add-project-button.tsx"
+import { FirstProjectStepButton } from "@/components/first-project-step-button.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { SetupProblemNotice } from "@/components/setup-problem-notice.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { IconButton } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
@@ -20,51 +21,51 @@ function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
   )
 }
 
-/** In the place of the project list while there is none: what a project is, and the way to add one. */
+/** In the place of the project list while there is none: what shows here, and the next step to it. */
 function NoProjectYet() {
   return (
-    <div class="mx-1 mt-1">
+    <div class="mx-1">
       <EmptyState
         size="compact"
-        title="No project yet"
-        action={<AddProjectButton variant="outline" />}
+        title="Your projects show here"
+        action={<FirstProjectStepButton variant="outline" />}
       />
     </div>
   )
 }
 
-/** The "Projects" part of the sidebar: each project as its line icon in its color, and "Add a project". */
+function ProjectListLoading() {
+  return (
+    <LoadingPlaceholder label="Loading projects" class="flex flex-col gap-0.5">
+      <Skeleton class="mx-3 my-2.5 h-4" />
+      <Skeleton class="mx-3 my-2.5 h-4 w-2/3" />
+    </LoadingPlaceholder>
+  )
+}
+
+/**
+ * The "Projects" part of the sidebar: each project as its line icon in its color, and "Add a
+ * project". With no project there is no heading, only the next step.
+ */
 export function SidebarProjectList() {
   const projects = createProjectList()
   const addProjectDialog = useAddProjectDialogOpening()
   return (
-    <section aria-labelledby="sidebar-projects-heading">
-      <div class="mx-3 mt-5 mb-1 flex min-h-7 items-center">
-        <h2 id="sidebar-projects-heading" class="grow text-xs text-zinc-500">
-          Projects
-        </h2>
-        <Loading>
-          <Show when={projects().length > 0}>
+    <section aria-label="Projects" class="mt-5">
+      <Loading fallback={<ProjectListLoading />}>
+        <Show when={projects().length > 0} fallback={<NoProjectYet />}>
+          <div class="mx-3 mb-1 flex min-h-7 items-center">
+            <h2 class="grow text-xs text-zinc-500">Projects</h2>
             <IconButton label="Add a project" size="small" onClick={() => addProjectDialog.show()}>
               <SolarIcon name="plus" size={16} />
             </IconButton>
-          </Show>
-        </Loading>
-      </div>
-      <Loading
-        fallback={
-          <LoadingPlaceholder label="Loading projects" class="flex flex-col gap-0.5">
-            <Skeleton class="mx-3 my-2.5 h-4" />
-            <Skeleton class="mx-3 my-2.5 h-4 w-2/3" />
-          </LoadingPlaceholder>
-        }
-      >
-        <Show when={projects().length > 0} fallback={<NoProjectYet />}>
+          </div>
           <ul class="flex flex-col gap-0.5">
             <For each={projects()} keyed={(project) => project.id}>
               {(project) => <SidebarProjectRow project={project()} />}
             </For>
           </ul>
+          <SetupProblemNotice />
         </Show>
       </Loading>
     </section>

@@ -1,14 +1,20 @@
-import { AddProjectButton } from "@/components/add-project-button.tsx"
+import { FirstProjectStepButton } from "@/components/first-project-step-button.tsx"
+import { setupProblemInWords, useComputerSetup } from "@/lib/computer-setup.ts"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 
-/** A page's empty state while the user has no project, with the page's one action: "Add a project". */
+/** A page's empty state while the user has no project, with the page's one action: the next step. */
 export function NoProjectYetState() {
+  const { setupNow } = useComputerSetup()
+  const problem = () => {
+    const setup = setupNow()
+    return setup === undefined ? undefined : setupProblemInWords(setup)
+  }
   return (
     <EmptyState
       icon={<SolarIcon name="folder" size={32} />}
-      title="No project yet"
-      action={<AddProjectButton />}
+      title={problem() ?? "No project yet"}
+      action={<FirstProjectStepButton />}
     />
   )
 }

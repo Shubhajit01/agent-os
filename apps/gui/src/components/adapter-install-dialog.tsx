@@ -1,16 +1,14 @@
+import { agentDisplayName } from "@agent-os/domain"
 import { Match, Show, Switch } from "solid-js"
 import {
   type AdapterInstall,
-  type AdapterToInstall,
   adapterOfInstallState,
   createLastOpenOffer,
 } from "@/lib/adapter-install.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { Dialog, DialogActions, DialogDescription, DialogHeader } from "@/ui/dialog.tsx"
-
-const agentTitle = (adapter: AdapterToInstall) =>
-  adapter.agent.charAt(0).toUpperCase() + adapter.agent.slice(1)
+import { Spinner } from "@/ui/spinner.tsx"
 
 /**
  * Asks before Agent OS installs a missing ACP adapter, then shows the install. Nothing is
@@ -31,15 +29,16 @@ export function AdapterInstallDialog(props: { adapterInstall: AdapterInstall }) 
       <Show when={adapterOfInstallState(lastOpenOffer())}>
         {(adapter) => (
           <>
-            <DialogHeader title={`Install the ${agentTitle(adapter())} adapter?`} />
+            <DialogHeader title={`Install the ${agentDisplayName(adapter().agent)} adapter?`} />
             <DialogDescription>
-              Agent OS needs this adapter to start {agentTitle(adapter())}. It downloads it into its
-              own folder.
+              Agent OS needs this adapter to start {agentDisplayName(adapter().agent)}. It downloads
+              it into its own folder.
             </DialogDescription>
             <Switch>
               <Match when={installing()}>
-                <p class="text-sm text-zinc-600" role="status">
-                  Installing
+                <p class="flex items-center gap-3 text-sm" role="status">
+                  <Spinner label={`Installing the ${agentDisplayName(adapter().agent)} adapter`} />
+                  Downloading the adapter, then starting it once. This can take a minute.
                 </p>
               </Match>
               <Match when={failure()}>

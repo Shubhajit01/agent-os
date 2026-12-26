@@ -58,11 +58,13 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Pick one of two or three, in a row    | `SegmentedControl`                                       |
 | Pick one from a long list             | `Select`                                                 |
 | Turn a setting on or off              | `Switch`                                                 |
+| Take or leave items of a list         | `Checkbox` with a `Label`                                |
 | Set a small number                    | `NumberStepper`                                          |
 | Change what a list shows              | `Tabs`                                                   |
 | Do one task over the page             | `Dialog`                                                 |
 | Fold a group of a list                | `CollapsibleGroup`                                       |
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
+| Know that work runs, and how far      | `Spinner`, `ProgressBar`                                 |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
 | Know where they are                   | `PageHeader`, `SectionHeading`                           |
 | Read a secondary explanation          | `InfoTip`                                                |
@@ -89,7 +91,7 @@ Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-
 The owner's rules for every screen (2026-12-26, relaxed the same day). Reviewers check them.
 
 - A page has one main action (one `primary` button). With no project, that action is "Add a
-  project", and the page shows no other one. The sidebar's "No project yet" card uses an `outline`
+  project", and the page shows no other one. The sidebar's "Your projects show here" card uses an `outline`
   button; the sidebar's + shows only when there is a project.
 - Delete all text the user can act without. Keep a subheading under a title (`lead`) or a short
   description under a setting, option or step when it adds information the user needs: what a
@@ -112,15 +114,16 @@ The rules come from Emil Kowalski's
 [find-animation-opportunities and review-animations](https://github.com/emilkowalski/skills). A
 screen moves only to answer a press, to show where something came from, or to soften a sudden change.
 
-| What moves                      | How                                                     | Where                  |
-| ------------------------------- | ------------------------------------------------------- | ---------------------- |
-| A pressed button                | Scale to 0.97 in 160 ms                                 | `press-feedback`       |
-| A select list, an info tip      | Fade and grow from its control in 150 ms, out in 100 ms | `popup-motion`         |
-| A dialog and its backdrop       | Fade and grow in 250 ms, out in 150 ms                  | `ui/dialog.tsx`        |
-| A folding group                 | Height and fade in 200 ms, out in 150 ms                | `ui/collapsible-group` |
-| A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`       |
-| A finished setup step           | The check fades and grows in 250 ms                     | `setup-page-overview`  |
-| The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`   |
+| What moves                      | How                                                     | Where                    |
+| ------------------------------- | ------------------------------------------------------- | ------------------------ |
+| A pressed button                | Scale to 0.97 in 160 ms                                 | `press-feedback`         |
+| A select list, an info tip      | Fade and grow from its control in 150 ms, out in 100 ms | `popup-motion`           |
+| A dialog and its backdrop       | Fade and grow in 250 ms, out in 150 ms                  | `ui/dialog.tsx`          |
+| A folding group                 | Height and fade in 200 ms, out in 150 ms                | `ui/collapsible-group`   |
+| A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`         |
+| A finished setup line           | The check fades and grows in 250 ms                     | `setup-line-row`         |
+| Work that runs                  | A spinner turns; a progress bar grows in 300 ms         | `Spinner`, `ProgressBar` |
+| The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`     |
 
 - No motion for what the user does all day: tabs, list rows, keyboard moves. No motion for data that
   the user reads: the task graph, the live log.
