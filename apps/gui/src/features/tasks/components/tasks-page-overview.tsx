@@ -146,14 +146,14 @@ export function TasksPageOverview() {
               <span class="grow" />
               <PauseAllButton schedulers={overview().schedulers} pausing={pausing} />
             </div>
+            <For each={pausedProjectNotes(overview().schedulers)}>
+              {(note) => (
+                <p class="-mt-4 text-sm text-amber-700" role="status">
+                  {note}
+                </p>
+              )}
+            </For>
           </Show>
-          <For each={pausedProjectNotes(overview().schedulers)}>
-            {(note) => (
-              <p class="-mt-4 text-sm text-amber-700" role="status">
-                {note}
-              </p>
-            )}
-          </For>
           <Show when={overview().rows.length > 0} fallback={<NoTaskYetState />}>
             <ProjectTabs projects={projectsWithTasks()} tabs={tabs}>
               <div class="flex flex-col gap-4">

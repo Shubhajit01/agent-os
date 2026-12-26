@@ -78,7 +78,7 @@ describe("the design system in a browser", () => {
     expect(await link.getAttribute("href")).toBe("#next")
   })
 
-  test("a field ties its label, description and error to the input", async () => {
+  test("a field ties its label and error to the input", async () => {
     await part("Field").getByLabel("Name").fill("notes")
     const address = part("Field").getByLabel("Address")
     expect(await address.getAttribute("aria-invalid")).toBe("true")

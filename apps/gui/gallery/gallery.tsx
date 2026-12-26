@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/ui/dialog.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field.tsx"
+import { Field, FieldError, FieldLabel } from "@/ui/field.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
@@ -97,7 +97,6 @@ function TextFields() {
           <Input defaultValue="shop-api" />
           <span class="font-mono text-xs text-zinc-500">~/code/shop-api</span>
         </InputGroup>
-        <FieldDescription>Also the name of its repo on the forge.</FieldDescription>
       </Field>
       <Field invalid>
         <FieldLabel>Address</FieldLabel>

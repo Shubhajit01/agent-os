@@ -47,25 +47,25 @@ Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 ARIA) from UI SDK and its looks from `cva` variants. See them all with
 `bun run --cwd apps/gui gallery`.
 
-| The user needs to                     | Part                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------------ |
-| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                                     |
-| Read a list, one row each             | `ListRow`; a link with `href`                                            |
-| Open or choose a row of a list        | `RowButton`                                                              |
-| Write one line                        | `Input` in a `Field` with `FieldLabel`, `FieldDescription`, `FieldError` |
-| Write a message                       | `Composer`                                                               |
-| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)                 |
-| Pick one of two or three, in a row    | `SegmentedControl`                                                       |
-| Pick one from a long list             | `Select`                                                                 |
-| Turn a setting on or off              | `Switch`                                                                 |
-| Set a small number                    | `NumberStepper`                                                          |
-| Change what a list shows              | `Tabs`                                                                   |
-| Do one task over the page             | `Dialog`                                                                 |
-| Fold a group of a list                | `CollapsibleGroup`                                                       |
-| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                                   |
-| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`                       |
-| Know where they are                   | `PageHeader`, `SectionHeading`                                           |
-| Read a secondary explanation          | `InfoTip`                                                                |
+| The user needs to                     | Part                                                     |
+| ------------------------------------- | -------------------------------------------------------- |
+| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                     |
+| Read a list, one row each             | `ListRow`; a link with `href`                            |
+| Open or choose a row of a list        | `RowButton`                                              |
+| Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`  |
+| Write a message                       | `Composer`                                               |
+| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`) |
+| Pick one of two or three, in a row    | `SegmentedControl`                                       |
+| Pick one from a long list             | `Select`                                                 |
+| Turn a setting on or off              | `Switch`                                                 |
+| Set a small number                    | `NumberStepper`                                          |
+| Change what a list shows              | `Tabs`                                                   |
+| Do one task over the page             | `Dialog`                                                 |
+| Fold a group of a list                | `CollapsibleGroup`                                       |
+| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
+| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
+| Know where they are                   | `PageHeader`, `SectionHeading`                           |
+| Read a secondary explanation          | `InfoTip`                                                |
 
 Rules (lint checks the first three):
 
