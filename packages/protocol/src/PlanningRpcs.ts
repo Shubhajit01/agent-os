@@ -1,4 +1,4 @@
-import { ProjectId, Requirement, RequirementId, Task } from "@agent-os/domain"
+import { PlanningProgress, ProjectId, Requirement, RequirementId, Task } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -8,11 +8,21 @@ import { ApiError } from "./ApiError.ts"
 export const PlanningRpcs = RpcGroup.make(
   /**
    * `agent-os req plan <id>`: an agent plans the locked requirement; the tasks are stored and
-   * the requirement becomes `planned`. One agent turn: the answer comes at the end.
+   * the requirement becomes `planned`. One agent turn: the answer comes at the end. The plan goes
+   * on in the daemon when the caller leaves, and `requirement.planningProgress` shows it.
    */
   Rpc.make("requirement.plan", {
     payload: { project: ProjectId, requirement: RequirementId },
     success: Schema.Array(Task),
+    error: ApiError,
+  }),
+  /**
+   * The last plan of each requirement that this daemon planned: it runs, it is done, or it failed
+   * and why. `daemon.watch` sends each change of it (`PlanningProgressChanged`).
+   */
+  Rpc.make("requirement.planningProgress", {
+    payload: { project: ProjectId },
+    success: Schema.Array(PlanningProgress),
     error: ApiError,
   }),
   /**

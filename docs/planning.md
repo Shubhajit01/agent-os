@@ -6,15 +6,16 @@ check. The tasks then run on their own: see [execution.md](execution.md).
 
 ## What the user does
 
-| Command                  | RPC                       | What happens                                                                                                                |
-| ------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `agent-os req plan <id>` | `requirement.plan`        | An agent makes a plan. The tasks are stored (status `planned`); the requirement becomes `planned`. The CLI prints the tasks |
-| `agent-os tasks`         | `task.list`               | Tasks of the project: id, status, title, requirement, depends on                                                            |
-| `agent-os req show <id>` | `requirement.get`         | Progress counts the tasks                                                                                                   |
-| GUI: "Approve plan"      | `requirement.approvePlan` | Careful only: the requirement waits for this before its tasks can start. Then it is `planned`                               |
+| Command                  | RPC                            | What happens                                                                                                                |
+| ------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `agent-os req plan <id>` | `requirement.plan`             | An agent makes a plan. The tasks are stored (status `planned`); the requirement becomes `planned`. The CLI prints the tasks |
+| GUI: the state of a plan | `requirement.planningProgress` | The last plan of each requirement: the agent plans, the tasks are there, or why it failed                                   |
+| `agent-os tasks`         | `task.list`                    | Tasks of the project: id, status, title, requirement, depends on                                                            |
+| `agent-os req show <id>` | `requirement.get`              | Progress counts the tasks                                                                                                   |
+| GUI: "Approve plan"      | `requirement.approvePlan`      | Careful only: the requirement waits for this before its tasks can start. Then it is `planned`                               |
 
 `req plan` works on a `locked` requirement only. A `draft` or an already `planned` requirement gives
-`RequirementNotLocked`. The user starts a plan: nothing plans on lock. The agent gets the requirement
+`RequirementNotLocked`. The daemon plans nothing on lock; the GUI's "Lock and plan" calls both. The agent gets the requirement
 text, the structured form and open work, with read-only access to the repo. It does not get the chat.
 
 At the `Careful` level ([permissions.md](permissions.md)) the plan's transaction also applies
@@ -22,6 +23,29 @@ At the `Careful` level ([permissions.md](permissions.md)) the plan's transaction
 is ready. `requirement.approvePlan` applies `requirement.plan.approved` (else
 `PlanNotWaitingForApproval`), and the scheduler wakes. To turn a plan down, cancel or change the
 requirement (`waiting_for_approval` is a status they accept).
+
+### How a plan goes
+
+The daemon knows the last plan of each requirement (`PlanningProgress`), so a screen that opens late
+shows the same as one that was open. It sends each change with `daemon.watch`
+(`PlanningProgressChanged`). It is in memory only: after a restart no plan runs, and the user plans a
+requirement that is still `locked` again.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> AgentPlans: requirement.plan
+  AgentPlans --> TasksPlanned: tasks stored
+  AgentPlans --> PlanningFailed: InvalidPlan, agent error
+  AgentPlans --> PlanningStopped: requirement cancelled
+  PlanningFailed --> AgentPlans: requirement.plan
+```
+
+A cancelled or replaced requirement stops the agent's turn at once. A turn longer than
+`LONGEST_PLANNING_TURN` (30 minutes) fails, so an agent that hangs does not block the project.
+
+A plan goes on in the daemon when its caller leaves (the user closes the tab, or stops the CLI), and
+its tasks start.
 
 ## Flow
 
@@ -71,19 +95,20 @@ has 1 to 30 tasks. The plan is stored at once, with no review step.
 **One plan per project at a time.** A plan reads the project's open work, so two plans at once could
 give two providers of one contract. `Planning` holds an in-memory lock from the `locked` check to
 the store. A second `req plan` fails at once with `PlanInProgress`, with no agent turn spent. The
-lock ends on success, on any error and on interruption. On a crash it goes with the process. One
+lock ends on success, on any error and when the daemon stops. On a crash it goes with the process. One
 daemon runs per device (`Lifecycle`), so SQLite needs no lock. As a safety net, the transaction
 checks `locked` and `TaskGraph.deriveDependenciesAndConflicts` (V1) again before it writes.
 
 ## Services
 
-| Service    | Kind                       | Interface                                                                                                              |
-| ---------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `Planner`  | domain service (via agent) | `plan({ launch, repo, requirement, openWork }) -> PlanDraft`. Writes nothing. Errors: `InvalidPlan`, agent errors      |
-| `Planning` | use case                   | `plan(project, requirement) -> Task[]`, `approvePlan(project, requirement) -> Requirement`, `tasks(project) -> Task[]` |
+| Service    | Kind                       | Interface                                                                                                                                                                 |
+| ---------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Planner`  | domain service (via agent) | `plan({ launch, repo, requirement, openWork }) -> PlanDraft`. Writes nothing. Errors: `InvalidPlan`, agent errors                                                         |
+| `Planning` | use case                   | `plan(project, requirement) -> Task[]`, `approvePlan(project, requirement) -> Requirement`, `tasks(project) -> Task[]`, `planningProgress(project) -> PlanningProgress[]` |
 
 Live Layers: `PlannerAgent` (the prompt with facts and open work, then `TaskGraph.deriveDependenciesAndConflicts`) and
-`PlanningLive`. RPC group `PlanningRpcs`: `requirement.plan`, `requirement.approvePlan` and `task.list`.
+`PlanningLive`. RPC group `PlanningRpcs`: `requirement.plan`,
+`requirement.planningProgress`, `requirement.approvePlan` and `task.list`.
 
 Domain: `PlanDraftTask` (a local `key` such as `t1`, and the `TaskSpec` facts), `PlanDraft`
 (`{ tasks }`, the `outputSchema` of the planning turn), `Contract`, `RepoPath`, `TaskGraph`.
