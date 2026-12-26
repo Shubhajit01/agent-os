@@ -77,6 +77,10 @@ const withClient = <A, E>(
                   : id === BARE
                     ? Effect.fail(new NotStructured({ requirement: id }))
                     : Effect.fail(new RequirementLocked({ requirement: id })),
+              discardDraft: (_project, id) =>
+                id === R
+                  ? Effect.succeed({ ...requirement, status: "discarded" })
+                  : Effect.fail(new RequirementLocked({ requirement: id })),
             }),
           ),
         ),
@@ -93,6 +97,7 @@ describe("RequirementRefinementHandlersLive", () => {
         ),
         messages: c["requirement.messages"]({ project: P, requirement: R }),
         locked: c["requirement.lock"]({ project: P, requirement: R }),
+        discarded: c["requirement.discardDraft"]({ project: P, requirement: R }),
       }),
     )
     expect(Array.from(result.turn)).toEqual([
@@ -101,6 +106,7 @@ describe("RequirementRefinementHandlersLive", () => {
     ])
     expect(result.messages).toEqual([message])
     expect(result.locked).toEqual(requirement)
+    expect(result.discarded.status).toBe("discarded")
   })
 
   test("errors are ApiError with code = tag", async () => {
@@ -118,6 +124,7 @@ describe("RequirementRefinementHandlersLive", () => {
         ),
         Effect.flip(c["requirement.messages"]({ project: P, requirement: LOCKED })),
         Effect.flip(c["requirement.lock"]({ project: P, requirement: BARE })),
+        Effect.flip(c["requirement.discardDraft"]({ project: P, requirement: LOCKED })),
       ]),
     )
     expect(result.map((e) => [e._tag, e.code])).toEqual([
@@ -125,6 +132,7 @@ describe("RequirementRefinementHandlersLive", () => {
       ["ApiError", "AgentNotFound"],
       ["ApiError", "RequirementNotFound"],
       ["ApiError", "NotStructured"],
+      ["ApiError", "RequirementLocked"],
     ])
   })
 })

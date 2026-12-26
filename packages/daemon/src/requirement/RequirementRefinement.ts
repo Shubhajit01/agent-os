@@ -86,5 +86,13 @@ export class RequirementRefinement extends Context.Service<
       | RequirementCannotBeReplaced
       | ChangeError
     >
+    /**
+     * ProjectStateStore.apply requirement.discarded. Not a draft: `RequirementLocked`. Returns the
+     * row, status `discarded`. An older requirement that the draft `replaces` goes on as before.
+     */
+    readonly discardDraft: (
+      project: ProjectId,
+      id: RequirementId,
+    ) => Effect.Effect<Requirement, RequirementNotFound | RequirementLocked | ChangeError>
   }
 >()("@agent-os/daemon/requirement/RequirementRefinement") {}

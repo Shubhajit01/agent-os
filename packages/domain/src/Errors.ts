@@ -22,7 +22,7 @@ export class RequirementNotFound extends Schema.TaggedError<RequirementNotFound>
   { requirement: RequirementId },
 ) {}
 
-/** The requirement is not a draft: it is locked and never changes (a change is a new one). */
+/** The requirement is not a draft: it was locked (a change is a new one) or discarded. */
 export class RequirementLocked extends Schema.TaggedError<RequirementLocked>()(
   "RequirementLocked",
   { requirement: RequirementId },

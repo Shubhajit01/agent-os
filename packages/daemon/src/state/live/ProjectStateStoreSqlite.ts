@@ -71,6 +71,8 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
     case "requirement.locked":
     case "requirement.replaced":
     case "requirement.cancelled":
+    case "requirement.discarded":
+    case "requirement.renamed":
     case "requirement.plan.approval.asked":
     case "requirement.plan.approved":
       return change.payload.requirement
@@ -477,6 +479,22 @@ const ProjectStateStoreOnly = Layer.effect(
             yield* requirementThatCanBeReplaced(requirement)
             yield* refuseUnfinishedTasksOf(requirement)
             yield* run(sql`UPDATE requirements SET status = 'cancelled'
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.discarded": {
+            const { requirement } = change.payload
+            yield* draftRequirement(requirement)
+            yield* run(sql`UPDATE requirements SET status = 'discarded'
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.renamed": {
+            const { requirement, name } = change.payload
+            if ((yield* requirementRow(project, requirement)) === undefined) {
+              return yield* invalid(`requirement ${requirement} does not exist`)
+            }
+            yield* run(sql`UPDATE requirements SET name = ${name}
               WHERE project_id = ${project} AND id = ${requirement}`)
             return
           }

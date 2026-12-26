@@ -4,17 +4,24 @@ import {
   ReplaceableRequirementStatus,
   type RequirementId,
   type RequirementStatus,
+  requirementDisplayName,
 } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Loading, onSettled, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { Button, IconButton } from "@/ui/button.tsx"
 import { Dialog, DialogCloseButton, DialogTitle } from "@/ui/dialog.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createRequirementPanelData } from "../api/requirement-panel-data.ts"
+import { createDraftDiscarding } from "../stores/draft-discarding.ts"
 import { createLockAndPlan } from "../stores/lock-and-plan.ts"
 import { createPlanApproval } from "../stores/plan-approval.ts"
 import { createRequirementCancelling } from "../stores/requirement-cancelling.ts"
 import { createRequirementChat } from "../stores/requirement-chat.ts"
+import { createRequirementRenaming } from "../stores/requirement-renaming.ts"
 import { createRequirementReplacement } from "../stores/requirement-replacement.ts"
+import { DiscardDraftDialog } from "./discard-draft-dialog.tsx"
+import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
 import { CancelRequirementControls, ChangeRequirementBox } from "./requirement-change-controls.tsx"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"
 import { StructuredFormAside } from "./structured-form-aside.tsx"
@@ -29,6 +36,7 @@ const STATUS_LABEL: Record<RequirementStatus, string> = {
   blocked: "Blocked",
   replaced: "Replaced",
   cancelled: "Cancelled",
+  discarded: "Discarded",
 }
 
 const canBeReplacedOrCancelled = Schema.is(ReplaceableRequirementStatus)
@@ -57,11 +65,14 @@ export function RequirementPanel(props: {
     props.openRequirement,
   )
   const cancelling = createRequirementCancelling(props.project, props.requirement)
+  const requirement = () => panelData().detail.requirement
+  const renaming = createRequirementRenaming(props.project, requirement)
+  const discarding = createDraftDiscarding(props.project, props.requirement, () => props.onClose())
   const agentName = () => {
     const { agent } = panelData()
     return agent === undefined ? undefined : agentDisplayName(agent.name)
   }
-  const isReplaceable = () => canBeReplacedOrCancelled(panelData().detail.requirement.status)
+  const isReplaceable = () => canBeReplacedOrCancelled(requirement().status)
   onSettled(() => {
     if (props.firstMessage === undefined) return
     chat.sendMessage(0, props.firstMessage)
@@ -80,9 +91,12 @@ export function RequirementPanel(props: {
           <span class="shrink-0 text-sm whitespace-nowrap text-zinc-500">
             {panelData().project?.name}
           </span>
-          <DialogTitle size="small">{panelData().detail.requirement.text}</DialogTitle>
+          <DialogTitle size="small">{requirementDisplayName(requirement())}</DialogTitle>
+          <IconButton size="small" label="Rename" onClick={() => renaming.startRenaming()}>
+            <SolarIcon name="pen" size={16} />
+          </IconButton>
           <span class="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 text-xs whitespace-nowrap text-zinc-600">
-            {STATUS_LABEL[panelData().detail.requirement.status]}
+            {STATUS_LABEL[requirement().status]}
           </span>
           <span class="grow" />
           <span class="shrink-0 text-xs whitespace-nowrap text-zinc-500">
@@ -96,9 +110,7 @@ export function RequirementPanel(props: {
             agentName={agentName() ?? "Agent"}
             agent={panelData().agent}
             chat={chat}
-            canChat={
-              panelData().detail.requirement.status === "draft" && panelData().agent !== undefined
-            }
+            canChat={requirement().status === "draft" && panelData().agent !== undefined}
             boxWhenChatIsOver={
               <Show when={isReplaceable()}>
                 <ChangeRequirementBox replacement={replacement} />
@@ -110,13 +122,25 @@ export function RequirementPanel(props: {
             detail={panelData().detail}
             lock={lock}
             approval={approval}
-            cancelControls={
-              <Show when={isReplaceable() || cancelling.cancellingState()._tag === "Cancelled"}>
-                <CancelRequirementControls cancelling={cancelling} />
-              </Show>
+            endRequirementControls={
+              <>
+                <Show when={requirement().status === "draft"}>
+                  <Button variant="danger" onClick={() => discarding.askToDiscard()}>
+                    Discard draft
+                  </Button>
+                </Show>
+                <Show when={isReplaceable() || cancelling.cancellingState()._tag === "Cancelled"}>
+                  <CancelRequirementControls cancelling={cancelling} />
+                </Show>
+              </>
             }
           />
         </div>
+        <RenameRequirementDialog renaming={renaming} />
+        <DiscardDraftDialog
+          requirementName={requirementDisplayName(requirement())}
+          discarding={discarding}
+        />
       </Loading>
     </Dialog>
   )

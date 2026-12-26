@@ -102,7 +102,8 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
   "Good afternoon. What do you want built?" in the middle, above the box;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
 - the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
-  (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel;
+  (folded). Replaced, cancelled and discarded ones are not shown. A row links to the requirement
+  panel. The three dots at its end open "Rename" and, for a draft, "Discard draft";
 - a box for a new requirement, always at the bottom of the page: a flat gray frame with the project
   on top (first one by default), then the text and the default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
   the text as its first chat message.
@@ -110,9 +111,9 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
 ## Requirements
 
 The Requirements page uses the same data as Home. It shows every group, also when it is empty:
-waiting for you, on track (`planned`), draft, locked, done (folded). Replaced and cancelled ones
-are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
-and opens the requirement panel. "New requirement" (only when there is a project) opens Home with the cursor in its box.
+waiting for you, on track (`planned`), draft, locked, done (folded). Replaced, cancelled and
+discarded ones are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
+opens the requirement panel, and has the same three dots as on Home. "New requirement" (only when there is a project) opens Home with the cursor in its box.
 
 ## Tasks
 
@@ -211,7 +212,12 @@ approval, planned, failed, blocked) never changes, so the reply box becomes "Wha
 `requirement.change` adds a new draft, and its panel opens with the text as the first chat message
 (as from Home's box). The draft replaces the old requirement when the user locks it. At the bottom
 of the form, "Cancel requirement" asks "Cancel this requirement?" ("Keep it" or "Cancel
-requirement"), then calls `requirement.cancel`.
+requirement"), then calls `requirement.cancel`. A draft has "Discard draft" there: a dialog asks
+"Discard this draft?" ("Keep it" or "Discard draft"), then `requirement.discardDraft` runs and the
+panel closes.
+
+The pencil beside the title opens "Rename requirement" (`requirement.rename`). The name shows
+everywhere in the place of the first text; the chat and the form stay.
 
 ## Add a project
 
@@ -360,6 +366,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                                     |
 | `req lock`, `req plan`                                      | Requirement panel: Lock and plan, Plan (and Approve plan, which only the GUI has) |
 | `req change`, `req cancel`                                  | Requirement panel: What should change, Cancel requirement                         |
+| (none)                                                      | Rename and Discard draft, in the lists and the requirement panel                  |
 | `req list`, `req show`                                      | Home; Requirements                                                                |
 | `discuss`                                                   | Home, Needs you                                                                   |
 | `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |

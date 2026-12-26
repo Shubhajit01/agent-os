@@ -56,6 +56,12 @@ export const logLineOfChange = (change: Change, names: NamesForLog): EventLogLin
       )
     case "requirement.cancelled":
       return info(`${names.requirement(change.payload.requirement)} was cancelled`)
+    case "requirement.discarded":
+      return info(`${names.requirement(change.payload.requirement)} was discarded`)
+    case "requirement.renamed":
+      return info(
+        `The requirement ${change.payload.requirement} was renamed to "${change.payload.name}"`,
+      )
     case "requirement.plan.approval.asked":
       return info(`The plan of ${names.requirement(change.payload.requirement)} waits for approval`)
     case "requirement.plan.approved":

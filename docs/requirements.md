@@ -16,6 +16,8 @@ change is a new requirement. The daemon plans only locked requirements ([plannin
 | `agent-os req show <id>`                | `requirement.get`                            | Status, progress, structured form, open questions, tasks with PR links           |
 | `agent-os req change <id> "<change>"`   | `requirement.change`, `requirement.chatTurn` | A new `draft` that replaces `<id>` when it is locked. First turn as `req add`    |
 | `agent-os req cancel <id>`              | `requirement.cancel`                         | Discards the unfinished tasks; status `cancelled`                                |
+| (GUI only)                              | `requirement.rename`                         | Another name in lists and titles, at any status. Nothing else changes            |
+| (GUI only)                              | `requirement.discardDraft`                   | A `draft` becomes `discarded` and leaves the lists. Its chat is over             |
 | `agent-os discuss`                      | `discussion.list`                            | The open questions, with their requirement                                       |
 | `agent-os discuss answer <id> "<text>"` | `discussion.answer`                          | Resolves the question; the requirement leaves `blocked`                          |
 
@@ -87,10 +89,12 @@ Rules:
 - The store keeps the user's messages and the agent's final reply only. It keeps no reasoning and no tool steps.
 - `requirement.shaped` stores the latest structured form. It works on a `draft` only.
 - Lock works only on a `draft` with a structured form. There is no unlock.
+- Discard works only on a `draft` (else `RequirementLocked`). It is final. The rows stay in the database, as all history does. A discarded change leaves the older requirement as it was.
+- The user can give a requirement a `name`. It is only a label for people (`requirementDisplayName`: the name, else the first text). Agents get the text and the structured form, never the name.
 - `version` is always 1.
 
 Domain: `StructuredRequirement`, `RequirementMessage` (`requirement`, `seq`, `role`, `text`, `at`),
-`RefinementTurn`. Errors: `RequirementLocked` (not a draft), `NotStructured` (lock without a
+`RefinementTurn`. Errors: `RequirementLocked` (not a draft: locked or discarded), `NotStructured` (lock without a
 structured form), `RequirementNotFound`.
 
 ## Change a requirement

@@ -7,6 +7,7 @@ import {
   ProjectNotFound,
   type RepoPath,
   type RequirementId,
+  type RequirementName,
   type RequirementText,
   type RequirementVersion,
   type TaskId,
@@ -92,6 +93,28 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
     expect(result.a).toMatchObject({ version: 1, text: "Login", status: "draft" })
     expect(result.a.id).toStartWith("req_")
     expect(result.list.map((r) => r.id)).toEqual(result.ids)
+  })
+
+  test("changeName: only the name changes, and the last one wins; an unknown requirement: RequirementNotFound", async () => {
+    const name = (s: string) => s as RequirementName
+    const result = await run(
+      Effect.gen(function* () {
+        const r = yield* Requirements
+        const added = yield* r.add(P, text("Login"))
+        const renamed = yield* r.changeName(P, added.id, name("Sign in"))
+        yield* r.changeName(P, added.id, name("Sign in by email"))
+        const missing = `req_${ulid(7)}` as RequirementId
+        return {
+          added,
+          renamed,
+          list: yield* r.list(P),
+          error: yield* Effect.flip(r.changeName(P, missing, name("x"))),
+        }
+      }),
+    )
+    expect(result.renamed).toEqual({ ...result.added, name: name("Sign in") })
+    expect(result.list).toEqual([{ ...result.added, name: name("Sign in by email") }])
+    expect(result.error).toMatchObject({ _tag: "RequirementNotFound" })
   })
 
   test("add to an unknown project: ProjectNotFound, nothing written", async () => {

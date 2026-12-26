@@ -5,7 +5,7 @@ import { type ProjectChoice, projectIsShown } from "@/lib/project-choice.ts"
 /** One task on the Tasks page, with what the page shows about it. */
 export interface TaskRow {
   readonly project: typeof ProjectSummary.Type
-  readonly requirementText: string
+  readonly requirementName: string
   readonly task: Task
   /** The open question that blocks the task, if any. */
   readonly blockingQuestion: Discussion | undefined

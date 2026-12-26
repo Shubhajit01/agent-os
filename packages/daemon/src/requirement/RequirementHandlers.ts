@@ -25,6 +25,10 @@ export const RequirementHandlersLive = RequirementRpcs.toLayer(
           .pipe(Effect.mapError(toRequirementApiError)),
       "requirement.cancel": ({ project, requirement }) =>
         changes.cancel(project, requirement).pipe(Effect.mapError(toRequirementApiError)),
+      "requirement.rename": ({ project, requirement, name }) =>
+        requirements
+          .changeName(project, requirement, name)
+          .pipe(Effect.mapError(toRequirementApiError)),
       "requirement.list": ({ project }) =>
         requirements.list(project).pipe(Effect.mapError(toRequirementApiError)),
       "requirement.get": ({ project, requirement }) =>

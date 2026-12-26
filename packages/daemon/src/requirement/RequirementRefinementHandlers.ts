@@ -6,8 +6,8 @@ import { RequirementRefinement } from "./RequirementRefinement.ts"
 const toRefinementApiError = (e: TaggedFailure) => toApiError(e, "named")
 
 /**
- * Handlers for `requirement.chatTurn`, `requirement.messages` and `requirement.lock`
- * (docs/requirements.md). Transport-free: every server Layer shares them.
+ * Handlers for `requirement.chatTurn`, `requirement.messages`, `requirement.lock` and
+ * `requirement.discardDraft` (docs/requirements.md). Transport-free: every server Layer shares them.
  */
 export const RequirementRefinementHandlersLive = RequirementRefinementRpcs.toLayer(
   Effect.gen(function* () {
@@ -19,6 +19,8 @@ export const RequirementRefinementHandlersLive = RequirementRefinementRpcs.toLay
         refinement.messages(project, requirement).pipe(Effect.mapError(toRefinementApiError)),
       "requirement.lock": ({ project, requirement }) =>
         refinement.lock(project, requirement).pipe(Effect.mapError(toRefinementApiError)),
+      "requirement.discardDraft": ({ project, requirement }) =>
+        refinement.discardDraft(project, requirement).pipe(Effect.mapError(toRefinementApiError)),
     }
   }),
 )

@@ -38,6 +38,7 @@ describe("pageGroupOfRequirement", () => {
     expect(pageGroupOfRequirement(rowWith("blocked"))).toBe("WaitingForYou")
     expect(pageGroupOfRequirement(rowWith("replaced"))).toBeUndefined()
     expect(pageGroupOfRequirement(rowWith("cancelled"))).toBeUndefined()
+    expect(pageGroupOfRequirement(rowWith("discarded"))).toBeUndefined()
   })
 
   test("an open question puts any shown requirement in WaitingForYou", () => {

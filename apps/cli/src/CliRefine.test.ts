@@ -63,7 +63,7 @@ describe("agent-os CLI: req refinement", () => {
       expect(shown.text).toContain("Out of scope:\n  - Passwords")
       const again = await at("req", "chat", id, "One more thing")
       expect(again.code).toBe(1)
-      expect(again.text).toContain("This requirement is locked")
+      expect(again.text).toContain("This requirement is no longer a draft")
 
       // Slice 6a: plan the locked requirement, then list the tasks.
       expect((await at("tasks")).text).toContain("No tasks. Plan a locked requirement")

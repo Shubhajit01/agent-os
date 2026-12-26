@@ -1,4 +1,4 @@
-import type { Task } from "@agent-os/domain"
+import { requirementDisplayName, type Task } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
@@ -31,22 +31,26 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
     },
     { concurrency: "unbounded" },
   ).pipe(
-    Effect.map(({ projectTasks, requirements, discussions, scheduler }) => ({
-      requirements,
-      scheduler: { project: project.id, projectName: project.name, status: scheduler },
-      rows: projectTasks.map(
-        (task): TaskRow => ({
-          project,
-          requirementText:
-            requirements.find((requirement) => requirement.id === task.requirementId)?.text ?? "",
-          task,
-          blockingQuestion: discussions.find(
-            (discussion) => discussion.status === "open" && discussion.blocks.includes(task.id),
-          ),
-          unfinishedDependencyTitles: unfinishedDependencyTitles(task, projectTasks),
-        }),
-      ),
-    })),
+    Effect.map(({ projectTasks, requirements, discussions, scheduler }) => {
+      const requirementNames = new Map(
+        requirements.map((requirement) => [requirement.id, requirementDisplayName(requirement)]),
+      )
+      return {
+        requirements,
+        scheduler: { project: project.id, projectName: project.name, status: scheduler },
+        rows: projectTasks.map(
+          (task): TaskRow => ({
+            project,
+            requirementName: requirementNames.get(task.requirementId) ?? "",
+            task,
+            blockingQuestion: discussions.find(
+              (discussion) => discussion.status === "open" && discussion.blocks.includes(task.id),
+            ),
+            unfinishedDependencyTitles: unfinishedDependencyTitles(task, projectTasks),
+          }),
+        ),
+      }
+    }),
   )
 
 const loadTaskOverview = (daemon: DaemonClient) =>

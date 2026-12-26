@@ -1,5 +1,11 @@
-import type { Discussion, Requirement, Task } from "@agent-os/domain"
+import {
+  type Discussion,
+  FinalRequirementStatus,
+  type Requirement,
+  type Task,
+} from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
+import { Schema } from "effect"
 
 /** One requirement on Home, with what the page needs to show about it. */
 export interface RequirementRow {
@@ -20,10 +26,12 @@ export interface RequirementGroup {
 
 const GROUP_ORDER: ReadonlyArray<RequirementGroupName> = ["WaitingForYou", "OnTrack", "Done"]
 
-/** The group a requirement is in, or `undefined` when Home does not show it (replaced, cancelled). */
+const isFinal = Schema.is(FinalRequirementStatus)
+
+/** The group a requirement is in, or `undefined` when Home does not show it (`FinalRequirementStatus`). */
 export const groupOfRequirement = (row: RequirementRow): RequirementGroupName | undefined => {
   const { status } = row.requirement
-  if (status === "replaced" || status === "cancelled") return undefined
+  if (isFinal(status)) return undefined
   if (
     row.openQuestions.length > 0 ||
     status === "failed" ||

@@ -6,6 +6,15 @@ export const RequirementText = Schema.NonEmptyString.pipe(Schema.brand("Requirem
 export type RequirementText = typeof RequirementText.Type
 
 /**
+ * What the user calls a requirement in lists and titles. Only a label: agents never see it, and the
+ * text, the chat and the structured form stay as they are. So it can change at any status.
+ */
+export const RequirementName = Schema.Trimmed.check(Schema.isNonEmpty()).pipe(
+  Schema.brand("RequirementName"),
+)
+export type RequirementName = typeof RequirementName.Type
+
+/**
  * Always 1 now: a locked requirement never changes; a change is a new requirement
  * (docs/requirements.md). The column goes in a later cleanup with the task columns.
  */
@@ -37,12 +46,13 @@ export const RequirementStatus = Schema.Literals([
   "failed", // a task of the current subtree failed (at once, also while others run)
   "replaced", // a newer requirement replaced it (`req change`); its unfinished tasks are discarded
   "cancelled", // the user cancelled it (`req cancel`); its unfinished tasks are discarded
+  "discarded", // the user discarded the draft; it was never locked
 ])
 export type RequirementStatus = typeof RequirementStatus.Type
 
 /**
  * The statuses a requirement can be replaced or cancelled from (slice 8, C6). Not `draft`: chat
- * more instead. `waiting_for_approval`: this is how the user turns a plan down. Not `done`: add a new requirement. Not `replaced` or `cancelled`: they are final.
+ * more instead. `waiting_for_approval`: this is how the user turns a plan down. Not `done`: add a new requirement. Not a final one.
  */
 export const ReplaceableRequirementStatus = RequirementStatus.pick([
   "locked",
@@ -53,8 +63,8 @@ export const ReplaceableRequirementStatus = RequirementStatus.pick([
 ])
 export type ReplaceableRequirementStatus = typeof ReplaceableRequirementStatus.Type
 
-/** `replaced` and `cancelled` never change again. */
-export const FinalRequirementStatus = RequirementStatus.pick(["replaced", "cancelled"])
+/** A requirement in one of these statuses never leaves it. The lists of the GUI do not show it. */
+export const FinalRequirementStatus = RequirementStatus.pick(["replaced", "cancelled", "discarded"])
 export type FinalRequirementStatus = typeof FinalRequirementStatus.Type
 
 /** One row of the `requirements` table. */
@@ -62,6 +72,8 @@ export const Requirement = Schema.Struct({
   id: RequirementId,
   version: RequirementVersion,
   text: RequirementText,
+  /** Not set until the user renames the requirement. Read `requirementDisplayName`. */
+  name: Schema.optionalKey(RequirementName),
   status: RequirementStatus,
   /** The latest structured form from the refinement chat. Required to lock. */
   structured: Schema.optionalKey(StructuredRequirement),
@@ -72,6 +84,10 @@ export const Requirement = Schema.Struct({
   replacedBy: Schema.optionalKey(RequirementId),
 })
 export type Requirement = typeof Requirement.Type
+
+/** What people see as the requirement's name: the name the user gave it, else its first text. */
+export const requirementDisplayName = (requirement: Pick<Requirement, "name" | "text">): string =>
+  requirement.name ?? requirement.text
 
 /** Who wrote a message of the refinement chat. */
 export const RequirementMessageRole = Schema.Literals(["user", "agent"])

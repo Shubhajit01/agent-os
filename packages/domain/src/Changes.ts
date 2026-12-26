@@ -5,6 +5,7 @@ import { DeviceId, DiscussionId, RequirementId, TaskId } from "./Ids.ts"
 import {
   RequirementMessageRole,
   RequirementMessageText,
+  RequirementName,
   RequirementText,
   RequirementVersion,
   StructuredRequirement,
@@ -50,6 +51,10 @@ export const Change = Schema.Union([
   def("requirement.replaced", { requirement: RequirementId, by: RequirementId }),
   /** The user cancelled it: status `cancelled`, final. Only with no unfinished task left. */
   def("requirement.cancelled", { requirement: RequirementId }),
+  /** The user discarded a draft: status `discarded`, final. Draft only. */
+  def("requirement.discarded", { requirement: RequirementId }),
+  /** The user gave it another name, at any status. Nothing else of the requirement changes. */
+  def("requirement.renamed", { requirement: RequirementId, name: RequirementName }),
   // Discussion
   def("discussion.opened", {
     discussion: DiscussionId,

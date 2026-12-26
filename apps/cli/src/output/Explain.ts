@@ -74,7 +74,7 @@ export const explainApiError = (error: ApiError, root: string): string => {
     case "RequirementNotFound":
       return "No requirement with this ID in this project. See: agent-os req list"
     case "RequirementLocked":
-      return 'This requirement is locked: it never changes. For a change: agent-os req change <id> "<what changes>"'
+      return 'This requirement is no longer a draft, so it does not change. For a change: agent-os req change <id> "<what changes>"'
     case "NotStructured":
       return 'The agent has not written the structured form yet. Chat more: agent-os req chat <id> "<text>"'
     case "RequirementNotLocked":

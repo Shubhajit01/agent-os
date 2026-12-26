@@ -219,6 +219,17 @@ export const RequirementRefinementLive = Layer.effect(
             Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)),
           )
         }),
+
+      discardDraft: (project, id) =>
+        Effect.gen(function* () {
+          yield* draft(project, id)
+          yield* state.applyChange(
+            project,
+            { type: "requirement.discarded", payload: { requirement: id } },
+            actor,
+          )
+          return yield* state.requirement(project, id)
+        }),
     })
   }),
 )

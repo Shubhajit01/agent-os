@@ -6,6 +6,7 @@ import {
   Requirement,
   RequirementDetail,
   RequirementId,
+  RequirementName,
   RequirementText,
   TaskId,
 } from "@agent-os/domain"
@@ -39,6 +40,12 @@ export const RequirementRpcs = RpcGroup.make(
   Rpc.make("requirement.cancel", {
     payload: { project: ProjectId, requirement: RequirementId },
     success: DiscardedWork,
+    error: ApiError,
+  }),
+  /** Another name in lists and titles. The text, the chat and the status stay. Only in the GUI. */
+  Rpc.make("requirement.rename", {
+    payload: { project: ProjectId, requirement: RequirementId, name: RequirementName },
+    success: Requirement,
     error: ApiError,
   }),
   /** `agent-os req list`. */

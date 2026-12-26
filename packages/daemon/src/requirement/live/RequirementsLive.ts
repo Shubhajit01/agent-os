@@ -36,6 +36,17 @@ export const RequirementsLive = Layer.effect(
           )
         }),
 
+      changeName: (project, id, name) =>
+        Effect.gen(function* () {
+          yield* state.requirement(project, id)
+          yield* state.applyChange(
+            project,
+            { type: "requirement.renamed", payload: { requirement: id, name } },
+            actor,
+          )
+          return yield* state.requirement(project, id)
+        }),
+
       list: state.requirements,
 
       get: (project, id) =>
