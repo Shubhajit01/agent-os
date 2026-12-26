@@ -694,33 +694,12 @@ describe("the GUI in a browser", () => {
 
   test("a slow check of the open folder does not hold the folder list", async () => {
     const page = await browser.newPage()
-    const heldCheckRequests = new Set<string>()
     const heldCheckAnswers: Array<() => void> = []
     let holdsCheckAnswers = false
-    const framesOf = (message: string | Buffer): Array<Record<string, unknown>> =>
-      String(message)
-        .split("\n")
-        .filter((line) => line.trim() !== "")
-        .flatMap((line) => {
-          const parsed: unknown = JSON.parse(line)
-          return (Array.isArray(parsed) ? parsed : [parsed]) as Array<Record<string, unknown>>
-        })
-    await page.routeWebSocket(/\/rpc/, (socket) => {
-      const daemon = socket.connectToServer()
-      socket.onMessage((message) => {
-        for (const frame of framesOf(message)) {
-          if (frame.tag === "project.folderUse") heldCheckRequests.add(String(frame.id))
-        }
-        daemon.send(message)
-      })
-      daemon.onMessage((message) => {
-        const answersAHeldCheck = framesOf(message).some((frame) =>
-          heldCheckRequests.has(String(frame.requestId)),
-        )
-        if (answersAHeldCheck && holdsCheckAnswers)
-          heldCheckAnswers.push(() => socket.send(message))
-        else socket.send(message)
-      })
+    await fakeComputerSetup(page, READY_COMPUTER, {
+      tag: "project.folderUse",
+      holds: () => holdsCheckAnswers,
+      hold: (sendAnswer) => heldCheckAnswers.push(sendAnswer),
     })
     await page.goto(await newSignInLink())
     await page.getByRole("button", { name: "Add a project" }).click()

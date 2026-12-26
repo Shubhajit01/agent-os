@@ -51,10 +51,19 @@ export interface FakeComputerSetup {
  * and forge of the computer that runs it. Every other RPC goes to the real daemon. Call it before
  * the page opens.
  */
+/** Holds the daemon's answers to the requests of one RPC, while `holds()` is true. */
+export interface AnswerHolding {
+  readonly tag: string
+  readonly holds: () => boolean
+  readonly hold: (sendAnswer: () => void) => void
+}
+
 export const fakeComputerSetup = async (
   page: Page,
   firstSetup: ComputerSetup,
+  answerHolding?: AnswerHolding,
 ): Promise<FakeComputerSetup> => {
+  const heldRequestIds = new Set<unknown>()
   let setup = firstSetup
   let stopCount = 0
   const installs: Array<unknown> = []
@@ -86,9 +95,26 @@ export const fakeComputerSetup = async (
 
   await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
     const daemon = tab.connectToServer()
+    daemon.onMessage((text) => {
+      const parsed = JSON.parse(String(text))
+      const answers: ReadonlyArray<{ requestId?: unknown }> = Array.isArray(parsed)
+        ? parsed
+        : [parsed]
+      const answersAHeldRequest = answers.some((answer) => heldRequestIds.has(answer.requestId))
+      if (answerHolding !== undefined && answersAHeldRequest && answerHolding.holds()) {
+        answerHolding.hold(() => tab.send(text))
+      } else {
+        tab.send(text)
+      }
+    })
     tab.onMessage((text) => {
       const parsed = JSON.parse(String(text))
       const messages: ReadonlyArray<RpcRequestMessage> = Array.isArray(parsed) ? parsed : [parsed]
+      for (const message of messages) {
+        if (message._tag === "Request" && message.tag === answerHolding?.tag) {
+          heldRequestIds.add(message.id)
+        }
+      }
       const forTheDaemon = messages.filter(
         (message) => message._tag !== "Request" || !answerSetupRequest(tab, message),
       )
