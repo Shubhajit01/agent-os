@@ -34,6 +34,12 @@ import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium } from "playwright"
+import {
+  computerSetupWith,
+  fakeComputerSetup,
+  NEW_COMPUTER,
+  READY_COMPUTER,
+} from "./fake-computer-setup.ts"
 
 const guiFolder = join(import.meta.dir, "..")
 const fakeAcpAgent = join(
@@ -194,6 +200,10 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true })
   await rm(userHome, { recursive: true, force: true })
 })
+
+const waitUntil = async (isTrue: () => boolean) => {
+  while (!isTrue()) await Bun.sleep(10)
+}
 
 describe("the GUI in a browser", () => {
   test("a sign-in link opens the app, then the code leaves the address", async () => {
@@ -511,17 +521,98 @@ describe("the GUI in a browser", () => {
       .getByRole("region", { name: "Forge" })
       .getByRole("link", { name: "Set up a forge" })
       .click()
+    await page.waitForURL("**/setup")
+    await page.getByText("Forge", { exact: true }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("Setup: one press installs what is missing, the page shows how it goes, then comes the first project", async () => {
+    const page = await browser.newPage()
+    const computer = await fakeComputerSetup(page, NEW_COMPUTER)
+    await page.goto(await newSignInLink())
+    await page.goto(new URL("/setup", page.url()).href)
     await page.getByRole("heading", { name: "Set up this computer" }).waitFor()
-    await page
-      .getByRole("listitem")
-      .filter({ hasText: "Forge" })
-      .getByText("Agents push their branches and pull requests here.", { exact: false })
-      .waitFor()
-    await page
-      .getByRole("listitem")
-      .filter({ hasText: "Desktop alerts" })
-      .getByText("On", { exact: true })
-      .waitFor()
+    expect(await page.getByRole("navigation", { name: "Main" }).count()).toBe(0)
+    const line = (title: string) => page.getByRole("listitem").filter({ hasText: title })
+    await line("Git").getByText("Ready", { exact: true }).waitFor()
+    await line("Claude Code").getByText("Will be installed").waitFor()
+    const install = page.getByRole("button", { name: "Install", exact: true })
+
+    await page.getByRole("radio", { name: /My own Gitea/ }).click()
+    expect(await install.isDisabled()).toBe(true)
+    await page.getByRole("radio", { name: /Managed Gitea/ }).click()
+    await page.getByRole("checkbox", { name: "Codex" }).click()
+    await install.click()
+    await waitUntil(() => computer.installs.length === 1)
+    expect(computer.installs).toEqual([{ forge: { _tag: "Managed" }, agents: ["claude", "codex"] }])
+
+    const waitsForDocker = { _tag: "InProgress", work: { _tag: "WaitingForDocker" } } as const
+    const installs = { _tag: "InProgress", work: { _tag: "Installing" } } as const
+    computer.show(
+      computerSetupWith({
+        docker: {
+          _tag: "InProgress",
+          work: { _tag: "Downloading", receivedBytes: 312_000_000, totalBytes: 640_000_000 },
+        },
+        forge: waitsForDocker,
+        claude: installs,
+        codex: installs,
+      }),
+    )
+    await page.getByRole("heading", { name: "Setting up this computer" }).waitFor()
+    await page.getByText("312 of 640 MB").waitFor()
+    await page.getByRole("progressbar", { name: /^Download of Docker/ }).waitFor()
+
+    computer.show(
+      computerSetupWith({
+        docker: {
+          _tag: "InProgress",
+          work: { _tag: "WaitingForUser", action: "AcceptTheDockerTerms" },
+        },
+        forge: waitsForDocker,
+        claude: { _tag: "Ready" },
+        codex: { _tag: "Ready" },
+      }),
+    )
+    await page.getByText("Docker Desktop opens now", { exact: false }).waitFor()
+
+    computer.show(
+      computerSetupWith({
+        docker: { _tag: "Failed", reason: "Could not download Docker Desktop: no network" },
+        forge: { _tag: "Missing", canInstall: true },
+        claude: { _tag: "Ready" },
+      }),
+    )
+    await page.getByText("no network", { exact: false }).waitFor()
+    await page.getByRole("button", { name: "Try again" }).click()
+    await waitUntil(() => computer.installs.length === 2)
+
+    computer.show(READY_COMPUTER)
+    await page.getByRole("heading", { name: "This computer is ready" }).waitFor()
+    await page.getByRole("button", { name: "Add a project" }).click()
+    await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("while this computer is not ready, + goes to Setup, and the sidebar says what is wrong", async () => {
+    const page = await browser.newPage()
+    const stopped = { _tag: "Stopped", canStart: true } as const
+    const computer = await fakeComputerSetup(
+      page,
+      computerSetupWith({ docker: stopped, forge: stopped, claude: { _tag: "Ready" } }),
+    )
+    await page.goto(await newSignInLink())
+    const sidebar = page.getByRole("navigation", { name: "Main" })
+    await sidebar.getByText(/^Docker.* is not running$/).waitFor()
+    await sidebar.getByRole("button", { name: "Add a project" }).click()
+    await page.waitForURL("**/setup")
+    await page.getByRole("button", { name: /^Start Docker/ }).click()
+    await waitUntil(() => computer.installs.length === 1)
+    expect(computer.installs).toEqual([{ agents: [] }])
+    computer.show(READY_COMPUTER)
+    await page.getByRole("link", { name: "Go to Home" }).click()
+    await sidebar.getByRole("button", { name: "Add a project" }).waitFor()
+    expect(await sidebar.getByRole("link", { name: "Open setup" }).count()).toBe(0)
     await page.close()
   }, 30_000)
 
@@ -544,6 +635,7 @@ describe("the GUI in a browser", () => {
 
   test("Add a project goes into a git repo, then its name and look; with no forge it says why; a plain folder says it becomes a repository; a project folder is shown but cannot be added", async () => {
     const page = await browser.newPage()
+    await fakeComputerSetup(page, READY_COMPUTER)
     await page.goto(await newSignInLink())
     await page.getByRole("button", { name: "Add a project" }).click()
     const dialog = page.getByRole("dialog", { name: "Choose a project folder" })
@@ -830,15 +922,15 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       }
       await page.getByRole("heading", { name: "Set up this computer" }).waitFor({ timeout: 20_000 })
       expect(new URL(page.url()).pathname).toBe("/setup")
-      await page
-        .getByRole("listitem")
-        .filter({ hasText: "Home folder" })
-        .getByRole("img", { name: "Done" })
-        .waitFor()
-      await page.getByRole("img", { name: "Agent OS running" }).waitFor()
+      await page.getByRole("checkbox", { name: "Claude Code" }).waitFor()
       await page.getByRole("link", { name: "Do the rest later" }).click()
       await page.getByRole("heading", { name: /^Good / }).waitFor()
       const main = page.getByRole("main")
+      await main.getByRole("link", { name: "Finish setup" }).waitFor()
+      await page.reload()
+      await page.waitForURL("**/setup")
+      await fakeComputerSetup(page, READY_COMPUTER)
+      await page.goto(new URL("/", page.url()).href)
       await main.getByText("No project yet").waitFor()
       await main.getByRole("button", { name: "Add a project" }).click()
       await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
@@ -849,7 +941,7 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       await page.goto(new URL("/tasks", page.url()).href)
       await main.getByText("No project yet").waitFor()
       const sidebar = page.getByRole("navigation", { name: "Main" })
-      await sidebar.getByText("No project yet").waitFor()
+      await sidebar.getByText("Your projects show here").waitFor()
       await sidebar.getByRole("button", { name: "Add a project", exact: true }).last().click()
       await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
       await page.keyboard.press("Escape")

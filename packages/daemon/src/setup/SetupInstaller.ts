@@ -4,7 +4,7 @@ import type { ForgeTarget } from "../forge/index.ts"
 
 /**
  * The guided setup: installs what this computer needs before the first project
- * (docs/plans/guided-setup.md). Use case over `GitInstaller`, `DockerDesktop`, `ForgeConnector`,
+ * (docs/setup.md). Use case over `GitInstaller`, `DockerDesktop`, `ForgeConnector`,
  * `AgentAdapters` and `Agents`.
  *
  * The install belongs to the daemon, not to the tab: a reload or a closed tab does not stop it. It

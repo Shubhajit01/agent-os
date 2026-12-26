@@ -262,4 +262,20 @@ describe("the design system in a browser", () => {
     })
     expect(await name.getAttribute("aria-expanded")).toBe("false")
   })
+
+  test("the label of a checkbox checks it, and a disabled one stays", async () => {
+    const codex = page.getByRole("checkbox", { name: "Codex" })
+    await page.getByText("Codex", { exact: true }).click()
+    expect(await codex.isChecked()).toBe(true)
+    await codex.press("Space")
+    expect(await codex.isChecked()).toBe(false)
+    expect(await page.getByRole("checkbox", { name: "Disabled" }).isDisabled()).toBe(true)
+  })
+
+  test("a progress bar says how far the work is; a spinner says only that it runs", async () => {
+    const download = page.getByRole("progressbar", { name: "Download of Docker Desktop" })
+    expect(await download.getAttribute("aria-valuenow")).toBe("312")
+    const spinner = page.getByRole("progressbar", { name: "Installing Claude Code" })
+    expect(await spinner.getAttribute("aria-valuenow")).toBeNull()
+  })
 })

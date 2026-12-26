@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { createSignal, For } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
+import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
 import {
@@ -20,11 +21,13 @@ import { Label } from "@/ui/label.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
+import { ProgressBar } from "@/ui/progress-bar.tsx"
 import { RadioGroup, RadioOption, RadioSwatch, RadioTile } from "@/ui/radio-group.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { Select } from "@/ui/select.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { Spinner } from "@/ui/spinner.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
 import { Switch } from "@/ui/switch.tsx"
@@ -235,6 +238,33 @@ function SwitchAndStepper() {
   )
 }
 
+function Checkboxes() {
+  const [codexIsChosen, setCodexIsChosen] = createSignal(false)
+  return (
+    <Example part="Checkbox">
+      <span class="flex items-center gap-3">
+        <Checkbox id="codex" checked={codexIsChosen()} onCheckedChange={setCodexIsChosen} />
+        <Label for="codex" size="large">
+          Codex
+        </Label>
+      </span>
+      <Checkbox id="chosen-already" checked disabled onCheckedChange={setCodexIsChosen} />
+      <Label for="chosen-already">Disabled</Label>
+    </Example>
+  )
+}
+
+function WorkInProgress() {
+  return (
+    <Example part="Progress">
+      <Spinner label="Installing Claude Code" />
+      <div class="w-80">
+        <ProgressBar label="Download of Docker Desktop" value={312} max={640} />
+      </div>
+    </Example>
+  )
+}
+
 function ProjectTabs() {
   const [tab, setTab] = createSignal<string | null>("all")
   return (
@@ -371,7 +401,9 @@ export function Gallery() {
       <TextFields />
       <MessageComposer />
       <Choices />
+      <Checkboxes />
       <SwitchAndStepper />
+      <WorkInProgress />
       <ProjectTabs />
       <Dialogs />
       <Groups />
