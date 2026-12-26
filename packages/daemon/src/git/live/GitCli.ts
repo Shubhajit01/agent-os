@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Layer, Option, Redacted, Stream } from "effect"
+import { Effect, FileSystem, Layer, Option, Redacted, Schedule, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
@@ -48,7 +48,18 @@ export const authEnv = (auth: GitHttpAuth): Record<string, string | Redacted.Red
 const NOT_A_REPO = /not a git repository|cannot change to/i
 const NO_SUCH_REMOTE = /no such remote/i
 const NOT_A_WORKTREE = /is not a working tree|is not a git repository|no such file/i
+const REF_HELD_BY_ANOTHER_GIT_PROCESS = /cannot lock ref/i
 const NO_SUCH_BRANCH = /branch '.*' not found/i
+
+/**
+ * All work trees of a repo share its refs, so two tasks, an agent and the user can move the same ref
+ * at the same moment. Git then refuses all but one, and the next try works. About 3 seconds in all.
+ */
+const triesWhileRefIsHeld = {
+  while: (error: GitError) => REF_HELD_BY_ANOTHER_GIT_PROCESS.test(error.stderr),
+  schedule: Schedule.jittered(Schedule.exponential("50 millis")),
+  times: 6,
+}
 
 /** The parts of `-z` output, without the empty last one. */
 const nulList = (out: string): ReadonlyArray<string> => out.split("\0").filter((p) => p !== "")
@@ -306,7 +317,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
             const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
             if (r.code !== 0) return yield* fail(args, r)
             return yield* must(repo, ["rev-parse", "--verify", `${tracking}^{commit}`])
-          }),
+          }).pipe(Effect.retry(triesWhileRefIsHeld)),
 
         addWorktree: ({ repo, path, branch, from }) =>
           Effect.asVoid(must(repo, ["worktree", "add", "-q", "-B", branch, path, from])),

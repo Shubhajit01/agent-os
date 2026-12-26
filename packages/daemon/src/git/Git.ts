@@ -122,7 +122,8 @@ export class Git extends Context.Service<
     }) => Effect.Effect<void, GitError | PushRejected>
     /**
      * Fetches one branch into `refs/remotes/<remote>/<branch>` (no tags) and returns its commit.
-     * `remote` is a remote name or URL.
+     * `remote` is a remote name or URL. While another git process holds the ref, it tries again for
+     * about 3 seconds.
      */
     readonly fetch: (input: {
       readonly repo: string

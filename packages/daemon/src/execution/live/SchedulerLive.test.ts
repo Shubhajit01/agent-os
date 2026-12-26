@@ -468,6 +468,40 @@ describe("SchedulerLive", () => {
     })
   })
 
+  test("a device error stops the attempt whose agent has not started; the agent at work runs on", async () => {
+    const result = await run(
+      ({ scheduler, store, finish }) =>
+        Effect.gen(function* () {
+          yield* scheduler.claimAndStartReadyTasks(P)
+          yield* store.applyChange(
+            P,
+            { type: "task.started", payload: { task: T(3), attempt: 1 } },
+            me,
+          )
+          yield* finish(
+            T(1),
+            Exit.fail(new GitError({ command: "git fetch", exitCode: 128, stderr: "no forge" })),
+          )
+          yield* waitUntil(
+            "the attempt with no agent is released",
+            Effect.map(
+              scheduler.status(P),
+              ({ inFlight }) => !inFlight.some((attempt) => attempt.task === T(2)),
+            ),
+          )
+          return {
+            stopped: yield* statusOf(store, 2),
+            working: yield* statusOf(store, 3),
+            status: yield* scheduler.status(P),
+          }
+        }),
+      { parallel: 3 },
+    )
+    expect(result.stopped).toMatchObject({ status: "planned", note: "stopped" })
+    expect(result.working).toMatchObject({ status: "running" })
+    expect(result.status).toMatchObject({ paused: true, inFlight: [{ task: T(3) }] })
+  })
+
   test("on its own: after an agent error the retry waits for the interval", async () => {
     const result = await run(
       ({ scheduler, finish, started }) =>

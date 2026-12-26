@@ -104,8 +104,13 @@ stateDiagram-v2
   Rounds run one at a time over all projects. A wake during a round goes to `WokenDuringRound`,
   so one more round runs right after it and no wake is lost.
 - In `WaitingForWork` the next round starts after `review.pollSeconds` (default 30) with no wake.
-- `Pause` (the user) stops the attempts of the project. `DeviceProblem` (from an attempt) pauses
-  with no stop: the other attempts run on. In `Paused` no round runs until `Resume`.
+- `Pause` (the user) stops the attempts of the project. `DeviceProblem` (from an attempt) and a
+  lost forge access let an agent that already works run on to its end. In `Paused` no round runs and
+  no agent starts until `Resume`: a `claimed` task whose agent has not started goes back to
+  `planned` (`stopAttemptsWhoseAgentHasNotStarted`).
+- Two tasks that start at the same moment fetch the same base branch into the same clone. Git lets
+  only one of them move the ref ("cannot lock ref"), so `Git.fetch` tries again for about 3 seconds. This
+  error pauses the project only if the ref stays held.
 
 An attempt runs `TaskRunner.runAttempt`, applies the change for how it ended, and wakes the project
 or not. After an error the retry waits for the next round.
