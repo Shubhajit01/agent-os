@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { folderPathCrumbs, foldersWithRepositoriesFirst } from "./folder-picker-order.ts"
+import { folderPathCrumbs } from "./folder-path-crumbs.ts"
 
 describe("folderPathCrumbs", () => {
   test("a short path names each folder from the top", () => {
@@ -22,19 +22,4 @@ describe("folderPathCrumbs", () => {
   test("the top of the file system is one crumb", () => {
     expect(folderPathCrumbs("/")).toEqual([{ name: "/", path: "/" }])
   })
-})
-
-test("foldersWithRepositoriesFirst puts the repositories on top, each group in its order", () => {
-  const folders = [
-    { name: "notes", isGitRepo: false },
-    { name: "shop", isGitRepo: true },
-    { name: "web", isGitRepo: false },
-    { name: "api", isGitRepo: true },
-  ]
-  expect(foldersWithRepositoriesFirst(folders).map((folder) => folder.name)).toEqual([
-    "shop",
-    "api",
-    "notes",
-    "web",
-  ])
 })

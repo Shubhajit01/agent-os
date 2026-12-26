@@ -48,6 +48,24 @@ export const SECRET_FILE_PATTERNS = [
   "credentials.json",
 ] as const
 
+/** The most files that a first commit takes: more means the home folder, or dependencies. */
+export const FIRST_COMMIT_FILE_LIMIT = 20_000
+
+/**
+ * The folder holds other git repositories. A commit would keep each one as a broken link, without
+ * its files, so the folder does not become a repository. Nothing was written.
+ */
+export class FolderHoldsRepositories extends Schema.TaggedError<FolderHoldsRepositories>()(
+  "FolderHoldsRepositories",
+  { folder: Schema.String, repositories: Schema.Array(Schema.String), reason: Schema.String },
+) {}
+
+/** The folder has more than `FIRST_COMMIT_FILE_LIMIT` files to commit. Nothing was written. */
+export class FolderTooBigForFirstCommit extends Schema.TaggedError<FolderTooBigForFirstCommit>()(
+  "FolderTooBigForFirstCommit",
+  { folder: Schema.String, fileLimit: Schema.Int, reason: Schema.String },
+) {}
+
 /** Port for local git work. Adapter: the git CLI (through Effect `ChildProcessSpawner`). */
 export class Git extends Context.Service<
   Git,
@@ -61,9 +79,14 @@ export class Git extends Context.Service<
     /**
      * The GUI's "Add a project" with a plain folder: `git init` on branch `main`, then a first
      * commit of the folder's files. `.gitignore` is followed, and files that look like secrets
-     * (`SECRET_FILE_PATTERNS`) stay out. With no git name and email set, the commit is by Agent OS.
+     * (`SECRET_FILE_PATTERNS`) stay out. With no git name and email set, the commit is by Agent OS;
+     * it is never signed. Before it writes, it lists the files to commit, outside the folder: a
+     * folder that holds repositories, or more than `FIRST_COMMIT_FILE_LIMIT` files, stays as it is.
+     * Safe to run again on a repo with no commit: a stop between the init and the commit goes on.
      */
-    readonly makeRepositoryWithFirstCommit: (folder: string) => Effect.Effect<void, GitError>
+    readonly makeRepositoryWithFirstCommit: (
+      folder: string,
+    ) => Effect.Effect<void, GitError | FolderHoldsRepositories | FolderTooBigForFirstCommit>
     /** `None` when the repo has no commit yet. */
     readonly headCommit: (repo: string) => Effect.Effect<Option.Option<string>, GitError>
     /** The branch that HEAD points to. `None` when HEAD is detached. */

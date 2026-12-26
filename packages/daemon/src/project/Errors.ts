@@ -10,6 +10,15 @@ export class NotAGitRepo extends Schema.TaggedError<NotAGitRepo>()("NotAGitRepo"
   path: Schema.String,
 }) {}
 
+/**
+ * "Add a project" chose a plain folder that is inside another repository: making a second
+ * repository in it would hide its files from the outer one. Nothing was written.
+ */
+export class FolderInsideRepository extends Schema.TaggedError<FolderInsideRepository>()(
+  "FolderInsideRepository",
+  { folder: Schema.String, repository: Schema.String, reason: Schema.String },
+) {}
+
 /** The repo has no commit. Agents need a base commit, and an empty push has nothing to send. */
 export class NoCommits extends Schema.TaggedError<NoCommits>()("NoCommits", {
   path: Schema.String,

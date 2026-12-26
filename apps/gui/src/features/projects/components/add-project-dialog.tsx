@@ -16,7 +16,8 @@ import {
   type ProjectAdding,
   type ProjectAddingState,
 } from "../stores/project-adding.ts"
-import { folderPathCrumbs, foldersWithRepositoriesFirst } from "../utils/folder-picker-order.ts"
+import { foldersWithRepositoriesFirst } from "../utils/folder-order.ts"
+import { folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
 
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
   const isChosen = () => props.adding.chosenFolder()?.path === props.folder.path
@@ -48,8 +49,9 @@ function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAddi
   )
 }
 
-/** Where the picker is: the folder above, then each folder of the path, the last one bold. */
+/** Where the picker is: the folder above, then the folders of the path, the last one bold. */
 function FolderLocation(props: { listing: FolderListing; adding: ProjectAdding }) {
+  const crumbs = () => folderPathCrumbs(props.listing.path)
   return (
     <div class="flex h-12 items-center gap-1 border-b border-zinc-100 px-2">
       <IconButton
@@ -63,11 +65,13 @@ function FolderLocation(props: { listing: FolderListing; adding: ProjectAdding }
         <SolarIcon name="folder-up" size={16} />
       </IconButton>
       <nav aria-label="Folder path" class="flex min-w-0 items-center text-sm">
-        <For each={folderPathCrumbs(props.listing.path)}>
+        <For each={crumbs()}>
           {(crumb, index) => (
             <>
-              <Show when={index() > 1}>
-                <span class="shrink-0 text-zinc-300">/</span>
+              <Show when={index() > 0 && crumbs()[index() - 1]?.path !== "/"}>
+                <span class="shrink-0 text-zinc-300">
+                  <SolarIcon name="chevron-right" size={12} />
+                </span>
               </Show>
               <Show
                 when={crumb.path !== props.listing.path}
@@ -99,7 +103,7 @@ function PlainFolderNote(props: { adding: ProjectAdding }) {
             <SolarIcon name="info" size={16} />
           </span>
           <span>
-            {folder().name} is not a Git repository yet. When you add it, Agent OS makes it one and
+            {folder().name} is not a repository yet. When you add it, Agent OS makes it one and
             commits its files, except secret files such as .env and keys.
           </span>
         </p>

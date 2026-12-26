@@ -61,7 +61,7 @@ export const ProjectRpcs = RpcGroup.make(
        * The GUI's "Add a project" with a plain folder: Agent OS makes it a git repository first,
        * with a first commit of its files but not of files that look like secrets.
        */
-      makeRepositoryIfMissing: Schema.optionalKey(Schema.Boolean),
+      makeRepositoryAndFirstCommitIfMissing: Schema.optionalKey(Schema.Boolean),
     },
     success: ProjectSummary,
     error: Schema.Union([ForgeRepoNameTaken, ApiError]),

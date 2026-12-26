@@ -1,11 +1,22 @@
-import { Effect, Layer, Option, Redacted, Stream } from "effect"
+import { Effect, FileSystem, Layer, Option, Redacted, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Git, GitError, type GitHttpAuth, PushRejected, SECRET_FILE_PATTERNS } from "../Git.ts"
+import {
+  FIRST_COMMIT_FILE_LIMIT,
+  FolderHoldsRepositories,
+  FolderTooBigForFirstCommit,
+  Git,
+  GitError,
+  type GitHttpAuth,
+  PushRejected,
+  SECRET_FILE_PATTERNS,
+} from "../Git.ts"
 
 export interface GitCliOptions {
   /** The git command. Default `git` on the PATH. Tests use a stand-in. */
   readonly git?: string
+  /** The most files a first commit takes. Default `FIRST_COMMIT_FILE_LIMIT`; tests use a small one. */
+  readonly firstCommitFileLimit?: number
 }
 
 interface Run {
@@ -67,6 +78,8 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
     Git,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+      const fs = yield* FileSystem.FileSystem
+      const firstCommitFileLimit = options.firstCommitFileLimit ?? FIRST_COMMIT_FILE_LIMIT
       const git = options.git ?? "git"
 
       const run = (
@@ -128,6 +141,12 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
 
       const FIRST_COMMIT_MESSAGE = "First commit, made by Agent OS"
       const AGENT_OS_AS_AUTHOR = ["-c", "user.name=Agent OS", "-c", "user.email=agent-os@localhost"]
+      const NEVER_SIGNED = ["-c", "commit.gpgsign=false"]
+      const EVERY_FILE_BUT_SECRETS = [
+        "--",
+        ".",
+        ...SECRET_FILE_PATTERNS.map((pattern) => `:(exclude,glob)**/${pattern}`),
+      ]
 
       const hasGitIdentity = (folder: string) =>
         Effect.map(
@@ -135,22 +154,80 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           ([name, email]) => name.code === 0 && email.code === 0,
         )
 
-      const addEveryFileButSecrets = (folder: string) =>
-        must(folder, [
-          "add",
-          "--all",
-          "--",
-          ".",
-          ...SECRET_FILE_PATTERNS.map((pattern) => `:(exclude,glob)**/${pattern}`),
-        ])
+      /**
+       * Up to `firstCommitFileLimit + 1` paths that the first commit would take, from a git
+       * folder in the temp folder, so nothing is written in `folder`. A path that ends in `/` is a
+       * repository inside the folder.
+       */
+      const listFilesForTheFirstCommit = (folder: string) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            // biome-ignore lint/plugin/fs-write-via-guard: a scoped temp folder for a git index that never touches the user's folder
+            const probe = yield* fs.makeTempDirectoryScoped({ prefix: "agent-os-first-commit-" })
+            yield* must(probe, ["init", "--bare", "--quiet"])
+            const lister = yield* spawner.spawn(
+              ChildProcess.make(
+                git,
+                [
+                  "-C",
+                  folder,
+                  "-c",
+                  "core.quotePath=false",
+                  `--git-dir=${probe}`,
+                  `--work-tree=${folder}`,
+                  "ls-files",
+                  "--others",
+                  "--exclude-standard",
+                  ...EVERY_FILE_BUT_SECRETS,
+                ],
+                { stdin: "ignore", env: BASE_ENV, extendEnv: true },
+              ),
+            )
+            return yield* lister.stdout.pipe(
+              Stream.decodeText,
+              Stream.splitLines,
+              Stream.take(firstCommitFileLimit + 1),
+              Stream.runCollect,
+            )
+          }),
+        ).pipe(
+          Effect.mapError(
+            (e) =>
+              new GitError({ command: "git ls-files --others", exitCode: -1, stderr: e.message }),
+          ),
+        )
+
+      const checkFolderCanBecomeRepository = (folder: string) =>
+        Effect.gen(function* () {
+          const paths = Array.from(yield* listFilesForTheFirstCommit(folder))
+          const repositories = paths
+            .filter((listed) => listed.endsWith("/"))
+            .map((listed) => listed.slice(0, -1))
+          if (repositories.length > 0) {
+            return yield* new FolderHoldsRepositories({
+              folder,
+              repositories,
+              reason: `It holds other repositories (${repositories.slice(0, 3).join(", ")}). Add each of them as its own project.`,
+            })
+          }
+          if (paths.length > firstCommitFileLimit) {
+            return yield* new FolderTooBigForFirstCommit({
+              folder,
+              fileLimit: firstCommitFileLimit,
+              reason: `It has more than ${firstCommitFileLimit.toLocaleString("en")} files. Choose a smaller folder, or add a .gitignore for the files to leave out.`,
+            })
+          }
+        })
 
       const makeRepositoryWithFirstCommit = (folder: string) =>
         Effect.gen(function* () {
+          yield* checkFolderCanBecomeRepository(folder)
           yield* must(folder, ["init", "--initial-branch=main"])
-          yield* addEveryFileButSecrets(folder)
+          yield* must(folder, ["add", "--all", ...EVERY_FILE_BUT_SECRETS])
           const author = (yield* hasGitIdentity(folder)) ? [] : AGENT_OS_AS_AUTHOR
           yield* must(folder, [
             ...author,
+            ...NEVER_SIGNED,
             "commit",
             "--allow-empty",
             "--no-verify",

@@ -39,7 +39,8 @@ export interface ProjectAdding {
   readonly addingState: Accessor<ProjectAddingState>
   /**
    * `project.init` with the name and the look, in one call. A plain folder becomes a git
-   * repository first (`makeRepositoryIfMissing`). A name taken on the forge puts the
+   * repository first, and a repository with no commit gets one
+   * (`makeRepositoryAndFirstCommitIfMissing`). A name taken on the forge puts the
    * daemon's free name in the name field, for the user to check and add again.
    */
   readonly addProject: () => void
@@ -64,7 +65,7 @@ export function createProjectAdding(onAdded: () => void): ProjectAdding {
       path: folder.path,
       name: name().trim(),
       appearance: appearance(),
-      makeRepositoryIfMissing: !folder.isGitRepo,
+      makeRepositoryAndFirstCommitIfMissing: true,
     })
 
   const addProject = () => {

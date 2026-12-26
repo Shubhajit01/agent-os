@@ -23,11 +23,3 @@ export const folderPathCrumbs = (path: string): ReadonlyArray<FolderPathCrumb> =
   const hiddenParent = crumbs[crumbs.length - SHOWN_CRUMB_COUNT - 1]
   return hiddenParent === undefined ? shown : [{ name: "…", path: hiddenParent.path }, ...shown]
 }
-
-/** The folders with git repositories first, each group in the order it came. */
-export const foldersWithRepositoriesFirst = <Folder extends { readonly isGitRepo: boolean }>(
-  folders: ReadonlyArray<Folder>,
-): ReadonlyArray<Folder> => [
-  ...folders.filter((folder) => folder.isGitRepo),
-  ...folders.filter((folder) => !folder.isGitRepo),
-]

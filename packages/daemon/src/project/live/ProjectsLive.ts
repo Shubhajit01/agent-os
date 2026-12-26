@@ -5,6 +5,7 @@ import { Git } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import {
   DetachedHead,
+  FolderInsideRepository,
   ForgeRepoNameTaken,
   GitRemoteTaken,
   NoCommits,
@@ -159,20 +160,40 @@ export const ProjectsLive = Layer.effect(
           : Effect.succeed(listed(hit))
       })
 
-    /** The repo that holds `folder`; a plain folder becomes one when `makeRepository`. */
+    /**
+     * The repo that holds `folder`. With `makeRepository`, `folder` itself becomes a repo with a
+     * first commit when it is in none or has no commit yet, and a folder inside another repo is
+     * refused.
+     */
     const findOrMakeRepository = (folder: string, makeRepository: boolean) =>
       Effect.gen(function* () {
         const root = yield* git.repoRoot(folder)
-        if (Option.isSome(root)) return root.value
-        if (!makeRepository) return yield* new NotAGitRepo({ path: folder })
-        yield* git.makeRepositoryWithFirstCommit(folder)
+        if (Option.isNone(root)) {
+          if (!makeRepository) return yield* new NotAGitRepo({ path: folder })
+          yield* git.makeRepositoryWithFirstCommit(folder)
+          return folder
+        }
+        if (!makeRepository) return root.value
+        if (root.value !== folder) {
+          return yield* new FolderInsideRepository({
+            folder,
+            repository: root.value,
+            reason: `It is inside the repository ${root.value}. Add that repository, or choose a folder outside it.`,
+          })
+        }
+        if (Option.isNone(yield* git.headCommit(folder))) {
+          yield* git.makeRepositoryWithFirstCommit(folder)
+        }
         return folder
       })
 
     return Projects.of({
-      init: ({ path: from, name, forgeRepo, appearance, makeRepositoryIfMissing }) =>
+      init: ({ path: from, name, forgeRepo, appearance, makeRepositoryAndFirstCommitIfMissing }) =>
         Effect.gen(function* () {
-          const repo = yield* findOrMakeRepository(from, makeRepositoryIfMissing === true)
+          const repo = yield* findOrMakeRepository(
+            from,
+            makeRepositoryAndFirstCommitIfMissing === true,
+          )
 
           const existing = yield* recordOf(repo)
           if (Option.isSome(existing)) {

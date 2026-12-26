@@ -204,11 +204,11 @@ with no project yet, the sidebar shows "No project yet" (`EmptyState` size `comp
 starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
 the folders, git repositories first with their own icon and "Repository". A press chooses a folder
 (a check shows it); the arrow at the end of a plain folder, or a double press, opens it. A plain
-folder can be chosen too: the dialog then says that Agent OS makes it a Git repository when it is
+folder can be chosen too: the dialog then says that Agent OS makes it a repository when it is
 added, and commits its files except secret files. "Use this folder" goes to step 2 ("Name, icon and
 color"): the name (the folder's name at first; also the forge repo name), the color and the icon
 (`ProjectLookPicker`, shared with Settings). "Add project" calls `project.init` with the path, the
-name, the look (saved in the same first record) and, for a plain folder, `makeRepositoryIfMissing`,
+name, the look (saved in the same first record) and `makeRepositoryAndFirstCommitIfMissing`,
 and closes the dialog.
 `ForgeRepoNameTaken` puts the daemon's free name in the field and says so; any other error shows
 the daemon's message (no forge connected, not a git repo, no commit).

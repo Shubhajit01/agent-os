@@ -47,6 +47,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
       Effect.sync(() => {
         w.log.push(`makeRepository ${folder}`)
         w.root = folder
+        w.head = true
         w.dirs.add(folder)
       }),
     isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
@@ -213,12 +214,38 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
 
   test("a plain folder from the GUI: init makes it a repository first, then adds it", async () => {
     const wd = world()
-    const exit = await init(wd, { path: "/work/notes", makeRepositoryIfMissing: true })
+    const exit = await init(wd, {
+      path: "/work/notes",
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
     expect(Exit.isSuccess(exit)).toBe(true)
     expect(wd.w.log[0]).toBe("makeRepository /work/notes")
     expect(wd.w.log).toContain("save pushed")
     if (Exit.isSuccess(exit))
       expect(exit.value).toMatchObject({ name: "notes", path: "/work/notes" })
+  })
+
+  test("a plain folder inside another repository is refused, and nothing is written", async () => {
+    const wd = world()
+    const exit = await init(wd, {
+      path: "/work/my app/src",
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
+    expect(errorOf(exit)).toMatchObject({
+      _tag: "FolderInsideRepository",
+      repository: "/work/my app",
+    })
+    expect(wd.w.log).toEqual([])
+  })
+
+  test("a repository with no commit from the GUI gets its first commit, then is added", async () => {
+    const wd = world({ head: false })
+    const exit = await init(wd, {
+      path: "/work/my app",
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(wd.w.log[0]).toBe("makeRepository /work/my app")
   })
 
   test("a taken name: ForgeRepoNameTaken with the first free name, nothing written", async () => {
