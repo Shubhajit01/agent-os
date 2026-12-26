@@ -603,6 +603,26 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("on Setup only the right side scrolls; the glow panel stays in place", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 600 } })
+    await fakeComputerSetup(page, NEW_COMPUTER)
+    await page.goto(await newSignInLink())
+    await page.goto(new URL("/setup", page.url()).href)
+    await page.getByRole("button", { name: "Install", exact: true }).waitFor()
+    const glowPanel = page.getByRole("complementary")
+    expect((await glowPanel.boundingBox())?.y).toBe(0)
+
+    await page.getByText("Coding agents", { exact: true }).hover()
+    await page.mouse.wheel(0, 5_000)
+    await page.waitForFunction(() => {
+      const pageArea = document.querySelector("main")?.parentElement?.parentElement
+      if (!pageArea || pageArea.scrollTop < 100) return false
+      return pageArea.scrollTop + pageArea.clientHeight >= pageArea.scrollHeight - 1
+    })
+    expect((await glowPanel.boundingBox())?.y).toBe(0)
+    await page.close()
+  }, 30_000)
+
   test("while this computer is not ready, + goes to Setup, and the sidebar says what is wrong", async () => {
     const page = await browser.newPage()
     const stopped = { _tag: "Stopped", canStart: true } as const
