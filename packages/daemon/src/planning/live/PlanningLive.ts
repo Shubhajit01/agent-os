@@ -12,16 +12,17 @@ import {
   type UnfinishedTask,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
-import { Effect, Layer, Option, Result } from "effect"
-import { Agents } from "../../agent/index.ts"
+import { Duration, Effect, Layer, Option, Result, Stream } from "effect"
+import { AgentProtocolError, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
-import { ProjectStateStore } from "../../state/index.ts"
+import { DaemonEvents, ProjectStateStore } from "../../state/index.ts"
 import { ChangeManager } from "../ChangeManager.ts"
 import { Planner, type ReplacementContext, type UnfinishedWork } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
+import { planningProgressInMemory } from "./planningProgressInMemory.ts"
 
 /**
  * `Planning` on the Core state (docs/planning.md): the default agent plans a locked
@@ -29,10 +30,16 @@ import { Planning } from "../Planning.ts"
  * this daemon for the local user. A replacement (slice 8) gets `ChangeManager.replacementContext`,
  * and the tasks that waited for its discarded work wait for the new providers. At Careful the plan
  * waits for the user's approval. Needs `Projects`, `Agents`, `Planner`, `ChangeManager`,
- * `Permissions`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
+ * `Permissions`, `IdGenerator`, `ProjectStateStore`, `DaemonEvents` and `DeviceIdentity`.
  */
 const FINAL: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
 const UNSUCCESSFUL: ReadonlySet<string> = new Set(UnsuccessfulTaskStatus.literals)
+
+/**
+ * An agent that hangs must not hold the project's one plan forever. A plan of a big repository takes
+ * some minutes.
+ */
+export const LONGEST_PLANNING_TURN = Duration.minutes(30)
 
 export const PlanningLive = Layer.effect(
   Planning,
@@ -44,6 +51,8 @@ export const PlanningLive = Layer.effect(
     const ids = yield* IdGenerator
     const permissions = yield* Permissions
     const state = yield* ProjectStateStore
+    const daemonEvents = yield* DaemonEvents
+    const progress = planningProgressInMemory(daemonEvents)
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
 
@@ -76,6 +85,26 @@ export const PlanningLive = Layer.effect(
         }
         return requirement
       })
+
+    /** Never succeeds: fails with `RequirementNotLocked` when the user cancels or replaces it. */
+    const failWhenNoLongerLocked = (project: ProjectId, id: RequirementId) =>
+      daemonEvents.subscribe.pipe(
+        Stream.filter(
+          (event) => event._tag === "ProjectChangeApplied" && event.project === project,
+        ),
+        Stream.runForEach(() => locked(project, id)),
+        Effect.andThen(Effect.never),
+      )
+
+    const stopTurnAtTimeLimit = Effect.timeoutOrElse({
+      duration: LONGEST_PLANNING_TURN,
+      orElse: () =>
+        Effect.fail(
+          new AgentProtocolError({
+            reason: `the agent did not finish the plan in ${Duration.toMinutes(LONGEST_PLANNING_TURN)} minutes`,
+          }),
+        ),
+    })
 
     /** Unfinished tasks of the other requirements of the project, as graph nodes. */
     const openTasks = (project: ProjectId, id: RequirementId) =>
@@ -130,6 +159,93 @@ export const PlanningLive = Layer.effect(
         ? {}
         : { contractsToProvideAgain: replacement.contractsToProvideAgain }
 
+    /** One agent turn, then the tasks and their edges in one transaction. */
+    const makePlan = (project: ProjectId, repo: string, requirement: Requirement) =>
+      Effect.gen(function* () {
+        const id = requirement.id
+        const openWork: UnfinishedWork = {
+          tasks: yield* openTasks(project, id),
+          requirements: (yield* state.requirements(project)).filter(
+            (r) => r.status === "locked" && r.id !== id,
+          ),
+        }
+        const agent = yield* agents.default
+        yield* Effect.logInfo(`Agent ${agent.name} plans requirement ${id}`)
+        const askAgent = planner.askAgentForTasks({
+          launch: agent.launch,
+          repo,
+          requirement,
+          openWork,
+          ...withReplacement(yield* replacementContextOf(project, requirement)),
+        })
+        const draft = yield* Effect.raceFirst(
+          failWhenNoLongerLocked(project, id),
+          stopTurnAtTimeLimit(askAgent),
+        )
+        const nodes = draft.tasks.map(({ key, ...spec }) => ({ key, spec }))
+        const taskIds = new Map<string, TaskId>()
+        for (const node of nodes) {
+          taskIds.set(node.key, (yield* ids.make("task")) as TaskId)
+        }
+        /** A key of the plan to its new task ID; an open task's key is its ID already. */
+        const idOf = (key: string) => taskIds.get(key) ?? (key as TaskId)
+        const storePlannedTasks = Effect.forEach(
+          nodes,
+          (node) =>
+            state.applyChange(
+              project,
+              {
+                type: "task.planned",
+                payload: {
+                  task: idOf(node.key),
+                  requirement: id,
+                  version: requirement.version,
+                  spec: node.spec,
+                },
+              },
+              actor,
+            ),
+          { discard: true },
+        )
+        const addEdges = (edges: ReadonlyArray<GraphEdge>) =>
+          Effect.forEach(
+            edges,
+            (edge) =>
+              state.applyChange(
+                project,
+                {
+                  type: "task.edge.added",
+                  payload: { from: idOf(edge.from), to: idOf(edge.to) },
+                },
+                actor,
+              ),
+            { discard: true },
+          )
+        yield* state.transaction(
+          Effect.gen(function* () {
+            // Again inside the transaction, with the open work as it is now (V1).
+            yield* locked(project, id)
+            const graph = deriveDependenciesAndConflicts({
+              plan: nodes,
+              open: yield* openTasks(project, id),
+              ...contractsToProvideAgainOf(yield* replacementContextOf(project, requirement)),
+            })
+            if (Result.isFailure(graph)) return yield* graph.failure
+            yield* storePlannedTasks
+            for (const edge of graph.success.edgesFromWaitingTasks) {
+              yield* stopWaitingForUnsuccessfulProviders(project, edge)
+            }
+            yield* addEdges([...graph.success.edges, ...graph.success.edgesFromWaitingTasks])
+            yield* askForApprovalAtCareful(project, id)
+          }),
+        )
+        const planned = new Set(taskIds.values())
+        const byId = new Map(
+          (yield* state.tasks(project)).filter((t) => planned.has(t.id)).map((t) => [t.id, t]),
+        )
+        return nodes.flatMap((n) => byId.get(idOf(n.key)) ?? [])
+      })
+
     return Planning.of({
       planRequirement: (project, id) =>
         onePlanAtATimeForProject(
@@ -137,85 +253,15 @@ export const PlanningLive = Layer.effect(
           Effect.gen(function* () {
             const { path } = yield* projects.get(project)
             const requirement = yield* locked(project, id)
-            const openWork: UnfinishedWork = {
-              tasks: yield* openTasks(project, id),
-              requirements: (yield* state.requirements(project)).filter(
-                (r) => r.status === "locked" && r.id !== id,
-              ),
-            }
-            const agent = yield* agents.default
-            yield* Effect.logInfo(`Agent ${agent.name} plans requirement ${id}`)
-            const draft = yield* planner.askAgentForTasks({
-              launch: agent.launch,
-              repo: path,
-              requirement,
-              openWork,
-              ...withReplacement(yield* replacementContextOf(project, requirement)),
-            })
-            const nodes = draft.tasks.map(({ key, ...spec }) => ({ key, spec }))
-            const taskIds = new Map<string, TaskId>()
-            for (const node of nodes) {
-              taskIds.set(node.key, (yield* ids.make("task")) as TaskId)
-            }
-            /** A key of the plan to its new task ID; an open task's key is its ID already. */
-            const idOf = (key: string) => taskIds.get(key) ?? (key as TaskId)
-            const storePlannedTasks = Effect.forEach(
-              nodes,
-              (node) =>
-                state.applyChange(
-                  project,
-                  {
-                    type: "task.planned",
-                    payload: {
-                      task: idOf(node.key),
-                      requirement: id,
-                      version: requirement.version,
-                      spec: node.spec,
-                    },
-                  },
-                  actor,
-                ),
-              { discard: true },
+            return yield* progress.reportWhileMakingPlan(
+              project,
+              id,
+              makePlan(project, path, requirement),
             )
-            const addEdges = (edges: ReadonlyArray<GraphEdge>) =>
-              Effect.forEach(
-                edges,
-                (edge) =>
-                  state.applyChange(
-                    project,
-                    {
-                      type: "task.edge.added",
-                      payload: { from: idOf(edge.from), to: idOf(edge.to) },
-                    },
-                    actor,
-                  ),
-                { discard: true },
-              )
-            yield* state.transaction(
-              Effect.gen(function* () {
-                // Again inside the transaction, with the open work as it is now (V1).
-                yield* locked(project, id)
-                const graph = deriveDependenciesAndConflicts({
-                  plan: nodes,
-                  open: yield* openTasks(project, id),
-                  ...contractsToProvideAgainOf(yield* replacementContextOf(project, requirement)),
-                })
-                if (Result.isFailure(graph)) return yield* graph.failure
-                yield* storePlannedTasks
-                for (const edge of graph.success.edgesFromWaitingTasks) {
-                  yield* stopWaitingForUnsuccessfulProviders(project, edge)
-                }
-                yield* addEdges([...graph.success.edges, ...graph.success.edgesFromWaitingTasks])
-                yield* askForApprovalAtCareful(project, id)
-              }),
-            )
-            const planned = new Set(taskIds.values())
-            const byId = new Map(
-              (yield* state.tasks(project)).filter((t) => planned.has(t.id)).map((t) => [t.id, t]),
-            )
-            return nodes.flatMap((n) => byId.get(idOf(n.key)) ?? [])
           }),
         ),
+
+      planningProgress: progress.progressOfProject,
 
       approvePlan: (project, id) =>
         Effect.gen(function* () {

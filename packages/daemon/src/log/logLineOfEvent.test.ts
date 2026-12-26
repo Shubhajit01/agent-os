@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import type { SchedulerStatus, TaskId } from "@agent-os/domain"
-import { logLineOfChange, logLineOfSchedulerStatus } from "./logLineOfEvent.ts"
+import type { RequirementId, SchedulerStatus, TaskId } from "@agent-os/domain"
+import {
+  logLineOfChange,
+  logLineOfPlanningProgress,
+  logLineOfSchedulerStatus,
+} from "./logLineOfEvent.ts"
 
 const TASK = "tsk_01ARZ3NDEKTSV4RRFFQ69G5FAV" as TaskId
 const names = { requirement: () => 'Requirement "CSV"', task: () => 'Task "Add login"' }
@@ -23,6 +27,25 @@ describe("logLineOfChange", () => {
     expect(
       logLineOfChange({ type: "task.edge.added", payload: { from: TASK, to: TASK } }, names),
     ).toBeUndefined()
+  })
+})
+
+describe("logLineOfPlanningProgress", () => {
+  test("only a plan that failed has a line, with its reason", () => {
+    const requirement = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
+    const failed = {
+      _tag: "PlanningFailed",
+      requirement,
+      errorCode: "InvalidPlan",
+      message: "a loop",
+    } as const
+    expect(logLineOfPlanningProgress(failed, 'Requirement "CSV"')).toEqual({
+      level: "Error",
+      message: 'Planning of Requirement "CSV" failed',
+      details: "InvalidPlan: a loop",
+    })
+    const planned = { _tag: "TasksPlanned", requirement, taskCount: 2 } as const
+    expect(logLineOfPlanningProgress(planned, 'Requirement "CSV"')).toBeUndefined()
   })
 })
 

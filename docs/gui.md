@@ -80,6 +80,8 @@ applies the kept events. No change falls between the two.
 - `PermissionSettingsChanged`: a rule was saved or revoked, or the autonomy level changed.
 - `ProjectListChanged`: a project was added (`project.init`), forgotten, or got a new icon or
   color. The sidebar's project list loads again on every event.
+- `PlanningProgressChanged`: the agent started to plan a requirement, or its plan ended
+  ([planning.md](planning.md#how-a-plan-goes)).
 
 `DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
 the daemon never waits for a tab. `project.history` gives the Activity screen one page of a
