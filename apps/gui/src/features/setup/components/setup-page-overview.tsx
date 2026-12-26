@@ -18,6 +18,8 @@ import {
   type SetupChangeState,
 } from "../stores/setup-change.ts"
 import { type SetupStepState, setupStepStates } from "../utils/setup-steps.ts"
+import { computerSystemOfUserAgent, dockerStartHelp } from "../utils/tool-install-help.ts"
+import { ToolInstallHelpBox } from "./tool-install-help-box.tsx"
 
 function StepMark(props: { number: number; state: SetupStepState }) {
   return (
@@ -103,9 +105,16 @@ const forgeButtonLabel = (kind: ForgeKind, saving: boolean) => {
   return saving ? "Connecting" : "Connect"
 }
 
-function ForgeStepForm(props: { change: SetupChange }) {
+const THIS_COMPUTER_SYSTEM = computerSystemOfUserAgent(navigator.userAgent)
+
+const toolIsMissing = (tools: ReadonlyArray<ToolCheck>, name: string) =>
+  tools.some((tool) => tool.name === name && tool.path === undefined)
+
+function ForgeStepForm(props: { change: SetupChange; tools: ReadonlyArray<ToolCheck> }) {
   const choice = createForgeChoice()
   const saving = () => props.change.changeState()._tag === "Saving"
+  const managedForgeNeedsDocker = () =>
+    choice.kind() === "Managed" && toolIsMissing(props.tools, "docker")
   return (
     <div class="flex flex-col gap-4">
       <RadioGroup
@@ -142,10 +151,25 @@ function ForgeStepForm(props: { change: SetupChange }) {
           />
         </div>
       </Show>
+      <Show when={managedForgeNeedsDocker()}>
+        <ToolInstallHelpBox
+          tool="docker"
+          system={THIS_COMPUTER_SYSTEM}
+          why="Managed Gitea runs in Docker. Or choose My own Gitea."
+          onCheckAgain={() => props.change.checkToolsAgain()}
+        />
+      </Show>
+      <Show
+        when={
+          choice.kind() === "Managed" && props.change.changeState()._tag === "WaitingForDockerToRun"
+        }
+      >
+        <AlertText>{dockerStartHelp(THIS_COMPUTER_SYSTEM)}</AlertText>
+      </Show>
       <div class="flex items-center gap-2">
         <Button
           variant="primary"
-          disabled={saving() || choice.target() === undefined}
+          disabled={saving() || managedForgeNeedsDocker() || choice.target() === undefined}
           onClick={() => {
             const target = choice.target()
             if (target !== undefined) props.change.connectForge(target)
@@ -195,7 +219,12 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         title="Tools"
         detail={toolsInWords(props.overview.tools)}
       >
-        <p class="text-sm text-zinc-600">Install the missing tools, then reload this page.</p>
+        <ToolInstallHelpBox
+          tool="git"
+          system={THIS_COMPUTER_SYSTEM}
+          why="Agent OS needs git to make a worktree for each task."
+          onCheckAgain={() => props.change.checkToolsAgain()}
+        />
       </SetupStep>
       <SetupStep
         number={3}
@@ -207,7 +236,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
             : `${props.overview.forge.connection.url} · ${props.overview.forge.connection.user}`
         }
       >
-        <ForgeStepForm change={props.change} />
+        <ForgeStepForm change={props.change} tools={props.overview.tools} />
       </SetupStep>
       <SetupStep
         number={4}
@@ -258,7 +287,7 @@ const reasonOfFailedStep = (state: SetupChangeState) =>
 /** The Setup page: home folder, tools, forge, coding agent and desktop alerts, in order. */
 export function SetupPageOverview() {
   const change = createSetupChange()
-  const overview = createSetupOverview(change.savedChangeCount)
+  const overview = createSetupOverview(change.overviewReloadCount)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading setup" sectionCount={3} />}>
       <Show when={reasonOfFailedStep(change.changeState())}>

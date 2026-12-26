@@ -8,6 +8,7 @@ import {
   createAdapterInstall,
 } from "@/lib/adapter-install.ts"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /** Where the user's last setup step is. */
@@ -15,11 +16,15 @@ export type SetupChangeState =
   | { readonly _tag: "WaitingForTheUser" }
   | { readonly _tag: "Saving" }
   | { readonly _tag: "SaveFailed"; readonly reason: string }
+  /** The managed forge did not start: Docker is installed, but its engine does not answer. */
+  | { readonly _tag: "WaitingForDockerToRun" }
 
 export interface SetupChange {
   readonly changeState: Accessor<SetupChangeState>
-  /** Counts the saved steps: `forge.setup`, `agent.add` and `settings.set` send no `daemon.watch` event. */
-  readonly savedChangeCount: Accessor<number>
+  /** Counts the times the page must load again: saved steps and "Check again" send no `daemon.watch` event. */
+  readonly overviewReloadCount: Accessor<number>
+  /** Loads the page again, so that a tool the user just installed shows as found. */
+  readonly checkToolsAgain: () => void
   readonly connectForge: (target: ForgeTarget) => void
   /** Adds claude or codex; a missing ACP adapter opens the offer in `adapterInstall`. */
   readonly addPresetAgent: (name: AgentName) => void
@@ -27,14 +32,19 @@ export interface SetupChange {
   readonly chooseDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
 }
 
+const stateAfterFailedStep = (error: unknown): SetupChangeState =>
+  daemonErrorCodeIs(error, "DockerUnavailable")
+    ? { _tag: "WaitingForDockerToRun" }
+    : { _tag: "SaveFailed", reason: daemonErrorMessage(error) }
+
 /** The steps the Setup page saves, one at a time. */
 export function createSetupChange(): SetupChange {
   const daemon = useDaemonClient()
   const [changeState, setChangeState] = createSignal<SetupChangeState>({
     _tag: "WaitingForTheUser",
   })
-  const [savedChangeCount, setSavedChangeCount] = createSignal(0)
-  const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
+  const [overviewReloadCount, setOverviewReloadCount] = createSignal(0)
+  const adapterInstall = createAdapterInstall(() => setOverviewReloadCount((count) => count + 1))
   const save = (request: Effect.Effect<unknown, unknown>) => {
     if (changeState()._tag === "Saving") return
     setChangeState({ _tag: "Saving" })
@@ -42,16 +52,19 @@ export function createSetupChange(): SetupChange {
       Effect.matchCause(request, {
         onSuccess: () => {
           setChangeState({ _tag: "WaitingForTheUser" })
-          setSavedChangeCount((count) => count + 1)
+          setOverviewReloadCount((count) => count + 1)
         },
-        onFailure: (cause) =>
-          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(Cause.squash(cause)) }),
+        onFailure: (cause) => setChangeState(stateAfterFailedStep(Cause.squash(cause))),
       }),
     )
   }
   return {
     changeState,
-    savedChangeCount,
+    overviewReloadCount,
+    checkToolsAgain: () => {
+      setChangeState({ _tag: "WaitingForTheUser" })
+      setOverviewReloadCount((count) => count + 1)
+    },
     connectForge: (target) => save(daemon["forge.setup"]({ provider: "gitea", target })),
     addPresetAgent: (name) =>
       save(

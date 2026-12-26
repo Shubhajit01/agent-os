@@ -3,6 +3,7 @@ import { Cause, Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { daemonErrorCodeIs } from "./daemon-error-code.ts"
 
 /** The adapter that Agent OS offers to install for an agent preset. */
 export interface AdapterToInstall {
@@ -32,10 +33,7 @@ export const adapterOfInstallState = (state: AdapterInstallState): AdapterToInst
 
 /** The daemon's answer to `agent.add` for a preset whose ACP adapter is not installed. */
 export const adapterIsNotInstalled = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "code" in error &&
-  error.code === "AdapterNotInstalled"
+  daemonErrorCodeIs(error, "AdapterNotInstalled")
 
 /** The offer to install a missing ACP adapter. `onAgentAdded` runs after the install and the add. */
 export function createAdapterInstall(onAgentAdded: () => void): AdapterInstall {

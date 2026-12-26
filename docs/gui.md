@@ -222,6 +222,17 @@ presets not added (`agent.add`, the same `presetsNotAdded` and install offer as 
 daemon's message. "Do the rest later" goes to Home. Desktop alerts: "Turn on" or "No alerts" (`settings.set alerts.desktop`
 `on` or `off`); see "Desktop alerts" above.
 
+**Missing tools.** Agent OS does not install git or Docker itself: both installs need admin rights,
+and Agent OS never asks for more rights. Setup helps instead (`toolInstallHelp`, for the system in
+the browser's user agent: the tab runs on the same computer):
+
+- Tools, with no git: what git is for, the command or installer for this system, the official
+  page, and "Check again", which loads `daemon.doctor` again with no reload.
+- Forge, "Managed Gitea" with no `docker`: the same help for Docker Desktop (Linux: Docker Engine),
+  "Or choose My own Gitea", and "Start the forge" is off until Docker is found.
+- `forge.setup` fails with `DockerUnavailable` (Docker is installed, but its engine does not
+  answer): "Open Docker Desktop" (Linux: `sudo systemctl start docker`), then start the forge again.
+
 ## Desktop alerts
 
 The daemon shows an OS notification for each event that blocks work (D10): a question from an

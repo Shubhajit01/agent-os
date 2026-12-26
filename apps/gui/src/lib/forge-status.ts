@@ -1,6 +1,7 @@
 import type { ForgeStatus } from "@agent-os/domain"
 import { Effect } from "effect"
 import type { DaemonClient } from "./daemon-client.ts"
+import { daemonErrorCodeIs } from "./daemon-error-code.ts"
 
 /**
  * `forge.status`, or `undefined` when no forge is connected (`ForgeNotConnected`). Any other
@@ -11,7 +12,7 @@ export const forgeStatusOrNone = (
 ): Effect.Effect<ForgeStatus | undefined, unknown> =>
   daemon["forge.status"]().pipe(
     Effect.catchIf(
-      (error) => error._tag === "ApiError" && error.code === "ForgeNotConnected",
+      (error) => daemonErrorCodeIs(error, "ForgeNotConnected"),
       () => Effect.succeed(undefined),
     ),
   )
