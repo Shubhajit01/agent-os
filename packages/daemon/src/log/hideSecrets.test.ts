@@ -10,6 +10,9 @@ describe("hideSecrets", () => {
     `Authorization: token ${SECRET}`,
     `{"token":"${SECRET}"}`,
     `GITEA_TOKEN=${SECRET} docker run`,
+    `AWS_SECRET_ACCESS_KEY=${SECRET}`,
+    `secret_key=${SECRET}`,
+    `{"private_key":"${SECRET}"}`,
     `api_key: '${SECRET}'`,
     `docker exec forge gitea --admin-password ${SECRET} --name me`,
     `{"password":"a\\"${SECRET}"}`,
@@ -29,7 +32,7 @@ describe("hideSecrets", () => {
 
   test("a long text with many places to look at does not hold the daemon", () => {
     const startedAt = performance.now()
-    hideSecrets("a-".repeat(100_000))
+    for (const part of ["a-", "eyJ-aaaaaaaa-", "--token"]) hideSecrets(part.repeat(20_000))
     expect(performance.now() - startedAt).toBeLessThan(500)
   })
 

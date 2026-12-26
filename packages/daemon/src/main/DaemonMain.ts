@@ -253,6 +253,17 @@ export const serveDaemonWithSetupMode = (options: { readonly setup: boolean }) =
 const STOPPED_IN_SETUP_MODE: DaemonRunEnding = { _tag: "StopAsked" }
 
 /**
+ * The log for what happens outside a run of the full daemon. The stdout of a process that ran the
+ * setup is the log in the temp folder, so with a home folder the log is always the one in it.
+ */
+const DaemonLogOutsideARun = Layer.unwrap(
+  homeFolderIsReady.pipe(
+    Effect.orElseSucceed(() => false),
+    Effect.map((isReady) => (isReady ? DaemonLogLive : DaemonLoggerToStdout)),
+  ),
+)
+
+/**
  * The end of `daemon.restartInNewProcess`: starts a new daemon process from the program at this
  * process's path, so an update installed since the start loads. It gets the GUI port and the
  * handover code. Called after the run let go of its lock, socket and GUI port.
@@ -267,6 +278,7 @@ const startTheNewDaemonProcess = (handover: GuiHandover) =>
     Effect.provide(
       makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) }).pipe(
         Layer.provide(Layer.mergeAll(DeviceGuardLive, SetupDaemonFolderLive)),
+        Layer.merge(DaemonLogOutsideARun),
       ),
     ),
   )
@@ -283,6 +295,7 @@ const logWhyTheDaemonStopped = <E>(cause: Cause.Cause<E>) =>
   Cause.hasInterruptsOnly(cause)
     ? Effect.interrupt
     : Effect.logError("agent-os daemon stopped with an error", cause).pipe(
+        Effect.provide(DaemonLogOutsideARun),
         Effect.andThen(new DaemonStoppedWithError()),
       )
 
@@ -296,12 +309,12 @@ export const runDaemon = (options: { readonly setup: boolean }) =>
     const ending = yield* serveDaemonWithSetupMode(options)
     if (ending._tag === "RestartAsked") yield* startTheNewDaemonProcess(ending.handover)
   }).pipe(
+    Effect.catchCause(logWhyTheDaemonStopped),
     Effect.provide(
       Layer.mergeAll(
         HomeLive.pipe(Layer.provideMerge(BunServices.layer)),
         GuiHandoverFromProcessEnvironment,
+        DaemonLoggerToStdout,
       ),
     ),
-    Effect.catchCause(logWhyTheDaemonStopped),
-    Effect.provide(DaemonLoggerToStdout),
   )

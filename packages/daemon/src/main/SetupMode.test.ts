@@ -153,6 +153,36 @@ describe("setup mode", () => {
     expect(await Bun.file(join(home, ".agent-os-home")).exists()).toBe(false)
   })
 
+  test("after a setup, the log of the home folder says why the full daemon stopped", async () => {
+    await Bun.write(join(home, "agent-os.sqlite"), "not a database")
+    const setupDaemon = Bun.spawn(
+      [
+        process.execPath,
+        join(import.meta.dir, "../lifecycle/live/fixtures/run-daemon.ts"),
+        "--setup",
+      ],
+      {
+        env: { ...process.env, AGENT_OS_HOME: home, TMPDIR: tempFolder },
+        stdout: Bun.file(join(parent, "setup-daemon.log")),
+      },
+    )
+    await waitUntilAnswers(setupDaemonSocket())
+    const { url } = await Effect.runPromise(
+      callOverUnixSocket(setupDaemonSocket(), (client) => client["gui.createSignInLink"]()),
+    )
+    const signInLink = new URL(Redacted.value(url))
+    const token = await signIn(signInLink)
+    await Effect.runPromise(
+      callOverWebSocket(signInLink, token, (client) =>
+        client["setup.accept"]({ adoptExisting: true }),
+      ),
+    )
+    expect(await setupDaemon.exited).toBe(1)
+    expect(await Bun.file(join(home, "daemon.log")).text()).toMatch(
+      /ERROR {3}agent-os daemon stopped with an error\n {2}StateError: ./,
+    )
+  }, 20_000)
+
   test("without --setup and no home folder, the daemon stops with HomeNotSetUp", async () => {
     const exit = await Effect.runPromise(Fiber.await(startDaemon(false)))
     expect(JSON.stringify(exit)).toContain("HomeNotSetUp")
