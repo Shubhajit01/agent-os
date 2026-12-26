@@ -14,6 +14,7 @@ import { RequirementRpcs } from "./RequirementRpcs.ts"
 import { SchedulerRpcs } from "./SchedulerRpcs.ts"
 import { SettingsRpcs } from "./SettingsRpcs.ts"
 import { SetupRpcs } from "./SetupRpcs.ts"
+import { SpendingRpcs } from "./SpendingRpcs.ts"
 import { TaskRpcs } from "./TaskRpcs.ts"
 
 /**
@@ -41,6 +42,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   ProjectStateRpcs,
   DeviceRpcs,
   PermissionRpcs,
+  SpendingRpcs,
   SetupRpcs,
   ComputerSetupRpcs,
 ) {}
@@ -61,6 +63,7 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   SetupRpcs,
   GuiSignInRpcs,
   PermissionRpcs,
+  SpendingRpcs,
   ComputerSetupRpcs,
 ) {}
 

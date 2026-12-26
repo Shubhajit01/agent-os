@@ -35,14 +35,15 @@ The device's own records are tables of the same file. The file and its `-wal` an
 mode 0600. `StateDatabaseSqlite` opens and migrates the file once. Each Layer that keeps state uses
 that `SqlClient` and defines its row schema from its domain model (`sql/` helpers).
 
-| Table                  | Holds                            | Layer                        |
-| ---------------------- | -------------------------------- | ---------------------------- |
-| `device` (one row)     | device ID and name               | `DeviceIdentitySqlite`       |
-| `projects`             | project records                  | `ProjectRegistrySqlite`      |
-| `forge` (one row)      | forge connection (no token)      | `ForgeConnectionStoreSqlite` |
-| `file_secrets_consent` | consent to keep secrets in files | `SecretBackendChoice`        |
-| `agents`               | connected agents                 | `AgentsSqlite`               |
-| `settings`             | device settings the user set     | `SettingsSqlite`             |
+| Table                  | Holds                                                     | Layer                        |
+| ---------------------- | --------------------------------------------------------- | ---------------------------- |
+| `device` (one row)     | device ID and name                                        | `DeviceIdentitySqlite`       |
+| `projects`             | project records                                           | `ProjectRegistrySqlite`      |
+| `forge` (one row)      | forge connection (no token)                               | `ForgeConnectionStoreSqlite` |
+| `file_secrets_consent` | consent to keep secrets in files                          | `SecretBackendChoice`        |
+| `agents`               | connected agents                                          | `AgentsSqlite`               |
+| `settings`             | device settings the user set                              | `SettingsSqlite`             |
+| `agent_runs`           | what each agent session used ([spending.md](spending.md)) | `SpendingSqlite`             |
 
 These stay files, on purpose:
 

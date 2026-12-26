@@ -73,6 +73,7 @@ import {
 } from "../rpc/index.ts"
 import { SettingsSqlite } from "../settings/index.ts"
 import { DockerDesktopLive, GitInstallerLive, SetupInstallerLive } from "../setup/index.ts"
+import { SpendingSqlite } from "../spending/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
@@ -122,6 +123,7 @@ export const PlatformLive = Layer.unwrap(
       Layer.provideMerge(ChangeManagerLive),
       Layer.provideMerge(SettingsSqlite),
       Layer.provideMerge(PermissionsSqlite),
+      Layer.provideMerge(SpendingSqlite),
       Layer.provideMerge(AgentsSqlite),
       Layer.provideMerge(AgentRuntimeAcp),
       Layer.provideMerge(ProjectLive),

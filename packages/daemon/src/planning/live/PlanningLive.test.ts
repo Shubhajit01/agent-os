@@ -4,6 +4,7 @@ import {
   type AgentId,
   type AgentLaunch,
   type AgentName,
+  type AgentWork,
   type AutonomyLevel,
   type Contract,
   type DeviceId,
@@ -27,6 +28,7 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
+import { Spending } from "../../spending/index.ts"
 import {
   DaemonEvents,
   makeStateDatabaseForTests,
@@ -91,6 +93,7 @@ const run = <A, E>(
 ) => {
   const answers = Array.isArray(answer) ? [...answer] : [answer as Answer]
   const calls: Array<Parameters<Planner["Service"]["askAgentForTasks"]>[0]> = []
+  const runs: Array<{ agent: AgentName; work: AgentWork }> = []
   return body.pipe(
     Effect.provide(
       PlanningLive.pipe(
@@ -105,6 +108,13 @@ const run = <A, E>(
                 if (during !== undefined) yield* Effect.orDie(during)
                 const next = (answers.length > 1 ? answers.shift() : answers[0]) as Answer
                 return next instanceof InvalidPlan ? yield* next : next
+              }),
+          }),
+          Layer.mock(Spending)({
+            recorderForNewRun: ({ agent, work }) =>
+              Effect.sync(() => {
+                runs.push({ agent, work })
+                return () => Effect.void
               }),
           }),
           Layer.mock(Permissions)({
@@ -138,7 +148,7 @@ const run = <A, E>(
         Layer.provide(BunServices.layer),
       ),
     ),
-    Effect.map((result) => ({ result, calls })),
+    Effect.map((result) => ({ result, calls, runs })),
     Effect.runPromise,
   )
 }
@@ -207,7 +217,7 @@ describe("PlanningLive", () => {
 
   test("plan: the default agent plans in the repo; tasks and edges stored; requirement planned", async () => {
     const draft = { tasks: [task("api"), task("ui", ["api"]), task("docs", ["api", "ui"])] }
-    const { result, calls } = await run(
+    const { result, calls, runs } = await run(
       draft,
       Effect.gen(function* () {
         yield* requirement()
@@ -224,6 +234,7 @@ describe("PlanningLive", () => {
     expect(calls.map((c) => [c.launch, c.repo, c.requirement.id])).toEqual([
       [launch, "/work/app", R],
     ])
+    expect(runs).toEqual([{ agent: agent.name, work: { _tag: "Planning", requirement: R } }])
     const [api, ui, docs] = result.tasks
     if (api === undefined || ui === undefined || docs === undefined) throw new Error("3 tasks")
     expect(result.tasks.map((t) => [t.spec.title, t.status, t.requirementId])).toEqual([

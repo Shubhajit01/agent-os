@@ -485,6 +485,14 @@ stateDiagram-v2
 Any unfinished task can become `discarded`, not only a `planned` one. `done`, `failed` and
 `discarded` are final. A final task takes no more changes (only `pr.closed`).
 
+## What the agents cost
+
+Each time an agent works for you (a chat reply, a plan, an attempt of a task), Agent OS saves how
+many tokens it used and what it cost. A failed attempt counts too. The numbers come from the agent.
+Claude Code gives an estimate in US dollars at API prices: with a subscription, that is not what you
+pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
+`spending.ofProject` from the `agent_runs` table. Details: [spending.md](spending.md).
+
 ## Questions you may ask
 
 | Question                             | Answer                                                                                                            |
@@ -519,4 +527,5 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | GUI live updates   | none                                     | `ProjectStateRpcs`                             | `state/` (`DaemonEvents`)               |
 | GUI repo picker    | none                                     | `DeviceRpcs`                                   | `device/` (`FolderBrowser`)             |
 | Permissions        | none                                     | `PermissionRpcs`                               | `permission/` (`Permissions`)           |
+| What agents cost   | none                                     | `SpendingRpcs`                                 | `spending/` (`Spending`)                |
 | All state writes   |                                          |                                                | `state/` (`ProjectStateStore`)          |

@@ -20,6 +20,7 @@ import {
 import { DeviceIdentity } from "../../device/index.ts"
 import { ChangeManager } from "../../planning/index.ts"
 import { Projects } from "../../project/index.ts"
+import { Spending } from "../../spending/index.ts"
 import { type ChangeError, ProjectStateStore } from "../../state/index.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
 import { replyWrittenSoFar } from "./ReplyWrittenSoFar.ts"
@@ -92,8 +93,8 @@ const chatUpdatesOfTurnProgress = (
  * (docs/requirements.md). One agent session per turn, `read-only`, in the project's
  * repo; it stops when the turn ends. Changes are made by this daemon for the local user.
  * A change (`replaces`) is locked in one transaction with the discard of the old work.
- * Needs `Projects`, `Agents`, `AgentRuntime`, `ProjectStateStore`, `ChangeManager` and
- * `DeviceIdentity`.
+ * Needs `Projects`, `Agents`, `AgentRuntime`, `Spending`, `ProjectStateStore`,
+ * `ChangeManager` and `DeviceIdentity`.
  */
 export const RequirementRefinementLive = Layer.effect(
   RequirementRefinement,
@@ -101,6 +102,7 @@ export const RequirementRefinementLive = Layer.effect(
     const projects = yield* Projects
     const agents = yield* Agents
     const runtime = yield* AgentRuntime
+    const spending = yield* Spending
     const state = yield* ProjectStateStore
     const changes = yield* ChangeManager
     const device = yield* DeviceIdentity
@@ -183,6 +185,11 @@ export const RequirementRefinementLive = Layer.effect(
               launch: agent.launch,
               cwd: path,
               access: "read-only",
+              recordUsage: yield* spending.recorderForNewRun({
+                project,
+                agent: agent.name,
+                work: { _tag: "RequirementChat", requirement: id },
+              }),
               prompt,
               schema: RefinementTurn,
               what: "a refinement turn",

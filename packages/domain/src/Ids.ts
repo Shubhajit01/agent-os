@@ -36,6 +36,9 @@ export type PermissionRuleId = typeof PermissionRuleId.Type
 export const PermissionRequestId = prefixed("ask").pipe(Schema.brand("PermissionRequestId"))
 export type PermissionRequestId = typeof PermissionRequestId.Type
 
+export const AgentRunId = prefixed("run").pipe(Schema.brand("AgentRunId"))
+export type AgentRunId = typeof AgentRunId.Type
+
 /** The prefix of each ID kind, for the ID generator. */
 export const IdPrefix = {
   device: "dmn",
@@ -47,5 +50,6 @@ export const IdPrefix = {
   agent: "agt",
   permissionRule: "prm",
   permissionRequest: "ask",
+  agentRun: "run",
 } as const
 export type IdKind = keyof typeof IdPrefix
