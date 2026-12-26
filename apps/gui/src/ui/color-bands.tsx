@@ -14,7 +14,7 @@ const BAND_PLACES = [
 ]
 
 /**
- * A surface of soft color for a place that would be empty: bands of one gradient, from sky to
+ * A surface of soft color beside a page without the sidebar: bands of one gradient, from sky to
  * peach. It only decorates, so its content must be short. `class` gives its size and corners.
  */
 export function ColorBands(props: { class?: string; children?: JSX.Element }) {

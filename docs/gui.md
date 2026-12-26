@@ -370,7 +370,7 @@ Home as a dialog, with no page fade.
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.
 
-A page with nothing to show has a title and at most one button (`EmptyState`), and shows no
+A page with nothing to show has a small drawing, a title and at most one button (`EmptyState`), and shows no
 empty groups or tabs:
 
 - **No project yet** (every page, `NoProjectYetState`): "Add a project", the page's only main

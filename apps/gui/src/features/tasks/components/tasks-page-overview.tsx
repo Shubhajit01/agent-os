@@ -1,4 +1,5 @@
 import { For, Loading, Match, Show, Switch } from "solid-js"
+import { TaskPlanDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
@@ -11,7 +12,6 @@ import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
-import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
@@ -110,7 +110,7 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
 function NoTaskYetState() {
   return (
     <EmptyState
-      icon={<SolarIcon name="tasks" size={32} />}
+      drawing={<TaskPlanDrawing />}
       title="No task yet"
       action={
         <ButtonLink variant="outline" href="/requirements">

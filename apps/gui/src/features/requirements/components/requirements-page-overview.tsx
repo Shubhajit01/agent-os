@@ -1,6 +1,7 @@
 import type { ProjectSummary } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
+import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
@@ -12,7 +13,6 @@ import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
-import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
@@ -133,10 +133,7 @@ export function RequirementsPageOverview(props: { newRequirementButton: JSX.Elem
             <NoProjectYetState />
           </Match>
           <Match when={overview().rows.length === 0}>
-            <EmptyState
-              icon={<SolarIcon name="requirements" size={32} />}
-              title="No requirement yet"
-            />
+            <EmptyState drawing={<MessageToRequirementDrawing />} title="No requirement yet" />
           </Match>
           <Match when={overview().rows.length > 0}>
             <ProjectTabs projects={projectsWithRequirements()} tabs={tabs}>

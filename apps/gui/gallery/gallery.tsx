@@ -377,7 +377,7 @@ function StatusAndFeedback() {
         </LoadingPlaceholder>
         <div class="w-full">
           <EmptyState
-            icon={<SolarIcon name="folder" size={32} />}
+            drawing={<SolarIcon name="folder" size={32} />}
             title="No project yet"
             action={<Button variant="primary">Add a project</Button>}
           />
