@@ -46,17 +46,19 @@ export interface FakeComputerSetup {
   readonly stops: () => number
 }
 
-/**
- * The page's `computerSetup` RPCs get these answers, so a test does not depend on the Docker, git
- * and forge of the computer that runs it. Every other RPC goes to the real daemon. Call it before
- * the page opens.
- */
 /** Holds the daemon's answers to the requests of one RPC, while `holds()` is true. */
 export interface AnswerHolding {
   readonly tag: string
   readonly holds: () => boolean
   readonly hold: (sendAnswer: () => void) => void
 }
+
+/**
+ * The page's `computerSetup` RPCs get these answers, so a test does not depend on the Docker, git
+ * and forge of the computer that runs it. Every other RPC goes to the real daemon. With
+ * `answerHolding`, it also holds the daemon's answers to that one RPC, so a test can make it slow
+ * without a real wait. Call it before the page opens.
+ */
 
 export const fakeComputerSetup = async (
   page: Page,
