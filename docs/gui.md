@@ -57,8 +57,9 @@ so the code is never on a command line. With no browser, the command prints the 
    answering".
 
 `GuiSignInMemory` keeps codes and tokens in daemon memory only, so a new daemon process
-(`agent-os daemon restart`, or a stop and a start) ends every session. The GUI's restart
-(`daemon.restartInSameProcess`) keeps the process, so its sessions stay. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
+(`agent-os daemon restart`, the GUI's restart, or a stop and a start) ends every session. After
+the GUI's restart, the tab that asked signs in again on its own with a handover code (`GuiHandover`,
+see Settings). Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
 constant time.
 
 ## Live updates
@@ -156,14 +157,23 @@ adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` wit
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save icon and color" calls `project.setAppearance`. "Restart Agent OS"
-and "Stop Agent OS" each have a button that asks once more ("Restart now", "Stop now"). Stop calls
-`daemon.shutdown`: the daemon stops after its reply, the socket closes, and the tab shows "Agent OS
-stopped". Restart calls `daemon.restartInSameProcess`: the daemon ends its run as a stop does (running attempts
-give their tasks back) and starts again in the same process, on the same GUI port with the same
-sessions. The tab shows "Restarting Agent OS" and tries the next run, the one with another start
-time, as it does after setup (`FULL_DAEMON_RETRY`). It does not load a new agent-os version: for
-that, `agent-os daemon restart`. Not built yet: a spend limit.
+under the project's row; "Save icon and color" calls `project.setAppearance`. The last section,
+"Restart and stop", has "Restart Agent OS" and "Stop Agent OS", each with a button that asks once
+more ("Restart now", "Stop now"). Stop calls `daemon.shutdown`: the daemon stops after its reply,
+the socket closes, and the tab shows "Agent OS stopped". Restart is a full reload in the same tab:
+
+1. The tab shows "Restarting Agent OS" and calls `daemon.restartInNewProcess`. The reply holds a
+   new sign-in code that this process never accepts (`createSignInCodeForTheNextProcess`).
+2. The daemon ends its run as a stop does (running attempts give their tasks back) and lets go of
+   its lock, socket and GUI port. Then `runDaemon` starts a new daemon process from the program at
+   its own path (`DaemonProcess.startWithGuiHandover`), so an update installed since the start
+   loads, and exits. The new process gets the GUI port and the code in its environment
+   (`AGENT_OS_GUI_PORT`, `AGENT_OS_GUI_SIGN_IN_CODE`), never in its command line.
+3. The new process listens on the same port and accepts the code once, for 60 s. The tab tries
+   `POST /session` with the code until it works (`FULL_DAEMON_RETRY`), saves the new token and
+   loads the page again, at the same address, with the GUI files of the program that now runs.
+
+Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 ## Requirement panel
 
@@ -293,7 +303,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |
-| `daemon stop`, `restart`                                    | Settings, Stop Agent OS and Restart Agent OS (in the same process)                |
+| `daemon stop`, `restart`                                    | Settings, Stop Agent OS and Restart Agent OS                                      |
 | `daemon start`, `run`, `uninstall`                          | No: the GUI runs on the daemon                                                    |
 | `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup`         |
 | `git-credential`                                            | No: git calls it, with a token the GUI never gets                                 |

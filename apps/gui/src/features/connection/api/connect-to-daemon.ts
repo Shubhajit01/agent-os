@@ -1,6 +1,6 @@
 import type { SetupStatus } from "@agent-os/domain"
-import { DaemonGuiServedRpcs, type DaemonStatus } from "@agent-os/protocol"
-import { DateTime, Effect, Exit, Layer, Schedule, Schema, Scope } from "effect"
+import { DaemonGuiServedRpcs } from "@agent-os/protocol"
+import { Effect, Exit, Layer, Redacted, Schedule, Schema, Scope } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import type { DaemonClient } from "@/lib/daemon-client.ts"
@@ -12,7 +12,10 @@ export type SetupStatusBeforeReady = Exclude<SetupStatus, { readonly _tag: "Read
 /** Where the page is in connecting to the daemon. */
 export type ConnectionState =
   | { readonly _tag: "Connecting" }
-  /** `restartDaemon` is `daemon.restartInSameProcess`: the page shows `Restarting`, then connects again. */
+  /**
+   * `restartDaemon` is `daemon.restartInNewProcess`: the page shows `Restarting`, signs in to the
+   * new daemon process, then loads again.
+   */
   | {
       readonly _tag: "Connected"
       readonly daemon: DaemonClient
@@ -29,7 +32,7 @@ export type ConnectionState =
       readonly acceptSetup: () => void
     }
   | { readonly _tag: "FinishingSetup" }
-  /** The user asked for a restart: the page waits for the daemon's next run, on the same port. */
+  /** The user asked for a restart: the page waits for the new daemon process, on the same port. */
   | { readonly _tag: "Restarting" }
   | { readonly _tag: "SignInNeeded" }
   | { readonly _tag: "ConnectionLost" }
@@ -42,6 +45,8 @@ export interface BrowserPage {
   readonly clearFragment: () => void
   /** Puts the page on another address of the app, before the screens show. */
   readonly goToPath: (path: string) => void
+  /** Loads the page again from the daemon, at the same address: the GUI files of a new version too. */
+  readonly reload: () => void
   readonly postJson: (path: string, body: unknown) => Promise<{ status: number; json: unknown }>
 }
 
@@ -54,7 +59,10 @@ class FullDaemonNotReachedYet extends Schema.TaggedError<FullDaemonNotReachedYet
   {},
 ) {}
 
-/** How often, and how long, the page tries to reach the full daemon after the yes or a restart. */
+/**
+ * How often, and how long, the page tries to reach the full daemon after the yes, or to sign in to
+ * the new daemon process after a restart.
+ */
 const FULL_DAEMON_RETRY = Schedule.max([Schedule.spaced("250 millis"), Schedule.recurs(80)])
 
 const SessionAnswer = Schema.Struct({ token: Schema.NonEmptyString })
@@ -145,8 +153,7 @@ interface OpenDaemonClient {
 /**
  * One try to reach the full daemon after setup or a restart, in a scope of its own that closes if
  * the try fails. The daemon before can still answer for a moment: the setup daemon says `Ready`
- * but has no `daemon.status`, which the RPC client reports as a defect, and the run before a
- * restart has its own start time (`isTheNewRun`). So every failure becomes
+ * but has no `daemon.status`, which the RPC client reports as a defect. So every failure becomes
  * `FullDaemonNotReachedYet`, which the caller retries.
  */
 const connectToFullDaemonOnce = (
@@ -154,7 +161,6 @@ const connectToFullDaemonOnce = (
   sessionToken: string,
   scope: Scope.Scope,
   reportClosed: () => void,
-  isTheNewRun: (status: DaemonStatus) => boolean = () => true,
 ) =>
   Effect.gen(function* () {
     const attemptScope = yield* Scope.fork(scope)
@@ -162,8 +168,7 @@ const connectToFullDaemonOnce = (
       const daemon = yield* openDaemonClient(page, sessionToken, attemptScope, reportClosed)
       const status = yield* daemon["setup.status"]().pipe(Effect.timeout("2 seconds"))
       if (status._tag !== "Ready") return yield* new FullDaemonNotReachedYet()
-      const daemonStatus = yield* daemon["daemon.status"]().pipe(Effect.timeout("2 seconds"))
-      if (!isTheNewRun(daemonStatus)) return yield* new FullDaemonNotReachedYet()
+      yield* daemon["daemon.status"]().pipe(Effect.timeout("2 seconds"))
       return { daemon, clientScope: attemptScope } satisfies OpenDaemonClient
     }).pipe(
       Effect.onError(() => Scope.close(attemptScope, Exit.void)),
@@ -227,31 +232,24 @@ const finishSetup = (
   }).pipe(Effect.catch(() => Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))))
 
 /**
- * `daemon.restartInSameProcess`, then the daemon's next run in the same process, on the same port, so the tab
- * keeps its session token. The next run is the one with another start time. The client before
- * closes once the new one answers.
+ * `daemon.restartInNewProcess`: the daemon process ends and a new one starts on the same port.
+ * Only the new process accepts the sign-in code of the reply, so the first sign-in that works is
+ * with the new process. Then the page loads again with the new session token, and gets the GUI
+ * files of the program that now runs.
  */
 const restartDaemon = (
   page: BrowserPage,
-  sessionToken: string,
-  clientBefore: OpenDaemonClient,
+  daemonBefore: DaemonClient,
   reporter: ConnectionStateReporter,
-  scope: Scope.Scope,
-  reportConnected: (client: OpenDaemonClient) => void,
 ) =>
   Effect.gen(function* () {
-    const runBefore = yield* clientBefore.daemon["daemon.status"]()
     reporter.report({ _tag: "Restarting" })
-    yield* clientBefore.daemon["daemon.restartInSameProcess"]()
-    const nextRun = yield* connectToFullDaemonOnce(
-      page,
-      sessionToken,
-      scope,
-      reporter.reportSocketClosed,
-      (status) => !DateTime.Equivalence(status.startedAt, runBefore.startedAt),
-    ).pipe(Effect.retry(FULL_DAEMON_RETRY))
-    yield* Scope.close(clientBefore.clientScope, Exit.void)
-    reportConnected(nextRun)
+    const { signInCode } = yield* daemonBefore["daemon.restartInNewProcess"]()
+    const sessionToken = yield* exchangeCodeForSessionToken(page, Redacted.value(signInCode)).pipe(
+      Effect.retry(FULL_DAEMON_RETRY),
+    )
+    page.sessionStorage.setItem(SESSION_TOKEN_KEY, sessionToken)
+    page.reload()
   }).pipe(Effect.catch(() => Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))))
 
 /**
@@ -274,12 +272,7 @@ export const connectToDaemon = (
         _tag: "Connected",
         daemon: client.daemon,
         restartDaemon: () => {
-          Effect.runFork(
-            Effect.forkIn(
-              restartDaemon(page, sessionToken, client, reporter, scope, reportConnected),
-              scope,
-            ),
-          )
+          Effect.runFork(Effect.forkIn(restartDaemon(page, client.daemon, reporter), scope))
         },
       })
     const firstClientScope = yield* Scope.fork(scope)

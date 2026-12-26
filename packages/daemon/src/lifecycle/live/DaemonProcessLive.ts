@@ -1,6 +1,7 @@
 import { type Duration, Effect, FileSystem, Layer, Path, type Scope } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { DeviceGuard, Home, makeHome, SetupDaemonFolder } from "../../device/index.ts"
+import { type GuiHandover, guiHandoverEnvironment } from "../../gui/index.ts"
 import { DaemonProcess, DaemonStartFailed } from "../DaemonProcess.ts"
 import { livePidInPidFile, socketAnswers } from "./LifecycleLive.ts"
 
@@ -75,12 +76,13 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
       /**
        * Starts the daemon of `files` with `args`, unless one answers there already, and waits until
        * one answers. `openLog` opens `files.logPath` for appending, through the module that may
-       * write there.
+       * write there. `environment` adds to the child's environment.
        */
       const startAndWaitForSocket = (
         files: DaemonFiles,
         args: ReadonlyArray<string>,
         openLog: Effect.Effect<FileSystem.File, unknown, Scope.Scope>,
+        environment: Record<string, string> = {},
       ) =>
         Effect.gen(function* () {
           const readLogTail = fs.readFileString(files.logPath).pipe(
@@ -115,6 +117,7 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
                   AGENT_OS_HOME: home.root,
                   // The child must find the same setup daemon folder as this process.
                   TMPDIR: path.dirname(setupDaemonFolder.path),
+                  ...environment,
                 },
                 extendEnv: true,
               })
@@ -194,6 +197,16 @@ export const makeDaemonProcessLive = (options: DaemonProcessOptions) =>
           yield* guard.ensureReady
           return yield* startAndWaitForSocket(home, fullDaemonArgs, openHomeLog)
         }),
+        startWithGuiHandover: (handover: GuiHandover) =>
+          Effect.gen(function* () {
+            yield* guard.ensureReady
+            return yield* startAndWaitForSocket(
+              home,
+              fullDaemonArgs,
+              openHomeLog,
+              guiHandoverEnvironment(handover),
+            )
+          }),
         startSetupDaemon: Effect.gen(function* () {
           yield* setupDaemonFolder.prepare
           return yield* startAndWaitForSocket(

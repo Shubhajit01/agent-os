@@ -29,9 +29,12 @@ export class DaemonCoreRpcs extends RpcGroup.make(
   Rpc.make("daemon.status", { success: DaemonStatus }),
   Rpc.make("daemon.shutdown"),
   /**
-   * Stops the daemon's work and starts it again in the same process: agents, forge and settings
-   * are loaded again. The GUI server and its sessions stay, so a tab reconnects on its own.
+   * Stops the daemon, then starts a new daemon process from the installed program (an update
+   * loads), on the same GUI port. `signInCode` works once on the new process's `POST /session`,
+   * so the tab that asked signs in again on its own and reloads.
    */
-  Rpc.make("daemon.restartInSameProcess"),
+  Rpc.make("daemon.restartInNewProcess", {
+    success: Schema.Struct({ signInCode: Schema.RedactedFromValue(Schema.String) }),
+  }),
   Rpc.make("daemon.doctor", { success: Schema.Array(ToolCheck) }),
 ) {}

@@ -22,6 +22,7 @@ const makeFakePage = (options: {
       calls.clearedFragment = true
     },
     goToPath: () => {},
+    reload: () => {},
     postJson: async (_path, body) => {
       calls.postedCodes.push(body)
       return options.sessionAnswer ?? { status: 401, json: undefined }

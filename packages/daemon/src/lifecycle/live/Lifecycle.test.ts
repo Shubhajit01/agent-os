@@ -4,7 +4,7 @@ import * as Net from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { Context, Effect, Exit, Fiber, Layer, Scope } from "effect"
+import { Context, Effect, Exit, Fiber, Layer, Redacted, Scope } from "effect"
 import { Home, Lifecycle, LifecycleLive } from "../../index.ts"
 
 let root: string
@@ -198,8 +198,8 @@ describe("LifecycleLive", () => {
         const waiter = yield* Effect.forkChild(lifecycle.awaitEndOfRun)
         yield* lifecycle.requestShutdown
         yield* lifecycle.requestShutdown
-        expect(yield* Fiber.join(waiter)).toBe("StopAsked")
-        expect(yield* lifecycle.awaitEndOfRun).toBe("StopAsked")
+        expect(yield* Fiber.join(waiter)).toEqual({ _tag: "StopAsked" })
+        expect(yield* lifecycle.awaitEndOfRun).toEqual({ _tag: "StopAsked" })
         yield* Scope.close(scope, Exit.void)
       }),
     )
@@ -209,9 +209,10 @@ describe("LifecycleLive", () => {
     await run(
       Effect.gen(function* () {
         const { scope, lifecycle } = yield* build
-        yield* lifecycle.requestRestart
+        const handover = { guiPort: 53121, signInCode: Redacted.make("code-for-the-new-process") }
+        yield* lifecycle.requestRestart(handover)
         yield* lifecycle.requestShutdown
-        expect(yield* lifecycle.awaitEndOfRun).toBe("RestartAsked")
+        expect(yield* lifecycle.awaitEndOfRun).toEqual({ _tag: "RestartAsked", handover })
         yield* Scope.close(scope, Exit.void)
       }),
     )

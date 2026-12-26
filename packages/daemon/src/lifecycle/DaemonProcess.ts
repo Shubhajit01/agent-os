@@ -5,6 +5,7 @@ import type {
   HomeNotSetUp,
   SetupDaemonFolderNotPrivate,
 } from "../device/index.ts"
+import type { GuiHandover } from "../gui/index.ts"
 
 /** The daemon process did not answer on the socket in time, or it exited first. */
 export class DaemonStartFailed extends Schema.TaggedError<DaemonStartFailed>()(
@@ -39,6 +40,14 @@ export class DaemonProcess extends Context.Service<
       DaemonStarted,
       DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError
     >
+    /**
+     * The end of `daemon.restartInNewProcess`, called by the daemon process before it exits, after
+     * it let go of its lock, socket and GUI port: `start` with `handover` in the environment of
+     * the new process, which takes the same GUI port and accepts the handover code.
+     */
+    readonly startWithGuiHandover: (
+      handover: GuiHandover,
+    ) => Effect.Effect<DaemonStarted, DaemonStartFailed | HomeNotSetUp | HomeNotOurs | GuardError>
     /**
      * For `agent-os open` with no home folder yet (D7): starts `daemon run --setup` and waits until
      * the setup daemon answers on its socket in `SetupDaemonFolder`. Its output goes to
