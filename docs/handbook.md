@@ -143,8 +143,10 @@ port, and the tab signs in again and loads on its own).
    from the folder in `AGENT_OS_GUI_FILES` when it is set.
 9. `agent-os open` then asks the daemon for a sign-in link over the Unix socket
    (`gui.createSignInLink`). It writes a small page (mode 0600) in the private temp folder that
-   sends the browser on to the link, and opens that page with `open` (macOS) or `xdg-open`
-   (Linux). So the code is never on a command line, where other users could read it. With no
+   sends the browser on to the link. It opens that page as an app window (no address bar, no
+   tabs, like a desktop app) in the first Chromium browser it finds: Chrome, Edge, Brave or
+   Chromium. With none of them, it opens the page in the default browser with `open` (macOS) or
+   `xdg-open` (Linux). So the code is never on a command line, where other users could read it. With no
    browser, it prints the link: it works once, in the next minute.
 10. When the setting `alerts.desktop` is `on`, it shows an OS notification for each event that
     blocks work: a question from an agent, a plan that waits for approval, and a tool call that

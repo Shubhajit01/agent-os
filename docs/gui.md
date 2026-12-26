@@ -42,8 +42,10 @@ With neither, the daemon answers 404 with a line that says how to build the file
 `agent-os open` (or `agent-os` alone) starts the daemon: the full one when the home folder is
 ready, else the setup daemon (`GuiLauncher`, `DaemonProcess.startSetupDaemon`). It asks that
 daemon for the link, then `BrowserOpener` writes `open-gui.html` (mode 0600) in the private setup
-daemon folder and opens it with `open` or `xdg-open`. The page sends the browser on to the link,
-so the code is never on a command line. With no browser, the command prints the link.
+daemon folder and opens it as an app window (`--app=file://…/open-gui.html`) in the first
+Chromium browser of `appWindowBrowsersOfThisSystem` (Chrome, Edge, Brave, Chromium), started
+detached. With none, or if it does not start, `open` or `xdg-open` opens the page in the default
+browser. The page sends the window on to the link, so the code is never on a command line. With no browser, the command prints the link.
 
 1. `gui.createSignInLink` (Unix socket only) makes a code and answers `<origin>/#code=<code>`.
    A code works once, for `SIGN_IN_CODE_LIFETIME` (60 seconds).
