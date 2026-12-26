@@ -9,6 +9,7 @@ import {
   type DeviceId,
   InvalidPlan,
   type PlanDraft,
+  type PlanningProgress,
   type PlanTaskKey,
   type ProjectId,
   ProjectNotFound,
@@ -19,13 +20,14 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Deferred, Effect, Fiber, Layer } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Layer, Stream } from "effect"
 import { AgentNotFound, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
 import {
+  DaemonEvents,
   makeStateDatabaseForTests,
   ProjectStateStore,
   ProjectStateStoreSqlite,
@@ -79,7 +81,7 @@ interface Hooks {
 
 const run = <A, E>(
   answer: Answer | ReadonlyArray<Answer>,
-  body: Effect.Effect<A, E, Planning | ProjectStateStore | ChangeManager>,
+  body: Effect.Effect<A, E, Planning | ProjectStateStore | ChangeManager | DaemonEvents>,
   options: {
     readonly noAgent?: boolean
     readonly hooks?: Hooks
@@ -467,6 +469,78 @@ describe("PlanningLive: a replacement (slice 8)", () => {
     expect(result.error).toMatchObject({ _tag: "InvalidPlan" })
     expect(result.waiting.dependsOn).toEqual([OLD_AUTH])
     expect(result.status).toBe("locked")
+  })
+})
+
+describe("PlanningLive: how the last plan goes", () => {
+  test("the agent plans, then the tasks are there; a watching GUI gets both", async () => {
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1"), task("t2")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        const progressEvents = yield* (yield* DaemonEvents).subscribe.pipe(
+          Stream.filter((event) => event._tag === "PlanningProgressChanged"),
+          Stream.map((event) => event.progress._tag),
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkChild({ startImmediately: true }),
+        )
+        let whileTheAgentPlans: ReadonlyArray<PlanningProgress> = []
+        hooks.duringPlan = Effect.map(planning.planningProgress(P), (progress) => {
+          whileTheAgentPlans = progress
+        })
+        const before = yield* planning.planningProgress(P)
+        yield* planning.planRequirement(P, R)
+        return {
+          before,
+          whileTheAgentPlans,
+          after: yield* planning.planningProgress(P),
+          events: yield* Fiber.join(progressEvents),
+        }
+      }),
+      { hooks },
+    )
+    expect(result.before).toEqual([])
+    expect(result.whileTheAgentPlans).toMatchObject([{ _tag: "AgentPlans", requirement: R }])
+    expect(result.after).toEqual([{ _tag: "TasksPlanned", requirement: R, taskCount: 2 }])
+    expect(result.events).toEqual(["AgentPlans", "TasksPlanned"])
+  })
+
+  test("a plan that failed keeps its reason until the next plan", async () => {
+    const { result } = await run(
+      [new InvalidPlan({ reason: "no tasks" }), { tasks: [task("t1")] }],
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        yield* Effect.flip(planning.planRequirement(P, R))
+        const afterFailure = yield* planning.planningProgress(P)
+        yield* planning.planRequirement(P, R)
+        return { afterFailure, afterNextPlan: yield* planning.planningProgress(P) }
+      }),
+    )
+    expect(result.afterFailure).toEqual([
+      { _tag: "PlanningFailed", requirement: R, errorCode: "InvalidPlan", message: "no tasks" },
+    ])
+    expect(result.afterNextPlan).toMatchObject([{ _tag: "TasksPlanned" }])
+  })
+
+  test("the user cancels the requirement while the agent plans: stopped, not failed", async () => {
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        const changes = yield* ChangeManager
+        hooks.duringPlan = changes.cancel(P, R)
+        yield* Effect.flip(planning.planRequirement(P, R))
+        return yield* planning.planningProgress(P)
+      }),
+      { hooks },
+    )
+    expect(result).toEqual([{ _tag: "PlanningStopped", requirement: R }])
   })
 })
 

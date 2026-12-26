@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { RequirementId } from "./Ids.ts"
 import { TaskSpec } from "./Task.ts"
 
 /** The most tasks one plan may have (slice 6a, owner decision 4). */
@@ -32,3 +33,26 @@ export const PlanDraft = Schema.Struct({
   ),
 })
 export type PlanDraft = typeof PlanDraft.Type
+
+/**
+ * How the last plan of one requirement goes, or how it ended. The daemon keeps it in memory: after a
+ * restart no plan runs, and a requirement that is still `locked` can be planned again.
+ */
+export const PlanningProgress = Schema.Union([
+  /** The agent makes the plan now. */
+  Schema.TaggedStruct("AgentPlans", {
+    requirement: RequirementId,
+    since: Schema.DateTimeUtcFromString,
+  }),
+  /** The tasks are stored. At Careful they wait for the user's approval. */
+  Schema.TaggedStruct("TasksPlanned", { requirement: RequirementId, taskCount: Schema.Int }),
+  /** No task is stored. `errorCode` is the error's tag (`AgentAuthRequired`), `message` its text. */
+  Schema.TaggedStruct("PlanningFailed", {
+    requirement: RequirementId,
+    errorCode: Schema.String,
+    message: Schema.String,
+  }),
+  /** No task is stored, and nothing is wrong: the user cancelled the requirement while it was planned. */
+  Schema.TaggedStruct("PlanningStopped", { requirement: RequirementId }),
+])
+export type PlanningProgress = typeof PlanningProgress.Type

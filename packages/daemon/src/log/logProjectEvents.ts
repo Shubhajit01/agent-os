@@ -13,6 +13,7 @@ import { DaemonEvents, ProjectStateStore } from "../state/index.ts"
 import {
   type EventLogLine,
   logLineOfChange,
+  logLineOfPlanningProgress,
   logLineOfSchedulerStatus,
   subjectOfChange,
 } from "./logLineOfEvent.ts"
@@ -89,6 +90,11 @@ export const logProjectEventsWhileTheDaemonRuns = Effect.gen(function* () {
       const before = lastSchedulerStatus.get(event.project)
       lastSchedulerStatus.set(event.project, event.status)
       return Effect.succeed(logLineOfSchedulerStatus(before, event.status))
+    }
+    if (event._tag === "PlanningProgressChanged") {
+      return Effect.map(nameOfRequirement(event.project, event.progress.requirement), (name) =>
+        logLineOfPlanningProgress(event.progress, name),
+      )
     }
     return Effect.undefined
   }

@@ -2,6 +2,7 @@ import type {
   Change,
   DaemonLogLevel,
   PauseReason,
+  PlanningProgress,
   RequirementId,
   SchedulerStatus,
   TaskId,
@@ -118,6 +119,19 @@ export const logLineOfChange = (change: Change, names: NamesForLog): EventLogLin
       return info(`The pull request of ${names.task(change.payload.task)} was closed`)
   }
 }
+
+/** The log line of a plan that failed. The other steps of a plan have lines of their own changes. */
+export const logLineOfPlanningProgress = (
+  progress: PlanningProgress,
+  requirementName: string,
+): EventLogLine | undefined =>
+  progress._tag === "PlanningFailed"
+    ? {
+        level: "Error",
+        message: `Planning of ${requirementName} failed`,
+        details: `${progress.errorCode}: ${progress.message}`,
+      }
+    : undefined
 
 const sameReason = (one: PauseReason | undefined, other: PauseReason | undefined) =>
   JSON.stringify(one) === JSON.stringify(other)

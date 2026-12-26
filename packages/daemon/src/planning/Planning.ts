@@ -2,6 +2,7 @@ import type {
   InvalidPlan,
   PlanInProgress,
   PlanNotWaitingForApproval,
+  PlanningProgress,
   ProjectId,
   ProjectNotFound,
   Requirement,
@@ -61,6 +62,14 @@ export class Planning extends Context.Service<
       | InvalidPlan
       | ChangeError
     >
+    /**
+     * The last plan of each requirement that this daemon planned, for a screen that opens while the
+     * agent plans or after it failed. In memory. Each change goes to `DaemonEvents`
+     * (`PlanningProgressChanged`).
+     */
+    readonly planningProgress: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<PlanningProgress>>
     /**
      * The user approves the plan of a requirement that is `waiting_for_approval` (Careful):
      * requirement.plan.approved, and it is `planned`. Else `PlanNotWaitingForApproval`. To turn
