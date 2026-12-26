@@ -82,6 +82,8 @@ applies the kept events. No change falls between the two.
   often while an agent works, so no screen loads again for it.
 - `ProjectListChanged`: a project was added (`project.init`), forgotten, or got a new icon or
   color. The sidebar's project list loads again on every state change.
+- `PlanningProgressChanged`: the agent started to plan a requirement, or its plan ended
+  ([planning.md](planning.md#how-a-plan-goes)).
 
 A **state change** is any event but `SpendingChanged`. Changes that come close together count once
 (`createDaemonChangeCount`).

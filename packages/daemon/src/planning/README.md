@@ -3,7 +3,7 @@
 Task plans and changes to them.
 
 - `Planning`: use case. `planRequirement`, `tasks` (`agent-os req plan`, `agent-os tasks`): a locked
-  requirement becomes a task DAG.
+  requirement becomes a task DAG. `planningProgress`: how the last plan of each requirement goes.
 - `Planner`: domain service. A locked requirement to a `PlanDraft`, through an agent
   (`read-only`). Writes nothing.
 - `ChangeManager`: use case. A new requirement replaces an old one, or the user cancels one: the

@@ -10,6 +10,7 @@ import {
   type DeviceId,
   InvalidPlan,
   type PlanDraft,
+  type PlanningProgress,
   type PlanTaskKey,
   type ProjectId,
   ProjectNotFound,
@@ -20,7 +21,8 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Deferred, Effect, Fiber, Layer } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Layer, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { AgentNotFound, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
@@ -28,6 +30,7 @@ import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
 import { Spending } from "../../spending/index.ts"
 import {
+  DaemonEvents,
   makeStateDatabaseForTests,
   ProjectStateStore,
   ProjectStateStoreSqlite,
@@ -36,7 +39,7 @@ import { ChangeManager } from "../ChangeManager.ts"
 import { Planner } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
 import { ChangeManagerLive } from "./ChangeManagerLive.ts"
-import { PlanningLive } from "./PlanningLive.ts"
+import { LONGEST_PLANNING_TURN, PlanningLive } from "./PlanningLive.ts"
 
 const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
@@ -81,7 +84,7 @@ interface Hooks {
 
 const run = <A, E>(
   answer: Answer | ReadonlyArray<Answer>,
-  body: Effect.Effect<A, E, Planning | ProjectStateStore | ChangeManager>,
+  body: Effect.Effect<A, E, Planning | ProjectStateStore | ChangeManager | DaemonEvents>,
   options: {
     readonly noAgent?: boolean
     readonly hooks?: Hooks
@@ -478,6 +481,126 @@ describe("PlanningLive: a replacement (slice 8)", () => {
     expect(result.error).toMatchObject({ _tag: "InvalidPlan" })
     expect(result.waiting.dependsOn).toEqual([OLD_AUTH])
     expect(result.status).toBe("locked")
+  })
+})
+
+describe("PlanningLive: how the last plan goes", () => {
+  test("the agent plans, then the tasks are there; a watching GUI gets both", async () => {
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1"), task("t2")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        const progressEvents = yield* (yield* DaemonEvents).subscribe.pipe(
+          Stream.filter((event) => event._tag === "PlanningProgressChanged"),
+          Stream.map((event) => event.progress._tag),
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkChild({ startImmediately: true }),
+        )
+        let whileTheAgentPlans: ReadonlyArray<PlanningProgress> = []
+        hooks.duringPlan = Effect.map(planning.planningProgress(P), (progress) => {
+          whileTheAgentPlans = progress
+        })
+        const before = yield* planning.planningProgress(P)
+        yield* planning.planRequirement(P, R)
+        return {
+          before,
+          whileTheAgentPlans,
+          after: yield* planning.planningProgress(P),
+          events: yield* Fiber.join(progressEvents),
+        }
+      }),
+      { hooks },
+    )
+    expect(result.before).toEqual([])
+    expect(result.whileTheAgentPlans).toMatchObject([{ _tag: "AgentPlans", requirement: R }])
+    expect(result.after).toEqual([{ _tag: "TasksPlanned", requirement: R, taskCount: 2 }])
+    expect(result.events).toEqual(["AgentPlans", "TasksPlanned"])
+  })
+
+  test("a plan that failed keeps its reason until the next plan", async () => {
+    const { result } = await run(
+      [new InvalidPlan({ reason: "no tasks" }), { tasks: [task("t1")] }],
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        yield* Effect.flip(planning.planRequirement(P, R))
+        const afterFailure = yield* planning.planningProgress(P)
+        yield* planning.planRequirement(P, R)
+        return { afterFailure, afterNextPlan: yield* planning.planningProgress(P) }
+      }),
+    )
+    expect(result.afterFailure).toEqual([
+      { _tag: "PlanningFailed", requirement: R, errorCode: "InvalidPlan", message: "no tasks" },
+    ])
+    expect(result.afterNextPlan).toMatchObject([{ _tag: "TasksPlanned" }])
+  })
+
+  test("the user cancels the requirement while the agent hangs: the plan stops, the next one can run", async () => {
+    const R2 = `req_${ulid(4)}` as RequirementId
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        yield* requirement(true, R2)
+        const planning = yield* Planning
+        const changes = yield* ChangeManager
+        hooks.duringPlan = Effect.andThen(changes.cancel(P, R), Effect.never)
+        const error = yield* Effect.flip(planning.planRequirement(P, R))
+        delete hooks.duringPlan
+        const progress = yield* planning.planningProgress(P)
+        return { error, progress, next: yield* planning.planRequirement(P, R2) }
+      }),
+      { hooks },
+    )
+    expect(result.error).toMatchObject({ _tag: "RequirementNotLocked", status: "cancelled" })
+    expect(result.progress).toEqual([{ _tag: "PlanningStopped", requirement: R }])
+    expect(result.next.length).toBe(1)
+  }, 2_000)
+
+  test("an agent that hangs: the plan fails at the time limit", async () => {
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        const started = yield* Deferred.make<void>()
+        hooks.duringPlan = Effect.andThen(Deferred.succeed(started, undefined), Effect.never)
+        const plan = yield* Effect.forkChild(Effect.flip(planning.planRequirement(P, R)))
+        yield* Deferred.await(started)
+        yield* TestClock.adjust(LONGEST_PLANNING_TURN)
+        yield* Fiber.join(plan)
+        return yield* planning.planningProgress(P)
+      }).pipe(Effect.provide(TestClock.layer())),
+      { hooks },
+    )
+    expect(result).toEqual([
+      {
+        _tag: "PlanningFailed",
+        requirement: R,
+        errorCode: "AgentProtocolError",
+        message: "the agent did not finish the plan in 30 minutes",
+      },
+    ])
+  }, 2_000)
+
+  test("a crash while planning keeps its text", async () => {
+    const hooks: Hooks = { duringPlan: Effect.die(new Error("no memory")) }
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        yield* Effect.exit(planning.planRequirement(P, R))
+        return yield* planning.planningProgress(P)
+      }),
+      { hooks },
+    )
+    expect(result).toMatchObject([{ errorCode: "Defect", message: "Error: no memory" }])
   })
 })
 

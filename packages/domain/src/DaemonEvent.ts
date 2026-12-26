@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HistoryEntry } from "./Changes.ts"
 import { ProjectId } from "./Ids.ts"
+import { PlanningProgress } from "./Plan.ts"
 import { SchedulerStatus } from "./Run.ts"
 
 // What the daemon tells a watching GUI (docs/plans/local-gui.md, D6). Sent by `daemon.watch`.
@@ -43,6 +44,12 @@ export const SpendingChanged = Schema.TaggedStruct("SpendingChanged", {
   project: ProjectId,
 })
 
+/** The agent started to plan a requirement, or its plan ended: with tasks, or with an error. */
+export const PlanningProgressChanged = Schema.TaggedStruct("PlanningProgressChanged", {
+  project: ProjectId,
+  progress: PlanningProgress,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
 export const DaemonEvent = Schema.Union([
   ProjectChangeApplied,
@@ -51,5 +58,6 @@ export const DaemonEvent = Schema.Union([
   PermissionSettingsChanged,
   ProjectListChanged,
   SpendingChanged,
+  PlanningProgressChanged,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type

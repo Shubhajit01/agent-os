@@ -306,6 +306,9 @@ step 12.
    until you press "Approve plan" in the requirement panel (`requirement.approvePlan`,
    `requirement.plan.approved`). To turn the plan down, cancel or change the requirement.
 
+The plan runs in the daemon, so it goes on when you close the tab. While it runs, and when it failed,
+the daemon can say so at any time (`requirement.planningProgress`).
+
 **Code:** `PlanningHandlers.ts`, `Planning` (`PlanningLive`, `approvePlan`), `Planner` (`PlannerAgent`),
 `domain/TaskGraph`. Full rules: [planning.md](planning.md).
 
