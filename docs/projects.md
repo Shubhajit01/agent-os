@@ -6,17 +6,17 @@ Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 
 ## What the user does
 
-| Command                             | RPC                     | What happens                                                                   |
-| ----------------------------------- | ----------------------- | ------------------------------------------------------------------------------ |
-| `agent-os init`                     | `project.init`          | New forge repo named after the folder, remote `agent-os`, push current branch. |
-| `agent-os init --name <name>`       | `project.init`          | Same, with another project and repo name.                                      |
-| `agent-os init --forge-repo <name>` | `project.init`          | Use a forge repo that exists (owned by the token user). Push is never forced.  |
-| `agent-os init --yes`               | `project.init`          | For scripts: if the name is taken, take the suggested free name, no prompt.    |
-| `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.  |
-| `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).              |
-| `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.   |
-| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the picked folder, plus `appearance`. |
-| GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.         |
+| Command                             | RPC                     | What happens                                                                                                                        |
+| ----------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-os init`                     | `project.init`          | New forge repo named after the folder, remote `agent-os`, push current branch.                                                      |
+| `agent-os init --name <name>`       | `project.init`          | Same, with another project and repo name.                                                                                           |
+| `agent-os init --forge-repo <name>` | `project.init`          | Use a forge repo that exists (owned by the token user). Push is never forced.                                                       |
+| `agent-os init --yes`               | `project.init`          | For scripts: if the name is taken, take the suggested free name, no prompt.                                                         |
+| `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.                                                       |
+| `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).                                                                   |
+| `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.                                                        |
+| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the picked folder, plus `appearance`; a plain folder also sends `makeRepositoryIfMissing`. |
+| GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.                                                              |
 
 `project.init`, `project.forget` and `project.setAppearance` each publish `ProjectListChanged` on
 `daemon.watch` when they succeed, so an open GUI tab loads the project list again.
@@ -55,14 +55,14 @@ Core state is in `~/.agent-os/agent-os.sqlite`.
 
 ## Services
 
-| Service           | Interface                                                          | Live Layer                                       |
-| ----------------- | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `Projects`        | `init`, `get`, `list`, `forget`, `setAppearance`                   | `ProjectsLive`: use case over the services below |
-| `ProjectRegistry` | `save`, `forget`, `list`, `setAppearance` (`save` keeps it)        | `ProjectRegistrySqlite`: `projects` table        |
-| `Git`             | `repoRoot`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
-| `ForgeApi`        | `getRepo`, `createRepo`, `gitAuth`                                 | `GiteaForgeApi`: `@agent-os/gitea-client`        |
-| `DeviceGuard`     | `allowWrite`                                                       | see overview.md                                  |
-| `IdGenerator`     | `make("project")`                                                  | see overview.md                                  |
+| Service           | Interface                                                                                           | Live Layer                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `Projects`        | `init`, `get`, `list`, `forget`, `setAppearance`                                                    | `ProjectsLive`: use case over the services below |
+| `ProjectRegistry` | `save`, `forget`, `list`, `setAppearance` (`save` keeps it)                                         | `ProjectRegistrySqlite`: `projects` table        |
+| `Git`             | `repoRoot`, `makeRepositoryWithFirstCommit`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
+| `ForgeApi`        | `getRepo`, `createRepo`, `gitAuth`                                                                  | `GiteaForgeApi`: `@agent-os/gitea-client`        |
+| `DeviceGuard`     | `allowWrite`                                                                                        | see overview.md                                  |
+| `IdGenerator`     | `make("project")`                                                                                   | see overview.md                                  |
 
 Gitea calls to add to the `@agent-os/gitea-client` allowlist (`OPERATIONS`): `repoGet`,
 `createCurrentUserRepo`. Both are in Gitea 1.26.4.
@@ -87,7 +87,9 @@ sequenceDiagram
   CLI->>D: project.init path = absolute working folder
   D->>P: Projects.init
   P->>S: Git.repoRoot path
-  alt not in a git work tree
+  alt not in a git work tree, and makeRepositoryIfMissing (GUI)
+    P->>S: Git.makeRepositoryWithFirstCommit: git init on main, commit the files (.gitignore followed, SECRET_FILE_PATTERNS left out)
+  else not in a git work tree
     P-->>D: NotAGitRepo
   end
   P->>S: ProjectRegistry.list: record for this repo (by path, or by agent-os remote URL)

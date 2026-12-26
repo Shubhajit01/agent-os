@@ -1,7 +1,7 @@
 import { Effect, Layer, Option, Redacted, Stream } from "effect"
 import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { Git, GitError, type GitHttpAuth, PushRejected } from "../Git.ts"
+import { Git, GitError, type GitHttpAuth, PushRejected, SECRET_FILE_PATTERNS } from "../Git.ts"
 
 export interface GitCliOptions {
   /** The git command. Default `git` on the PATH. Tests use a stand-in. */
@@ -57,7 +57,8 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
 
 /**
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
- * the working folder of the daemon does not matter. Reads only, except: `addRemote` (repo
+ * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
+ * (a new repo in a plain folder), `addRemote` (repo
  * config), `push` (the remote), `fetch` (remote-tracking refs), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
@@ -125,7 +126,41 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               : Effect.fail(fail(args, r)),
         )
 
+      const FIRST_COMMIT_MESSAGE = "First commit, made by Agent OS"
+      const AGENT_OS_AS_AUTHOR = ["-c", "user.name=Agent OS", "-c", "user.email=agent-os@localhost"]
+
+      const hasGitIdentity = (folder: string) =>
+        Effect.map(
+          Effect.all([run(folder, ["config", "user.name"]), run(folder, ["config", "user.email"])]),
+          ([name, email]) => name.code === 0 && email.code === 0,
+        )
+
+      const addEveryFileButSecrets = (folder: string) =>
+        must(folder, [
+          "add",
+          "--all",
+          "--",
+          ".",
+          ...SECRET_FILE_PATTERNS.map((pattern) => `:(exclude,glob)**/${pattern}`),
+        ])
+
+      const makeRepositoryWithFirstCommit = (folder: string) =>
+        Effect.gen(function* () {
+          yield* must(folder, ["init", "--initial-branch=main"])
+          yield* addEveryFileButSecrets(folder)
+          const author = (yield* hasGitIdentity(folder)) ? [] : AGENT_OS_AS_AUTHOR
+          yield* must(folder, [
+            ...author,
+            "commit",
+            "--allow-empty",
+            "--no-verify",
+            "--message",
+            FIRST_COMMIT_MESSAGE,
+          ])
+        })
+
       return Git.of({
+        makeRepositoryWithFirstCommit,
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(
             Effect.map((r) => r.code === 0 && r.stdout.trim() === "true"),

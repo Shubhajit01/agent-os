@@ -28,6 +28,26 @@ export interface GitCommit {
   readonly subject: string
 }
 
+/**
+ * Files that the first commit of `makeRepositoryWithFirstCommit` leaves out, at any depth: they
+ * often hold keys or passwords, which must not go to the forge.
+ */
+export const SECRET_FILE_PATTERNS = [
+  ".env",
+  ".env.*",
+  "*.pem",
+  "*.key",
+  "*.p12",
+  "*.pfx",
+  "*.keystore",
+  "id_rsa*",
+  "id_ed25519*",
+  "id_ecdsa*",
+  ".npmrc",
+  ".netrc",
+  "credentials.json",
+] as const
+
 /** Port for local git work. Adapter: the git CLI (through Effect `ChildProcessSpawner`). */
 export class Git extends Context.Service<
   Git,
@@ -38,6 +58,12 @@ export class Git extends Context.Service<
      * `None` when `path` is not in a git work tree. `agent-os init` works from any subfolder.
      */
     readonly repoRoot: (path: string) => Effect.Effect<Option.Option<string>, GitError>
+    /**
+     * The GUI's "Add a project" with a plain folder: `git init` on branch `main`, then a first
+     * commit of the folder's files. `.gitignore` is followed, and files that look like secrets
+     * (`SECRET_FILE_PATTERNS`) stay out. With no git name and email set, the commit is by Agent OS.
+     */
+    readonly makeRepositoryWithFirstCommit: (folder: string) => Effect.Effect<void, GitError>
     /** `None` when the repo has no commit yet. */
     readonly headCommit: (repo: string) => Effect.Effect<Option.Option<string>, GitError>
     /** The branch that HEAD points to. `None` when HEAD is detached. */

@@ -29,6 +29,11 @@ export interface InitInput {
   /** Any folder in the repo. The CLI sends its working folder. */
   readonly path: string
   /**
+   * The GUI's "Add a project" with a plain folder: when `path` is in no git repo, init makes it
+   * one first (`Git.makeRepositoryWithFirstCommit`). Without it, such a folder gives `NotAGitRepo`.
+   */
+  readonly makeRepositoryIfMissing?: boolean | undefined
+  /**
    * The project name, also the forge repo name. Default: the repo folder name, made safe
    * for a forge repo name. When it is taken, init fails with `ForgeRepoNameTaken` and a
    * suggested free name; the CLI asks the user and calls init again with this field.
@@ -72,7 +77,8 @@ export class Projects extends Context.Service<
   {
     /**
      * Registers the repo as a project and connects it to the forge:
-     * Git.repoRoot, ProjectRegistry.list (resume: by repo path, or by the `agent-os` remote URL
+     * Git.repoRoot (none: Git.makeRepositoryWithFirstCommit when `makeRepositoryIfMissing`),
+     * ProjectRegistry.list (resume: by repo path, or by the `agent-os` remote URL
      * if the clone moved), Git.headCommit, Git.currentBranch,
      * ForgeConnectionStore.get, ForgeApi.getRepo (name taken: `ForgeRepoNameTaken` with a
      * suggested free name, nothing written), IdGenerator.make project,

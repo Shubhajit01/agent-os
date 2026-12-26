@@ -159,12 +159,20 @@ export const ProjectsLive = Layer.effect(
           : Effect.succeed(listed(hit))
       })
 
+    /** The repo that holds `folder`; a plain folder becomes one when `makeRepository`. */
+    const findOrMakeRepository = (folder: string, makeRepository: boolean) =>
+      Effect.gen(function* () {
+        const root = yield* git.repoRoot(folder)
+        if (Option.isSome(root)) return root.value
+        if (!makeRepository) return yield* new NotAGitRepo({ path: folder })
+        yield* git.makeRepositoryWithFirstCommit(folder)
+        return folder
+      })
+
     return Projects.of({
-      init: ({ path: from, name, forgeRepo, appearance }) =>
+      init: ({ path: from, name, forgeRepo, appearance, makeRepositoryIfMissing }) =>
         Effect.gen(function* () {
-          const root = yield* git.repoRoot(from)
-          if (Option.isNone(root)) return yield* new NotAGitRepo({ path: from })
-          const repo = root.value
+          const repo = yield* findOrMakeRepository(from, makeRepositoryIfMissing === true)
 
           const existing = yield* recordOf(repo)
           if (Option.isSome(existing)) {

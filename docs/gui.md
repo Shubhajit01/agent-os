@@ -200,12 +200,16 @@ requirement"), then calls `requirement.cancel`.
 
 The + next to "Projects" in the sidebar opens the dialog (it shows only when there is a project);
 with no project yet, the sidebar shows "No project yet" (`EmptyState` size `compact`) with an
-`outline` "Add a project" button in the place of the list. Step 1 ("Choose a repository") starts at `~`;
-a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("Name, icon and
-color") has the name (the repo folder's name at first; also the forge repo name),
-the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
-`project.init` with the path, the name and the look (saved in the same first record), and closes
-the dialog.
+`outline` "Add a project" button in the place of the list. Step 1 ("Choose a project folder")
+starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
+the folders, git repositories first with their own icon and "Repository". A press chooses a folder
+(a check shows it); the arrow at the end of a plain folder, or a double press, opens it. A plain
+folder can be chosen too: the dialog then says that Agent OS makes it a Git repository when it is
+added, and commits its files except secret files. "Use this folder" goes to step 2 ("Name, icon and
+color"): the name (the folder's name at first; also the forge repo name), the color and the icon
+(`ProjectLookPicker`, shared with Settings). "Add project" calls `project.init` with the path, the
+name, the look (saved in the same first record) and, for a plain folder, `makeRepositoryIfMissing`,
+and closes the dialog.
 `ForgeRepoNameTaken` puts the daemon's free name in the field and says so; any other error shows
 the daemon's message (no forge connected, not a git repo, no commit).
 

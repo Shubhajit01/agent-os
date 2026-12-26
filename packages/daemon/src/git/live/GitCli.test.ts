@@ -82,6 +82,27 @@ describe("GitCli: repo facts", () => {
     expect(await withGit((g) => g.currentBranch(repo))).toEqual(Option.none())
   })
 
+  test("makeRepositoryWithFirstCommit commits the files on main, but not secrets or ignored files", async () => {
+    const folder = join(dir, "plain-folder")
+    await mkdir(join(folder, "src", "keys"), { recursive: true })
+    await writeFile(join(folder, "README.md"), "notes")
+    await writeFile(join(folder, "src", "app.ts"), "app")
+    await writeFile(join(folder, ".gitignore"), "build/\n")
+    await mkdir(join(folder, "build"))
+    await writeFile(join(folder, "build", "out.js"), "out")
+    await writeFile(join(folder, ".env"), "TOKEN=1")
+    await writeFile(join(folder, "src", ".env.local"), "TOKEN=2")
+    await writeFile(join(folder, "src", "keys", "server.pem"), "key")
+    await withGit((git) => git.makeRepositoryWithFirstCommit(folder))
+    expect(sh(folder, "branch", "--show-current")).toBe("main")
+    expect(sh(folder, "ls-files").split("\n").sort()).toEqual([
+      ".gitignore",
+      "README.md",
+      "src/app.ts",
+    ])
+    expect(sh(folder, "log", "--format=%s")).toBe("First commit, made by Agent OS")
+  })
+
   test("remoteUrl and addRemote", async () => {
     const repo = await newRepo("remote")
     expect(await withGit((g) => g.remoteUrl(repo, "agent-os"))).toEqual(Option.none())

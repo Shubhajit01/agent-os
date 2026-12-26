@@ -196,9 +196,12 @@ in that call.
 
 Each step saves its result first, so `init` again continues from where it stopped.
 
-In the GUI, press + next to "Projects" in the sidebar. The repo picker lists your folders
-(`device.listFolders`, read-only) and marks the git repos. You pick the name, an icon and a color;
-"Add project" runs the same `project.init`, which saves the look with the new project. If the
+In the GUI, press + next to "Projects" in the sidebar. The folder picker lists your folders
+(`device.listFolders`, read-only), git repos first and marked. You can also pick a plain folder:
+the picker says that Agent OS makes it a git repo when you add it (`makeRepositoryIfMissing`):
+`git init` on `main` and a first commit of its files, without files in `.gitignore` or files that
+look like secrets (`.env`, keys). You pick the name, an icon and a color; "Add project" runs the
+same `project.init`, which saves the look with the new project. If the
 name is taken, the free name goes in the field for you to add again. The sidebar shows the new
 project at once (`ProjectListChanged` on `daemon.watch`). Settings can change the look later.
 

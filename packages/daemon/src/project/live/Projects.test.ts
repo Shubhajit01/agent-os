@@ -43,6 +43,12 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
   })
 
   const git = Layer.succeed(Git, {
+    makeRepositoryWithFirstCommit: (folder) =>
+      Effect.sync(() => {
+        w.log.push(`makeRepository ${folder}`)
+        w.root = folder
+        w.dirs.add(folder)
+      }),
     isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
     repoRoot: (p) => Effect.succeed(p.startsWith(w.root) ? Option.some(w.root) : Option.none()),
     headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
@@ -203,6 +209,16 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
       expect(errorOf(await init(wd, input))).toMatchObject({ _tag: tag })
       expect(wd.w.log).toEqual([])
     }
+  })
+
+  test("a plain folder from the GUI: init makes it a repository first, then adds it", async () => {
+    const wd = world()
+    const exit = await init(wd, { path: "/work/notes", makeRepositoryIfMissing: true })
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(wd.w.log[0]).toBe("makeRepository /work/notes")
+    expect(wd.w.log).toContain("save pushed")
+    if (Exit.isSuccess(exit))
+      expect(exit.value).toMatchObject({ name: "notes", path: "/work/notes" })
   })
 
   test("a taken name: ForgeRepoNameTaken with the first free name, nothing written", async () => {

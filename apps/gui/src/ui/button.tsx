@@ -65,12 +65,12 @@ export function ButtonLink(
   )
 }
 
-/** One row of a list that the user presses to open or choose it. */
+/** One row of a list that the user presses to open or choose it. `aria-pressed` shows it chosen. */
 export function RowButton(props: Omit<UnstyledButtonProps, "class">) {
   return (
     <UnstyledButton
       {...props}
-      class="focus-ring flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-zinc-50"
+      class="focus-ring flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-zinc-50 aria-pressed:bg-zinc-100"
     />
   )
 }

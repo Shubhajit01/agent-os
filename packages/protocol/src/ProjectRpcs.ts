@@ -57,6 +57,11 @@ export const ProjectRpcs = RpcGroup.make(
       forgeRepo: Schema.optionalKey(Schema.String),
       /** The GUI's "Add a project": the icon and color, saved with the new project. */
       appearance: Schema.optionalKey(ProjectAppearance),
+      /**
+       * The GUI's "Add a project" with a plain folder: Agent OS makes it a git repository first,
+       * with a first commit of its files but not of files that look like secrets.
+       */
+      makeRepositoryIfMissing: Schema.optionalKey(Schema.Boolean),
     },
     success: ProjectSummary,
     error: Schema.Union([ForgeRepoNameTaken, ApiError]),

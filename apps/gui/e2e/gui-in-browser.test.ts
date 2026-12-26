@@ -151,6 +151,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-"))
   userHome = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-user-home-"))
   await mkdir(join(userHome, "code", "shop-api", ".git"), { recursive: true })
+  await mkdir(join(userHome, "code", "notes"), { recursive: true })
   await Effect.runPromise(
     Effect.gen(function* () {
       const guard = yield* DeviceGuard
@@ -462,11 +463,11 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Add a project walks to a git repo, then its name and look; with no forge it says why", async () => {
+  test("Add a project walks to a git repo, then its name and look; with no forge it says why; a plain folder says it becomes a repository", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await page.getByRole("button", { name: "Add a project" }).click()
-    const dialog = page.getByRole("dialog", { name: "Choose a repository" })
+    const dialog = page.getByRole("dialog", { name: "Choose a project folder" })
     await page.keyboard.press("Escape")
     await dialog.waitFor({ state: "detached" })
     expect(
@@ -475,8 +476,14 @@ describe("the GUI in a browser", () => {
         .evaluate((opener) => opener === document.activeElement),
     ).toBe(true)
     await page.getByRole("button", { name: "Add a project" }).click()
-    await dialog.getByRole("button", { name: "code" }).click()
+    await dialog.getByRole("button", { name: "Open code" }).click()
+    await dialog.getByRole("navigation", { name: "Folder path" }).getByText("code").waitFor()
+    expect(await dialog.getByRole("button", { name: "Use this folder" }).isDisabled()).toBe(true)
+    await dialog.getByRole("button", { name: /notes/ }).first().click()
+    await dialog.getByText("notes is not a Git repository yet").waitFor()
     await dialog.getByRole("button", { name: /shop-api/ }).click()
+    expect(await dialog.getByText("is not a Git repository yet").count()).toBe(0)
+    await dialog.getByRole("button", { name: "Use this folder" }).click()
     const lookDialog = page.getByRole("dialog", { name: "Name, icon and color" })
     expect(await lookDialog.getByLabel("Name").inputValue()).toBe("shop-api")
     await lookDialog.getByRole("radio", { name: "blue" }).click()
@@ -691,15 +698,17 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       const main = page.getByRole("main")
       await main.getByText("No project yet").waitFor()
       await main.getByRole("button", { name: "Add a project" }).click()
-      await page.getByRole("dialog", { name: "Choose a repository" }).waitFor()
+      await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
       await page.keyboard.press("Escape")
-      await page.getByRole("dialog", { name: "Choose a repository" }).waitFor({ state: "hidden" })
+      await page
+        .getByRole("dialog", { name: "Choose a project folder" })
+        .waitFor({ state: "hidden" })
       await page.goto(new URL("/tasks", page.url()).href)
       await main.getByText("No project yet").waitFor()
       const sidebar = page.getByRole("navigation", { name: "Main" })
       await sidebar.getByText("No project yet").waitFor()
       await sidebar.getByRole("button", { name: "Add a project", exact: true }).last().click()
-      await page.getByRole("dialog", { name: "Choose a repository" }).waitFor()
+      await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
       await page.keyboard.press("Escape")
       await sidebar.getByRole("link", { name: "Settings" }).click()
       const restartAndStop = page.getByRole("region", { name: "Restart and stop" })
