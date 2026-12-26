@@ -4,7 +4,7 @@ import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
-import { ColorBands } from "@/ui/color-bands.tsx"
+import { ColorGlow } from "@/ui/color-glow.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
 import {
@@ -397,10 +397,10 @@ function StatusAndFeedback() {
 function ColorAndCommands() {
   return (
     <>
-      <Example part="Color bands">
-        <ColorBands class="flex h-60 w-full items-center justify-center rounded-2xl border border-line">
+      <Example part="Color glow">
+        <ColorGlow class="flex h-60 w-full items-center justify-center rounded-2xl border border-line">
           <p class="text-xl font-medium">A short message</p>
-        </ColorBands>
+        </ColorGlow>
       </Example>
       <Example part="Command">
         <CommandText command="agent-os open" />

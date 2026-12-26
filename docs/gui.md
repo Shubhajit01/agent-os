@@ -265,7 +265,7 @@ one agent is enough. Its top says how many steps are ready (`countSetupSteps`; D
 is not needed). A step that asks something, runs or failed is a white card; the others are one line.
 
 Setup, and each page that shows when the tab is not connected (consent, sign-in, restart, stopped), is a
-`PageBesideColorPanel`: a panel of soft color with a short message on the left, the page on the right.
+`PageBesideColorPanel`: a panel with a warm glow and a short message on the left, the page on the right.
 
 ```mermaid
 stateDiagram-v2

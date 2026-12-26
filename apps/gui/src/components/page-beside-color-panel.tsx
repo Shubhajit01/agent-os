@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import { AgentOsMark } from "@/components/agent-os-mark.tsx"
-import { ColorBands } from "@/ui/color-bands.tsx"
+import { ColorGlow } from "@/ui/color-glow.tsx"
 
 /** What the color panel says: one fact that helps on this page. */
 export interface ColorPanelMessage {
@@ -19,7 +19,7 @@ export const WORK_IS_SAVED: ColorPanelMessage = {
 }
 
 /**
- * A page without the sidebar: a panel of soft color with a short message on the left, the page on
+ * A page without the sidebar: a panel with a warm glow with a short message on the left, the page on
  * the right. The panel stays in place while the page scrolls; a narrow window shows only the page.
  */
 export function PageBesideColorPanel(props: {
@@ -32,12 +32,12 @@ export function PageBesideColorPanel(props: {
   return (
     <div class="grid min-h-screen w-full lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <aside class="sticky top-0 hidden h-screen p-3 lg:block">
-        <ColorBands class="flex h-full flex-col items-center justify-center gap-4 rounded-2xl border border-line px-12 text-center">
+        <ColorGlow class="flex h-full flex-col items-center justify-center gap-4 rounded-2xl border border-line px-12 text-center">
           <p class="max-w-100 text-3xl leading-tight font-medium tracking-tight text-balance">
             {props.message.title}
           </p>
           <p class="max-w-80 text-base text-balance text-zinc-700">{props.message.text}</p>
-        </ColorBands>
+        </ColorGlow>
       </aside>
       <main
         class={[
