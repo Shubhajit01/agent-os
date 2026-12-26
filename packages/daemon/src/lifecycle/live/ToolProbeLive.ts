@@ -8,7 +8,24 @@ export interface ToolProbeOptions {
   readonly path?: string
   /** Time limit for `<tool> --version`. Default: 2 seconds. */
   readonly versionTimeout?: Duration.Input
+  /** Default: on macOS, the `git` of Apple (`APPLE_GIT`). */
+  readonly appleGit?: AppleGit
 }
+
+/**
+ * macOS has a `git` file from the start, but it works only when Apple's command line tools are
+ * installed. Without them each run of it opens Apple's installer window, so `find` asks
+ * `xcode-select -p` before it runs that file.
+ */
+export interface AppleGit {
+  readonly path: string
+  readonly xcodeSelect: string
+}
+const APPLE_GIT: AppleGit = { path: "/usr/bin/git", xcodeSelect: "/usr/bin/xcode-select" }
+
+const appleGitOfThisSystem = (): AppleGit | undefined =>
+  // biome-ignore lint/style/noRestrictedGlobals: Effect has no service for the operating system name
+  process.platform === "darwin" ? APPLE_GIT : undefined
 
 const VERSION = /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?/
 
@@ -21,6 +38,23 @@ export const parseVersion = (output: string): string | undefined => {
   if (line === undefined) return undefined
   return line.match(VERSION)?.[0] ?? line
 }
+
+const appleCommandLineToolsAreInstalled = (
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+  xcodeSelect: string,
+): Effect.Effect<boolean> =>
+  spawner
+    .exitCode(
+      ChildProcess.make(xcodeSelect, ["-p"], {
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      }),
+    )
+    .pipe(
+      Effect.map((exitCode) => Number(exitCode) === 0),
+      Effect.orElseSucceed(() => false),
+    )
 
 /** Runs `<path> --version` through Effect's `ChildProcessSpawner`. The scope stops it on timeout. */
 const runVersion = (
@@ -55,6 +89,14 @@ export const makeToolProbe = (options: ToolProbeOptions = {}) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const timeout = options.versionTimeout ?? Duration.seconds(2)
+    const appleGit = options.appleGit ?? appleGitOfThisSystem()
+    const isAppleGitWithoutItsTools = (path: string) =>
+      appleGit === undefined || path !== appleGit.path
+        ? Effect.succeed(false)
+        : Effect.map(
+            appleCommandLineToolsAreInstalled(spawner, appleGit.xcodeSelect),
+            (areInstalled) => !areInstalled,
+          )
     return ToolProbe.of({
       find: (name) =>
         Effect.gen(function* () {
@@ -63,7 +105,8 @@ export const makeToolProbe = (options: ToolProbeOptions = {}) =>
               ? null
               : // biome-ignore lint/style/noRestrictedGlobals: Effect has no PATH lookup
                 Bun.which(name, options.path === undefined ? {} : { PATH: options.path })
-          if (path === null) return { name, path: undefined, version: undefined } satisfies ToolInfo
+          if (path === null || (yield* isAppleGitWithoutItsTools(path)))
+            return { name, path: undefined, version: undefined } satisfies ToolInfo
           const version = yield* runVersion(spawner, path, timeout)
           return { name, path, version } satisfies ToolInfo
         }).pipe(Effect.withSpan("ToolProbe.find", { attributes: { name } })),
