@@ -66,8 +66,9 @@ Never push, merge, change the PR branch, or edit the PR.
     or flow diagram if there is a flow, a few bullets, a read order. Parts that need Effect knowledge
     are told in `async`/`await` words.
 13. **GUI copy and actions.** A GUI change follows "Copy and actions" in `apps/gui/README.md`: one
-    main action per page, no text the user can act without, secondary explanations in an `InfoTip`,
-    one term per concept, no tech words, no ALL CAPS, eyebrows or `a · b` separators.
+    main action per page, no text the user can act without (a subheading or description that adds
+    needed information stays, and Settings say what each setting is for), only truly secondary
+    explanations in an `InfoTip`, one term per concept, no tech words, no ALL CAPS, eyebrows or `a · b` separators.
 14. **Docs.** A flow change updates `docs/handbook.md` and the KB page in the same PR. The KB says what
     the code does now; plans stay in `docs/plans`.
 

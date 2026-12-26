@@ -8,7 +8,6 @@ import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
-import { InfoTip } from "@/ui/info-tip.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
@@ -28,30 +27,34 @@ import {
 } from "../stores/settings-change.ts"
 import { startedAgo } from "../utils/settings-words.ts"
 
-function SettingsSection(props: { title: string; info?: string; children: JSX.Element }) {
+function SettingsSection(props: { title: string; description?: string; children: JSX.Element }) {
   return (
     <section aria-label={props.title} class="flex flex-col gap-4">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-col gap-1">
         <SectionHeading>{props.title}</SectionHeading>
-        <Show when={props.info}>{(info) => <InfoTip label={props.title} text={info()} />}</Show>
+        <Show when={props.description}>
+          <p class="text-sm text-zinc-600">{props.description}</p>
+        </Show>
       </div>
       <div class="flex flex-col">{props.children}</div>
     </section>
   )
 }
 
-/** One setting: its name (with an optional `InfoTip`), its value, and the controls that change it. */
+/** One setting: its name, what it is for, its value, and the controls that change it. */
 function SettingRow(props: {
   name: string
-  info?: string
+  description?: string
   value?: JSX.Element
   children?: JSX.Element
 }) {
   return (
     <div class="flex min-h-14 flex-wrap items-center gap-4 border-t border-zinc-100 py-2">
-      <div class="flex min-w-0 flex-[1_1_240px] items-center gap-2">
+      <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
         <span class="text-sm font-medium">{props.name}</span>
-        <Show when={props.info}>{(info) => <InfoTip label={props.name} text={info()} />}</Show>
+        <Show when={props.description}>
+          <span class="text-sm text-zinc-500">{props.description}</span>
+        </Show>
       </div>
       <Show when={props.value}>
         <span class="flex min-w-0 items-center gap-3 text-sm text-zinc-600">{props.value}</span>
@@ -116,7 +119,7 @@ function CodingAgents(props: {
   return (
     <SettingsSection
       title="Coding agents"
-      info="Agent OS starts these agents on this computer. You sign in to each agent in its own app."
+      description="Agent OS starts these agents on this computer. You sign in to each agent in its own app."
     >
       <Show
         when={props.overview.agents.length > 0}
@@ -175,7 +178,7 @@ function Forge(props: {
   return (
     <SettingsSection
       title="Forge"
-      info="Agents push their branches and pull requests here. Your repository gets only what you merge."
+      description="Agents push their branches and pull requests here. Your repository gets only what you merge."
     >
       <Show
         when={props.overview.forge}
@@ -243,7 +246,7 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
   const saving = () => props.change.changeState()._tag === "Saving"
   return (
     <SettingsSection title="Running tasks">
-      <SettingRow name="Agents at once" info="On this computer, over all projects.">
+      <SettingRow name="Agents at once" description="On this computer, over all projects.">
         <NumberStepper
           label="Agents at once"
           value={agentsAtOnce()}
@@ -252,7 +255,10 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
           onValueCommit={(count) => props.change.setAgentsAtOnce(count)}
         />
       </SettingRow>
-      <SettingRow name="Who merges" info="A project at Careful always waits for you to merge.">
+      <SettingRow
+        name="Who merges"
+        description="A project at Careful always waits for you to merge."
+      >
         <SegmentedControl
           label="Who merges"
           items={MERGE_MODES}
@@ -261,7 +267,7 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
           onValueChange={(mode) => props.change.setMergeMode(mode)}
         />
       </SettingRow>
-      <SettingRow name="Desktop alerts" info="Only when work is blocked and needs you.">
+      <SettingRow name="Desktop alerts" description="Only when work is blocked and needs you.">
         <Switch
           label="Desktop alerts"
           checked={props.overview.settings["alerts.desktop"] === "on"}
@@ -285,7 +291,7 @@ function Projects(props: {
   return (
     <SettingsSection
       title="Projects"
-      info="Forget removes a project from Agent OS. Its folder and the forge stay as they are."
+      description="Forget removes a project from Agent OS. Its folder and the forge stay as they are."
     >
       <For each={props.overview.projects}>
         {(project) => (

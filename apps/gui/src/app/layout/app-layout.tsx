@@ -6,21 +6,26 @@ import {
 } from "@/lib/add-project-dialog-opening.ts"
 import { createDaemonChangeCount, DaemonChangeCountContext } from "@/lib/daemon-changes.ts"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
+import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { AppSidebar } from "./app-sidebar.tsx"
 
 /**
- * Every screen: the sidebar on the left, the page on the right, the daemon's changes, and the
- * "Add a project" dialog that the sidebar and the empty pages open.
+ * Every screen: the sidebar on the left, which stays in place, the page on the right, which
+ * scrolls, the daemon's changes, and the "Add a project" dialog that the sidebar and the empty
+ * pages open.
  */
 export function AppLayout(props: ParentProps) {
   const changeCount = createDaemonChangeCount(useDaemonClient())
   const addProjectDialog = createAddProjectDialogOpening()
+  const pageScrolling = createPageScrollingToTopOnNewPage()
   return (
     <DaemonChangeCountContext value={changeCount}>
       <AddProjectDialogOpeningContext value={addProjectDialog}>
-        <div class="flex min-h-screen">
+        <div class="flex h-screen overflow-hidden">
           <AppSidebar />
-          {props.children}
+          <div ref={pageScrolling.setPageArea} class="flex min-w-0 grow overflow-y-auto">
+            {props.children}
+          </div>
         </div>
         <Show when={addProjectDialog.isOpen()}>
           <AddProjectDialog

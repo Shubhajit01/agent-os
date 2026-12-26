@@ -82,13 +82,15 @@ Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-
 
 ## Copy and actions
 
-The owner's rules for every screen (2026-12-26). Reviewers check them.
+The owner's rules for every screen (2026-12-26, relaxed the same day). Reviewers check them.
 
 - A page has one main action (one `primary` button). With no project, that action is "Add a
   project", and the page shows no other one. The sidebar's "No project yet" card uses an `outline`
   button; the sidebar's + shows only when there is a project.
-- Delete all text the user can act without. No sublabels, no lead sentences that explain the page.
-- Helpful but secondary explanations go in an `InfoTip`, not on the page.
+- Delete all text the user can act without. Keep a subheading under a title (`lead`) or a short
+  description under a setting, option or step when it adds information the user needs: what a
+  setting is for, what a choice means. Settings always say what each setting is for, on the page.
+- Only truly secondary explanations go in an `InfoTip`: details most users never need.
 - Use words the user knows, with one term for one concept on every surface (a project, a
   repository, the forge). No code names or tech words (daemon, ACP, worktree, npm, SQLite).
 - Show each fact once on a page.

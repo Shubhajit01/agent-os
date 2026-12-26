@@ -48,7 +48,10 @@ function AgentOsLogo() {
 /** The sidebar of every screen: logo, main pages, projects, settings, and this device. */
 export function AppSidebar() {
   return (
-    <nav class="flex w-62 shrink-0 flex-col gap-1 border-r border-line px-3 py-4" aria-label="Main">
+    <nav
+      class="flex w-62 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-3 py-4"
+      aria-label="Main"
+    >
       <AgentOsLogo />
       <ul class="flex flex-col gap-0.5">
         <For each={MAIN_PAGES}>

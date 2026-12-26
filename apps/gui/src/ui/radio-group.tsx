@@ -44,33 +44,42 @@ const optionTitleLook = cva("flex items-center gap-2 font-medium", {
   defaultVariants: { size: "default" },
 })
 
-/** An option with one label. What it means, when the user may need it, is in an `InfoTip`. */
+/**
+ * An option with one label. `description` says what it means when the user needs that to choose;
+ * `info` puts a secondary explanation in an `InfoTip`.
+ */
 export function RadioOption(
   props: VariantProps<typeof optionLook> & {
     value: string
     title: string
     /** A short word after the title, such as "default". */
     note?: string | undefined
+    description?: string | undefined
     info?: string | undefined
   },
 ) {
   return (
     <div class={optionLook({ size: props.size })}>
-      <UnstyledLabel class="flex cursor-pointer items-center gap-3">
+      <UnstyledLabel class="flex cursor-pointer items-start gap-3">
         <UnstyledRadio
           value={props.value}
-          class="focus-ring size-4 shrink-0 rounded-full border-[1.5px] border-zinc-300 data-checked:border-[5px] data-checked:border-zinc-900"
+          class="focus-ring mt-0.5 size-4 shrink-0 rounded-full border-[1.5px] border-zinc-300 data-checked:border-[5px] data-checked:border-zinc-900"
         />
-        <span class={optionTitleLook({ size: props.size })}>
-          {props.title}
-          <Show when={props.note}>
-            <span class="text-xs font-normal text-zinc-500">{props.note}</span>
+        <span class="flex flex-col gap-0.5">
+          <span class={optionTitleLook({ size: props.size })}>
+            {props.title}
+            <Show when={props.note}>
+              <span class="text-xs font-normal text-zinc-500">{props.note}</span>
+            </Show>
+          </span>
+          <Show when={props.description}>
+            <span class="text-sm text-zinc-600">{props.description}</span>
           </Show>
         </span>
       </UnstyledLabel>
       <Show when={props.info}>
         {(info) => (
-          <span class="ml-1 flex items-center self-center">
+          <span class="ml-1 flex h-5 items-center">
             <InfoTip label={props.title} text={info()} />
           </span>
         )}
