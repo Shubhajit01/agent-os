@@ -1,4 +1,5 @@
 import { AgentRpcs } from "./AgentRpcs.ts"
+import { ComputerSetupRpcs } from "./ComputerSetupRpcs.ts"
 import { DaemonCoreRpcs } from "./DaemonCoreRpcs.ts"
 import { DeviceRpcs } from "./DeviceRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
@@ -56,6 +57,7 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   SetupRpcs,
   GuiSignInRpcs,
   PermissionRpcs,
+  ComputerSetupRpcs,
 ) {}
 
 /**
