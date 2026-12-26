@@ -80,7 +80,9 @@ const withRunningDaemon = async (
     )
     await use(new URL(Redacted.value(url)))
   } finally {
-    await Effect.runPromise(callOverUnixSocket((client) => client["daemon.shutdown"]()))
+    if (await Effect.runPromise(socketAnswers(socket()))) {
+      await Effect.runPromise(callOverUnixSocket((client) => client["daemon.shutdown"]()))
+    }
     await Effect.runPromise(Fiber.await(fiber))
   }
 }
@@ -150,27 +152,36 @@ describe("DaemonServerWebSocket", () => {
     })
   })
 
-  test("the GUI cannot get the forge token or stop the daemon", async () => {
+  test("the GUI can stop the daemon", async () => {
     await withRunningDaemon(async (signInLink) => {
       const token = await signIn(signInLink)
-      const refusals = await Effect.runPromise(
+      await Effect.runPromise(
         callOverWebSocket(signInLink, token, (client) =>
-          Effect.all([
-            Effect.exit(client["daemon.shutdown"]()),
-            Effect.exit(
-              client["task.gitCredential"]({
-                project: `prj_01JF${"0".repeat(21)}1` as never,
-                task: `tsk_01JF${"0".repeat(21)}1` as never,
-                host: "127.0.0.1",
-              }),
-            ),
-          ]).pipe(Effect.timeout("2 seconds")),
+          client["daemon.shutdown"]().pipe(Effect.timeout("2 seconds")),
         ),
       )
-      expect(refusals.map((exit) => String(exit))).toEqual([
-        expect.stringContaining("Unknown request tag: daemon.shutdown"),
-        expect.stringContaining("Unknown request tag: task.gitCredential"),
-      ])
+      for (let i = 0; i < 100 && (await Effect.runPromise(socketAnswers(socket()))); i++) {
+        await Bun.sleep(20)
+      }
+      expect(await Effect.runPromise(socketAnswers(socket()))).toBe(false)
+    })
+  })
+
+  test("the GUI cannot get the forge token", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const token = await signIn(signInLink)
+      const refusal = await Effect.runPromise(
+        callOverWebSocket(signInLink, token, (client) =>
+          Effect.exit(
+            client["task.gitCredential"]({
+              project: `prj_01JF${"0".repeat(21)}1` as never,
+              task: `tsk_01JF${"0".repeat(21)}1` as never,
+              host: "127.0.0.1",
+            }),
+          ).pipe(Effect.timeout("2 seconds")),
+        ),
+      )
+      expect(String(refusal)).toContain("Unknown request tag: task.gitCredential")
       const statusAfter = await Effect.runPromise(
         callOverUnixSocket((client) => client["daemon.status"]()),
       )
