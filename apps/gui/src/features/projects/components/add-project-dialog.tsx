@@ -1,4 +1,6 @@
-import type { FolderEntry } from "@agent-os/domain"
+import type { FolderEntry, FolderListing, FolderUse } from "@agent-os/domain"
+import type { ProjectSummary } from "@agent-os/protocol"
+import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
@@ -16,85 +18,247 @@ import {
   type ProjectAdding,
   type ProjectAddingState,
 } from "../stores/project-adding.ts"
+import { foldersWithRepositoriesFirst } from "../utils/folder-order.ts"
+import { folderNameOf, folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
 
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
   return (
     <li>
-      <RowButton
-        onClick={() =>
-          props.folder.isGitRepo
-            ? props.adding.chooseRepo(props.folder)
-            : props.adding.openFolder(props.folder.path)
-        }
-      >
-        <span class="text-zinc-400">
-          <SolarIcon name="folder" size={18} />
+      <RowButton onClick={() => props.adding.openFolder(props.folder.path)}>
+        <span class={props.folder.isGitRepo ? "text-zinc-900" : "text-zinc-400"}>
+          <SolarIcon name={props.folder.isGitRepo ? "folder-git" : "folder"} size={18} />
         </span>
         <span class="grow truncate">{props.folder.name}</span>
         <Show when={props.folder.isGitRepo}>
           <span class="text-xs text-zinc-500">Repository</span>
         </Show>
+        <span class="text-zinc-400">
+          <SolarIcon name="chevron-right" size={16} />
+        </span>
       </RowButton>
     </li>
   )
 }
 
+/** A folder that is already a project: in the list with the project's icon, but not to open or add. */
+function ProjectFolderRow(props: {
+  folder: typeof FolderEntry.Type
+  project: typeof ProjectSummary.Type
+}) {
+  return (
+    <li>
+      <RowButton disabled>
+        <ProjectIcon appearance={props.project.appearance} size={18} />
+        <span class="grow truncate text-zinc-500">{props.folder.name}</span>
+        <span class="text-xs text-zinc-500">Added as {props.project.name}</span>
+      </RowButton>
+    </li>
+  )
+}
+
+/** Where the picker is: the folder above, then the folders of the path, the last one bold. */
+function FolderLocation(props: { listing: FolderListing; adding: ProjectAdding }) {
+  const crumbs = () => folderPathCrumbs(props.listing.path)
+  return (
+    <div class="flex h-12 items-center gap-1 border-b border-zinc-100 px-2">
+      <IconButton
+        label="Up one folder"
+        disabled={props.listing.parent === undefined}
+        onClick={() => {
+          const parent = props.listing.parent
+          if (parent !== undefined) props.adding.openFolder(parent)
+        }}
+      >
+        <SolarIcon name="folder-up" size={16} />
+      </IconButton>
+      <nav aria-label="Folder path" class="flex min-w-0 items-center text-sm">
+        <For each={crumbs()}>
+          {(crumb, index) => (
+            <>
+              <Show when={index() > 0 && crumbs()[index() - 1]?.path !== "/"}>
+                <span class="shrink-0 text-zinc-300">
+                  <SolarIcon name="chevron-right" size={12} />
+                </span>
+              </Show>
+              <Show
+                when={crumb.path !== props.listing.path}
+                fallback={<span class="shrink-0 px-1.5 font-medium">{crumb.name}</span>}
+              >
+                <Button
+                  variant="quiet"
+                  class="h-7 max-w-40 min-w-0 shrink px-1.5"
+                  onClick={() => props.adding.openFolder(crumb.path)}
+                >
+                  <span class="truncate">{crumb.name}</span>
+                </Button>
+              </Show>
+            </>
+          )}
+        </For>
+      </nav>
+    </div>
+  )
+}
+
+function OpenFolderNote(props: { children: JSX.Element }) {
+  return (
+    <p class="flex gap-2 text-sm text-zinc-600">
+      <span class="mt-0.5 shrink-0 text-zinc-400">
+        <SolarIcon name="info" size={16} />
+      </span>
+      <span>{props.children}</span>
+    </p>
+  )
+}
+
+/** What the open folder can be used for, and the one action that does it. */
+function OpenFolderUseAndAction(props: {
+  listing: FolderListing
+  use: FolderUse
+  adding: ProjectAdding
+}) {
+  const use = () => props.use
+  const name = () => folderNameOf(props.listing.path)
+  const useThisFolder = (
+    <Button
+      variant="primary"
+      disabled={!canBeAdded(use())}
+      onClick={() => props.adding.useFolder(openFolderEntry(props.listing, use()))}
+    >
+      Use this folder
+    </Button>
+  )
+  return (
+    <>
+      <Switch>
+        <Match when={use()._tag === "MakingItARepository"}>
+          <OpenFolderNote>
+            {name()} is not a repository yet. When you add it, Agent OS makes it one and commits its
+            files, except secret files such as .env and keys.
+          </OpenFolderNote>
+        </Match>
+        <Match when={projectOfTheOpenFolder(use())}>
+          {(projectName) => (
+            <OpenFolderNote>
+              {name()} is already the project {projectName()}.
+            </OpenFolderNote>
+          )}
+        </Match>
+        <Match when={fileLimitOfTheOpenFolder(use())}>
+          {(fileLimit) => (
+            <OpenFolderNote>
+              {name()} has more than {fileLimit().toLocaleString("en")} files, so it cannot become a
+              repository. Open a smaller folder, or add a .gitignore for the files to leave out.
+            </OpenFolderNote>
+          )}
+        </Match>
+        <Match when={use()._tag === "HoldsRepositories"}>
+          <OpenFolderNote>
+            {name()} has repositories in it, so it cannot become a repository. Open the folder you
+            want to add.
+          </OpenFolderNote>
+        </Match>
+        <Match when={repositoryAroundTheOpenFolder(use())}>
+          {(repository) => (
+            <OpenFolderNote>
+              {name()} is inside the repository {folderNameOf(repository())}. Add the repository as
+              a project.
+            </OpenFolderNote>
+          )}
+        </Match>
+      </Switch>
+      <div class="flex justify-end">
+        <Show when={repositoryAroundTheOpenFolder(use())} fallback={useThisFolder}>
+          {(repository) => (
+            <Button variant="primary" onClick={() => props.adding.openFolder(repository())}>
+              Open {folderNameOf(repository())}
+            </Button>
+          )}
+        </Show>
+      </div>
+    </>
+  )
+}
+
+const repositoryAroundTheOpenFolder = (use: FolderUse) =>
+  use._tag === "InsideRepository" ? use.repository : undefined
+
+const projectOfTheOpenFolder = (use: FolderUse) =>
+  use._tag === "AlreadyAProject" ? use.projectName : undefined
+
+const fileLimitOfTheOpenFolder = (use: FolderUse) =>
+  use._tag === "TooManyFiles" ? use.fileLimit : undefined
+
+const canBeAdded = (use: FolderUse) =>
+  use._tag === "UsingTheRepository" || use._tag === "MakingItARepository"
+
+/** The open folder as a folder of the list, for "Use this folder". */
+const openFolderEntry = (listing: FolderListing, use: FolderUse): typeof FolderEntry.Type => ({
+  name: folderNameOf(listing.path),
+  path: listing.path,
+  isGitRepo: use._tag === "UsingTheRepository",
+})
+
 const listedFolders = (result: FolderListingResult) =>
-  result._tag === "Listed" ? result.listing : undefined
+  result._tag === "Listed" ? result : undefined
 
 const notReadableReason = (result: FolderListingResult) =>
   result._tag === "NotReadable" ? result.reason : ""
 
-function RepoFolderStep(props: { adding: ProjectAdding }) {
+const FOLDER_FRAME = "flex flex-col overflow-hidden rounded-xl border border-zinc-200"
+
+function FolderStep(props: { adding: ProjectAdding }) {
   const listing = createFolderListing(props.adding.browsedFolder)
   return (
-    <div class="flex flex-col gap-4">
-      <Loading
+    <Loading
+      fallback={
+        <LoadingPlaceholder label="Loading folders" class={FOLDER_FRAME}>
+          <div class="flex h-12 items-center border-b border-zinc-100 px-3">
+            <Skeleton class="h-5 w-1/2" />
+          </div>
+          <div class="flex h-72 flex-col gap-1 p-2">
+            <For each={[1, 2, 3, 4, 5, 6]}>{() => <Skeleton class="my-2 h-6" />}</For>
+          </div>
+        </LoadingPlaceholder>
+      }
+    >
+      <Show
+        when={listedFolders(listing())}
         fallback={
-          <LoadingPlaceholder label="Loading folders" class="flex flex-col gap-2">
-            <Skeleton class="h-8 w-2/3" />
-            <div class="flex h-80 flex-col gap-0.5">
-              <For each={[1, 2, 3, 4, 5, 6]}>{() => <Skeleton class="my-1.5 h-6" />}</For>
-            </div>
-          </LoadingPlaceholder>
+          <p class={`${FOLDER_FRAME} h-84 p-4 text-sm text-red-700`} role="alert">
+            {notReadableReason(listing())}
+          </p>
         }
       >
-        <Show
-          when={listedFolders(listing())}
-          fallback={
-            <p class="h-90 text-sm text-red-700" role="alert">
-              {notReadableReason(listing())}
-            </p>
-          }
-        >
-          {(shown) => (
-            <div class="flex flex-col gap-2">
-              <div class="flex items-center gap-2">
-                <IconButton
-                  label="Up one folder"
-                  disabled={shown().parent === undefined}
-                  onClick={() => {
-                    const parent = shown().parent
-                    if (parent !== undefined) props.adding.openFolder(parent)
-                  }}
-                >
-                  <SolarIcon name="folder-up" size={18} />
-                </IconButton>
-                <span class="truncate font-mono text-xs text-zinc-500">{shown().path}</span>
-              </div>
-              <ul class="flex h-80 flex-col gap-0.5 overflow-y-auto">
+        {(shown) => (
+          <div class="flex flex-col gap-6">
+            <div class={FOLDER_FRAME}>
+              <FolderLocation listing={shown().listing} adding={props.adding} />
+              <ul class="flex h-72 flex-col gap-0.5 overflow-y-auto p-2">
                 <For
-                  each={shown().folders}
-                  fallback={<li class="px-3 text-sm text-zinc-500">No folders here.</li>}
+                  each={foldersWithRepositoriesFirst(shown().listing.folders)}
+                  fallback={<li class="px-3 py-2 text-sm text-zinc-500">No folders here.</li>}
                 >
-                  {(folder) => <FolderRow folder={folder} adding={props.adding} />}
+                  {(folder) => (
+                    <Show
+                      when={shown().projectsByPath.get(folder.path)}
+                      fallback={<FolderRow folder={folder} adding={props.adding} />}
+                    >
+                      {(project) => <ProjectFolderRow folder={folder} project={project()} />}
+                    </Show>
+                  )}
                 </For>
               </ul>
             </div>
-          )}
-        </Show>
-      </Loading>
-    </div>
+            <OpenFolderUseAndAction
+              listing={shown().listing}
+              use={shown().openFolderUse}
+              adding={props.adding}
+            />
+          </div>
+        )}
+      </Show>
+    </Loading>
   )
 }
 
@@ -119,7 +283,7 @@ function AddingNote(props: { adding: ProjectAdding }) {
   )
 }
 
-function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
+function LookStep(props: { adding: ProjectAdding; folderPath: string }) {
   const adding = () => props.adding.addingState()._tag === "Adding"
   return (
     <div class="flex flex-col gap-8">
@@ -128,7 +292,7 @@ function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
         <InputGroup>
           <ProjectIcon appearance={props.adding.appearance()} size={20} />
           <Input value={props.adding.name()} onValueChange={(name) => props.adding.setName(name)} />
-          <span class="truncate font-mono text-xs text-zinc-500">{props.repoPath}</span>
+          <span class="truncate font-mono text-xs text-zinc-500">{props.folderPath}</span>
         </InputGroup>
       </Field>
       <ProjectLookPicker
@@ -138,11 +302,7 @@ function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
       <div class="flex items-center gap-2">
         <AddingNote adding={props.adding} />
         <span class="grow" />
-        <Button
-          variant="quiet"
-          disabled={adding()}
-          onClick={() => props.adding.goBackToRepoFolders()}
-        >
+        <Button variant="quiet" disabled={adding()} onClick={() => props.adding.goBackToFolders()}>
           Back
         </Button>
         <Button
@@ -157,21 +317,22 @@ function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
   )
 }
 
-const chosenRepo = (step: AddProjectStep) => (step._tag === "ChoosingLook" ? step.repo : undefined)
+const folderOfTheLookStep = (step: AddProjectStep) =>
+  step._tag === "ChoosingLook" ? step.folder : undefined
 
 function AddProjectSteps(props: { onAdded: () => void }) {
   const adding = createProjectAdding(() => props.onAdded())
   return (
     <Switch>
-      <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
-        <DialogHeader title="Choose a repository" />
-        <RepoFolderStep adding={adding} />
+      <Match when={adding.step()._tag === "ChoosingFolder"}>
+        <DialogHeader title="Choose a project folder" />
+        <FolderStep adding={adding} />
       </Match>
-      <Match when={chosenRepo(adding.step())}>
-        {(repo) => (
+      <Match when={folderOfTheLookStep(adding.step())}>
+        {(folder) => (
           <>
             <DialogHeader title="Name, icon and color" />
-            <LookStep adding={adding} repoPath={repo().path} />
+            <LookStep adding={adding} folderPath={folder().path} />
           </>
         )}
       </Match>
@@ -180,7 +341,8 @@ function AddProjectSteps(props: { onAdded: () => void }) {
 }
 
 /**
- * The "Add a project" dialog: step 1 picks a git repo folder, step 2 its name, color and icon. It
+ * The "Add a project" dialog: step 1 picks a folder (a git repository, or a plain folder that
+ * Agent OS makes one when the project is added), step 2 its name, color and icon. It
  * starts at step 1 each time it opens. `onAdded` runs once the project is added; the caller closes
  * the dialog.
  */

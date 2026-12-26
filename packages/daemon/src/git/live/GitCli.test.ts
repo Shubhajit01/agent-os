@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
+import { existsSync } from "node:fs"
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -80,6 +81,61 @@ describe("GitCli: repo facts", () => {
     expect(await withGit((g) => g.headCommit(repo))).toEqual(Option.some(sha))
     sh(repo, "checkout", "-q", "--detach")
     expect(await withGit((g) => g.currentBranch(repo))).toEqual(Option.none())
+  })
+
+  test("makeRepositoryWithFirstCommit commits the files on main, but not secrets or ignored files", async () => {
+    const folder = join(dir, "plain-folder")
+    await mkdir(join(folder, "src", "keys"), { recursive: true })
+    await writeFile(join(folder, "README.md"), "notes")
+    await writeFile(join(folder, "src", "app.ts"), "app")
+    await writeFile(join(folder, ".gitignore"), "build/\n")
+    await mkdir(join(folder, "build"))
+    await writeFile(join(folder, "build", "out.js"), "out")
+    await writeFile(join(folder, ".env"), "TOKEN=1")
+    await writeFile(join(folder, "src", ".env.local"), "TOKEN=2")
+    await writeFile(join(folder, "src", "keys", "server.pem"), "key")
+    await withGit((git) => git.makeRepositoryWithFirstCommit(folder))
+    expect(sh(folder, "branch", "--show-current")).toBe("main")
+    expect(sh(folder, "ls-files").split("\n").sort()).toEqual([
+      ".gitignore",
+      "README.md",
+      "src/app.ts",
+    ])
+    expect(sh(folder, "log", "--format=%s")).toBe("First commit, made by Agent OS")
+  })
+
+  test("a folder that holds a repository, or too many files, stays as it is", async () => {
+    const holder = join(dir, "holds-a-repo")
+    await mkdir(join(holder, "inner"), { recursive: true })
+    sh(join(holder, "inner"), "init", "-q")
+    await writeFile(join(holder, "inner", "app.ts"), "app")
+    await writeFile(join(holder, "README.md"), "notes")
+    const holds = await withGitExit((git) => git.makeRepositoryWithFirstCommit(holder))
+    expect(String(holds)).toContain("FolderHoldsRepositories")
+    expect(existsSync(join(holder, ".git"))).toBe(false)
+    const big = join(dir, "too-many-files")
+    await mkdir(big)
+    for (const name of ["a", "b", "c"]) await writeFile(join(big, name), name)
+    const tooBig = await Effect.runPromiseExit(
+      Effect.flatMap(Git, (git) => git.makeRepositoryWithFirstCommit(big)).pipe(
+        Effect.provide(
+          makeGitCli({ firstCommitFileLimit: 2 }).pipe(Layer.provide(BunServices.layer)),
+        ),
+      ),
+    )
+    expect(String(tooBig)).toContain("FolderTooBigForFirstCommit")
+    expect(existsSync(join(big, ".git"))).toBe(false)
+  })
+
+  test("after a stop between the init and the commit, it goes on; the commit is never signed", async () => {
+    const folder = join(dir, "stopped-half-way")
+    await mkdir(folder)
+    await writeFile(join(folder, "README.md"), "notes")
+    sh(folder, "init", "-q", "-b", "main")
+    sh(folder, "config", "commit.gpgsign", "true")
+    sh(folder, "config", "gpg.program", "agent-os-no-such-gpg")
+    await withGit((git) => git.makeRepositoryWithFirstCommit(folder))
+    expect(sh(folder, "ls-files")).toBe("README.md")
   })
 
   test("remoteUrl and addRemote", async () => {

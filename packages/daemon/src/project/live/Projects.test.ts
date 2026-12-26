@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
 import fc from "fast-check"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
-import { Git, GitError } from "../../git/index.ts"
+import { FolderHoldsRepositories, Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
 import { type InitInput, Projects } from "../Projects.ts"
@@ -14,6 +17,10 @@ import { forgeRepoName, ProjectsLive } from "./ProjectsLive.ts"
 const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null } = {}) => {
   const w = {
     root: "/work/my app",
+    /** A symbolic link to `root`, as a folder picker can list it; git gives `root`. */
+    linkToRoot: undefined as string | undefined,
+    /** Repositories inside a plain folder, as `checkFolderCanBecomeRepository` finds them. */
+    repositoriesInside: [] as Array<string>,
     head: opts.head ?? true,
     branch: opts.branch === undefined ? "main" : opts.branch,
     remotes: new Map<string, string>(),
@@ -43,8 +50,26 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
   })
 
   const git = Layer.succeed(Git, {
+    checkFolderCanBecomeRepository: (folder) =>
+      w.repositoriesInside.length > 0
+        ? Effect.fail(
+            new FolderHoldsRepositories({ folder, repositories: w.repositoriesInside, reason: "" }),
+          )
+        : Effect.void,
+    makeRepositoryWithFirstCommit: (folder) =>
+      Effect.sync(() => {
+        w.log.push(`makeRepository ${folder}`)
+        w.root = folder
+        w.head = true
+        w.dirs.add(folder)
+      }),
     isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
-    repoRoot: (p) => Effect.succeed(p.startsWith(w.root) ? Option.some(w.root) : Option.none()),
+    repoRoot: (p) =>
+      Effect.succeed(
+        p.startsWith(w.root) || (w.linkToRoot !== undefined && p.startsWith(w.linkToRoot))
+          ? Option.some(w.root)
+          : Option.none(),
+      ),
     headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
     currentBranch: () => Effect.succeed(Option.fromNullishOr(w.branch)),
     remoteUrl: (_repo, name) => Effect.succeed(Option.fromNullishOr(w.remotes.get(name))),
@@ -203,6 +228,94 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
       expect(errorOf(await init(wd, input))).toMatchObject({ _tag: tag })
       expect(wd.w.log).toEqual([])
     }
+  })
+
+  test("a plain folder from the GUI: init makes it a repository first, then adds it", async () => {
+    const wd = world()
+    const exit = await init(wd, {
+      path: "/work/notes",
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(wd.w.log[0]).toBe("makeRepository /work/notes")
+    expect(wd.w.log).toContain("save pushed")
+    if (Exit.isSuccess(exit))
+      expect(exit.value).toMatchObject({ name: "notes", path: "/work/notes" })
+  })
+
+  test("a plain folder inside another repository is refused, and nothing is written", async () => {
+    const wd = world()
+    const exit = await init(wd, {
+      path: "/work/my app/src",
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
+    expect(errorOf(exit)).toMatchObject({
+      _tag: "FolderInsideRepository",
+      repository: "/work/my app",
+    })
+    expect(wd.w.log).toEqual([])
+  })
+
+  test("folderUse says what init would do, and writes nothing", async () => {
+    const useOf = async (folder: string, wd = world()) => {
+      const exit = await run(wd, (projects) => projects.folderUse(folder))
+      expect(wd.w.log).toEqual([])
+      return Exit.isSuccess(exit) ? exit.value : String(exit)
+    }
+    expect(await useOf("/work/my app")).toEqual({
+      _tag: "UsingTheRepository",
+      repository: "/work/my app",
+    })
+    expect(await useOf("/work/my app/src")).toEqual({
+      _tag: "InsideRepository",
+      repository: "/work/my app",
+    })
+    expect(await useOf("/work/notes")).toEqual({ _tag: "MakingItARepository" })
+    const holding = world()
+    holding.w.repositoriesInside.push("code/shop")
+    expect(await useOf("/work", holding)).toEqual({
+      _tag: "HoldsRepositories",
+      repositories: ["code/shop"],
+    })
+  })
+
+  test("folderUse of a repository that is already a project names the project", async () => {
+    const wd = world()
+    expect(Exit.isSuccess(await init(wd))).toBe(true)
+    const exit = await run(wd, (projects) => projects.folderUse("/work/my app"))
+    expect(Exit.isSuccess(exit) ? exit.value : String(exit)).toEqual({
+      _tag: "AlreadyAProject",
+      projectName: "my-app",
+    })
+  })
+
+  test("a repository picked through a symbolic link is added at its real path", async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "agent-os-projects-link-")))
+    try {
+      await mkdir(join(parent, "real", "shop"), { recursive: true })
+      await symlink(join(parent, "real"), join(parent, "link"))
+      const wd = world()
+      wd.w.root = join(parent, "real", "shop")
+      wd.w.linkToRoot = join(parent, "link", "shop")
+      wd.w.dirs.add(wd.w.root)
+      const exit = await init(wd, {
+        path: join(parent, "link", "shop"),
+        makeRepositoryAndFirstCommitIfMissing: true,
+      })
+      expect(Exit.isSuccess(exit) ? exit.value.path : String(exit)).toBe(wd.w.root)
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+
+  test("a repository with no commit from the GUI gets its first commit, then is added", async () => {
+    const wd = world({ head: false })
+    const exit = await init(wd, {
+      path: "/work/my app",
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(wd.w.log[0]).toBe("makeRepository /work/my app")
   })
 
   test("a taken name: ForgeRepoNameTaken with the first free name, nothing written", async () => {

@@ -200,12 +200,19 @@ requirement"), then calls `requirement.cancel`.
 
 The + next to "Projects" in the sidebar opens the dialog (it shows only when there is a project);
 with no project yet, the sidebar shows "No project yet" (`EmptyState` size `compact`) with an
-`outline` "Add a project" button in the place of the list. Step 1 ("Choose a repository") starts at `~`;
-a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("Name, icon and
-color") has the name (the repo folder's name at first; also the forge repo name),
-the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
-`project.init` with the path, the name and the look (saved in the same first record), and closes
-the dialog.
+`outline` "Add a project" button in the place of the list. Step 1 ("Choose a project folder")
+starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
+the folders, git repositories first with their own icon and "Repository". A press on a folder
+opens it; the path takes the user back. A folder that is already a project (its path is in
+`project.list`) stays in the list with the project's icon and "Added as <name>", and cannot be opened. "Use this folder" takes the open folder. The daemon says
+what can be done with it (`project.folderUse`, the same rules as `project.init`): a folder inside a
+repository shows "Open <repository>" in its place; a folder that is already a project, that has
+repositories in it, or that has too many files has the button off, and the dialog says why.
+When the open folder is a plain folder, the dialog says that Agent OS makes it a repository when it is added, and commits its files except secret files. "Use this folder" goes to step 2 ("Name, icon and
+color"): the name (the folder's name at first; also the forge repo name), the color and the icon
+(`ProjectLookPicker`, shared with Settings). "Add project" calls `project.init` with the path, the
+name, the look (saved in the same first record) and `makeRepositoryAndFirstCommitIfMissing`,
+and closes the dialog.
 `ForgeRepoNameTaken` puts the daemon's free name in the field and says so; any other error shows
 the daemon's message (no forge connected, not a git repo, no commit).
 

@@ -5,10 +5,13 @@ import { DEFAULT_PROJECT_APPEARANCE } from "@/components/icons/project-icon.tsx"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
-/** Where "Add a project" is: step 1 picks the repo folder, step 2 its name and look. */
+/**
+ * Where "Add a project" is: step 1 picks the folder (a git repository, or a plain folder that
+ * Agent OS makes one), step 2 its name and look.
+ */
 export type AddProjectStep =
-  | { readonly _tag: "ChoosingRepoFolder" }
-  | { readonly _tag: "ChoosingLook"; readonly repo: typeof FolderEntry.Type }
+  | { readonly _tag: "ChoosingFolder" }
+  | { readonly _tag: "ChoosingLook"; readonly folder: typeof FolderEntry.Type }
 
 /** What the "Add project" button did last. */
 export type ProjectAddingState =
@@ -21,17 +24,20 @@ export interface ProjectAdding {
   readonly step: Accessor<AddProjectStep>
   /** The folder that step 1 shows; it starts at the home folder. */
   readonly browsedFolder: Accessor<string>
+  /** Opens `path`: step 1 shows its folders. */
   readonly openFolder: (path: string) => void
-  /** Goes to step 2 with the repo folder's name as the project name. */
-  readonly chooseRepo: (repo: typeof FolderEntry.Type) => void
-  readonly goBackToRepoFolders: () => void
+  /** "Use this folder" on the open folder: step 2, with its name as the project name. */
+  readonly useFolder: (folder: typeof FolderEntry.Type) => void
+  readonly goBackToFolders: () => void
   readonly name: Accessor<string>
   readonly setName: (name: string) => void
   readonly appearance: Accessor<ProjectAppearance>
   readonly setAppearance: (appearance: ProjectAppearance) => void
   readonly addingState: Accessor<ProjectAddingState>
   /**
-   * `project.init` with the name and the look, in one call. A name taken on the forge puts the
+   * `project.init` with the name and the look, in one call. A plain folder becomes a git
+   * repository first, and a repository with no commit gets one
+   * (`makeRepositoryAndFirstCommitIfMissing`). A name taken on the forge puts the
    * daemon's free name in the name field, for the user to check and add again.
    */
   readonly addProject: () => void
@@ -42,7 +48,7 @@ const HOME_FOLDER = "~"
 /** "Add a project": its two steps, and the call that adds it. `onAdded` runs once it is added. */
 export function createProjectAdding(onAdded: () => void): ProjectAdding {
   const daemon = useDaemonClient()
-  const [step, setStep] = createSignal<AddProjectStep>({ _tag: "ChoosingRepoFolder" })
+  const [step, setStep] = createSignal<AddProjectStep>({ _tag: "ChoosingFolder" })
   const [browsedFolder, setBrowsedFolder] = createSignal(HOME_FOLDER)
   const [name, setName] = createSignal("")
   const [appearance, setAppearance] = createSignal<ProjectAppearance>(DEFAULT_PROJECT_APPEARANCE)
@@ -50,15 +56,20 @@ export function createProjectAdding(onAdded: () => void): ProjectAdding {
     _tag: "WaitingForTheUser",
   })
 
-  const initWithLook = (repo: typeof FolderEntry.Type) =>
-    daemon["project.init"]({ path: repo.path, name: name().trim(), appearance: appearance() })
+  const initWithLook = (folder: typeof FolderEntry.Type) =>
+    daemon["project.init"]({
+      path: folder.path,
+      name: name().trim(),
+      appearance: appearance(),
+      makeRepositoryAndFirstCommitIfMissing: true,
+    })
 
   const addProject = () => {
     const current = step()
     if (current._tag !== "ChoosingLook" || addingState()._tag === "Adding") return
     setAddingState({ _tag: "Adding" })
     void askDaemon(
-      Effect.match(initWithLook(current.repo), {
+      Effect.match(initWithLook(current.folder), {
         onSuccess: () => {
           setAddingState({ _tag: "WaitingForTheUser" })
           onAdded()
@@ -79,12 +90,12 @@ export function createProjectAdding(onAdded: () => void): ProjectAdding {
     step,
     browsedFolder,
     openFolder: (path) => setBrowsedFolder(path),
-    chooseRepo: (repo) => {
-      setName(repo.name)
+    useFolder: (folder) => {
+      setName(folder.name)
       setAddingState({ _tag: "WaitingForTheUser" })
-      setStep({ _tag: "ChoosingLook", repo })
+      setStep({ _tag: "ChoosingLook", folder })
     },
-    goBackToRepoFolders: () => setStep({ _tag: "ChoosingRepoFolder" }),
+    goBackToFolders: () => setStep({ _tag: "ChoosingFolder" }),
     name,
     setName,
     appearance,

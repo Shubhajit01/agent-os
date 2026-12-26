@@ -1,4 +1,4 @@
-import { ProjectAppearance, ProjectId } from "@agent-os/domain"
+import { FolderUse, ProjectAppearance, ProjectId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -57,9 +57,23 @@ export const ProjectRpcs = RpcGroup.make(
       forgeRepo: Schema.optionalKey(Schema.String),
       /** The GUI's "Add a project": the icon and color, saved with the new project. */
       appearance: Schema.optionalKey(ProjectAppearance),
+      /**
+       * The GUI's "Add a project" with a plain folder: Agent OS makes it a git repository first,
+       * with a first commit of its files but not of files that look like secrets.
+       */
+      makeRepositoryAndFirstCommitIfMissing: Schema.optionalKey(Schema.Boolean),
     },
     success: ProjectSummary,
     error: Schema.Union([ForgeRepoNameTaken, ApiError]),
+  }),
+  /**
+   * The GUI's "Add a project": what `project.init` with `makeRepositoryAndFirstCommitIfMissing`
+   * would do with the folder at `path`. Reads only.
+   */
+  Rpc.make("project.folderUse", {
+    payload: { path: Schema.String },
+    success: FolderUse,
+    error: ApiError,
   }),
   /** `agent-os projects`. */
   Rpc.make("project.list", { success: Schema.Array(ProjectSummary), error: ApiError }),
