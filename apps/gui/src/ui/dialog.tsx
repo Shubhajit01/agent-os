@@ -57,13 +57,15 @@ const dialogTitleLook = cva("", {
   variants: {
     size: {
       default: "text-2xl font-semibold tracking-tight",
-      small: "truncate text-sm font-medium",
+      small: "max-w-120 min-w-0 truncate text-sm font-medium",
     },
   },
   defaultVariants: { size: "default" },
 })
 
-/** Names the dialog, also for screen readers. Size `small` is for the top bar of a `page` dialog. */
+/** Names the dialog, also for screen readers. Size `small` is for the top bar of a
+ * `page` dialog: one line, at most 480 px wide, and a long title ends in "…".
+ */
 export function DialogTitle(
   props: VariantProps<typeof dialogTitleLook> & { children: JSX.Element },
 ) {
