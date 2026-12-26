@@ -175,8 +175,9 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
 
       /**
        * `releaseTasksWithExpiredClaims`, then claims ready tasks (R1 to R5) and starts an attempt
-       * for each, while fewer than `execution.parallel` attempts run on this device. Gives the
-       * count of attempts it started.
+       * for each, while fewer than `execution.parallel` attempts run on this device. A task whose
+       * claim expired while its attempt still runs (the computer slept) waits until that attempt
+       * ends. Gives the count of attempts it started.
        */
       const claimAndStartReadyTasks = (projectId: ProjectId): Effect.Effect<number> =>
         Effect.gen(function* () {
@@ -187,6 +188,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           let startedCount = 0
           for (const task of yield* store.readyTasks(projectId)) {
             if (attemptsInFlight.count >= parallelAttempts) break
+            if (FiberMap.hasUnsafe(project.attempts, task.id)) continue
             if (yield* claimThenStartAttempt(project, projectId, task)) startedCount += 1
           }
           return startedCount

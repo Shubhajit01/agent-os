@@ -103,6 +103,7 @@ stateDiagram-v2
   fewer than `execution.parallel` attempts run on this device, with one attempt for each claim.
   Rounds run one at a time over all projects. A wake during a round goes to `WokenDuringRound`,
   so one more round runs right after it and no wake is lost.
+  A task whose claim expired while its attempt still runs is not claimed until that attempt ends.
 - In `WaitingForWork` the next round starts after `review.pollSeconds` (default 30) with no wake.
 - `Pause` (the user) stops the attempts of the project. `DeviceProblem` (from an attempt) and a
   lost forge access let an agent that already works run on to its end. In `Paused` no round runs and

@@ -502,6 +502,26 @@ describe("SchedulerLive", () => {
     expect(result.status).toMatchObject({ paused: true, inFlight: [{ task: T(3) }] })
   })
 
+  test("an expired claim is not claimed again while its attempt still runs", async () => {
+    const result = await run(
+      ({ scheduler, store, started }) =>
+        Effect.gen(function* () {
+          yield* scheduler.claimAndStartReadyTasks(P)
+          yield* store.applyChange(
+            P,
+            { type: "task.started", payload: { task: T(1), attempt: 1 } },
+            me,
+          )
+          yield* store.extendClaim(P, T(1), "1 millis")
+          yield* Effect.sleep("20 millis")
+          yield* scheduler.claimAndStartReadyTasks(P)
+          return [...started]
+        }),
+      { tasks: 1 },
+    )
+    expect(result).toEqual([T(1)])
+  })
+
   test("on its own: after an agent error the retry waits for the interval", async () => {
     const result = await run(
       ({ scheduler, finish, started }) =>
