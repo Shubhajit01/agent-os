@@ -1,12 +1,6 @@
 import { agentDisplayName, type SpendingOverview, type SpendingTotal } from "@agent-os/domain"
 import { amountInWords, amountOf, type SpendingMeasure } from "@/lib/spending-amounts.ts"
 
-/** The amount of `total`, or why there is none. */
-export const totalInWords = (total: SpendingTotal, measure: SpendingMeasure): string => {
-  const amount = amountOf(total, measure)
-  return amount === undefined ? "No cost given" : amountInWords(amount, measure)
-}
-
 /** The largest amount first. A total with no amount in `measure` comes last. */
 export const largestFirst = <Row extends { readonly total: SpendingTotal }>(
   rows: ReadonlyArray<Row>,
@@ -21,7 +15,7 @@ const rankedBarsOf = (
   largestFirst(rows, measure).map(({ name, total }) => ({
     name,
     amount: amountOf(total, measure) ?? 0,
-    amountInWords: totalInWords(total, measure),
+    amountInWords: amountInWords(amountOf(total, measure), measure),
   }))
 
 export const agentBarsOf = (byAgent: SpendingOverview["byAgent"], measure: SpendingMeasure) =>

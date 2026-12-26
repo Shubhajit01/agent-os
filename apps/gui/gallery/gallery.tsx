@@ -478,12 +478,13 @@ const FRUIT = ["Apples", "Pears", "Plums"]
 
 const PICKED_FRUIT = [
   { name: "Monday", label: "Mon", amounts: [4, 1, 2] },
-  { name: "Tuesday", label: "Tue", amounts: [0, 0, 0] },
+  { name: "Tuesday", label: "Tue", amounts: [0, undefined, 0] },
   { name: "Wednesday", label: "Wed", amounts: [7, 0, 1] },
   { name: "Thursday", label: "Thu", amounts: [0.4, 0, 0.3] },
 ]
 
-const kilogramsInWords = (amount: number) => `${amount} kg`
+const kilogramsInWords = (amount: number | undefined) =>
+  amount === undefined ? "Not weighed" : `${amount} kg`
 
 function NumbersAndCharts() {
   return (

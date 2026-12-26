@@ -15,7 +15,7 @@ export function SpendingOverTime(props: {
     const amounts = amountsByWork(props.overview.byWork, props.measure)
     return CHART_PART_NAMES.map((name, index) => ({
       name,
-      amount: amountInWords(amounts[index] ?? 0, props.measure),
+      amount: amountInWords(amounts[index], props.measure),
     }))
   }
   return (

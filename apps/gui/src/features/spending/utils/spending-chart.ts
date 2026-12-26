@@ -16,14 +16,17 @@ const CHART_PARTS = [
 
 export const CHART_PART_NAMES = CHART_PARTS.map((work) => WORK_NAMES[work])
 
-/** What each part of the chart used, in the order of `CHART_PART_NAMES`. */
+/**
+ * What each part of the chart used, in the order of `CHART_PART_NAMES`: zero when no agent did such
+ * work, nothing when its agents gave no cost.
+ */
 export const amountsByWork = (
   byWork: SpendingOverview["byWork"],
   measure: SpendingMeasure,
-): ReadonlyArray<number> =>
+): ReadonlyArray<number | undefined> =>
   CHART_PARTS.map((part) => {
     const spending = byWork.find(({ work }) => work === part)
-    return spending === undefined ? 0 : (amountOf(spending.total, measure) ?? 0)
+    return spending === undefined ? 0 : amountOf(spending.total, measure)
   })
 
 /** The first moment of `2026-12-26` where the user is. */

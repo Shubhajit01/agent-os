@@ -17,11 +17,25 @@ export interface ChartBar {
   readonly name: string
   /** The short name under the bar, such as "Dec 26". */
   readonly label: string
-  /** One amount for each part of the chart, in the same order. */
-  readonly amounts: ReadonlyArray<number>
+  /** One amount for each part of the chart, in the same order. Nothing: the amount is not known. */
+  readonly amounts: ReadonlyArray<number | undefined>
 }
 
-const sumOf = (amounts: ReadonlyArray<number>) => amounts.reduce((sum, amount) => sum + amount, 0)
+type NameAmount = (amount: number | undefined) => string
+
+/** The sum of the known amounts: the height of the bar. */
+const sumOf = (amounts: ReadonlyArray<number | undefined>) =>
+  amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0)
+
+/** Not known when the bar has only amounts that are not known. */
+const totalOf = (amounts: ReadonlyArray<number | undefined>) =>
+  sumOf(amounts) === 0 && amounts.includes(undefined) ? undefined : sumOf(amounts)
+
+/** The parts that the bar has, with their place in the chart. */
+const partsOf = (bar: ChartBar, partNames: ReadonlyArray<string>) =>
+  partNames
+    .map((name, index) => ({ name, index, amount: bar.amounts[index] }))
+    .filter(({ amount }) => amount !== 0)
 
 const percentOf = (amount: number, whole: number) => `${whole === 0 ? 0 : (100 * amount) / whole}%`
 
@@ -71,7 +85,7 @@ function ScaleLines(props: { scale: ChartScale; nameAmount: (amount: number) => 
   )
 }
 
-function BarParts(props: { amounts: ReadonlyArray<number>; top: number }) {
+function BarParts(props: { amounts: ChartBar["amounts"]; top: number }) {
   // Shares, because CSS leaves a part of the bar empty when the grow factors add up to less than 1.
   const shareOf = (amount: number) => amount / sumOf(props.amounts)
   return (
@@ -81,11 +95,13 @@ function BarParts(props: { amounts: ReadonlyArray<number>; top: number }) {
     >
       <For each={props.amounts} keyed={false}>
         {(amount, index) => (
-          <Show when={amount() > 0}>
-            <span
-              class={["min-h-px", colorOfPart(index)]}
-              style={{ "flex-grow": shareOf(amount()) }}
-            />
+          <Show when={amount()}>
+            {(knownAmount) => (
+              <span
+                class={["min-h-px", colorOfPart(index)]}
+                style={{ "flex-grow": shareOf(knownAmount()) }}
+              />
+            )}
           </Show>
         )}
       </For>
@@ -96,25 +112,21 @@ function BarParts(props: { amounts: ReadonlyArray<number>; top: number }) {
 function BarDetails(props: {
   bar: ChartBar
   parts: ReadonlyArray<string>
-  nameAmount: (amount: number) => string
+  nameAmount: NameAmount
 }) {
   return (
     <span class="flex min-w-48 flex-col gap-2">
       <span class="flex justify-between gap-6 font-medium text-zinc-900">
         <span>{props.bar.name}</span>
-        <span class="tabular-nums">{props.nameAmount(sumOf(props.bar.amounts))}</span>
+        <span class="tabular-nums">{props.nameAmount(totalOf(props.bar.amounts))}</span>
       </span>
-      <For each={props.parts}>
-        {(part, index) => (
-          <Show when={(props.bar.amounts[index()] ?? 0) > 0}>
-            <span class="flex items-center gap-2 text-zinc-600">
-              <span class={["h-0.5 w-3 rounded-full", colorOfPart(index())]} />
-              <span class="grow">{part}</span>
-              <span class="text-zinc-900 tabular-nums">
-                {props.nameAmount(props.bar.amounts[index()] ?? 0)}
-              </span>
-            </span>
-          </Show>
+      <For each={partsOf(props.bar, props.parts)}>
+        {({ name, index, amount }) => (
+          <span class="flex items-center gap-2 text-zinc-600">
+            <span class={["h-0.5 w-3 rounded-full", colorOfPart(index)]} />
+            <span class="grow">{name}</span>
+            <span class="text-zinc-900 tabular-nums">{props.nameAmount(amount)}</span>
+          </span>
         )}
       </For>
     </span>
@@ -151,7 +163,7 @@ export function StackedBarChart(props: {
   bars: ReadonlyArray<ChartBar>
   /** 1 for things that have no halves, such as tokens. */
   smallestStep?: number
-  nameAmount: (amount: number) => string
+  nameAmount: NameAmount
   /** The amounts at the left, whose lines are `step` apart. */
   nameScaleAmount: (amount: number, step: number) => string
 }) {
@@ -161,11 +173,8 @@ export function StackedBarChart(props: {
     chartScaleTo(Math.max(0, ...props.bars.map((bar) => sumOf(bar.amounts))), props.smallestStep)
   const barInWords = (bar: ChartBar) =>
     [
-      `${bar.name}: ${props.nameAmount(sumOf(bar.amounts))}`,
-      ...props.parts.flatMap((part, index) => {
-        const amount = bar.amounts[index] ?? 0
-        return amount > 0 ? [`${part} ${props.nameAmount(amount)}`] : []
-      }),
+      `${bar.name}: ${props.nameAmount(totalOf(bar.amounts))}`,
+      ...partsOf(bar, props.parts).map(({ name, amount }) => `${name} ${props.nameAmount(amount)}`),
     ].join(", ")
   return (
     <figure aria-label={props.label} class="relative h-64 pt-2 pb-7">

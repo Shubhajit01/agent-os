@@ -77,7 +77,8 @@ start) or 12 months.
   tokens. At the start it is money. With no cost at all there is no choice, only tokens.
 - The daemon ranks nothing, because amounts in two currencies cannot be compared. The page ranks by
   what the user looks at.
-- An agent that gave no cost shows "No cost given", never `$0.00`. A cost below one cent shows
+- Work whose agents gave no cost shows "No cost given" everywhere, also in the chart. `$0.00` means that no
+  agent did such work. A cost below one cent shows
   `<$0.01`.
 - The spending of a removed project shows as "Removed project".
 - It loads again after each event of `daemon.watch`, `SpendingChanged` too

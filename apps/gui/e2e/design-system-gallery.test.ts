@@ -273,12 +273,12 @@ describe("the design system in a browser", () => {
 
   test("a chart shows what a bar is made of on hover, and the arrow keys move between bars", async () => {
     const chart = part("Stacked bar chart")
-    const details = page.getByRole("tooltip").filter({ hasText: "kg" })
+    const details = page.getByRole("tooltip")
     await chart.getByRole("img", { name: "Monday: 7 kg, Apples 4 kg, Pears 1 kg" }).hover()
     await details.filter({ hasText: "Monday" }).waitFor()
     await chart.getByRole("img", { name: "Wednesday: 8 kg" }).focus()
     await page.keyboard.press("ArrowLeft")
-    await details.filter({ hasText: "Tuesday" }).waitFor()
+    await details.filter({ hasText: "Tuesday" }).getByText("Not weighed").first().waitFor()
     await page.keyboard.press("Home")
     await details.filter({ hasText: "Monday" }).waitFor()
     expect(browserProblems).toEqual([])

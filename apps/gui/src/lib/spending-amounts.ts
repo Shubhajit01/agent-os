@@ -41,10 +41,13 @@ export const costInWords = (amount: number, currency: string): string =>
 export const tokensInWords = (tokens: number): string =>
   numberInWords(tokens, { notation: "compact", maximumFractionDigits: 1 })
 
-export const amountInWords = (amount: number, measure: SpendingMeasure): string =>
-  measure._tag === "Tokens"
+/** `amount` comes from `amountOf`: nothing means that no agent gave a cost. */
+export const amountInWords = (amount: number | undefined, measure: SpendingMeasure): string => {
+  if (amount === undefined) return "No cost given"
+  return measure._tag === "Tokens"
     ? `${tokensInWords(amount)} tokens`
     : costInWords(amount, measure.currency)
+}
 
 /** How many decimals show `step` exactly: 0 for 10, 2 for 0.5 (as in `$0.50`), 3 for 0.025. */
 const decimalsOf = (step: number) => {

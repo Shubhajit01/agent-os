@@ -42,6 +42,10 @@ describe("amounts in words", () => {
     expect(costInWords(0.0042, "credits")).toBe("<0.01 credits")
   })
 
+  test("a cost that no agent gave is not zero", () => {
+    expect(amountInWords(amountOf(onlyCodex, DOLLARS), DOLLARS)).toBe("No cost given")
+  })
+
   test("a unit that is no currency stays as the agent names it", () => {
     expect(costInWords(12.5, "credits")).toBe("12.5 credits")
   })
