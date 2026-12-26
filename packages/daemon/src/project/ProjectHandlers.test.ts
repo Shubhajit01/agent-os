@@ -35,6 +35,7 @@ const fake = (
     get: () => Effect.succeed(project),
     list: Effect.succeed([project, { ...project, status: "missing" as const, forge: undefined }]),
     forget,
+    folderUse: () => Effect.die("unused"),
     setAppearance: () => Effect.void,
   })
 

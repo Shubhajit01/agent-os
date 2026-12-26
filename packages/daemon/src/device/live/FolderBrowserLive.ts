@@ -5,7 +5,7 @@ import { Home } from "../Home.ts"
 
 /**
  * `FolderBrowser` on the Effect `FileSystem`. It only reads folder names and checks for a `.git`
- * entry (in the folders and in the folders above); it never opens a file. A folder it cannot read (no permission, gone) is left out.
+ * entry; it never opens a file. A folder it cannot read (no permission, gone) is left out.
  */
 export const FolderBrowserLive = Layer.effect(
   FolderBrowser,
@@ -31,14 +31,6 @@ export const FolderBrowserLive = Layer.effect(
     const isGitRepo = (folder: string) =>
       fileSystem.exists(path.join(folder, ".git")).pipe(Effect.orElseSucceed(() => false))
 
-    const nearestRepositoryAbove = (folder: string): Effect.Effect<string | undefined> =>
-      Effect.gen(function* () {
-        const parent = path.dirname(folder)
-        if (parent === folder) return undefined
-        if (yield* isGitRepo(parent)) return parent
-        return yield* nearestRepositoryAbove(parent)
-      })
-
     const visibleFolderNamesIn = (folder: string) =>
       Effect.gen(function* () {
         const names = yield* fileSystem.readDirectory(folder)
@@ -62,14 +54,8 @@ export const FolderBrowserLive = Layer.effect(
             })),
           )
           const parent = path.dirname(folder)
-          const insideRepository = yield* nearestRepositoryAbove(folder)
-          const listing: FolderListing = {
-            path: folder,
-            isGitRepo: yield* isGitRepo(folder),
-            ...(insideRepository === undefined ? {} : { insideRepository }),
-            ...(parent === folder ? {} : { parent }),
-            folders,
-          }
+          const listing: FolderListing =
+            parent === folder ? { path: folder, folders } : { path: folder, parent, folders }
           return listing
         }).pipe(Effect.mapError(() => new FolderNotReadable({ path: requested }))),
     })

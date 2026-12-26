@@ -204,11 +204,11 @@ with no project yet, the sidebar shows "No project yet" (`EmptyState` size `comp
 starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
 the folders, git repositories first with their own icon and "Repository". A press on a folder
 opens it; the path takes the user back. A folder that is already a project (its path is in
-`project.list`) stays in the list with the project's icon and "Added as <name>", and cannot be opened. "Use this folder" takes the open folder (`FolderListing.isGitRepo`
-says if it is a repository). A folder inside a repository (`FolderListing.insideRepository`) shows "Open <repository>" in its place;
-a folder with repositories in it cannot become one, so the button is off and the dialog says why.
-When the open folder is a plain folder, the dialog says that Agent OS
-makes it a repository when it is added, and commits its files except secret files. "Use this folder" goes to step 2 ("Name, icon and
+`project.list`) stays in the list with the project's icon and "Added as <name>", and cannot be opened. "Use this folder" takes the open folder. The daemon says
+what can be done with it (`project.folderUse`, the same rules as `project.init`): a folder inside a
+repository shows "Open <repository>" in its place; a folder that is already a project, that has
+repositories in it, or that has too many files has the button off, and the dialog says why.
+When the open folder is a plain folder, the dialog says that Agent OS makes it a repository when it is added, and commits its files except secret files. "Use this folder" goes to step 2 ("Name, icon and
 color"): the name (the folder's name at first; also the forge repo name), the color and the icon
 (`ProjectLookPicker`, shared with Settings). "Add project" calls `project.init` with the path, the
 name, the look (saved in the same first record) and `makeRepositoryAndFirstCommitIfMissing`,

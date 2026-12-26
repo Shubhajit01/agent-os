@@ -150,10 +150,12 @@ beforeAll(async () => {
   if (build.exitCode !== 0) throw new Error(build.stderr.toString())
   root = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-"))
   userHome = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-user-home-"))
-  await mkdir(join(userHome, "code", "shop-api", ".git"), { recursive: true })
   await mkdir(join(userHome, "code", "shop-api", "src"), { recursive: true })
   await mkdir(join(userHome, "code", "notes"), { recursive: true })
-  await mkdir(join(userHome, "code", "shop-web", ".git"), { recursive: true })
+  await mkdir(join(userHome, "code", "shop-web"), { recursive: true })
+  for (const repository of ["shop-api", "shop-web"]) {
+    Bun.spawnSync(["git", "init", "--quiet"], { cwd: join(userHome, "code", repository) })
+  }
   await Effect.runPromise(
     Effect.gen(function* () {
       const guard = yield* DeviceGuard
@@ -479,6 +481,8 @@ describe("the GUI in a browser", () => {
     ).toBe(true)
     await page.getByRole("button", { name: "Add a project" }).click()
     const folderPath = dialog.getByRole("navigation", { name: "Folder path" })
+    await dialog.getByText(/has repositories in it/).waitFor()
+    expect(await dialog.getByRole("button", { name: "Use this folder" }).isDisabled()).toBe(true)
     await dialog.getByRole("button", { name: "code" }).click()
     await folderPath.getByText("code", { exact: true }).waitFor()
     await dialog.getByText("code has repositories in it", { exact: false }).waitFor()

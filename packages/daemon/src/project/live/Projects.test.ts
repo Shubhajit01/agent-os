@@ -7,7 +7,7 @@ import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
 import fc from "fast-check"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
-import { Git, GitError } from "../../git/index.ts"
+import { FolderHoldsRepositories, Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
 import { type InitInput, Projects } from "../Projects.ts"
@@ -19,6 +19,8 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     root: "/work/my app",
     /** A symbolic link to `root`, as a folder picker can list it; git gives `root`. */
     linkToRoot: undefined as string | undefined,
+    /** Repositories inside a plain folder, as `checkFolderCanBecomeRepository` finds them. */
+    repositoriesInside: [] as Array<string>,
     head: opts.head ?? true,
     branch: opts.branch === undefined ? "main" : opts.branch,
     remotes: new Map<string, string>(),
@@ -48,6 +50,12 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
   })
 
   const git = Layer.succeed(Git, {
+    checkFolderCanBecomeRepository: (folder) =>
+      w.repositoriesInside.length > 0
+        ? Effect.fail(
+            new FolderHoldsRepositories({ folder, repositories: w.repositoriesInside, reason: "" }),
+          )
+        : Effect.void,
     makeRepositoryWithFirstCommit: (folder) =>
       Effect.sync(() => {
         w.log.push(`makeRepository ${folder}`)
@@ -246,6 +254,39 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
       repository: "/work/my app",
     })
     expect(wd.w.log).toEqual([])
+  })
+
+  test("folderUse says what init would do, and writes nothing", async () => {
+    const useOf = async (folder: string, wd = world()) => {
+      const exit = await run(wd, (projects) => projects.folderUse(folder))
+      expect(wd.w.log).toEqual([])
+      return Exit.isSuccess(exit) ? exit.value : String(exit)
+    }
+    expect(await useOf("/work/my app")).toEqual({
+      _tag: "UsingTheRepository",
+      repository: "/work/my app",
+    })
+    expect(await useOf("/work/my app/src")).toEqual({
+      _tag: "InsideRepository",
+      repository: "/work/my app",
+    })
+    expect(await useOf("/work/notes")).toEqual({ _tag: "MakingItARepository" })
+    const holding = world()
+    holding.w.repositoriesInside.push("code/shop")
+    expect(await useOf("/work", holding)).toEqual({
+      _tag: "HoldsRepositories",
+      repositories: ["code/shop"],
+    })
+  })
+
+  test("folderUse of a repository that is already a project names the project", async () => {
+    const wd = world()
+    expect(Exit.isSuccess(await init(wd))).toBe(true)
+    const exit = await run(wd, (projects) => projects.folderUse("/work/my app"))
+    expect(Exit.isSuccess(exit) ? exit.value : String(exit)).toEqual({
+      _tag: "AlreadyAProject",
+      projectName: "my-app",
+    })
   })
 
   test("a repository picked through a symbolic link is added at its real path", async () => {

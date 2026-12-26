@@ -1,8 +1,9 @@
-import { ProjectId, ProjectNotFound } from "@agent-os/domain"
+import { type FolderUse, ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { ForgeApi, ForgeConnectionStore, savedConnection } from "../../forge/index.ts"
-import { Git } from "../../git/index.ts"
+import { Git, type GitError } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
+import type { StateError } from "../../state/index.ts"
 import {
   DetachedHead,
   FolderInsideRepository,
@@ -197,7 +198,37 @@ export const ProjectsLive = Layer.effect(
         return root.value
       })
 
+    const useOfRepository = (
+      folder: string,
+      repository: string,
+    ): Effect.Effect<FolderUse, GitError | StateError> =>
+      Effect.gen(function* () {
+        if (!(yield* isTheSameFolder(repository, folder))) {
+          return { _tag: "InsideRepository", repository } satisfies FolderUse
+        }
+        const record = yield* recordOf(repository)
+        if (Option.isSome(record)) {
+          return { _tag: "AlreadyAProject", projectName: record.value.name } satisfies FolderUse
+        }
+        return { _tag: "UsingTheRepository", repository } satisfies FolderUse
+      })
+
+    const useOfPlainFolder = (folder: string): Effect.Effect<FolderUse, GitError> =>
+      git.checkFolderCanBecomeRepository(folder).pipe(
+        Effect.as({ _tag: "MakingItARepository" } satisfies FolderUse),
+        Effect.catchTags({
+          FolderHoldsRepositories: ({ repositories }) =>
+            Effect.succeed({ _tag: "HoldsRepositories", repositories } satisfies FolderUse),
+          FolderTooBigForFirstCommit: ({ fileLimit }) =>
+            Effect.succeed({ _tag: "TooManyFiles", fileLimit } satisfies FolderUse),
+        }),
+      )
+
     return Projects.of({
+      folderUse: (folder) =>
+        Effect.flatMap(git.repoRoot(folder), (root) =>
+          Option.isSome(root) ? useOfRepository(folder, root.value) : useOfPlainFolder(folder),
+        ),
       init: ({ path: from, name, forgeRepo, appearance, makeRepositoryAndFirstCommitIfMissing }) =>
         Effect.gen(function* () {
           const repo = yield* findOrMakeRepository(

@@ -237,6 +237,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         })
 
       return Git.of({
+        checkFolderCanBecomeRepository,
         makeRepositoryWithFirstCommit,
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(

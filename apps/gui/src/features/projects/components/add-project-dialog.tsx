@@ -1,4 +1,4 @@
-import type { FolderEntry, FolderListing } from "@agent-os/domain"
+import type { FolderEntry, FolderListing, FolderUse } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
@@ -20,7 +20,6 @@ import {
 } from "../stores/project-adding.ts"
 import { foldersWithRepositoriesFirst } from "../utils/folder-order.ts"
 import { folderNameOf, folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
-import { type OpenFolderUse, openFolderUse } from "../utils/open-folder-use.ts"
 
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
   return (
@@ -115,16 +114,16 @@ function OpenFolderNote(props: { children: JSX.Element }) {
 /** What the open folder can be used for, and the one action that does it. */
 function OpenFolderUseAndAction(props: {
   listing: FolderListing
-  projectPaths: ReadonlySet<string>
+  use: FolderUse
   adding: ProjectAdding
 }) {
-  const use = () => openFolderUse(props.listing, props.projectPaths)
+  const use = () => props.use
   const name = () => folderNameOf(props.listing.path)
   const useThisFolder = (
     <Button
       variant="primary"
-      disabled={use()._tag === "AlreadyAProject" || use()._tag === "HoldsRepositories"}
-      onClick={() => props.adding.useFolder(openFolderEntry(props.listing))}
+      disabled={!canBeAdded(use())}
+      onClick={() => props.adding.useFolder(openFolderEntry(props.listing, use()))}
     >
       Use this folder
     </Button>
@@ -138,8 +137,20 @@ function OpenFolderUseAndAction(props: {
             files, except secret files such as .env and keys.
           </OpenFolderNote>
         </Match>
-        <Match when={use()._tag === "AlreadyAProject"}>
-          <OpenFolderNote>{name()} is already a project.</OpenFolderNote>
+        <Match when={projectOfTheOpenFolder(use())}>
+          {(projectName) => (
+            <OpenFolderNote>
+              {name()} is already the project {projectName()}.
+            </OpenFolderNote>
+          )}
+        </Match>
+        <Match when={fileLimitOfTheOpenFolder(use())}>
+          {(fileLimit) => (
+            <OpenFolderNote>
+              {name()} has more than {fileLimit().toLocaleString("en")} files, so it cannot become a
+              repository. Open a smaller folder, or add a .gitignore for the files to leave out.
+            </OpenFolderNote>
+          )}
         </Match>
         <Match when={use()._tag === "HoldsRepositories"}>
           <OpenFolderNote>
@@ -169,14 +180,23 @@ function OpenFolderUseAndAction(props: {
   )
 }
 
-const repositoryAroundTheOpenFolder = (use: OpenFolderUse) =>
+const repositoryAroundTheOpenFolder = (use: FolderUse) =>
   use._tag === "InsideRepository" ? use.repository : undefined
 
+const projectOfTheOpenFolder = (use: FolderUse) =>
+  use._tag === "AlreadyAProject" ? use.projectName : undefined
+
+const fileLimitOfTheOpenFolder = (use: FolderUse) =>
+  use._tag === "TooManyFiles" ? use.fileLimit : undefined
+
+const canBeAdded = (use: FolderUse) =>
+  use._tag === "UsingTheRepository" || use._tag === "MakingItARepository"
+
 /** The open folder as a folder of the list, for "Use this folder". */
-const openFolderEntry = (listing: FolderListing): typeof FolderEntry.Type => ({
+const openFolderEntry = (listing: FolderListing, use: FolderUse): typeof FolderEntry.Type => ({
   name: folderNameOf(listing.path),
   path: listing.path,
-  isGitRepo: listing.isGitRepo,
+  isGitRepo: use._tag === "UsingTheRepository",
 })
 
 const listedFolders = (result: FolderListingResult) =>
@@ -232,7 +252,7 @@ function FolderStep(props: { adding: ProjectAdding }) {
             </div>
             <OpenFolderUseAndAction
               listing={shown().listing}
-              projectPaths={new Set(shown().projectsByPath.keys())}
+              use={shown().openFolderUse}
               adding={props.adding}
             />
           </div>

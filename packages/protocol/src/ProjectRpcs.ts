@@ -1,4 +1,4 @@
-import { ProjectAppearance, ProjectId } from "@agent-os/domain"
+import { FolderUse, ProjectAppearance, ProjectId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -65,6 +65,15 @@ export const ProjectRpcs = RpcGroup.make(
     },
     success: ProjectSummary,
     error: Schema.Union([ForgeRepoNameTaken, ApiError]),
+  }),
+  /**
+   * The GUI's "Add a project": what `project.init` with `makeRepositoryAndFirstCommitIfMissing`
+   * would do with the folder at `path`. Reads only.
+   */
+  Rpc.make("project.folderUse", {
+    payload: { path: Schema.String },
+    success: FolderUse,
+    error: ApiError,
   }),
   /** `agent-os projects`. */
   Rpc.make("project.list", { success: Schema.Array(ProjectSummary), error: ApiError }),

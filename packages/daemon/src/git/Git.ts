@@ -84,6 +84,13 @@ export class Git extends Context.Service<
      * folder that holds repositories, or more than `FIRST_COMMIT_FILE_LIMIT` files, stays as it is.
      * Safe to run again on a repo with no commit: a stop between the init and the commit goes on.
      */
+    /**
+     * The check that `makeRepositoryWithFirstCommit` runs before it writes, on its own: it lists
+     * the files outside the folder and writes nothing in it.
+     */
+    readonly checkFolderCanBecomeRepository: (
+      folder: string,
+    ) => Effect.Effect<void, GitError | FolderHoldsRepositories | FolderTooBigForFirstCommit>
     readonly makeRepositoryWithFirstCommit: (
       folder: string,
     ) => Effect.Effect<void, GitError | FolderHoldsRepositories | FolderTooBigForFirstCommit>

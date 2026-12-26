@@ -1,4 +1,4 @@
-import type { ProjectAppearance, ProjectId, ProjectNotFound } from "@agent-os/domain"
+import type { FolderUse, ProjectAppearance, ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type {
@@ -102,6 +102,11 @@ export class Projects extends Context.Service<
      * force-pushes, never changes an existing remote, and never deletes anything.
      */
     readonly init: (input: InitInput) => Effect.Effect<Project, InitError>
+    /**
+     * What `init` with `makeRepositoryAndFirstCommitIfMissing` would do with `folder`, before
+     * anything is written: the GUI shows it for the open folder of "Add a project".
+     */
+    readonly folderUse: (folder: string) => Effect.Effect<FolderUse, GitError | StateError>
     readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectNotFound | StateError>
     /** `ProjectRegistry.list`. A repo folder that is gone gives status `missing`. */
     readonly list: Effect.Effect<ReadonlyArray<Project>, StateError>
