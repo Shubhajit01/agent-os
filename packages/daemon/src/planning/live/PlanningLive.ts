@@ -12,8 +12,8 @@ import {
   type UnfinishedTask,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
-import { Effect, Layer, Option, Result } from "effect"
-import { Agents } from "../../agent/index.ts"
+import { Duration, Effect, Layer, Option, Result, Stream } from "effect"
+import { AgentProtocolError, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import { Permissions } from "../../permission/index.ts"
@@ -35,6 +35,12 @@ import { planningProgressInMemory } from "./planningProgressInMemory.ts"
 const FINAL: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
 const UNSUCCESSFUL: ReadonlySet<string> = new Set(UnsuccessfulTaskStatus.literals)
 
+/**
+ * An agent that hangs must not hold the project's one plan forever. A plan of a big repository takes
+ * some minutes.
+ */
+export const LONGEST_PLANNING_TURN = Duration.minutes(30)
+
 export const PlanningLive = Layer.effect(
   Planning,
   Effect.gen(function* () {
@@ -45,7 +51,8 @@ export const PlanningLive = Layer.effect(
     const ids = yield* IdGenerator
     const permissions = yield* Permissions
     const state = yield* ProjectStateStore
-    const progress = planningProgressInMemory(yield* DaemonEvents)
+    const daemonEvents = yield* DaemonEvents
+    const progress = planningProgressInMemory(daemonEvents)
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
 
@@ -78,6 +85,26 @@ export const PlanningLive = Layer.effect(
         }
         return requirement
       })
+
+    /** Never succeeds: fails with `RequirementNotLocked` when the user cancels or replaces it. */
+    const failWhenNoLongerLocked = (project: ProjectId, id: RequirementId) =>
+      daemonEvents.subscribe.pipe(
+        Stream.filter(
+          (event) => event._tag === "ProjectChangeApplied" && event.project === project,
+        ),
+        Stream.runForEach(() => locked(project, id)),
+        Effect.andThen(Effect.never),
+      )
+
+    const stopTurnAtTimeLimit = Effect.timeoutOrElse({
+      duration: LONGEST_PLANNING_TURN,
+      orElse: () =>
+        Effect.fail(
+          new AgentProtocolError({
+            reason: `the agent did not finish the plan in ${Duration.toMinutes(LONGEST_PLANNING_TURN)} minutes`,
+          }),
+        ),
+    })
 
     /** Unfinished tasks of the other requirements of the project, as graph nodes. */
     const openTasks = (project: ProjectId, id: RequirementId) =>
@@ -144,13 +171,17 @@ export const PlanningLive = Layer.effect(
         }
         const agent = yield* agents.default
         yield* Effect.logInfo(`Agent ${agent.name} plans requirement ${id}`)
-        const draft = yield* planner.askAgentForTasks({
+        const askAgent = planner.askAgentForTasks({
           launch: agent.launch,
           repo,
           requirement,
           openWork,
           ...withReplacement(yield* replacementContextOf(project, requirement)),
         })
+        const draft = yield* Effect.raceFirst(
+          failWhenNoLongerLocked(project, id),
+          stopTurnAtTimeLimit(askAgent),
+        )
         const nodes = draft.tasks.map(({ key, ...spec }) => ({ key, spec }))
         const taskIds = new Map<string, TaskId>()
         for (const node of nodes) {

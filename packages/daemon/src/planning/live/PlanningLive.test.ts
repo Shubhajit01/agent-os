@@ -21,6 +21,7 @@ import {
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Deferred, Effect, Fiber, Layer, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { AgentNotFound, Agents } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
@@ -36,7 +37,7 @@ import { ChangeManager } from "../ChangeManager.ts"
 import { Planner } from "../Planner.ts"
 import { Planning } from "../Planning.ts"
 import { ChangeManagerLive } from "./ChangeManagerLive.ts"
-import { PlanningLive } from "./PlanningLive.ts"
+import { LONGEST_PLANNING_TURN, PlanningLive } from "./PlanningLive.ts"
 
 const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
@@ -526,21 +527,69 @@ describe("PlanningLive: how the last plan goes", () => {
     expect(result.afterNextPlan).toMatchObject([{ _tag: "TasksPlanned" }])
   })
 
-  test("the user cancels the requirement while the agent plans: stopped, not failed", async () => {
+  test("the user cancels the requirement while the agent hangs: the plan stops, the next one can run", async () => {
+    const R2 = `req_${ulid(4)}` as RequirementId
+    const hooks: Hooks = {}
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        yield* requirement(true, R2)
+        const planning = yield* Planning
+        const changes = yield* ChangeManager
+        hooks.duringPlan = Effect.andThen(changes.cancel(P, R), Effect.never)
+        const error = yield* Effect.flip(planning.planRequirement(P, R))
+        delete hooks.duringPlan
+        const progress = yield* planning.planningProgress(P)
+        return { error, progress, next: yield* planning.planRequirement(P, R2) }
+      }),
+      { hooks },
+    )
+    expect(result.error).toMatchObject({ _tag: "RequirementNotLocked", status: "cancelled" })
+    expect(result.progress).toEqual([{ _tag: "PlanningStopped", requirement: R }])
+    expect(result.next.length).toBe(1)
+  }, 2_000)
+
+  test("an agent that hangs: the plan fails at the time limit", async () => {
     const hooks: Hooks = {}
     const { result } = await run(
       { tasks: [task("t1")] },
       Effect.gen(function* () {
         yield* requirement()
         const planning = yield* Planning
-        const changes = yield* ChangeManager
-        hooks.duringPlan = changes.cancel(P, R)
-        yield* Effect.flip(planning.planRequirement(P, R))
+        const started = yield* Deferred.make<void>()
+        hooks.duringPlan = Effect.andThen(Deferred.succeed(started, undefined), Effect.never)
+        const plan = yield* Effect.forkChild(Effect.flip(planning.planRequirement(P, R)))
+        yield* Deferred.await(started)
+        yield* TestClock.adjust(LONGEST_PLANNING_TURN)
+        yield* Fiber.join(plan)
+        return yield* planning.planningProgress(P)
+      }).pipe(Effect.provide(TestClock.layer())),
+      { hooks },
+    )
+    expect(result).toEqual([
+      {
+        _tag: "PlanningFailed",
+        requirement: R,
+        errorCode: "AgentProtocolError",
+        message: "the agent did not finish the plan in 30 minutes",
+      },
+    ])
+  }, 2_000)
+
+  test("a crash while planning keeps its text", async () => {
+    const hooks: Hooks = { duringPlan: Effect.die(new Error("no memory")) }
+    const { result } = await run(
+      { tasks: [task("t1")] },
+      Effect.gen(function* () {
+        yield* requirement()
+        const planning = yield* Planning
+        yield* Effect.exit(planning.planRequirement(P, R))
         return yield* planning.planningProgress(P)
       }),
       { hooks },
     )
-    expect(result).toEqual([{ _tag: "PlanningStopped", requirement: R }])
+    expect(result).toMatchObject([{ errorCode: "Defect", message: "Error: no memory" }])
   })
 })
 

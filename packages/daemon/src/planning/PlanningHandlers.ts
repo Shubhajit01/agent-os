@@ -1,4 +1,3 @@
-import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { PlanningRpcs, type TaggedFailure, toApiError } from "@agent-os/protocol"
 import { Effect, Fiber } from "effect"
 import { Scheduler } from "../execution/index.ts"
@@ -19,16 +18,16 @@ export const PlanningHandlersLive = PlanningRpcs.toLayer(
     const scheduler = yield* Scheduler
     const daemonScope = yield* Effect.scope
 
-    /** The plan goes on when the caller leaves, for example when the user closes the GUI's tab. */
-    const planThenStartReadyTasks = (project: ProjectId, requirement: RequirementId) =>
-      planning.planRequirement(project, requirement).pipe(
-        Effect.tap(() => scheduler.wake(project)),
-        Effect.forkIn(daemonScope),
-        Effect.flatMap(Fiber.join),
-      )
+    const keepRunningWhenCallerLeaves = <A, E>(work: Effect.Effect<A, E>) =>
+      Effect.flatMap(Effect.forkIn(work, daemonScope), Fiber.join)
+
     return {
       "requirement.plan": ({ project, requirement }) =>
-        planThenStartReadyTasks(project, requirement).pipe(Effect.mapError(toPlanningApiError)),
+        planning.planRequirement(project, requirement).pipe(
+          Effect.tap(() => scheduler.wake(project)),
+          keepRunningWhenCallerLeaves,
+          Effect.mapError(toPlanningApiError),
+        ),
       "requirement.planningProgress": ({ project }) => planning.planningProgress(project),
       "requirement.approvePlan": ({ project, requirement }) =>
         planning.approvePlan(project, requirement).pipe(

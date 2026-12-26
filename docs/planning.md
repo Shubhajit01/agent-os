@@ -41,6 +41,9 @@ stateDiagram-v2
   PlanningFailed --> AgentPlans: requirement.plan
 ```
 
+A cancelled or replaced requirement stops the agent's turn at once. A turn longer than
+`LONGEST_PLANNING_TURN` (30 minutes) fails, so an agent that hangs does not block the project.
+
 A plan goes on in the daemon when its caller leaves (the user closes the tab, or stops the CLI), and
 its tasks start.
 

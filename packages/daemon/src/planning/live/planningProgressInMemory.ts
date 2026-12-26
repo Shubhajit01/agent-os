@@ -1,6 +1,6 @@
 import type { PlanningProgress, ProjectId, RequirementId, Task } from "@agent-os/domain"
 import { describeError, type TaggedFailure } from "@agent-os/protocol"
-import { DateTime, Effect, Exit, Option } from "effect"
+import { Cause, DateTime, Effect, Exit, Option } from "effect"
 import type { DaemonEvents } from "../../state/index.ts"
 
 /** What the end of a plan means for the user. */
@@ -15,12 +15,19 @@ const progressAtEndOfPlan = <E extends TaggedFailure>(
   if (Exit.hasInterrupts(end) || error?._tag === "RequirementNotLocked") {
     return { _tag: "PlanningStopped", requirement }
   }
-  return {
-    _tag: "PlanningFailed",
-    requirement,
-    errorCode: error?._tag ?? "Defect",
-    message: error === undefined ? "" : describeError(error, "named"),
-  }
+  return error === undefined
+    ? {
+        _tag: "PlanningFailed",
+        requirement,
+        errorCode: "Defect",
+        message: String(Cause.squash(end.cause)),
+      }
+    : {
+        _tag: "PlanningFailed",
+        requirement,
+        errorCode: error._tag,
+        message: describeError(error, "named"),
+      }
 }
 
 /** Keeps the last `PlanningProgress` of each requirement, and sends each change to `DaemonEvents`. */
