@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1932 1932">
+  <title>Agent OS</title>
+  <defs>
+    <radialGradient id="a" cx="0" cy=".12" r=".72"><stop stop-color="#5557ab"/><stop offset=".45" stop-color="#4a4193"/><stop offset="1" stop-color="#4a4193" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx="1" cy=".95" r=".6"><stop stop-color="#5553a2"/><stop offset="1" stop-color="#4a4193" stop-opacity="0"/></radialGradient>
+    <radialGradient id="c" cx=".35" cy=".3" r=".75"><stop stop-color="#d9daf2"/><stop offset=".6" stop-color="#9089d6"/><stop offset="1" stop-color="#b9a9e4"/></radialGradient>
+    <radialGradient id="d"><stop offset=".72" stop-color="#e2e1f0"/><stop offset=".86" stop-color="#b3ace0"/><stop offset="1" stop-color="#958fd4"/></radialGradient>
+    <linearGradient id="e" x2="0" y2="1"><stop stop-color="#211a50"/><stop offset="1" stop-color="#3f3085"/></linearGradient>
+    <linearGradient id="f" x2="0" y2="1"><stop stop-color="#181238"/><stop offset="1" stop-color="#312d68"/></linearGradient>
+    <radialGradient id="g" gradientUnits="userSpaceOnUse" cx="966" cy="1730" r="230"><stop stop-color="#dcdcee"/><stop offset="1" stop-color="#9c98d6"/></radialGradient>
+    <filter id="h" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="34"/></filter>
+    <clipPath id="i"><path id="j" d="M966 548C700 548 480 575 310 610 180 640 105 740 90 860 52 1160 52 1420 92 1740 105 1840 160 2000 330 2060H1602C1772 2000 1827 1840 1840 1740 1880 1420 1880 1160 1842 860 1827 740 1752 640 1622 610 1452 575 1232 548 966 548Z"/></clipPath>
+    <g id="k"><path d="M333 512 353 602 411 592 371 505Z" fill="#8f88d2"/><circle cx="330" cy="454" r="67" fill="url(#c)"/></g>
+    <path id="l" d="M238 838Q350 735 476 767" fill="none" stroke="#8d83cc" stroke-width="56" stroke-linecap="round"/>
+    <g id="m"><ellipse cx="473" cy="1277" rx="221" ry="290" fill="url(#e)"/><path d="M318 1265C290 1300 285 1330 296 1370 320 1470 390 1535 473 1535S626 1470 650 1370C661 1330 656 1300 628 1265Z" fill="#6d63ab"/><ellipse cx="473" cy="1277" rx="154" ry="205" fill="url(#f)"/><ellipse cx="375" cy="1142" rx="76" ry="90" fill="#f0f1f8" transform="rotate(8 375 1142)"/><ellipse cx="586" cy="1430" rx="37" ry="42" fill="#ada2e0"/></g>
+  </defs>
+  <clipPath id="n"><rect width="1932" height="1932" rx="440"/></clipPath>
+  <g clip-path="url(#n)">
+  <path fill="#450a6c" d="M0 0h1932v1932H0z"/><path fill="url(#a)" d="M0 0h1932v1932H0z"/><path fill="url(#b)" d="M0 0h1932v1932H0z"/>
+  <use xlink:href="#k"/><use xlink:href="#k" transform="matrix(-1 0 0 1 1932 0)"/><g fill="#e6e6f6"><ellipse cx="304" cy="430" rx="21" ry="19"/><ellipse cx="1582" cy="425" rx="21" ry="19"/></g>
+  <g clip-path="url(#i)"><use xlink:href="#j" fill="none" stroke="#8a86cc" stroke-width="90" opacity=".75" filter="url(#h)"/></g>
+  <g fill="#7a70d8" opacity=".75" filter="url(#h)"><ellipse cx="447" cy="1277" rx="310" ry="402"/><ellipse cx="1485" cy="1277" rx="310" ry="402"/></g>
+  <use xlink:href="#l"/><use xlink:href="#l" transform="matrix(-1 0 0 1 1932 0)"/>
+  <ellipse cx="447" cy="1277" rx="298" ry="390" fill="url(#d)"/><ellipse cx="1485" cy="1277" rx="298" ry="390" fill="url(#d)"/>
+  <use xlink:href="#m"/><use xlink:href="#m" x="985"/>
+  <path fill="#8b8bd2" d="M880 1470C880 1425 1050 1425 1050 1470 1050 1495 1000 1551 965 1551S880 1495 880 1470Z"/><ellipse cx="944" cy="1470" rx="35" ry="18" fill="#a9a8df"/>
+  <path d="M771 1649Q966 1816 1160 1649" fill="none" stroke="url(#g)" stroke-width="52" stroke-linecap="round"/>
+  <g fill="#8e84c9"><ellipse cx="255" cy="1721" rx="106" ry="56"/><ellipse cx="1676" cy="1721" rx="106" ry="56"/></g>
+  </g>
+</svg>
