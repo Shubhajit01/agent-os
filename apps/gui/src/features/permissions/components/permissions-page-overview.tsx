@@ -24,7 +24,6 @@ import {
 import {
   AUTONOMY_LEVEL_CHOICES,
   groupPermissionRules,
-  LIMITS_AT_EVERY_LEVEL,
   type PermissionRuleGroup,
 } from "../utils/permission-rule-rows.ts"
 
@@ -138,8 +137,7 @@ export function PermissionsPageOverview() {
       >
         <PageHeader
           title="Permissions"
-          lead="What agents may do, set for each project."
-          info={`At every level: ${LIMITS_AT_EVERY_LEVEL.join(" ")}`}
+          lead="What agents may do in each project. At every level, they work only in their own copy of your code."
           actions={
             <TabsList aria-label="Project">
               <For each={allPermissions()} keyed={(permissions) => permissions.project.id}>

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { FOLDER_PAGE_SIZE } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer } from "effect"
 import { FolderBrowser } from "../FolderBrowser.ts"
@@ -18,9 +19,9 @@ beforeEach(async () => {
 })
 afterEach(() => rm(userHome, { recursive: true, force: true }))
 
-const listFolders = (path: string) =>
+const listFolders = (path: string, after?: string) =>
   Effect.runPromise(
-    Effect.flatMap(FolderBrowser, (browser) => browser.listFolders(path)).pipe(
+    Effect.flatMap(FolderBrowser, (browser) => browser.listFolders(path, after)).pipe(
       Effect.provide(
         FolderBrowserLive.pipe(
           Layer.provide(HomeAt(join(userHome, ".agent-os"), userHome)),
@@ -41,6 +42,24 @@ describe("FolderBrowserLive", () => {
         { name: "web-app", path: join(code, "web-app"), isGitRepo: true },
       ],
     })
+  })
+
+  test("a folder with more than one page of folders answers page by page, by name", async () => {
+    const many = join(userHome, "many")
+    const names = Array.from(
+      { length: FOLDER_PAGE_SIZE + 30 },
+      (_, index) => `folder-${String(index).padStart(3, "0")}`,
+    )
+    await Promise.all(names.map((name) => mkdir(join(many, name), { recursive: true })))
+    await Promise.all(
+      names.slice(0, 40).map((name) => writeFile(join(many, `${name}.txt`), "a file")),
+    )
+    const firstPage = await listFolders(many)
+    expect(firstPage.folders.map((folder) => folder.name)).toEqual(names.slice(0, FOLDER_PAGE_SIZE))
+    expect(firstPage.nextPageAfter).toBe(names[FOLDER_PAGE_SIZE - 1])
+    const secondPage = await listFolders(many, firstPage.nextPageAfter)
+    expect(secondPage.folders.map((folder) => folder.name)).toEqual(names.slice(FOLDER_PAGE_SIZE))
+    expect(secondPage.nextPageAfter).toBeUndefined()
   })
 
   test("~ and a relative path start at the user's home folder", async () => {

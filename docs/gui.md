@@ -203,7 +203,10 @@ with no project yet, the sidebar shows "Your projects show here" (`EmptyState` s
 `outline` "Add a project" button in the place of the heading and the list. The dialog opens only when
 this computer is ready (see "Setup page"). Step 1 ("Choose a project folder")
 starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
-the folders, git repositories first with their own icon and "Repository". A press on a folder
+the folders by name, git repositories with their own icon and "Repository". The list loads 100
+folders at a time (`FOLDER_PAGE_SIZE`) and asks for the next page when the user scrolls near its
+end; a slow page shows a skeleton only after 300 ms. The check of the open folder
+(`project.folderUse`) loads on its own, so it never holds the list. A press on a folder
 opens it; the path takes the user back. A folder that is already a project (its path is in
 `project.list`) stays in the list with the project's icon and "Added as <name>", and cannot be opened. "Use this folder" takes the open folder. The daemon says
 what can be done with it (`project.folderUse`, the same rules as `project.init`): a folder inside a
@@ -217,9 +220,11 @@ and closes the dialog.
 `ForgeRepoNameTaken` puts the daemon's free name in the field and says so; any other error shows
 the daemon's message (no forge connected, not a git repo, no commit).
 
-- `device.listFolders(path)` is the repo picker. `FolderBrowser` lists the folders in `path` (an
-  absolute path, `~`, or a path from the user's home folder), with `isGitRepo` when a folder has a
-  `.git` entry. No files and no hidden folders. It only reads names; it never opens a file.
+- `device.listFolders(path, after)` is the repo picker. `FolderBrowser` lists one page of the
+  folders in `path` (an absolute path, `~`, or a path from the user's home folder) by name, after
+  the name `after`, with `isGitRepo` when a folder has a `.git` entry, and `nextPageAfter` when
+  more follow. No files and no hidden folders. It looks at entries only up to the end of the
+  page, and it never opens a file.
 - `project.setAppearance` saves the icon and color the user picked (`ProjectAppearance`) in the
   project record. `project.list` gives them back; a project with none shows the default icon.
 

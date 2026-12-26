@@ -202,7 +202,7 @@ Each step saves its result first, so `init` again continues from where it stoppe
 
 In the GUI, press "Add a project" (or + next to "Projects" in the sidebar). While something from
 steps 1 to 6 is missing, that press goes to the Setup page first. The folder picker lists your folders
-(`device.listFolders`, read-only), git repos first and marked. For the folder you are in, the
+(`device.listFolders`, read-only, 100 at a time as you scroll), by name, git repos marked. For the folder you are in, the
 daemon says what adding it would do (`project.folderUse`, read-only). You go into the folder you want and
 press "Use this folder". A folder that is already a project shows its icon and name, and you
 cannot pick it again. In a folder inside a repository, the dialog offers to open that repository.

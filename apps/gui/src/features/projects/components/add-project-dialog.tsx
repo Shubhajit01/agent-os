@@ -4,6 +4,7 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
+import { createNearListEnd } from "@/lib/near-list-end.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, IconButton, RowButton } from "@/ui/button.tsx"
 import { Dialog, DialogHeader } from "@/ui/dialog.tsx"
@@ -11,14 +12,20 @@ import { Field, FieldLabel } from "@/ui/field.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
-import { createFolderListing, type FolderListingResult } from "../api/folder-listing.ts"
+import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
+import {
+  createFolderListing,
+  createOpenFolderUse,
+  type FolderListingResult,
+  type OpenFolderUseResult,
+} from "../api/folder-listing.ts"
+import { createMoreFolderPages } from "../stores/more-folder-pages.ts"
 import {
   type AddProjectStep,
   createProjectAdding,
   type ProjectAdding,
   type ProjectAddingState,
 } from "../stores/project-adding.ts"
-import { foldersWithRepositoriesFirst } from "../utils/folder-order.ts"
 import { folderNameOf, folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
 
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
@@ -207,6 +214,58 @@ const notReadableReason = (result: FolderListingResult) =>
 
 const FOLDER_FRAME = "flex flex-col overflow-hidden rounded-xl border border-zinc-200"
 
+function FolderListRows(props: {
+  listing: FolderListing
+  projectsByPath: ReadonlyMap<string, typeof ProjectSummary.Type>
+  adding: ProjectAdding
+}) {
+  const pages = createMoreFolderPages(() => props.listing)
+  const nearEnd = createNearListEnd(() => pages.loadNextPage())
+  const showsLoadingNextPage = createDelayedPendingLook(
+    () => pages.nextPageState()._tag === "LoadingNextPage",
+  )
+  return (
+    <ul ref={nearEnd.setList} class="flex h-72 flex-col gap-0.5 overflow-y-auto p-2">
+      <For
+        each={pages.folders()}
+        keyed={(folder) => folder.path}
+        fallback={<li class="px-3 py-2 text-sm text-zinc-500">No folders here.</li>}
+      >
+        {(folder) => (
+          <Show
+            when={props.projectsByPath.get(folder().path)}
+            fallback={<FolderRow folder={folder()} adding={props.adding} />}
+          >
+            {(project) => <ProjectFolderRow folder={folder()} project={project()} />}
+          </Show>
+        )}
+      </For>
+      <Show
+        when={pages.nextPageState()._tag === "WaitingForTheUserToScroll" && pages.folders().length}
+        keyed
+      >
+        <li ref={nearEnd.setEnd} aria-hidden="true" class="h-px shrink-0" />
+      </Show>
+      <Show when={showsLoadingNextPage()}>
+        <li class="flex flex-col gap-1 px-3 py-1">
+          <LoadingPlaceholder label="Loading more folders" class="flex flex-col gap-2">
+            <Skeleton class="h-6" />
+            <Skeleton class="h-6" />
+          </LoadingPlaceholder>
+        </li>
+      </Show>
+      <Show when={pages.nextPageState()._tag === "NextPageFailed"}>
+        <li class="flex items-center justify-between gap-3 px-3 py-2">
+          <AlertText>More folders did not load.</AlertText>
+          <Button variant="quiet" onClick={() => pages.loadNextPage()}>
+            Try again
+          </Button>
+        </li>
+      </Show>
+    </ul>
+  )
+}
+
 function FolderStep(props: { adding: ProjectAdding }) {
   const listing = createFolderListing(props.adding.browsedFolder)
   return (
@@ -234,33 +293,52 @@ function FolderStep(props: { adding: ProjectAdding }) {
           <div class="flex flex-col gap-6">
             <div class={FOLDER_FRAME}>
               <FolderLocation listing={shown().listing} adding={props.adding} />
-              <ul class="flex h-72 flex-col gap-0.5 overflow-y-auto p-2">
-                <For
-                  each={foldersWithRepositoriesFirst(shown().listing.folders)}
-                  fallback={<li class="px-3 py-2 text-sm text-zinc-500">No folders here.</li>}
-                >
-                  {(folder) => (
-                    <Show
-                      when={shown().projectsByPath.get(folder.path)}
-                      fallback={<FolderRow folder={folder} adding={props.adding} />}
-                    >
-                      {(project) => <ProjectFolderRow folder={folder} project={project()} />}
-                    </Show>
-                  )}
-                </For>
-              </ul>
+              <FolderListRows
+                listing={shown().listing}
+                projectsByPath={shown().projectsByPath}
+                adding={props.adding}
+              />
             </div>
-            <OpenFolderUseAndAction
-              listing={shown().listing}
-              use={shown().openFolderUse}
-              adding={props.adding}
-            />
+            <OpenFolderCheck listing={shown().listing} adding={props.adding} />
           </div>
         )}
       </Show>
     </Loading>
   )
 }
+
+/** The open folder's note and action, after its own check, so the list never waits for it. */
+function OpenFolderCheck(props: { listing: FolderListing; adding: ProjectAdding }) {
+  const check = createOpenFolderUse(() => props.listing.path)
+  return (
+    <Loading
+      on={props.listing.path}
+      fallback={
+        <LoadingPlaceholder label="Checking the folder" class="flex flex-col gap-6">
+          <Skeleton class="h-5 w-3/4" />
+          <div class="flex justify-end">
+            <Skeleton class="h-8 w-32" />
+          </div>
+        </LoadingPlaceholder>
+      }
+    >
+      <Show
+        when={checkedUse(check())}
+        fallback={<AlertText>{notCheckedReason(check())}</AlertText>}
+      >
+        {(use) => (
+          <OpenFolderUseAndAction listing={props.listing} use={use()} adding={props.adding} />
+        )}
+      </Show>
+    </Loading>
+  )
+}
+
+const checkedUse = (result: OpenFolderUseResult) =>
+  result._tag === "Checked" ? result.use : undefined
+
+const notCheckedReason = (result: OpenFolderUseResult) =>
+  result._tag === "NotChecked" ? result.reason : ""
 
 const takenRepo = (state: ProjectAddingState) =>
   state._tag === "NameTaken" ? state.takenRepo : undefined
