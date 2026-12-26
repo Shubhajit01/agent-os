@@ -62,13 +62,16 @@ export function createSettingsChange(): SettingsChange {
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
   const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
   let savesRunning = 0
+  let firstFailureWhileSaving: SettingsChangeState | undefined
   const startSaving = () => {
+    if (savesRunning === 0) firstFailureWhileSaving = undefined
     savesRunning += 1
     setChangeState({ _tag: "Saving" })
   }
   const endSaving = (outcome: SettingsChangeState) => {
     savesRunning -= 1
-    if (outcome._tag === "SaveFailed" || savesRunning === 0) setChangeState(outcome)
+    if (outcome._tag === "SaveFailed") firstFailureWhileSaving ??= outcome
+    if (savesRunning === 0) setChangeState(firstFailureWhileSaving ?? outcome)
   }
   const reloadAfterSave = () => setSavedChangeCount((count) => count + 1)
   const save = (request: Effect.Effect<unknown, unknown>) => {
