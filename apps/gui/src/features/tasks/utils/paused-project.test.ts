@@ -54,6 +54,11 @@ describe("pausedProjects", () => {
     expect(paused?.repair).toEqual({ label: "Connect a forge", href: "/setup" })
   })
 
+  test("a pause by the user stops the agents that still work", () => {
+    const [paused] = pausedProjects([pausedScheduler({ _tag: "PausedByUser" }, "tsk_form")], rows)
+    expect(paused?.whatHappensNow).toBe("The agents stop now. No task starts before you resume.")
+  })
+
   test("a pause by the user; a project that works is not in the list", () => {
     const byUser = pausedScheduler({ _tag: "PausedByUser" })
     const working = { ...byUser, status: { paused: false, parallel: 2, inFlight: [] } }

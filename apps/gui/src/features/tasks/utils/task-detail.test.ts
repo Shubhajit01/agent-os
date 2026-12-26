@@ -72,7 +72,7 @@ describe("a task that ended or stopped", () => {
 })
 
 describe("the counts", () => {
-  test("place of the task, and merged tasks", () => {
+  test("place of the task, and done tasks", () => {
     const tasks = [rowWith("done").task, rowWith("planned").task]
     expect(taskPositionText(tasks[1] as Task, tasks)).toBe("Task 2 of 2")
     expect(doneCountText(tasks)).toBe("1 of 2 done")

@@ -36,9 +36,16 @@ const whyItPaused = (reason: PauseReason | undefined, rows: ReadonlyArray<TaskRo
   return task === undefined ? `An error: ${problem}` : `“${task}” met an error: ${problem}`
 }
 
-const whatHappensNow = (tasksAtWork: ReadonlyArray<string>): string => {
+/** After an error, an agent at work finishes its task. A pause by the user stops every agent. */
+const whatHappensNow = (
+  reason: PauseReason | undefined,
+  tasksAtWork: ReadonlyArray<string>,
+): string => {
   const [first] = tasksAtWork
   if (first === undefined) return "No task starts before you resume."
+  if (reason?._tag !== "PausedByError") {
+    return "The agents stop now. No task starts before you resume."
+  }
   const stillWorks =
     tasksAtWork.length === 1
       ? `An agent still works on “${first}” and finishes it.`
@@ -58,6 +65,7 @@ export const pausedProjects = (
       projectName,
       whyItPaused: whyItPaused(status.reason, rows),
       whatHappensNow: whatHappensNow(
+        status.reason,
         status.inFlight.map(({ task }) => titleOfTask(rows, task) ?? "a task"),
       ),
       repair:

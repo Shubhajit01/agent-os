@@ -75,8 +75,12 @@ export const tasksInOneList = (
   choice: ProjectChoice,
 ): ReadonlyArray<TaskRow> => groupTasks(rows, choice).flatMap((group) => group.rows)
 
-/** Whether the task's changes are merged. A task can also end with nothing to change: no PR. */
-export const taskIsMerged = (task: Task): boolean => task.status === "done" && task.pr !== undefined
+/**
+ * Whether the task's changes are merged. A task can also be done because the agent found nothing to
+ * change: then it has the agent's note, and a PR of an earlier attempt that was not merged.
+ */
+export const taskIsMerged = (task: Task): boolean =>
+  task.status === "done" && task.pr !== undefined && task.note === undefined
 
 const plannedTaskNote = (row: TaskRow): string => {
   const [firstNeeded] = row.unfinishedDependencyTitles
@@ -101,9 +105,9 @@ export const taskNote = (row: TaskRow): string => {
     case "in_review":
       return task.pr === undefined ? "In review" : `PR #${task.pr.number} in review`
     case "done":
-      return task.pr === undefined
-        ? "The agent found nothing to change"
-        : `PR #${task.pr.number} merged`
+      return taskIsMerged(task)
+        ? `PR #${task.pr?.number} merged`
+        : "The agent found nothing to change"
     case "planned":
       return plannedTaskNote(row)
     default:

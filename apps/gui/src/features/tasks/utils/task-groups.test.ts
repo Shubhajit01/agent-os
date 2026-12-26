@@ -128,6 +128,12 @@ describe("taskNote", () => {
     expect(taskIsMerged(nothingToChange.task)).toBe(false)
     expect(taskNote(nothingToChange)).toBe("The agent found nothing to change")
   })
+
+  test("a task whose rework found nothing to change keeps its PR, but is not merged", () => {
+    const reworked = rowWith("done", { task: { pr: { number: 7, url: "" }, note: "all is done" } })
+    expect(taskIsMerged(reworked.task)).toBe(false)
+    expect(taskNote(reworked)).toBe("The agent found nothing to change")
+  })
 })
 
 describe("the header", () => {

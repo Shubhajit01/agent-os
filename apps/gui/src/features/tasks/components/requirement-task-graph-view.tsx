@@ -51,7 +51,7 @@ export function RequirementTaskGraphView(props: {
         </Show>
       </header>
       <For
-        each={pausedProjects([graph().scheduler], graph().rows)}
+        each={pausedProjects([graph().scheduler], graph().projectRows)}
         keyed={(paused) => paused.project}
       >
         {(paused) => (
