@@ -110,6 +110,7 @@ const plan = (
     const exit = yield* Effect.exit(
       planner.askAgentForTasks({
         launch,
+        recordUsage: () => Effect.void,
         repo,
         requirement: R,
         openWork: options.openWork ?? noWork,

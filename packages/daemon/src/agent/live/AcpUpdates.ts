@@ -9,7 +9,7 @@ import type {
   RequestPermissionRequest,
   RequestPermissionResponse,
   SessionUpdate,
-} from "@agentclientprotocol/sdk"
+} from "@agentclientprotocol/sdk/unstable"
 import type { ToolCallAnswer } from "../AgentRuntime.ts"
 
 type ToolStatus = Extract<AgentUpdate, { _tag: "ToolCall" }>["status"]

@@ -38,6 +38,7 @@ import { PermissionRuleRow, ProjectAutonomyRow } from "../../permission/index.ts
 import { ProjectRow } from "../../project/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
 import { SettingRow } from "../../settings/index.ts"
+import { AgentRunRow } from "../../spending/index.ts"
 import { DaemonEvents } from "../DaemonEvents.ts"
 import { ProjectStateStore } from "../ProjectStateStore.ts"
 import { MIGRATIONS } from "./migrations.ts"
@@ -198,6 +199,7 @@ const ALL_TABLES = {
   settings: { row: SettingRow, generated: [] },
   permission_rules: { row: PermissionRuleRow, generated: [] },
   project_autonomy: { row: ProjectAutonomyRow, generated: [] },
+  agent_runs: { row: AgentRunRow, generated: [] },
 }
 
 const migrationIds = () => {

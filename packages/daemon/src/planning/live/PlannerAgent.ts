@@ -101,12 +101,13 @@ export const PlannerAgent = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     return Planner.of({
-      askAgentForTasks: ({ launch, repo, requirement, openWork, replacement }) =>
+      askAgentForTasks: ({ launch, recordUsage, repo, requirement, openWork, replacement }) =>
         Effect.gen(function* () {
           const draft = yield* agentJsonTurn({
             launch,
             cwd: repo,
             access: "read-only",
+            recordUsage,
             prompt: planningPrompt(requirement, openWork, replacement),
             schema: PlanAnswer,
             what: "a plan",

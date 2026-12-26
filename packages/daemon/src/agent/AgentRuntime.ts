@@ -4,6 +4,7 @@ import type {
   AgentLaunch,
   AgentSignInState,
   AgentUpdate,
+  AgentUsage,
   RequestedToolCall,
   ToolCallVerdict,
 } from "@agent-os/domain"
@@ -32,6 +33,12 @@ export type ToolCallAnswer = Exclude<ToolCallVerdict, { readonly _tag: "AskTheUs
  * waits for the user takes as long as the user takes; the agent waits for it.
  */
 export type ToolCallAnswerer = (toolCall: RequestedToolCall) => Effect.Effect<ToolCallAnswer>
+
+/**
+ * Takes what an agent session has used so far, from its start. Each call replaces the one before.
+ * From `Spending.recorderForNewRun`.
+ */
+export type UsageRecorder = (usageSoFar: AgentUsage) => Effect.Effect<void>
 
 export interface AgentSession {
   readonly sessionId: string
@@ -93,6 +100,11 @@ export class AgentRuntime extends Context.Service<
       readonly launch: AgentLaunch
       readonly cwd: string
       readonly access: AgentAccess
+      /**
+       * Called each time the agent reports usage, and once more when the session closes. A
+       * session that ended no turn and used nothing gives no call.
+       */
+      readonly recordUsage: UsageRecorder
       /** Added to the daemon's environment for the agent process. */
       readonly env?: Readonly<Record<string, string>>
       /**

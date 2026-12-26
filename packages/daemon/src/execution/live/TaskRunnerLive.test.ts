@@ -6,6 +6,7 @@ import { join } from "node:path"
 import {
   type Actor,
   type AgentUpdate,
+  type AgentWork,
   DEFAULT_SETTINGS,
   type DeviceId,
   type HistoryEntry,
@@ -26,6 +27,7 @@ import { GitCli } from "../../git/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
+import { Spending } from "../../spending/index.ts"
 import {
   makeStateDatabaseForTests,
   ProjectStateStore,
@@ -116,7 +118,12 @@ const work =
       return met()
     })
 
-const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds = 60) =>
+const setUp = (
+  behaviour: Behaviour,
+  log: Array<AgentUpdate>,
+  heartbeatSeconds = 60,
+  runs: Array<AgentWork> = [],
+) =>
   TaskRunnerLive.pipe(
     Layer.provide(
       makeTaskWorktreesLive({ credentialHelper: () => ["true"] }).pipe(
@@ -210,6 +217,13 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
             }),
           ),
       }),
+      Layer.mock(Spending)({
+        recorderForNewRun: ({ work }) =>
+          Effect.sync(() => {
+            runs.push(work)
+            return () => Effect.void
+          }),
+      }),
       Layer.succeed(Permissions, {
         answererForAttempt: () => Effect.succeed(() => Effect.succeed({ _tag: "Allowed" })),
         overview: () => Effect.die("unused"),
@@ -263,6 +277,7 @@ const run = <A, E>(
   heartbeatSeconds?: number,
 ) => {
   const log: Array<AgentUpdate> = []
+  const runs: Array<AgentWork> = []
   return Effect.runPromiseExit(
     Effect.gen(function* () {
       const store = yield* ProjectStateStore
@@ -291,8 +306,8 @@ const run = <A, E>(
         })
       }
       yield* store.claim(P, T(1), "10 minutes")
-      return { value: yield* body(yield* TaskRunner, store), log }
-    }).pipe(Effect.provide(setUp(behaviour, log, heartbeatSeconds))),
+      return { value: yield* body(yield* TaskRunner, store), log, runs }
+    }).pipe(Effect.provide(setUp(behaviour, log, heartbeatSeconds, runs))),
   )
 }
 
@@ -324,6 +339,9 @@ describe("TaskRunnerLive", () => {
       },
     })
     expect(task.status).toBe("running")
+    expect(exit.value.runs).toEqual([
+      { _tag: "TaskAttempt", requirement: R, task: T(1), attempt: 1 },
+    ])
     expect(exit.value.log.map((u) => u._tag)).toEqual(["Message", "TurnEnded"])
     expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
   })
