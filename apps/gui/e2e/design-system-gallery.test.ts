@@ -271,6 +271,19 @@ describe("the design system in a browser", () => {
     expect(await page.getByRole("checkbox", { name: "Disabled" }).isDisabled()).toBe(true)
   })
 
+  test("a chart shows what a bar is made of on hover, and the arrow keys move between bars", async () => {
+    const chart = part("Stacked bar chart")
+    const details = page.getByRole("tooltip").filter({ hasText: "kg" })
+    await chart.getByRole("img", { name: "Monday: 7 kg, Apples 4 kg, Pears 1 kg" }).hover()
+    await details.filter({ hasText: "Monday" }).waitFor()
+    await chart.getByRole("img", { name: "Wednesday: 8 kg" }).focus()
+    await page.keyboard.press("ArrowLeft")
+    await details.filter({ hasText: "Tuesday" }).waitFor()
+    await page.keyboard.press("Home")
+    await details.filter({ hasText: "Monday" }).waitFor()
+    expect(browserProblems).toEqual([])
+  })
+
   test("a list of 100,000 lines has only the lines in view in the page, and follows its end", async () => {
     const example = part("Line list")
     const list = example.getByRole("log", { name: "Example log" })

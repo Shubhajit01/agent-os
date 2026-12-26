@@ -100,10 +100,7 @@ export const SpendingInterval = Schema.Struct({
 })
 export type SpendingInterval = typeof SpendingInterval.Type
 
-/** How many requirements `SpendingOverview.topRequirements` has at most. */
-export const MOST_TOP_REQUIREMENTS = 10
-
-/** What the Spending page shows: all agent work on this device in one period. */
+/** What the Spending page shows: all agent work on this device in one period. No group is ranked. */
 export const SpendingOverview = Schema.Struct({
   total: SpendingTotal,
   /** Every day (or month) of the period, oldest first, the ones with no run too. */
@@ -118,7 +115,8 @@ export const SpendingOverview = Schema.Struct({
       total: SpendingTotal,
     }),
   ),
-  topRequirements: Schema.Array(
+  /** Without the requirements of removed projects: they have no name any more. */
+  byRequirement: Schema.Array(
     Schema.Struct({
       project: ProjectId,
       requirement: RequirementId,
@@ -129,7 +127,7 @@ export const SpendingOverview = Schema.Struct({
 })
 export type SpendingOverview = typeof SpendingOverview.Type
 
-/** The groups of `runs` by `keyOf`, each with its total, the largest first. */
+/** The groups of `runs` by `keyOf`, each with its total. */
 export const spendingBy = <K extends string>(
   runs: ReadonlyArray<AgentRun>,
   keyOf: (run: AgentRun) => K | undefined,
@@ -142,16 +140,8 @@ export const spendingBy = <K extends string>(
     if (group === undefined) runsByKey.set(key, [run])
     else group.push(run)
   }
-  return [...runsByKey]
-    .map(([key, group]) => ({ key, total: spendingTotalOf(group) }))
-    .sort((a, b) => largestSpendingFirst(a.total, b.total))
+  return [...runsByKey].map(([key, group]) => ({ key, total: spendingTotalOf(group) }))
 }
-
-/** By the largest cost, then by tokens: agents that give no cost come after the ones that do. */
-const largestSpendingFirst = Order.combine(
-  Order.mapInput(Order.flip(Order.Number), (total: SpendingTotal) => total.costs[0]?.amount ?? 0),
-  Order.mapInput(Order.flip(Order.Number), (total: SpendingTotal) => total.tokens),
-)
 
 export const spendingByWork = (runs: ReadonlyArray<AgentRun>) =>
   spendingBy(runs, (run) => run.work._tag).map(({ key, total }) => ({ work: key, total }))

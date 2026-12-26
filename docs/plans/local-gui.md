@@ -55,7 +55,7 @@ stay, because the user must see the whole state at a glance.
 Setup, Activity and Settings are not drawn in the accepted style yet. Each one is drawn and shown to
 Shubhajit before it is built.
 
-Sidebar: Home, Requirements, Tasks, Permissions, Activity; then Projects (each with its own icon and
+Sidebar: Home, Requirements, Tasks, Permissions, Activity, Spending; then Projects (each with its own icon and
 color, and a `/RUNNING` or `/IDLE` tag); then spend this month, Handbook and Settings; then the user
 row. Agents live in Settings.
 

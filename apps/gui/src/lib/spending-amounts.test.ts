@@ -1,0 +1,64 @@
+import { describe, expect, test } from "bun:test"
+import type { SpendingTotal } from "@agent-os/domain"
+import {
+  amountInWords,
+  amountOf,
+  axisAmountInWords,
+  costInWords,
+  measuresOf,
+  TOKENS,
+} from "./spending-amounts.ts"
+
+const DOLLARS = { _tag: "Cost", currency: "USD" } as const
+
+const onlyCodex: SpendingTotal = { runs: 2, runsWithoutCost: 2, tokens: 1200, costs: [] }
+const claudeAndCodex: SpendingTotal = {
+  runs: 3,
+  runsWithoutCost: 2,
+  tokens: 5000,
+  costs: [{ currency: "USD", amount: 1.5 }],
+}
+
+test("an agent that gives no cost has no amount in dollars, not zero dollars", () => {
+  expect(amountOf(onlyCodex, DOLLARS)).toBeUndefined()
+  expect(amountOf(onlyCodex, TOKENS)).toBe(1200)
+  expect(amountOf(claudeAndCodex, DOLLARS)).toBe(1.5)
+})
+
+test("the user can read a total in each of its currencies, and in tokens", () => {
+  expect(measuresOf(claudeAndCodex)).toEqual([DOLLARS, TOKENS])
+  expect(measuresOf(onlyCodex)).toEqual([TOKENS])
+})
+
+describe("amounts in words", () => {
+  test("money of a currency", () => {
+    expect(costInWords(1234.5, "USD")).toBe("$1,234.50")
+    expect(costInWords(2, "EUR")).toBe("€2.00")
+    expect(costInWords(0, "USD")).toBe("$0.00")
+  })
+
+  test("a cost below one cent does not look like zero", () => {
+    expect(costInWords(0.0042, "USD")).toBe("<$0.01")
+    expect(costInWords(0.0042, "credits")).toBe("<0.01 credits")
+  })
+
+  test("a unit that is no currency stays as the agent names it", () => {
+    expect(costInWords(12.5, "credits")).toBe("12.5 credits")
+  })
+
+  test("tokens are short", () => {
+    expect(amountInWords(950, TOKENS)).toBe("950 tokens")
+    expect(amountInWords(3_140_000, TOKENS)).toBe("3.1M tokens")
+  })
+
+  test("the numbers beside a chart have the same decimals", () => {
+    expect([0, 0.5, 1].map((amount) => axisAmountInWords(amount, 0.5, DOLLARS))).toEqual([
+      "$0.00",
+      "$0.50",
+      "$1.00",
+    ])
+    expect(axisAmountInWords(20, 10, DOLLARS)).toBe("$20")
+    expect(axisAmountInWords(0.002, 0.002, DOLLARS)).toBe("$0.002")
+    expect(axisAmountInWords(20_000, 10_000, TOKENS)).toBe("20K")
+  })
+})
