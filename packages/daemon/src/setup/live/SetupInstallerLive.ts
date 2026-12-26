@@ -35,20 +35,33 @@ const READY: SetupPartState = { _tag: "Ready" }
 
 const lineOfAgent = (agent: string): SetupLine => `agent ${agent}`
 
-/** An install in progress hides what the computer shows. A failed one shows until the part is ready. */
-const stateOfLine = (found: SetupPartState, install: InstallState | undefined): SetupPartState =>
-  install === undefined || (install._tag === "Failed" && found._tag === "Ready") ? found : install
-
 const setupToShow = ({ foundOnComputer, installs }: SetupKnowledge): ComputerSetup => ({
   parts: foundOnComputer.parts.map(({ name, state }) => ({
     name,
-    state: stateOfLine(state, installs.get(name)),
+    state: installs.get(name) ?? state,
   })),
   agents: foundOnComputer.agents.map(({ name, state }) => ({
     name,
-    state: stateOfLine(state, installs.get(lineOfAgent(name))),
+    state: installs.get(lineOfAgent(name)) ?? state,
   })),
 })
+
+/** Without this, an old failure comes back when a part that was ready stops. */
+const forgetFailuresOfReadyLines = ({
+  foundOnComputer,
+  installs,
+}: SetupKnowledge): SetupKnowledge => {
+  const readyLines = new Set<SetupLine>([
+    ...foundOnComputer.parts.filter(({ state }) => state._tag === "Ready").map(({ name }) => name),
+    ...foundOnComputer.agents
+      .filter(({ state }) => state._tag === "Ready")
+      .map(({ name }) => lineOfAgent(name)),
+  ])
+  const stillTrue = [...installs].filter(
+    ([line, install]) => install._tag !== "Failed" || !readyLines.has(line),
+  )
+  return { foundOnComputer, installs: new Map(stillTrue) }
+}
 
 const stateOfConnectedForge = ({ connection, health }: ForgeStatus): SetupPartState => {
   if (health.authenticated) return READY
@@ -131,7 +144,9 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         { concurrency: "unbounded" },
       ).pipe(
         Effect.flatMap((foundOnComputer) =>
-          SubscriptionRef.update(knowledge, (now) => ({ ...now, foundOnComputer })),
+          SubscriptionRef.update(knowledge, (now) =>
+            forgetFailuresOfReadyLines({ ...now, foundOnComputer }),
+          ),
         ),
         Semaphore.withPermits(oneLookAtATime, 1),
       )
@@ -154,7 +169,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
 
       /**
        * Runs the install of one line and keeps its state: `Failed` with the reason after a failure,
-       * nothing after a stop, and what the computer shows after a success. True after a success.
+       * nothing after a stop or a defect, and what the computer shows after a success. True after a success.
        */
       const installLine = <E extends TaggedFailure>(
         line: SetupLine,
@@ -167,7 +182,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           Effect.catch((error) =>
             Effect.as(setInstallState(line, { _tag: "Failed", reason: reasonOf(error) }), false),
           ),
-          Effect.onInterrupt(() => forgetInstallState(line)),
+          Effect.onError(() => forgetInstallState(line)),
         )
 
       const connectForge = (target: ForgeTarget) =>
@@ -190,7 +205,10 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           if (chosen?._tag === "External") return yield* connectForge(chosen)
           const { state, mode } = yield* connectedForge
           const nothingToDo = state._tag === "Ready" || (chosen === undefined && mode !== "managed")
-          if (!nothingToDo) yield* installDockerThenManagedForge
+          if (nothingToDo) return
+          // The connector refuses this change of forge. Docker must not be installed before it does.
+          if (mode === "external") return yield* connectForge({ _tag: "Managed" })
+          yield* installDockerThenManagedForge
         })
 
       const installAgent = (name: AgentName) =>
