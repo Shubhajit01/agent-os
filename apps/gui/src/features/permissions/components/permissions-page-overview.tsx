@@ -131,7 +131,7 @@ export function PermissionsPageOverview() {
   return (
     <Loading fallback={<PageSectionsLoading label="Loading permissions" sectionCount={3} />}>
       <Tabs
-        class="flex flex-col gap-8"
+        class="flex grow flex-col gap-8"
         value={shownPermissions()?.project.id ?? null}
         onValueChange={(project) => chosen.pickProject(project as ProjectId)}
       >

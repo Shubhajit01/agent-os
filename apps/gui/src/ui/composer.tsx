@@ -4,11 +4,11 @@ import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
 import { cva, type VariantProps } from "class-variance-authority"
 import { type Accessor, createContext, useContext } from "solid-js"
 
-const composerLook = cva("flex flex-col rounded-2xl border border-zinc-200 px-4 pt-4", {
+const composerLook = cva("flex flex-col border border-zinc-200 px-4 pt-4", {
   variants: {
     size: {
-      default: "gap-2 pb-2",
-      large: "gap-4 bg-white pb-3 shadow-lg",
+      default: "gap-2 rounded-2xl pb-2",
+      large: "gap-3 rounded-[20px] bg-white pb-3",
     },
   },
   defaultVariants: { size: "default" },
@@ -66,7 +66,7 @@ export function ComposerTextBox(props: {
   return (
     <UnstyledTextarea
       ref={(textBox) => props.ref?.(textBox)}
-      rows={2}
+      rows={composer.size() === "large" ? 1 : 2}
       aria-label={props.label}
       placeholder={props.placeholder}
       class={textBoxLook({ size: composer.size() })}
@@ -74,6 +74,23 @@ export function ComposerTextBox(props: {
       onValueChange={(value) => props.onValueChange(value)}
       {...(props.enterSends ? { submitShortcut: "enter" as const } : {})}
     />
+  )
+}
+
+/**
+ * A flat gray frame around a `Composer`, with a row on top for where the message goes (for
+ * example the project). The frame has no shadow.
+ */
+export function ComposerFrame(props: {
+  context: JSX.Element
+  class?: string
+  children: JSX.Element
+}) {
+  return (
+    <div class={["flex flex-col rounded-3xl border border-zinc-200 bg-zinc-50 p-1", props.class]}>
+      <div class="flex flex-wrap items-center gap-1 px-2 py-1">{props.context}</div>
+      {props.children}
+    </div>
   )
 }
 

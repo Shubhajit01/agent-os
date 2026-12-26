@@ -2,14 +2,21 @@ import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
-import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import {
+  Composer,
+  ComposerActions,
+  ComposerFrame,
+  ComposerSendButton,
+  ComposerTextBox,
+} from "@/ui/composer.tsx"
 import { Select } from "@/ui/select.tsx"
 import { createNewRequirementChoices } from "../api/new-requirement-choices.ts"
 import { createNewRequirementComposer } from "../stores/new-requirement-composer.ts"
 
 /**
- * Home's chat box at the bottom: the user says what they want built, picks the project, and the
- * new draft opens in its panel, where the chat with the agent goes on.
+ * Home's chat box, always at the bottom of the page: the user says what they want built, picks the
+ * project in the row on top, and the new draft opens in its panel, where the chat with the agent
+ * goes on.
  */
 export function NewRequirementComposerBox(props: {
   openNewRequirement: (project: ProjectId, requirement: RequirementId, firstMessage: string) => void
@@ -38,45 +45,50 @@ export function NewRequirementComposerBox(props: {
   return (
     <Loading>
       <Show when={choices().projects.length > 0}>
-        <Composer class="sticky bottom-4" size="large" canSend={canSend()} onSend={send}>
-          <ComposerTextBox
-            ref={focusOnceShown}
-            label="Say what you want built"
-            placeholder="Say what you want built…"
-            value={composer.draftText()}
-            onValueChange={(text) => composer.changeDraftText(text)}
-            enterSends
-          />
-          <ComposerActions>
-            <Select
-              label="Project"
-              items={choices().projects.map((project) => ({
-                value: project.id,
-                label: project.name,
-              }))}
-              value={projectForNewRequirement()}
-              onValueChange={(project) => composer.pickProject(project)}
-            />
-            <Show
-              when={choices().agentName}
-              fallback={
-                <ButtonLink variant="outline" href="/settings">
-                  Add an agent first
-                </ButtonLink>
-              }
-            >
-              {(agentName) => (
-                <span class="flex h-9 items-center rounded-2xl border border-zinc-200 px-3 text-sm text-zinc-600">
-                  {agentName()}
-                </span>
-              )}
-            </Show>
-            <Show when={composer.composerState()._tag === "CreateFailed"}>
-              <AlertText>The requirement was not added. Try again.</AlertText>
-            </Show>
-            <ComposerSendButton />
-          </ComposerActions>
-        </Composer>
+        <div class="sticky bottom-0 mt-auto bg-white pt-2 pb-6">
+          <ComposerFrame
+            context={
+              <Select
+                label="Project"
+                look="quiet"
+                icon="folder"
+                items={choices().projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                }))}
+                value={projectForNewRequirement()}
+                onValueChange={(project) => composer.pickProject(project)}
+              />
+            }
+          >
+            <Composer size="large" canSend={canSend()} onSend={send}>
+              <ComposerTextBox
+                ref={focusOnceShown}
+                label="Say what you want built"
+                placeholder="Say what you want built…"
+                value={composer.draftText()}
+                onValueChange={(text) => composer.changeDraftText(text)}
+                enterSends
+              />
+              <ComposerActions>
+                <Show
+                  when={choices().agentName}
+                  fallback={
+                    <ButtonLink variant="outline" href="/settings">
+                      Add an agent first
+                    </ButtonLink>
+                  }
+                >
+                  {(agentName) => <span class="text-sm text-zinc-600">{agentName()}</span>}
+                </Show>
+                <Show when={composer.composerState()._tag === "CreateFailed"}>
+                  <AlertText>The requirement was not added. Try again.</AlertText>
+                </Show>
+                <ComposerSendButton />
+              </ComposerActions>
+            </Composer>
+          </ComposerFrame>
+        </div>
       </Show>
     </Loading>
   )

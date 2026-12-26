@@ -2,11 +2,11 @@ import type { JSX } from "@solidjs/web"
 import { cva, type VariantProps } from "class-variance-authority"
 import { Show } from "solid-js"
 
-const emptyStateLook = cva("flex flex-col rounded-2xl border border-dashed border-zinc-200", {
+const emptyStateLook = cva("flex flex-col", {
   variants: {
     size: {
-      default: "items-center gap-4 px-8 py-14 text-center",
-      compact: "items-stretch gap-3 rounded-xl px-3 py-3",
+      default: "grow items-center justify-center gap-4 px-8 pb-16 text-center",
+      compact: "items-stretch gap-3 rounded-xl border border-dashed border-zinc-200 px-3 py-3",
     },
   },
   defaultVariants: { size: "default" },
@@ -18,8 +18,9 @@ const emptyStateTitleLook = cva("font-medium", {
 })
 
 /**
- * In the place of an empty list: what comes here, and the button that starts it. Size `compact`
- * fits a narrow place such as the sidebar, and leaves out the drawing.
+ * In the place of an empty list: what comes here, and the button that starts it. The default
+ * size has no border and fills the rest of the page, with its content in the middle. Size
+ * `compact` fits a narrow place such as the sidebar, and leaves out the drawing.
  */
 export function EmptyState(
   props: VariantProps<typeof emptyStateLook> & {

@@ -28,7 +28,7 @@ export function HomePage() {
       state: { firstMessage } satisfies NewRequirementOpening,
     })
   return (
-    <main class="mx-auto flex w-full max-w-215 grow flex-col gap-14 px-8 pt-20 pb-8">
+    <main class="mx-auto flex w-full max-w-215 grow flex-col gap-14 px-8 pt-20">
       <HomeOverview toolCallsThatWait={<WaitingToolCallsSection />} />
       <NewRequirementComposerBox
         openNewRequirement={openNewRequirement}

@@ -92,7 +92,7 @@ Color and empty space (Shubhajit, 2026-12-26):
 - A page without the sidebar uses `PageBesideColorPanel` (`components/`): an indigo glow with one short message on
   the left, the page on the right. Each screen, and each state of Setup, has its own
   message: a fact that helps there and that the page does not say. No slogan, no quote.
-- A list with nothing in it uses `EmptyState`: plain, no color behind it, with a small drawing made for its message
+- A list with nothing in it uses `EmptyState`: plain, no border and no color behind it, in the middle of the page, with a small drawing made for its message
   (`components/empty-state-drawings.tsx`): thin gray lines, and orange for one thing only.
 - Connect, Restarting and Stopped show the robot of the logo in a scene made for that page
   (`components/robot-pictures.tsx`). The page is then one gray card with

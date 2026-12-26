@@ -84,7 +84,6 @@ export const requirementProgress = (row: RequirementRow): string => {
  * group), and how many are on track.
  */
 export const homeSummary = (rows: ReadonlyArray<RequirementRow>): string => {
-  if (rows.length === 0) return "No requirements yet. Say what you want built."
   const waiting = rows.filter((row) => groupOfRequirement(row) === "WaitingForYou").length
   const moving = rows.filter((row) => groupOfRequirement(row) === "OnTrack").length
   const needsYou =
