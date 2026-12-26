@@ -25,17 +25,21 @@ import {
 } from "@agent-os/daemon"
 import {
   AgentName,
+  type AgentUpdate,
   type DiscussionId,
   type ProjectId,
+  type RepoPath,
   type RequirementId,
   type RequirementMessageText,
   type RequirementText,
+  type RequirementVersion,
   type SetupPartState,
+  type TaskId,
   type UserId,
 } from "@agent-os/domain"
 import { DaemonServedRpcs, SetupDaemonServedRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { ConfigProvider, DateTime, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium } from "playwright"
 import {
@@ -246,6 +250,69 @@ const seedLockedRequirement = (requirement = LOCKED_REQUIREMENT) =>
       payload: { requirement },
     })
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+/** A task of a locked requirement that an agent of this computer works on. */
+const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "task.planned",
+        payload: {
+          task,
+          requirement,
+          version: 1 as RequirementVersion,
+          spec: {
+            title: "Print the total",
+            instructions: "Print it.",
+            acceptanceCriteria: ["The receipt shows the total."],
+            provides: [],
+            needs: [],
+            uses: [],
+            alters: [],
+            writes: ["src/receipt.ts" as RepoPath],
+          },
+        },
+      },
+      actor,
+    )
+    yield* state.claim(SEEDED_PROJECT, task, Duration.minutes(5))
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      { type: "task.started", payload: { task, attempt: 1 } },
+      actor,
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+const seedQuestionThatBlocks = (requirement: RequirementId, task: TaskId) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "discussion.opened",
+        payload: {
+          discussion: "dsc_01JGQ5000000000000000000D8" as DiscussionId,
+          requirement,
+          question: "Which currency?",
+          blocks: [task],
+        },
+      },
+      { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+/** One more line in the run log of the task's first attempt, as the daemon writes it. */
+const writeAgentUpdate = async (task: TaskId, update: AgentUpdate) => {
+  const folder = join(root, "runs", SEEDED_PROJECT, task)
+  await mkdir(folder, { recursive: true })
+  await appendFile(
+    join(folder, "1.jsonl"),
+    `${JSON.stringify({ at: new Date().toISOString(), update })}\n`,
+  )
+}
 
 const newSignInLink = async () =>
   Redacted.value((await callOverUnixSocket((client) => client["gui.createSignInLink"]())).url)
@@ -611,7 +678,7 @@ describe("the GUI in a browser", () => {
     const detail = page.getByRole("complementary", { name: "Task" })
     await detail.getByRole("heading", { name: "Add the login form" }).waitFor()
     await detail.getByText("It waits for Add the login API to merge.").waitFor()
-    await detail.getByText("No agent worked on this task yet.").waitFor()
+    expect(await detail.getByRole("region", { name: "Agent activity" }).count()).toBe(0)
     await page.getByRole("link", { name: /Add the login API/ }).click()
     await detail.getByRole("heading", { name: "Add the login API" }).waitFor()
     await page.close()
@@ -1370,6 +1437,43 @@ describe("the GUI in a browser", () => {
       await callOverUnixSocket((client) =>
         client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
       )
+  }, 30_000)
+
+  test("a running task shows live what its agent does, in the list and in the detail", async () => {
+    const requirement = "req_01JGQ5000000000000000000R8" as RequirementId
+    const task = "tsk_01JGQ5000000000000000000T8" as TaskId
+    await Effect.runPromise(seedLockedRequirement(requirement))
+    await Effect.runPromise(seedRunningTask(requirement, task))
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Tasks" })
+      .click()
+    const taskRow = page.getByRole("link", { name: /Print the total/ })
+    await taskRow.getByText("Running", { exact: true }).waitFor()
+    await writeAgentUpdate(task, { _tag: "Message", text: "I read the " })
+    await writeAgentUpdate(task, { _tag: "Message", text: "receipt code." })
+    await taskRow.getByText("I read the receipt code.").waitFor()
+    await taskRow.click()
+    const steps = page.getByRole("log", { name: "Steps of the agent, newest first" })
+    await steps.getByText("I read the receipt code.").waitFor()
+    await writeAgentUpdate(task, {
+      _tag: "ToolCall",
+      id: "t1",
+      kind: "execute",
+      title: "bun test",
+      status: "in_progress",
+    })
+    await steps.getByText("bun test").waitFor()
+    expect(await steps.getByRole("listitem").first().innerText()).toContain("bun test")
+    await Effect.runPromise(seedQuestionThatBlocks(requirement, task))
+    await page.goto(new URL("/tasks", page.url()).href)
+    await taskRow.getByText("Question: Which currency?").waitFor()
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+    )
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {

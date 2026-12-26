@@ -317,7 +317,8 @@ the agent. An agent that does not answer for 30 minutes is stopped, and the plan
 
 ### Step 10. Tasks run on their own
 
-**You:** nothing. To watch: `agent-os tasks`, `agent-os logs <task>`, `agent-os scheduler`.
+**You:** nothing. To watch: the GUI's Tasks page, or `agent-os tasks`, `agent-os logs <task>`,
+`agent-os scheduler`.
 
 **System:** Each project has one **project run machine**. It is an XState machine with 3 states:
 
@@ -515,7 +516,7 @@ also shows the amount beside each requirement and task. Details: [spending.md](s
 | What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                |
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                                         |
 | Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why, and which task met the error. Fix it, then resume (CLI or GUI).                   |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                                               |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the GUI's Tasks page: the row shows the newest step, a press on it shows all. |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                          |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                                          |
 | Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                                       |

@@ -23,6 +23,7 @@ import { pausedProjects } from "../utils/paused-project.ts"
 import { taskStatusWords } from "../utils/task-detail.ts"
 import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
 import {
+  agentWorksOnTask,
   everySchedulerIsPaused,
   groupOfTask,
   groupTasks,
@@ -35,6 +36,7 @@ import {
   workingAgentCount,
   workingAgentsText,
 } from "../utils/task-groups.ts"
+import { NewestAgentActivity } from "./agent-activity-log.tsx"
 import { PausedProjectNotice } from "./paused-project-notice.tsx"
 
 const ROW_COLUMNS = "grid-cols-[112px_minmax(0,1fr)_200px_120px_100px]"
@@ -81,6 +83,19 @@ function TaskStatusCell(props: { row: TaskRow }) {
   )
 }
 
+/** The question that blocks the task comes first; then, while an agent works, its newest step. */
+function TaskRowNote(props: { row: TaskRow }) {
+  const attemptToFollow = () =>
+    props.row.blockingQuestion === undefined && agentWorksOnTask(props.row.task)
+      ? props.row.task.attempts
+      : undefined
+  return (
+    <Show when={attemptToFollow()} keyed fallback={taskNote(props.row)}>
+      <NewestAgentActivity row={props.row} textBeforeFirstActivity={taskNote(props.row)} />
+    </Show>
+  )
+}
+
 function TaskTableRow(props: { row: TaskRow }) {
   return (
     <ListRow
@@ -90,7 +105,9 @@ function TaskTableRow(props: { row: TaskRow }) {
       <TaskStatusCell row={props.row} />
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
-        <span class="truncate text-xs text-zinc-500">{taskNote(props.row)}</span>
+        <span class="truncate text-xs text-zinc-500">
+          <TaskRowNote row={props.row} />
+        </span>
       </span>
       <span class="truncate text-sm text-zinc-600">{props.row.requirementName}</span>
       <span class="flex items-center gap-2 text-sm text-zinc-700">

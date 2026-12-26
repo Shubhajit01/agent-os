@@ -1,9 +1,9 @@
-import type { ProjectId, TaskId } from "@agent-os/domain"
-import type { RunLogLine } from "@agent-os/protocol"
 import { Effect, Fiber } from "effect"
-import { type Accessor, createSignal, onSettled } from "solid-js"
+import { type Accessor, createSignal, onSettled, untrack } from "solid-js"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
+import { type AgentActivity, agentActivitiesOf } from "../utils/agent-activity.ts"
 import { followAttemptLog } from "../utils/follow-attempt-log.ts"
+import { agentWorksOnTask, type TaskRow } from "../utils/task-groups.ts"
 
 /** Where the live log is. */
 export type LiveLogState =
@@ -12,29 +12,30 @@ export type LiveLogState =
   | { readonly _tag: "LogUnavailable"; readonly reason: string }
 
 export interface TaskLiveLog {
-  readonly lines: Accessor<ReadonlyArray<typeof RunLogLine.Type>>
+  /** What the agent did so far, newest first. */
+  readonly activities: Accessor<ReadonlyArray<AgentActivity>>
   readonly liveLogState: Accessor<LiveLogState>
 }
 
 /**
- * The run log of one attempt of a task, line by line as the agent works (`task.logs`). It keeps
- * following while `attemptIsRunning()` holds, also before the agent's first line.
+ * What the agent does in the current attempt of a task, live from its run log (`task.logs`). It keeps
+ * following while an agent has the task, also before the agent's first line. For another task or
+ * attempt, make a new one.
  */
-export function createTaskLiveLog(
-  project: ProjectId,
-  task: TaskId,
-  attempt: number,
-  attemptIsRunning: () => boolean,
-): TaskLiveLog {
+export function createTaskLiveLog(row: () => TaskRow): TaskLiveLog {
   const daemon = useDaemonClient()
-  const [lines, setLines] = createSignal<ReadonlyArray<typeof RunLogLine.Type>>([])
+  const [activities, setActivities] = createSignal<ReadonlyArray<AgentActivity>>([])
   const [liveLogState, setLiveLogState] = createSignal<LiveLogState>({ _tag: "Following" })
 
+  const openLogOfAttempt = () => {
+    const { project, task } = row()
+    return daemon["task.logs"]({ project: project.id, task: task.id, attempt: task.attempts })
+  }
   const followTheLog = followAttemptLog({
-    openLog: () => daemon["task.logs"]({ project, task, attempt }),
-    attemptIsRunning,
+    openLog: () => untrack(openLogOfAttempt),
+    attemptIsRunning: () => untrack(() => agentWorksOnTask(row().task)),
     showLines: (linesSoFar) => {
-      setLines(linesSoFar)
+      setActivities(agentActivitiesOf(linesSoFar))
     },
     retryAfter: "1 second",
   }).pipe(
@@ -55,5 +56,5 @@ export function createTaskLiveLog(
     }
   })
 
-  return { lines, liveLogState }
+  return { activities, liveLogState }
 }

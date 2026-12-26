@@ -1,10 +1,13 @@
 import { type Duration, Effect, Stream } from "effect"
 
+const MOST_LINES_AT_ONCE = 5000
+
 /**
  * Follows the log of one attempt until the attempt ends. `task.logs` ends at once while the
  * attempt has no log file yet (the agent writes its first line a moment after the claim), so
- * while `attemptIsRunning()` holds, it asks again after `retryAfter`. Each try starts with an
- * empty list: `task.logs` sends the past lines again.
+ * while `attemptIsRunning()` holds, it asks again after `retryAfter`. `task.logs` sends the past
+ * lines again on each try, so the lines on screen stay until the first new ones replace them. Lines
+ * that come at almost the same time show together.
  */
 export const followAttemptLog = <Line, E>(options: {
   readonly openLog: () => Stream.Stream<Line, E>
@@ -14,11 +17,11 @@ export const followAttemptLog = <Line, E>(options: {
 }): Effect.Effect<void, E> => {
   const followOnce = Effect.suspend(() => {
     let linesSoFar: ReadonlyArray<Line> = []
-    options.showLines(linesSoFar)
     return options.openLog().pipe(
-      Stream.runForEach((line) =>
+      Stream.groupedWithin(MOST_LINES_AT_ONCE, "100 millis"),
+      Stream.runForEach((newLines) =>
         Effect.sync(() => {
-          linesSoFar = [...linesSoFar, line]
+          linesSoFar = [...linesSoFar, ...newLines]
           options.showLines(linesSoFar)
         }),
       ),

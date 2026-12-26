@@ -107,7 +107,9 @@ describe("taskNote", () => {
       "Starts after Login API",
     )
     expect(taskNote(rowWith("planned"))).toBe("Ready to start")
-    expect(taskNote(rowWith("running", { task: { attempts: 2 } }))).toBe("Running, attempt 2")
+    expect(taskNote(rowWith("running", { task: { attempts: 2 } }))).toBe(
+      "The agent works on it, attempt 2",
+    )
     expect(taskNote(rowWith("in_review", { task: { pr: { number: 41, url: "" } } }))).toBe(
       "PR #41 in review",
     )

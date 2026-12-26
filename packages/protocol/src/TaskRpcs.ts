@@ -1,4 +1,4 @@
-import { ProjectId, TaskId } from "@agent-os/domain"
+import { AgentUpdate, ProjectId, TaskId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -8,6 +8,8 @@ export const RunLogLine = Schema.Struct({
   at: Schema.DateTimeUtcFromString,
   kind: Schema.String,
   text: Schema.String,
+  /** What the agent did, as data for the GUI. Not set by older daemons. */
+  update: Schema.optionalKey(AgentUpdate),
 })
 
 export const TaskRpcs = RpcGroup.make(
