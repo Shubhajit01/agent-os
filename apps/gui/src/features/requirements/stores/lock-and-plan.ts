@@ -2,6 +2,7 @@ import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorCodeOf } from "@/lib/daemon-error-code.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /**
@@ -23,7 +24,14 @@ export interface LockAndPlan {
   readonly planLockedRequirement: () => void
 }
 
-/** The "Lock and plan" button of a draft, and "Plan" for a locked requirement. */
+/**
+ * An error with a code came from the daemon, so its state (`RequirementPlanning`) shows it: the plan
+ * failed, or another plan runs. Without a code, the daemon did not answer and only this tab knows.
+ */
+const daemonAlreadyShowsWhyThereIsNoPlan = (error: unknown) =>
+  daemonErrorCodeOf(error) !== undefined
+
+/** The "Lock and plan" button of a draft, and "Plan the tasks" or "Plan again" of a locked one. */
 export function createLockAndPlan(project: ProjectId, id: RequirementId): LockAndPlan {
   const daemon = useDaemonClient()
   const [lockAndPlanState, setLockAndPlanState] = createSignal<LockAndPlanState>({
@@ -32,8 +40,13 @@ export function createLockAndPlan(project: ProjectId, id: RequirementId): LockAn
 
   const planRequirement = async () => {
     setLockAndPlanState({ _tag: "Planning" })
-    await askDaemon(daemon["requirement.plan"]({ project, requirement: id }).pipe(Effect.asVoid))
-    setLockAndPlanState({ _tag: "Planned" })
+    try {
+      await askDaemon(daemon["requirement.plan"]({ project, requirement: id }).pipe(Effect.asVoid))
+      setLockAndPlanState({ _tag: "Planned" })
+    } catch (error) {
+      if (!daemonAlreadyShowsWhyThereIsNoPlan(error)) throw error
+      setLockAndPlanState({ _tag: "NotStarted" })
+    }
   }
 
   const lockRequirement = async () => {

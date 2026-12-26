@@ -144,7 +144,7 @@ const seedHomeRequirements = () =>
 const SHAPED_DRAFT = "req_01JGQ5000000000000000000R3" as RequirementId
 
 /** A draft whose structured form is longer than a short window, as an agent shapes it. */
-const seedLongShapedDraft = () =>
+const seedLongShapedDraft = (draft = SHAPED_DRAFT) =>
   Effect.gen(function* () {
     const state = yield* ProjectStateStore
     const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
@@ -153,7 +153,7 @@ const seedLongShapedDraft = () =>
       {
         type: "requirement.created",
         payload: {
-          requirement: SHAPED_DRAFT,
+          requirement: draft,
           text: "Cut silent parts of a recording" as RequirementText,
         },
       },
@@ -164,7 +164,7 @@ const seedLongShapedDraft = () =>
       {
         type: "requirement.shaped",
         payload: {
-          requirement: SHAPED_DRAFT,
+          requirement: draft,
           structured: {
             goal: "Find the silent and repeated parts of a screen recording and list them as cuts.",
             acceptanceCriteria: Array.from(
@@ -183,7 +183,7 @@ const seedLongShapedDraft = () =>
 const LOCKED_REQUIREMENT = "req_01JGQ5000000000000000000R5" as RequirementId
 
 /** A requirement that is locked and has no plan. */
-const seedLockedRequirement = () =>
+const seedLockedRequirement = (requirement = LOCKED_REQUIREMENT) =>
   Effect.gen(function* () {
     const state = yield* ProjectStateStore
     const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
@@ -191,12 +191,12 @@ const seedLockedRequirement = () =>
       state.applyChange(SEEDED_PROJECT, change, actor)
     yield* apply({
       type: "requirement.created",
-      payload: { requirement: LOCKED_REQUIREMENT, text: "Print a receipt" as RequirementText },
+      payload: { requirement, text: "Print a receipt" as RequirementText },
     })
     yield* apply({
       type: "requirement.shaped",
       payload: {
-        requirement: LOCKED_REQUIREMENT,
+        requirement,
         structured: {
           goal: "The shop prints a receipt.",
           acceptanceCriteria: ["The receipt shows the total."],
@@ -207,7 +207,7 @@ const seedLockedRequirement = () =>
     })
     yield* apply({
       type: "requirement.locked",
-      payload: { requirement: LOCKED_REQUIREMENT },
+      payload: { requirement },
     })
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
@@ -1198,6 +1198,35 @@ describe("the GUI in a browser", () => {
     expect(bottomOfLockAndPlan).toBeLessThanOrEqual(windowHeight)
     expect(titleStaysAtTheTop).toBe(true)
     await page.close()
+  }, 30_000)
+
+  test("a requirement that waited for another plan did not fail", async () => {
+    const plannedRequirement = "req_01JGQ5000000000000000000R6" as RequirementId
+    const waitingRequirement = "req_01JGQ5000000000000000000R7" as RequirementId
+    await Effect.runPromise(seedLockedRequirement(plannedRequirement))
+    await Effect.runPromise(seedLongShapedDraft(waitingRequirement))
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("link", { name: /Cut silent parts/ }).click()
+    const panel = page.getByRole("dialog", { name: "Cut silent parts of a recording" })
+    const lockAndPlan = panel.getByRole("button", { name: "Lock and plan" })
+    await lockAndPlan.waitFor()
+    const otherPlan = callOverUnixSocket((client) =>
+      client["requirement.plan"]({ project: SEEDED_PROJECT, requirement: plannedRequirement }),
+    )
+    await page
+      .locator("a", { hasText: "Print a receipt" })
+      .getByText(/plans the tasks/)
+      .waitFor()
+    await lockAndPlan.click()
+    await panel.getByText("Waits for another plan").waitFor()
+    await otherPlan
+    await panel.getByText("This requirement has no tasks yet").waitFor()
+    await page.close()
+    for (const requirement of [plannedRequirement, waitingRequirement])
+      await callOverUnixSocket((client) =>
+        client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+      )
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {

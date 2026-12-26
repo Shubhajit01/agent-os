@@ -29,10 +29,15 @@ function AgentPlansNow(props: {
   )
 }
 
-function PlanButton(props: { label: string; lock: LockAndPlan }) {
+function PlanButton(props: {
+  label: string
+  lock: LockAndPlan
+  /** "outline" when another button, such as "Sign in", comes first. */
+  variant?: "primary" | "outline"
+}) {
   return (
     <Button
-      variant="primary"
+      variant={props.variant ?? "primary"}
       size="large"
       busy={props.lock.lockAndPlanState()._tag === "Planning"}
       onClick={() => props.lock.planLockedRequirement()}
@@ -71,7 +76,7 @@ function PlanningFailure(props: {
           {(agent) => (
             <>
               <AgentSignInNotice agent={agent().name} nextStep="Plan again." />
-              <PlanButton label="Plan again" lock={props.lock} />
+              <PlanButton label="Plan again" lock={props.lock} variant="outline" />
             </>
           )}
         </Match>
@@ -86,12 +91,10 @@ export function PlanningStatus(props: {
   agent: Agent | undefined
   lock: LockAndPlan
 }) {
-  const failure = () => {
-    if (props.planning._tag === "PlanningFailed") return props.planning
-    const request = props.lock.lockAndPlanState()
-    return props.planning._tag === "NotPlanned" && request._tag === "Failed"
-      ? { errorCode: "", message: request.reason }
-      : undefined
+  const failure = () => (props.planning._tag === "PlanningFailed" ? props.planning : undefined)
+  const reasonThePlanDidNotStart = () => {
+    const state = props.lock.lockAndPlanState()
+    return state._tag === "Failed" ? state.reason : undefined
   }
   const runningPlan = () => (props.planning._tag === "AgentPlans" ? props.planning : undefined)
   const otherPlan = () =>
@@ -101,6 +104,9 @@ export function PlanningStatus(props: {
       fallback={
         <>
           <span class="text-sm font-medium">This requirement has no tasks yet</span>
+          <Show when={reasonThePlanDidNotStart()}>
+            {(reason) => <AlertText>The plan did not start: {reason()}</AlertText>}
+          </Show>
           <PlanButton label="Plan the tasks" lock={props.lock} />
         </>
       }

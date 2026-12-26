@@ -35,7 +35,7 @@ function FormList(props: { heading: string; items: ReadonlyArray<string>; number
 }
 
 function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPlan }) {
-  const isLocking = () => {
+  const lockAndPlanIsRunning = () => {
     const tag = props.lock.lockAndPlanState()._tag
     return tag === "Locking" || tag === "Planning"
   }
@@ -60,7 +60,7 @@ function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPl
         variant="primary"
         size="large"
         disabled={!canLock(props.detail)}
-        busy={isLocking()}
+        busy={lockAndPlanIsRunning()}
         onClick={() => props.lock.lockAndPlan()}
       >
         Lock and plan
