@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1932 1932">
   <title>Agent OS</title>
   <defs>
-    <radialGradient id="a" cx="0" cy=".12" r=".72"><stop stop-color="#5557ab"/><stop offset=".45" stop-color="#4a4193"/><stop offset="1" stop-color="#4a4193" stop-opacity="0"/></radialGradient>
-    <radialGradient id="b" cx="1" cy=".95" r=".6"><stop stop-color="#5553a2"/><stop offset="1" stop-color="#4a4193" stop-opacity="0"/></radialGradient>
+    <radialGradient id="a" cx="0" cy=".08" r=".95"><stop stop-color="#5653a5"/><stop offset=".3" stop-color="#4d4894"/><stop offset=".52" stop-color="#47337d"/><stop offset=".78" stop-color="#46277a" stop-opacity=".7"/><stop offset="1" stop-color="#472173" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx="1" cy=".97" r=".8"><stop stop-color="#5553a2"/><stop offset=".4" stop-color="#4b418e" stop-opacity=".85"/><stop offset="1" stop-color="#472a78" stop-opacity="0"/></radialGradient>
     <radialGradient id="c" cx=".35" cy=".3" r=".75"><stop stop-color="#d9daf2"/><stop offset=".6" stop-color="#9089d6"/><stop offset="1" stop-color="#b9a9e4"/></radialGradient>
     <radialGradient id="d"><stop offset=".72" stop-color="#e2e1f0"/><stop offset=".86" stop-color="#b3ace0"/><stop offset="1" stop-color="#958fd4"/></radialGradient>
     <linearGradient id="e" x2="0" y2="1"><stop stop-color="#211a50"/><stop offset="1" stop-color="#3f3085"/></linearGradient>
@@ -16,10 +16,10 @@
   </defs>
   <clipPath id="n"><rect width="1932" height="1932" rx="440"/></clipPath>
   <g clip-path="url(#n)">
-  <path fill="#450a6c" d="M0 0h1932v1932H0z"/><path fill="url(#a)" d="M0 0h1932v1932H0z"/><path fill="url(#b)" d="M0 0h1932v1932H0z"/>
+  <path fill="#472173" d="M0 0h1932v1932H0z"/><path fill="url(#a)" d="M0 0h1932v1932H0z"/><path fill="url(#b)" d="M0 0h1932v1932H0z"/>
   <use xlink:href="#k"/><use xlink:href="#k" transform="matrix(-1 0 0 1 1932 0)"/><g fill="#e6e6f6"><ellipse cx="304" cy="430" rx="21" ry="19"/><ellipse cx="1582" cy="425" rx="21" ry="19"/></g>
-  <g clip-path="url(#i)"><use xlink:href="#j" fill="none" stroke="#8a86cc" stroke-width="90" opacity=".75" filter="url(#h)"/></g>
-  <g fill="#7a70d8" opacity=".75" filter="url(#h)"><ellipse cx="447" cy="1277" rx="310" ry="402"/><ellipse cx="1485" cy="1277" rx="310" ry="402"/></g>
+  <g clip-path="url(#i)"><use xlink:href="#j" fill="none" stroke="#8883bd" stroke-width="84" opacity=".6" filter="url(#h)"/></g>
+  <g fill="#7268b8" opacity=".55" filter="url(#h)"><ellipse cx="447" cy="1277" rx="300" ry="392"/><ellipse cx="1485" cy="1277" rx="300" ry="392"/></g>
   <use xlink:href="#l"/><use xlink:href="#l" transform="matrix(-1 0 0 1 1932 0)"/>
   <ellipse cx="447" cy="1277" rx="298" ry="390" fill="url(#d)"/><ellipse cx="1485" cy="1277" rx="298" ry="390" fill="url(#d)"/>
   <use xlink:href="#m"/><use xlink:href="#m" x="985"/>

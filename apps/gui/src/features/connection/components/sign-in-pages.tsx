@@ -9,7 +9,6 @@ import {
   RobotWakingUpPicture,
 } from "@/components/robot-pictures.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
-import { GuideCard, GuideCardFocus } from "@/ui/guide-card.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
 
 const WHY_A_NEW_SIGN_IN: ColorPanelMessage = {
@@ -37,12 +36,9 @@ function OpenAgentOsAgainPage(props: {
       <PageHeader
         title={props.title}
         lead="Run this command in a terminal. It opens this page with a new sign-in."
+        isCentered
       />
-      <GuideCard>
-        <GuideCardFocus>
-          <CommandText command="agent-os open" />
-        </GuideCardFocus>
-      </GuideCard>
+      <CommandText command="agent-os open" on="gray" />
     </PageBesideColorPanel>
   )
 }
@@ -65,7 +61,7 @@ export function RestartingPage() {
       picture={<RobotWakingUpPicture />}
       isBusy
     >
-      <PageHeader title="Restarting Agent OS" lead="This page comes back by itself." />
+      <PageHeader title="Restarting Agent OS" lead="This page comes back by itself." isCentered />
     </PageBesideColorPanel>
   )
 }

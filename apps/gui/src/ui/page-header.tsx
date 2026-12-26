@@ -11,10 +11,17 @@ export function PageHeader(props: {
   info?: string
   lead?: JSX.Element
   actions?: JSX.Element
+  /** For a page that is one centered card. */
+  isCentered?: boolean
 }) {
   return (
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex flex-col gap-2">
+    <div
+      class={[
+        "flex flex-wrap items-end gap-4",
+        props.isCentered ? "justify-center" : "justify-between",
+      ]}
+    >
+      <div class={["flex flex-col gap-2", props.isCentered && "items-center text-center"]}>
         <div class="flex items-center gap-2">
           <h1 class="text-3xl font-semibold tracking-tight">{props.title}</h1>
           <Show when={props.info}>{(info) => <InfoTip label={props.title} text={info()} />}</Show>
