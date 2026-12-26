@@ -1,4 +1,5 @@
 import type { ProjectId, RequirementDetail } from "@agent-os/domain"
+import type { JSX } from "@solidjs/web"
 import { For, Match, Show, Switch } from "solid-js"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
@@ -152,6 +153,8 @@ export function StructuredFormAside(props: {
   detail: RequirementDetail
   lock: LockAndPlan
   approval: PlanApproval
+  /** At the bottom: "Cancel requirement", for a requirement that can still be cancelled. */
+  cancelControls?: JSX.Element
 }) {
   const form = () => props.detail.requirement.structured
   return (
@@ -196,6 +199,7 @@ export function StructuredFormAside(props: {
           approval={props.approval}
         />
       </Show>
+      {props.cancelControls}
     </aside>
   )
 }

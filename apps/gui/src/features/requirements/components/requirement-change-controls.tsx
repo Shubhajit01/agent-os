@@ -1,0 +1,86 @@
+import { Match, Show, Switch } from "solid-js"
+import { AlertText } from "@/ui/alert-text.tsx"
+import { Button } from "@/ui/button.tsx"
+import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import type { CancellingState, RequirementCancelling } from "../stores/requirement-cancelling.ts"
+import type { RequirementReplacement } from "../stores/requirement-replacement.ts"
+
+/**
+ * In the place of the chat box once the requirement is locked: say what should change. That
+ * adds a new draft, which replaces this requirement when the user locks it.
+ */
+export function ChangeRequirementBox(props: { replacement: RequirementReplacement }) {
+  const adding = () => props.replacement.replacementState()._tag === "AddingTheReplacement"
+  return (
+    <div class="flex flex-col gap-2">
+      <Show when={props.replacement.replacementState()} keyed>
+        {(state) => (
+          <Show when={state._tag === "ReplacementFailed" && state.reason}>
+            {(reason) => <AlertText>The change was not added: {reason()}</AlertText>}
+          </Show>
+        )}
+      </Show>
+      <Composer
+        canSend={!adding() && props.replacement.changeText().trim() !== ""}
+        onSend={() => props.replacement.addReplacement()}
+      >
+        <ComposerTextBox
+          label="What should change"
+          placeholder="Locked requirements do not change. Say what should change…"
+          value={props.replacement.changeText()}
+          onValueChange={(text) => props.replacement.writeChangeText(text)}
+          enterSends
+        />
+        <ComposerActions>
+          <span class="text-xs text-zinc-500">
+            A new draft replaces this one when you lock it. Until then this one runs on.
+          </span>
+          <ComposerSendButton />
+        </ComposerActions>
+      </Composer>
+    </div>
+  )
+}
+
+const reasonOfFailedCancel = (state: CancellingState) =>
+  state._tag === "CancelFailed" ? state.reason : ""
+
+/** "Cancel requirement", then a yes that says what it discards. */
+export function CancelRequirementControls(props: { cancelling: RequirementCancelling }) {
+  const state = () => props.cancelling.cancellingState()
+  return (
+    <Switch>
+      <Match when={state()._tag === "NotAsked"}>
+        <Button variant="danger" onClick={() => props.cancelling.askToCancel()}>
+          Cancel requirement
+        </Button>
+      </Match>
+      <Match when={state()._tag === "WaitingForYes" || state()._tag === "Cancelling"}>
+        <section class="flex flex-col gap-2" aria-label="Cancel this requirement?">
+          <p class="text-sm">Cancel this requirement?</p>
+          <p class="text-xs text-zinc-600">
+            Agents stop its unfinished tasks and they are discarded. Merged work stays.
+          </p>
+          <div class="flex gap-2">
+            <Button variant="outline" onClick={() => props.cancelling.keepRequirement()}>
+              Keep it
+            </Button>
+            <Button
+              variant="danger"
+              disabled={state()._tag === "Cancelling"}
+              onClick={() => props.cancelling.cancelRequirement()}
+            >
+              Cancel requirement
+            </Button>
+          </div>
+        </section>
+      </Match>
+      <Match when={state()._tag === "CancelFailed"}>
+        <AlertText>Not cancelled: {reasonOfFailedCancel(state())}</AlertText>
+        <Button variant="danger" onClick={() => props.cancelling.cancelRequirement()}>
+          Cancel requirement
+        </Button>
+      </Match>
+    </Switch>
+  )
+}

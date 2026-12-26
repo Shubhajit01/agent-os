@@ -1,20 +1,36 @@
-import type { ProjectId, RequirementId, RequirementStatus } from "@agent-os/domain"
-import { Loading, onSettled } from "solid-js"
+import {
+  type ProjectId,
+  ReplaceableRequirementStatus,
+  type RequirementId,
+  type RequirementStatus,
+} from "@agent-os/domain"
+import { Schema } from "effect"
+import { Loading, onSettled, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { Dialog, DialogCloseButton, DialogTitle } from "@/ui/dialog.tsx"
 import { createRequirementPanelData } from "../api/requirement-panel-data.ts"
 import { createLockAndPlan } from "../stores/lock-and-plan.ts"
 import { createPlanApproval } from "../stores/plan-approval.ts"
+import { createRequirementCancelling } from "../stores/requirement-cancelling.ts"
 import { createRequirementChat } from "../stores/requirement-chat.ts"
+import { createRequirementReplacement } from "../stores/requirement-replacement.ts"
+import { CancelRequirementControls, ChangeRequirementBox } from "./requirement-change-controls.tsx"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"
 import { StructuredFormAside } from "./structured-form-aside.tsx"
 
-const STATUS_LABEL: Partial<Record<RequirementStatus, string>> = {
+const STATUS_LABEL: Record<RequirementStatus, string> = {
   draft: "Draft · refining",
   locked: "Locked",
   waiting_for_approval: "Plan waits for you",
   planned: "Planned",
+  done: "Done",
+  failed: "Failed",
+  blocked: "Blocked",
+  replaced: "Replaced",
+  cancelled: "Cancelled",
 }
+
+const canBeReplacedOrCancelled = Schema.is(ReplaceableRequirementStatus)
 
 /**
  * One requirement over Home: the chat with the agent on the left, the structured form and
@@ -26,12 +42,21 @@ export function RequirementPanel(props: {
   /** The text the user wrote in Home's chat box: the panel sends it as the first message. */
   firstMessage: string | undefined
   onFirstMessageSent: () => void
+  /** Opens another requirement's panel; `firstMessage` is sent there as its first chat message. */
+  openRequirement: (requirement: RequirementId, firstMessage: string) => void
   onClose: () => void
 }) {
   const panelData = createRequirementPanelData(props.project, props.requirement)
   const chat = createRequirementChat(props.project, props.requirement)
   const lock = createLockAndPlan(props.project, props.requirement)
   const approval = createPlanApproval(props.project, props.requirement)
+  const replacement = createRequirementReplacement(
+    props.project,
+    props.requirement,
+    props.openRequirement,
+  )
+  const cancelling = createRequirementCancelling(props.project, props.requirement)
+  const isReplaceable = () => canBeReplacedOrCancelled(panelData().detail.requirement.status)
   onSettled(() => {
     if (props.firstMessage === undefined) return
     chat.sendMessage(0, props.firstMessage)
@@ -51,8 +76,7 @@ export function RequirementPanel(props: {
           <span class="text-zinc-300">/</span>
           <DialogTitle size="small">{panelData().detail.requirement.text}</DialogTitle>
           <span class="rounded-md bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">
-            {STATUS_LABEL[panelData().detail.requirement.status] ??
-              panelData().detail.requirement.status}
+            {STATUS_LABEL[panelData().detail.requirement.status]}
           </span>
           <span class="grow" />
           <span class="text-xs text-zinc-500">
@@ -69,12 +93,22 @@ export function RequirementPanel(props: {
               panelData().detail.requirement.status === "draft" &&
               panelData().agentName !== undefined
             }
+            boxWhenChatIsOver={
+              <Show when={isReplaceable()}>
+                <ChangeRequirementBox replacement={replacement} />
+              </Show>
+            }
           />
           <StructuredFormAside
             project={props.project}
             detail={panelData().detail}
             lock={lock}
             approval={approval}
+            cancelControls={
+              <Show when={isReplaceable()}>
+                <CancelRequirementControls cancelling={cancelling} />
+              </Show>
+            }
           />
         </div>
       </Loading>

@@ -164,6 +164,13 @@ lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock an
 checks only inform. A locked requirement with no plan (planning failed or never ran) gets "Plan",
 which calls `requirement.plan` alone.
 
+A requirement that can still be replaced (`ReplaceableRequirementStatus`: locked, waiting for
+approval, planned, failed, blocked) never changes, so the reply box becomes "What should change":
+`requirement.change` adds a new draft, and its panel opens with the text as the first chat message
+(as from Home's box). The draft replaces the old requirement when the user locks it. At the bottom
+of the form, "Cancel requirement" asks "Cancel this requirement?" ("Keep it" or "Cancel
+requirement"), then calls `requirement.cancel`.
+
 ## Add a project
 
 The + next to "Projects" in the sidebar opens the dialog; with no project yet, the sidebar shows
@@ -252,6 +259,29 @@ cannot show is logged as a warning; the daemon goes on.
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`
 (the forge token is for git only), `daemon.shutdown`, and `gui.createSignInLink`. The handlers are
 the same ones the Unix socket uses (`DaemonHandlersForEveryTransport`).
+
+## The CLI and the GUI
+
+Each CLI command has its place in the GUI, except the ones in the last rows, on purpose.
+
+| CLI                                                         | GUI                                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `setup`, `doctor`                                           | Setup from the GUI, Setup page (tools, with install help)                 |
+| `init`, `projects list`, `projects forget`                  | Add a project; sidebar; Settings, Projects                                |
+| `forge setup`, `forge status`, `forge disconnect`, `status` | Setup, Forge step; Settings                                               |
+| `agent add`, `agent list`, `agent remove`                   | Settings, Agents (installs a missing adapter after a yes); Setup          |
+| `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                             |
+| `req lock`, `req plan`, approve a plan                      | Requirement panel: Lock and plan, Plan, Approve plan                      |
+| `req change`, `req cancel`                                  | Requirement panel: What should change, Cancel requirement                 |
+| `req list`, `req show`                                      | Home; Requirements                                                        |
+| `discuss`                                                   | Home, Needs you                                                           |
+| `tasks`, `tasks logs`                                       | Tasks; task graph and its live log                                        |
+| `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                  |
+| `settings`                                                  | Settings, Permissions                                                     |
+| `open`                                                      | (opens the GUI)                                                           |
+| `daemon start`, `stop`, `restart`, `run`, `uninstall`       | No: the GUI runs on the daemon, and `daemon.shutdown` is not served       |
+| `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup` |
+| `git-credential`                                            | No: git calls it, with a token the GUI never gets                         |
 
 ## Loading and empty states
 

@@ -470,6 +470,30 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("a planned requirement takes a change as a new draft, and Cancel requirement asks first", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("link", { name: /Log in by email/ }).click()
+    const planned = page.getByRole("dialog", { name: "Log in by email" })
+    await planned.getByText("Planned", { exact: true }).waitFor()
+    await planned.getByRole("textbox", { name: "What should change" }).fill("Also log in by phone")
+    await page.keyboard.press("Enter")
+    const replacement = page.getByRole("dialog", { name: "Also log in by phone" })
+    await replacement.getByText("Draft · refining", { exact: true }).waitFor()
+    await replacement.getByText("Password or magic link?").waitFor()
+    await page.goBack()
+    await planned.getByRole("button", { name: "Cancel requirement" }).click()
+    await planned.getByText("Cancel this requirement?").waitFor()
+    await planned.getByRole("button", { name: "Keep it" }).click()
+    await planned.getByRole("button", { name: "Cancel requirement" }).click()
+    await planned
+      .getByRole("region", { name: "Cancel this requirement?" })
+      .getByRole("button", { name: "Cancel requirement" })
+      .click()
+    await planned.getByText("Cancelled", { exact: true }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a tab with no sign-in asks for agent-os open", async () => {
     const origin = new URL(await newSignInLink()).origin
     const page = await browser.newPage()
