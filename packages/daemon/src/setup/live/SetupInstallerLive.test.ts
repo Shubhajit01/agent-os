@@ -8,7 +8,7 @@ import {
   computerIsReady,
   type ForgeStatus,
 } from "@agent-os/domain"
-import { DateTime, Deferred, Effect, Fiber, Layer, Redacted, Stream } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Layer, Option, Redacted, Stream } from "effect"
 import {
   AgentAdapters,
   AgentRuntime,
@@ -141,7 +141,10 @@ const portsOf = (computer: FakeComputer) =>
         Effect.gen(function* () {
           const command = commandOf(launch)
           computer.signIns.push(acpMethodId)
-          if (computer.userSignsIn) yield* Deferred.await(computer.userSignsIn)
+          if (computer.userSignsIn)
+            yield* Deferred.await(computer.userSignsIn).pipe(
+              Effect.onInterrupt(() => Effect.sleep("5 millis")),
+            )
           if (computer.signInProblem !== undefined)
             return yield* new AgentSignInFailed({ command, reason: computer.signInProblem })
           computer.signedOut.delete(command)
@@ -425,6 +428,29 @@ describe("SetupInstallerLive", () => {
         yield* watchUntil(installer, (setup) => stateOf(setup, "claude")?._tag === "Ready")
       }),
     )
+  })
+
+  test("two presses at the same time leave one sign-in, and the setup shows it", async () => {
+    const computer = newComputer({
+      agents: [claude],
+      signedOut: new Set(["claude-agent-acp"]),
+      userSignsIn: Deferred.makeUnsafe<void>(),
+    })
+    const shown = await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        const press = Effect.forkChild(Effect.exit(installer.signIn(claude)))
+        const first = yield* press
+        yield* waitForSignIns(computer, 1)
+        const second = yield* press
+        yield* press
+        yield* Fiber.join(first)
+        yield* Fiber.join(second)
+        yield* waitForSignIns(computer, 3)
+        yield* Effect.sleep("20 millis")
+        return yield* Stream.runHead(installer.watch)
+      }),
+    )
+    expect(stateOf(Option.getOrThrow(shown), "claude")?._tag).toBe("InProgress")
   })
 
   test("a sign-in goes on when the tab that asked for it closes", async () => {

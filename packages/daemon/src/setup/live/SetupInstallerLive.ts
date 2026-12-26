@@ -119,6 +119,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         },
       )
       const runningInstalls = yield* FiberMap.make<string>()
+      const oneSignInStartAtATime = yield* Semaphore.make(1)
       const oneLookAtATime = yield* Semaphore.make(1)
       const knowledge = yield* SubscriptionRef.make<SetupKnowledge>({
         foundOnComputer: { parts: [], agents: [] },
@@ -349,7 +350,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
               ),
             ),
           )
-        })
+        }).pipe(Semaphore.withPermits(oneSignInStartAtATime, 1))
 
       const signIn = (name: AgentName) =>
         Effect.gen(function* () {

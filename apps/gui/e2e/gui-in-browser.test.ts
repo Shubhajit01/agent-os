@@ -284,7 +284,7 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Send" }).click()
     await panel.getByRole("button", { name: "Sign in" }).click()
     await signInPageIsOpen.waitFor()
-    await panel.getByRole("button", { name: "Open the page again" }).click()
+    await panel.getByRole("button", { name: "Open the page again" }).dblclick()
     await signInPageIsOpen.waitFor()
     await Bun.write(loginFile, "")
     await panel.getByText("Claude Code is signed in. Send your message again.").waitFor()
