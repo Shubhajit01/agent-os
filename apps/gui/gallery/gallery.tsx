@@ -389,6 +389,13 @@ function StatusAndFeedback() {
           Agents at once
           <InfoTip label="Agents at once" text="On this computer, over all projects." />
         </span>
+        <span class="flex items-center gap-2 text-sm whitespace-nowrap">
+          Long
+          <InfoTip
+            label="a long text"
+            text={"A tip with a long text has more than one line. ".repeat(3)}
+          />
+        </span>
       </Example>
       <Example part="Status">
         <For each={PILL_TONES}>{(tone) => <StatusPill tone={tone}>{tone}</StatusPill>}</For>

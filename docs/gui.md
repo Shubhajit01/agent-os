@@ -79,7 +79,8 @@ applies the kept events. No change falls between the two.
   blocks work.
 - `PermissionSettingsChanged`: a rule was saved or revoked, or the autonomy level changed.
 - `SpendingChanged`: an agent of the project used more tokens or money. It comes
-  often while an agent works, so no screen loads again for it.
+  often while an agent works, so no screen loads again for it: only the amounts do, apart from the
+  pages ([spending.md](spending.md)).
 - `ProjectListChanged`: a project was added (`project.init`), forgotten, or got a new icon or
   color. The sidebar's project list loads again on every state change.
 - `PlanningProgressChanged`: the agent started to plan a requirement, or its plan ended
@@ -175,7 +176,8 @@ Rows are grouped into days; tabs show all projects or one.
 
 The Spending page loads `spending.overview` for the chosen period, in the browser's time zone. It shows
 the cost and the tokens, a bar for each day or month (tasks, planning, requirement chats), and the
-projects, agents and requirements that used the most. What the numbers mean, and how they stay live:
+projects, agents and requirements that used the most. The amount also shows beside each requirement and
+task on the other screens. What the numbers mean, and how they stay live:
 [spending.md](spending.md).
 
 ## Logs

@@ -1,5 +1,6 @@
 import type { ProjectId, Task } from "@agent-os/domain"
 import { For, Match, Show, Switch } from "solid-js"
+import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
 import { createTaskLiveLog } from "../stores/task-live-log.ts"
 import {
@@ -73,6 +74,7 @@ export function TaskDetailAside(props: {
           <Show when={task().attempts > 1}>
             <span>Attempt {task().attempts}</span>
           </Show>
+          <SpentAmountWithDetails on={{ task: task().id }} />
         </span>
       </div>
       <div class="flex flex-col gap-2">

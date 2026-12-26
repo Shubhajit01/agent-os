@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { appendFile, mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -200,10 +201,20 @@ const seedAgentRuns = () =>
     const recordCodex = yield* spending.recorderForNewRun({
       project: SEEDED_PROJECT,
       agent: AgentName.make("codex"),
-      work,
+      work: { _tag: "Planning", requirement: CSV_EXPORT },
     })
     yield* recordCodex({ totalTokens: 2_000_000 })
   }).pipe(Effect.provide(SpendingSqlite.pipe(Layer.provideMerge(stateDatabaseForSeeding()))))
+
+const changeAgentRuns = (change: string) => {
+  const database = new Database(join(root, "agent-os.sqlite"))
+  database.run(change)
+  database.close()
+}
+const makeAgentRunsUnreadable = () =>
+  changeAgentRuns("UPDATE agent_runs SET usage = 'broken ' || usage")
+const makeAgentRunsReadable = () =>
+  changeAgentRuns("UPDATE agent_runs SET usage = substr(usage, length('broken ') + 1)")
 
 const LOCKED_REQUIREMENT = "req_01JGQ5000000000000000000R5" as RequirementId
 
@@ -671,8 +682,35 @@ describe("the GUI in a browser", () => {
     await page.getByRole("radio", { name: "12 months" }).click()
     await page.getByRole("figure", { name: "Each month" }).waitFor()
     await csvExport.click()
-    await page.getByRole("dialog").waitFor()
+    const panel = page.getByRole("dialog")
+    await panel.getByText("$1.25 spent").waitFor()
+    await panel.getByRole("button", { name: "About the amount" }).hover()
+    await page.getByText("2M tokens in 2 agent runs. 1 of them gave no cost.").waitFor()
+    await page.goto(new URL("/requirements", page.url()).href)
+    await page.getByRole("link", { name: /Export tasks as CSV.*\$1\.25/ }).waitFor()
     await page.close()
+  }, 30_000)
+
+  test("the pages still work when the amounts cannot be read", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    makeAgentRunsUnreadable()
+    try {
+      const page = await browser.newPage()
+      await page.goto(await newSignInLink())
+      await page.getByText("Export tasks as CSV").first().waitFor()
+      const timeForTheAmountsToFail = 300
+      await Bun.sleep(timeForTheAmountsToFail)
+      for (const screen of ["Requirements", "Tasks"]) {
+        await page
+          .getByRole("navigation", { name: "Main" })
+          .getByRole("link", { name: screen })
+          .click()
+        await page.getByRole("heading", { name: screen, level: 1 }).waitFor({ timeout: 5000 })
+      }
+      await page.close()
+    } finally {
+      makeAgentRunsReadable()
+    }
   }, 30_000)
 
   test("only the page scrolls; the sidebar stays in place, and a new page starts at its top", async () => {

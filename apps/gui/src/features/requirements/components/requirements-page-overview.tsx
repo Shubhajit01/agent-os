@@ -7,6 +7,7 @@ import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
+import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { requirementPanelPath } from "@/lib/screen-paths.ts"
@@ -53,7 +54,7 @@ const GROUP_DOT_TONE: Record<RequirementsPageGroupName, StatusDotTone> = {
   Done: "blue",
 }
 
-const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_140px]"
+const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_140px_100px]"
 
 function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTone }) {
   return (
@@ -74,6 +75,9 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
         {props.row.project.name}
       </span>
       <span class="text-sm whitespace-nowrap text-zinc-600">{requirementProgress(props.row)}</span>
+      <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
+        <SpentAmount on={{ requirement: props.row.requirement.id }} />
+      </span>
     </ListRow>
   )
 }
@@ -99,6 +103,7 @@ function RequirementsPageGroupSection(props: {
           <span>Name</span>
           <span>Project</span>
           <span>Tasks</span>
+          <span class="text-right">Spent</span>
         </div>
         <For each={props.group.rows} keyed={(row) => row.requirement.id}>
           {(row) => <RequirementTableRow row={row()} dotTone={GROUP_DOT_TONE[props.group.name]} />}
