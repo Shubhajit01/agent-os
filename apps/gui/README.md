@@ -51,6 +51,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | ------------------------------------- | -------------------------------------------------------- |
 | Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                     |
 | Read a list, one row each             | `ListRow`; a link with `href`                            |
+| Read a long log                       | `LineList`                                               |
 | Open or choose a row of a list        | `RowButton`                                              |
 | Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`  |
 | Write a message                       | `Composer`                                               |
