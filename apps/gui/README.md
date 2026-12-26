@@ -75,6 +75,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | See the few numbers of a page         | `Stats` with `Stat`                                      |
 | See an amount change over time        | `StackedBarChart` with a `ChartLegend`                   |
 | Compare amounts of named things       | `RankedBars`                                             |
+| Hear of news from another page        | `NoticeRegion` with a `createNoticeQueue`                |
 | Know where they are                   | `PageHeader`, `SectionHeading`                           |
 | Read a secondary explanation          | `InfoTip`                                                |
 
@@ -145,6 +146,7 @@ screen moves only to answer a press, to show where something came from, or to so
 | A dialog and its backdrop       | Fade and grow in 250 ms, out in 150 ms                  | `ui/dialog.tsx`          |
 | A folding group                 | Height and fade in 200 ms, out in 150 ms                | `ui/collapsible-group`   |
 | A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`         |
+| A notice                        | Fades and rises 8 px in 200 ms, fades out               | `arrival-motion`         |
 | A finished setup step           | The check fades and grows in 250 ms                     | `setup-step`             |
 | Work that runs                  | A spinner turns; a progress bar grows in 300 ms         | `Spinner`, `ProgressBar` |
 | The agent writes a reply        | Three dots jump one after the other, 1.05 s a round     | `WritingDots`            |

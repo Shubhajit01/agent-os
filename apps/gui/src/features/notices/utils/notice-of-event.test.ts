@@ -1,0 +1,92 @@
+import { describe, expect, test } from "bun:test"
+import type {
+  DaemonEvent,
+  PauseReason,
+  ProjectId,
+  RequirementId,
+  Task,
+  TaskId,
+} from "@agent-os/domain"
+import {
+  type NamesInNotice,
+  type NoticeSubject,
+  noticeOf,
+  noticeSubjectOfEvent,
+  pageShowsSubject,
+} from "./notice-of-event.ts"
+
+const project = "prj_1" as ProjectId
+const requirement = "req_1" as RequirementId
+const task = "tsk_1" as TaskId
+
+const names: NamesInNotice = {
+  projectName: "shop-api",
+  requirementName: () => "Log in by email",
+  task: () => ({ requirementId: requirement, spec: { title: "Login form" } }) as Task,
+}
+
+const statusWith = (reason?: PauseReason): DaemonEvent => ({
+  _tag: "SchedulerStatusChanged",
+  project,
+  status: {
+    paused: reason !== undefined,
+    ...(reason === undefined ? {} : { reason }),
+    parallel: 2,
+    inFlight: [],
+  },
+})
+const pausedByError: PauseReason = { _tag: "PausedByError", errorCode: "GitError", message: "" }
+
+describe("noticeSubjectOfEvent", () => {
+  test("a plan that ended is news; a plan that starts or that the user stopped is not", () => {
+    const subjectOf = (
+      progress: Extract<DaemonEvent, { _tag: "PlanningProgressChanged" }>["progress"],
+    ) => noticeSubjectOfEvent({ _tag: "PlanningProgressChanged", project, progress }, false)?._tag
+    expect(subjectOf({ _tag: "TasksPlanned", requirement, taskCount: 2 })).toBe("TasksPlanned")
+    expect(subjectOf({ _tag: "PlanningFailed", requirement, errorCode: "", message: "" })).toBe(
+      "PlanningFailed",
+    )
+    expect(subjectOf({ _tag: "PlanningStopped", requirement })).toBeUndefined()
+  })
+
+  test("only the first status with an error is news, and never a pause by the user", () => {
+    expect(noticeSubjectOfEvent(statusWith(pausedByError), false)?._tag).toBe("WorkPausedByError")
+    expect(noticeSubjectOfEvent(statusWith(pausedByError), true)).toBeUndefined()
+    expect(noticeSubjectOfEvent(statusWith({ _tag: "PausedByUser" }), false)).toBeUndefined()
+    expect(noticeSubjectOfEvent(statusWith(), false)).toBeUndefined()
+  })
+})
+
+describe("noticeOf", () => {
+  test("names what happened and leads to its page", () => {
+    expect(noticeOf({ _tag: "TasksPlanned", project, requirement, taskCount: 1 }, names)).toEqual({
+      kind: "GoodNews",
+      title: "1 task planned",
+      description: "Log in by email",
+      link: { label: "See the tasks", href: "/tasks/prj_1/req_1" },
+    })
+    expect(noticeOf({ _tag: "TaskFailed", project, task }, names)).toEqual({
+      kind: "Problem",
+      title: "A task failed",
+      description: "Login form",
+      link: { label: "See why", href: "/tasks/prj_1/req_1/tsk_1" },
+    })
+  })
+})
+
+describe("pageShowsSubject", () => {
+  test("no notice of a plan on its requirement's panel or graph", () => {
+    const planned: NoticeSubject = { _tag: "TasksPlanned", project, requirement, taskCount: 2 }
+    expect(pageShowsSubject("/requirements/prj_1/req_1", planned)).toBe(true)
+    expect(pageShowsSubject("/tasks/prj_1/req_1/tsk_1", planned)).toBe(true)
+    expect(pageShowsSubject("/requirements/prj_1/req_2", planned)).toBe(false)
+    expect(pageShowsSubject("/", planned)).toBe(false)
+  })
+
+  test("the Tasks page shows a paused project, and so do the graphs of that project", () => {
+    const paused: NoticeSubject = { _tag: "WorkPausedByError", project }
+    expect(pageShowsSubject("/tasks", paused)).toBe(true)
+    expect(pageShowsSubject("/tasks/prj_1/req_1", paused)).toBe(true)
+    expect(pageShowsSubject("/tasks/prj_2/req_9", paused)).toBe(false)
+  })
+})

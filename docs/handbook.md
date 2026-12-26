@@ -288,7 +288,8 @@ step 12.
 ### Step 9. Plan it into tasks
 
 **You:** `agent-os req plan <id>`. Then `agent-os tasks` to see them. In the GUI, the requirement
-panel says how many tasks are planned and has "See the tasks".
+panel says how many tasks are planned and has "See the tasks". On
+any other page, a notice says that the tasks are planned, or that planning failed.
 
 **System:**
 

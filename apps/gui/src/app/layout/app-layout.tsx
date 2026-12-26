@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router"
 import { type ParentProps, Show } from "solid-js"
+import { DaemonNotices } from "@/features/notices/components/daemon-notices.tsx"
 import { AddProjectDialog } from "@/features/projects/components/add-project-dialog.tsx"
 import {
   AddProjectDialogOpeningContext,
@@ -17,8 +18,8 @@ import { AppSidebar } from "./app-sidebar.tsx"
 
 /**
  * Every screen: the sidebar on the left, which stays in place, the page on the right, which
- * scrolls, the daemon's changes, the setup of this computer, and the "Add a project" dialog that
- * the sidebar, the empty pages and Setup open. Setup has the whole window, without the sidebar.
+ * scrolls, the daemon's changes, the setup of this computer, the notices, and the "Add a project" dialog
+ * that the sidebar, the empty pages and Setup open. Setup has the whole window, without the sidebar.
  */
 export function AppLayout(props: ParentProps) {
   const daemon = useDaemonClient()
@@ -53,6 +54,7 @@ export function AppLayout(props: ParentProps) {
                 {props.children}
               </div>
             </div>
+            <DaemonNotices />
             <AddProjectDialog
               open={addProjectDialog.isOpen()}
               onClose={() => addProjectDialog.hide()}

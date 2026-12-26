@@ -74,6 +74,18 @@ const DIALOG = '[data-slot="dialog-content"]'
 const part = (name: string) => page.getByRole("region", { name, exact: true })
 
 describe("the design system in a browser", () => {
+  test("a notice shows over the page with its link; a problem stays until the user closes it", async () => {
+    await page.getByRole("button", { name: "Show a problem" }).click()
+    await page.getByText("shop-api is paused").first().waitFor()
+    expect(await page.getByRole("link", { name: "See why" }).getAttribute("href")).toBe("#why")
+    const notice = await page.locator('[data-slot="toast"]').boundingBox()
+    const pageWidth = await page.evaluate(() => document.documentElement.clientWidth)
+    expect(notice?.x).toBeCloseTo((pageWidth - 360) / 2, 0)
+    await page.getByRole("button", { name: "Close" }).click()
+    await page.getByRole("link", { name: "See why" }).waitFor({ state: "detached" })
+    expect(browserProblems).toEqual([])
+  })
+
   test("the gallery shows every part with no error in the console", () => {
     expect(browserProblems).toEqual([])
   })
