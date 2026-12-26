@@ -47,7 +47,7 @@ export function NewRequirementComposerBox(props: {
       <Show when={choices().projects.length > 0}>
         <div class="sticky bottom-0 mt-auto bg-white pt-2 pb-6">
           <ComposerFrame
-            context={
+            choicesAbove={
               <Select
                 label="Project"
                 look="quiet"

@@ -380,7 +380,7 @@ empty groups or tabs:
 - **No project yet** (every page, `NoProjectYetState`): "Add a project", the page's only main
   action, or "Finish setup" while this computer is not ready. The sidebar card, the pages and the + button all open one dialog, which the app layout
   holds (`useAddProjectDialogOpening`).
-- **No requirement yet** (Home, Requirements).
+- **No requirement yet** (Requirements).
 - **No task yet** (Tasks).
 - **Nothing happened yet** (Activity).
 - **No agent** (Home's box): "Add an agent first" opens Settings.

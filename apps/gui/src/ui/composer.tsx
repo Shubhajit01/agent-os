@@ -49,7 +49,7 @@ export function Composer(
 }
 
 const textBoxLook = cva("resize-none bg-transparent outline-none", {
-  variants: { size: { default: "text-sm", large: "text-base" } },
+  variants: { size: { default: "text-sm", large: "max-h-60 text-base" } },
   defaultVariants: { size: "default" },
 })
 
@@ -67,6 +67,7 @@ export function ComposerTextBox(props: {
     <UnstyledTextarea
       ref={(textBox) => props.ref?.(textBox)}
       rows={composer.size() === "large" ? 1 : 2}
+      autoResize={composer.size() === "large"}
       aria-label={props.label}
       placeholder={props.placeholder}
       class={textBoxLook({ size: composer.size() })}
@@ -78,17 +79,17 @@ export function ComposerTextBox(props: {
 }
 
 /**
- * A flat gray frame around a `Composer`, with a row on top for where the message goes (for
- * example the project). The frame has no shadow.
+ * A flat gray frame around a `Composer`, with a row of choices on top for where the message goes
+ * (for example the project). The frame has no shadow.
  */
 export function ComposerFrame(props: {
-  context: JSX.Element
+  choicesAbove: JSX.Element
   class?: string
   children: JSX.Element
 }) {
   return (
     <div class={["flex flex-col rounded-3xl border border-zinc-200 bg-zinc-50 p-1", props.class]}>
-      <div class="flex flex-wrap items-center gap-1 px-2 py-1">{props.context}</div>
+      <div class="flex flex-wrap items-center gap-1 px-2 py-1">{props.choicesAbove}</div>
       {props.children}
     </div>
   )
