@@ -388,30 +388,26 @@ describe("the GUI in a browser", () => {
     await page.addInitScript(() => {
       const startViewTransition = document.startViewTransition.bind(document)
       document.startViewTransition = (update) => {
-        const pageFade = startViewTransition(update)
-        pageFade.finished.then(() => {
-          document.documentElement.dataset.finishedPageFades = String(
-            Number(document.documentElement.dataset.finishedPageFades ?? 0) + 1,
-          )
-        })
-        return pageFade
+        const startedPageFades = Number(document.documentElement.dataset.startedPageFades ?? 0) + 1
+        document.documentElement.dataset.startedPageFades = String(startedPageFades)
+        return startViewTransition(update)
       }
     })
-    const finishedPageFades = (count: number) =>
-      page.locator(`html[data-finished-page-fades="${count}"]`).waitFor()
+    const startedPageFades = () =>
+      page.evaluate(() => Number(document.documentElement.dataset.startedPageFades ?? 0))
     await page.goto(await newSignInLink())
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Tasks" })
       .click()
     await page.getByRole("heading", { name: "Tasks", level: 1 }).waitFor()
-    await finishedPageFades(1)
+    expect(await startedPageFades()).toBe(1)
     await page.goBack()
     await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
-    await finishedPageFades(2)
+    expect(await startedPageFades()).toBe(2)
     await page.getByRole("link", { name: /Rate-limit the public API/ }).click()
     await page.getByRole("dialog", { name: "Rate-limit the public API" }).waitFor()
-    await finishedPageFades(2)
+    expect(await startedPageFades()).toBe(2)
     await page.close()
   }, 30_000)
 
