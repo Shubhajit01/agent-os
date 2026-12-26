@@ -56,8 +56,9 @@ so the code is never on a command line. With no browser, the command prints the 
 5. When the daemon closes the socket (it stopped), an open tab shows "The daemon stopped
    answering".
 
-`GuiSignInMemory` keeps codes and tokens in daemon memory only, so a daemon restart ends every
-session. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
+`GuiSignInMemory` keeps codes and tokens in daemon memory only, so a new daemon process
+(`agent-os daemon restart`, or a stop and a start) ends every session. The GUI's restart
+(`daemon.restartInSameProcess`) keeps the process, so its sessions stay. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
 constant time.
 
 ## Live updates
@@ -155,8 +156,14 @@ adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` wit
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save icon and color" calls `project.setAppearance`. Not built yet: restarting the
-daemon (the GUI never gets `daemon.shutdown`), and a spend limit.
+under the project's row; "Save icon and color" calls `project.setAppearance`. "Restart Agent OS"
+and "Stop Agent OS" each have a button that asks once more ("Restart now", "Stop now"). Stop calls
+`daemon.shutdown`: the daemon stops after its reply, the socket closes, and the tab shows "Agent OS
+stopped". Restart calls `daemon.restartInSameProcess`: the daemon ends its run as a stop does (running attempts
+give their tasks back) and starts again in the same process, on the same GUI port with the same
+sessions. The tab shows "Restarting Agent OS" and tries the next run, the one with another start
+time, as it does after setup (`FULL_DAEMON_RETRY`). It does not load a new agent-os version: for
+that, `agent-os daemon restart`. Not built yet: a spend limit.
 
 ## Requirement panel
 
@@ -263,7 +270,8 @@ cannot show is logged as a warning; the daemon goes on.
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`
-(the forge token is for git only), `daemon.shutdown`, and `gui.createSignInLink`. The handlers are
+(the forge token is for git only) and `gui.createSignInLink`. The GUI does get `daemon.shutdown`
+(the owner asked for a stop button, 2026-12-26). The handlers are
 the same ones the Unix socket uses (`DaemonHandlersForEveryTransport`).
 
 ## The CLI and the GUI
@@ -285,7 +293,8 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |
-| `daemon start`, `stop`, `restart`, `run`, `uninstall`       | No: the GUI runs on the daemon, and `daemon.shutdown` is not served               |
+| `daemon stop`, `restart`                                    | Settings, Stop Agent OS and Restart Agent OS (in the same process)                |
+| `daemon start`, `run`, `uninstall`                          | No: the GUI runs on the daemon                                                    |
 | `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup`         |
 | `git-credential`                                            | No: git calls it, with a token the GUI never gets                                 |
 

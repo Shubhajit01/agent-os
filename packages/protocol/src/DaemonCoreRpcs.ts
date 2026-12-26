@@ -28,5 +28,10 @@ export type ToolCheck = typeof ToolCheck.Type
 export class DaemonCoreRpcs extends RpcGroup.make(
   Rpc.make("daemon.status", { success: DaemonStatus }),
   Rpc.make("daemon.shutdown"),
+  /**
+   * Stops the daemon's work and starts it again in the same process: agents, forge and settings
+   * are loaded again. The GUI server and its sessions stay, so a tab reconnects on its own.
+   */
+  Rpc.make("daemon.restartInSameProcess"),
   Rpc.make("daemon.doctor", { success: Schema.Array(ToolCheck) }),
 ) {}

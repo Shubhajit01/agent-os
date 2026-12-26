@@ -1,6 +1,7 @@
 import { type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
+import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
@@ -11,6 +12,7 @@ import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
@@ -64,21 +66,27 @@ function SettingRow(props: {
   )
 }
 
-/** A red action that asks once more before it runs. */
-function ConfirmedDangerButton(props: {
+/**
+ * An action that asks once more before it runs: the second press shows `askAgain`. `danger` (red)
+ * for what removes something, `outline` for a stop that the user can undo.
+ */
+function ConfirmedButton(props: {
   confirmation: Confirmation
   confirmationKey: string
   label: string
   askAgain: string
   onConfirmed: () => void
   change: SettingsChange
+  variant: "danger" | "outline"
+  icon?: SolarIconName
 }) {
   return (
     <Button
-      variant="danger"
+      variant={props.variant}
       disabled={props.change.changeState()._tag === "Saving"}
       onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
     >
+      <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} />}</Show>
       {props.confirmation.waitingForSecondPress() === props.confirmationKey
         ? props.askAgain
         : props.label}
@@ -86,7 +94,11 @@ function ConfirmedDangerButton(props: {
   )
 }
 
-function ThisComputer(props: { overview: SettingsOverview }) {
+function ThisComputer(props: {
+  overview: SettingsOverview
+  change: SettingsChange
+  confirmation: Confirmation
+}) {
   return (
     <SettingsSection title="This computer">
       <SettingRow name="Name" value={props.overview.daemon.deviceName} />
@@ -103,6 +115,36 @@ function ThisComputer(props: { overview: SettingsOverview }) {
           </>
         }
       />
+      <SettingRow
+        name="Restart Agent OS"
+        description="Try this if agents or the forge stop responding. Running agents stop and start again later."
+      >
+        <ConfirmedButton
+          confirmation={props.confirmation}
+          confirmationKey="restart-agent-os"
+          label="Restart"
+          askAgain="Restart now"
+          onConfirmed={() => props.change.restartAgentOs()}
+          change={props.change}
+          variant="outline"
+          icon="restart"
+        />
+      </SettingRow>
+      <SettingRow
+        name="Stop Agent OS"
+        description="Every agent stops its work. To start Agent OS again, run “agent-os open” in a terminal."
+      >
+        <ConfirmedButton
+          confirmation={props.confirmation}
+          confirmationKey="stop-agent-os"
+          label="Stop"
+          askAgain="Stop now"
+          onConfirmed={() => props.change.stopAgentOs()}
+          change={props.change}
+          variant="outline"
+          icon="stop"
+        />
+      </SettingRow>
       <SettingRow
         name="Home folder"
         value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
@@ -135,7 +177,8 @@ function CodingAgents(props: {
                 </Show>
               }
             >
-              <ConfirmedDangerButton
+              <ConfirmedButton
+                variant="danger"
                 confirmation={props.confirmation}
                 change={props.change}
                 confirmationKey={`agent:${agent.name}`}
@@ -216,7 +259,8 @@ function Forge(props: {
             <ButtonLink href={forge().connection.url} opensNewTab variant="quiet">
               Open
             </ButtonLink>
-            <ConfirmedDangerButton
+            <ConfirmedButton
+              variant="danger"
               confirmation={props.confirmation}
               change={props.change}
               confirmationKey="forge"
@@ -316,7 +360,8 @@ function Projects(props: {
               >
                 Icon and color
               </Button>
-              <ConfirmedDangerButton
+              <ConfirmedButton
+                variant="danger"
                 confirmation={props.confirmation}
                 change={props.change}
                 confirmationKey={`project:${project.id}`}
@@ -371,7 +416,7 @@ export function SettingsPageOverview() {
         {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
-      <ThisComputer overview={overview()} />
+      <ThisComputer overview={overview()} change={change} confirmation={confirmation} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
       <RunningTasks overview={overview()} change={change} />

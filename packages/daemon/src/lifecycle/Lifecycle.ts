@@ -5,6 +5,9 @@ export class DaemonAlreadyRunning extends Schema.TaggedError<DaemonAlreadyRunnin
   { socketPath: Schema.String, pid: Schema.optionalKey(Schema.Int) },
 ) {}
 
+/** What ends one run of the daemon: a stop, or a restart in the same process (`daemon.restartInSameProcess`). */
+export type DaemonRunEnding = "StopAsked" | "RestartAsked"
+
 /**
  * Process lifecycle of the daemon. Journey steps 2 and 11.
  * One daemon per home: refuses when a live daemon answers, cleans what a crash left behind.
@@ -14,9 +17,11 @@ export class Lifecycle extends Context.Service<
   {
     /** Takes the single-instance lock for the life of the scope. */
     readonly acquire: Effect.Effect<void, DaemonAlreadyRunning>
-    /** Completes when a shutdown is asked (RPC or signal). */
-    readonly awaitShutdown: Effect.Effect<void>
+    /** Completes when a stop (RPC or signal) or a restart is asked, with which one. */
+    readonly awaitEndOfRun: Effect.Effect<DaemonRunEnding>
     readonly requestShutdown: Effect.Effect<void>
+    /** Ends this run as a stop does; then the process starts the full daemon again. */
+    readonly requestRestart: Effect.Effect<void>
     readonly startedAt: Date
   }
 >()("@agent-os/daemon/platform/Lifecycle") {}

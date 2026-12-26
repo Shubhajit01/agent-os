@@ -60,14 +60,11 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
 
 /**
  * What the local GUI may call over the WebSocket (docs/plans/local-gui.md, D4): the whole API less
- * the forge token (`task.gitCredential`, for git only), `daemon.shutdown`, and the sign-in link
- * (`gui.createSignInLink`: a page that can make its own codes needs none).
+ * the forge token (`task.gitCredential`, for git only) and the sign-in link
+ * (`gui.createSignInLink`: a page that can make its own codes needs none). The GUI gets
+ * `daemon.shutdown`: the owner asked for a stop button (2026-12-26).
  */
-export const rpcsTheGuiNeverGets = [
-  "task.gitCredential",
-  "daemon.shutdown",
-  "gui.createSignInLink",
-] as const
+export const rpcsTheGuiNeverGets = ["task.gitCredential", "gui.createSignInLink"] as const
 
 export class DaemonGuiRpcs extends DaemonRpcs.omit(...rpcsTheGuiNeverGets) {}
 
@@ -78,10 +75,10 @@ export class DaemonGuiServedRpcs extends DaemonServedRpcs.omit(...rpcsTheGuiNeve
  * What a daemon in setup mode serves on its Unix socket (D7): stop, the tool check, the sign-in
  * link and setup. No `daemon.status`: it names the device, whose id is not made before setup.
  */
-export class SetupDaemonServedRpcs extends DaemonCoreRpcs.omit("daemon.status").merge(
-  GuiSignInRpcs,
-  SetupRpcs,
-) {}
+export class SetupDaemonServedRpcs extends DaemonCoreRpcs.omit(
+  "daemon.status",
+  "daemon.restartInSameProcess",
+).merge(GuiSignInRpcs, SetupRpcs) {}
 
 /** What a daemon in setup mode serves to the GUI: setup and the tool check. */
 export class SetupDaemonGuiServedRpcs extends SetupDaemonServedRpcs.omit(

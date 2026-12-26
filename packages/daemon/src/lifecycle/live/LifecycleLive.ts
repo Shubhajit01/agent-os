@@ -1,7 +1,7 @@
 import { BunSocket } from "@effect/platform-bun"
 import { Deferred, Effect, FileSystem, Layer, Random, Ref, Scope } from "effect"
 import { Home } from "../../device/index.ts"
-import { DaemonAlreadyRunning, Lifecycle } from "../Lifecycle.ts"
+import { DaemonAlreadyRunning, type DaemonRunEnding, Lifecycle } from "../Lifecycle.ts"
 
 /** True when something accepts connections on the Unix socket (Effect socket from platform-bun). */
 export const socketAnswers = (socketPath: string): Effect.Effect<boolean> =>
@@ -58,7 +58,7 @@ const SIGNALS = ["SIGINT", "SIGTERM"] as const
  * - Else the socket and pid file are stale: `acquire` removes them and writes its own pid file.
  *   The pid file is created by an atomic hard link, so two starts cannot both take the lock.
  * The Layer's scope removes the pid file and socket when it closes, if `acquire` took the lock.
- * SIGINT and SIGTERM complete `awaitShutdown`, as `requestShutdown` does.
+ * SIGINT and SIGTERM complete `awaitEndOfRun`, as `requestShutdown` does.
  */
 export const LifecycleLive = Layer.effect(
   Lifecycle,
@@ -96,10 +96,11 @@ export const LifecycleLive = Layer.effect(
     // biome-ignore-end lint/style/noRestrictedGlobals: end of pid file block
     // biome-ignore-end lint/plugin/fs-write-via-guard: end of pid file block
 
-    const shutdown = yield* Deferred.make<void>()
+    const shutdown = yield* Deferred.make<DaemonRunEnding>()
     const held = yield* Ref.make(false)
 
-    const requestShutdown = Deferred.succeed(shutdown, undefined).pipe(Effect.asVoid)
+    const requestShutdown = Deferred.succeed(shutdown, "StopAsked").pipe(Effect.asVoid)
+    const requestRestart = Deferred.succeed(shutdown, "RestartAsked").pipe(Effect.asVoid)
 
     // An OS signal handler is an edge: it starts the Effect, with the services of this Layer.
     // biome-ignore lint/plugin/no-effect-run: an OS signal handler is an edge; it must start the Effect
@@ -157,8 +158,9 @@ export const LifecycleLive = Layer.effect(
 
     return Lifecycle.of({
       acquire,
-      awaitShutdown: Deferred.await(shutdown),
+      awaitEndOfRun: Deferred.await(shutdown),
       requestShutdown,
+      requestRestart,
       startedAt: new Date(),
     })
   }),

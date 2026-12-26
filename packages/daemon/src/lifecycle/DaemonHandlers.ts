@@ -25,6 +25,12 @@ export const stopAfterTheReply = (lifecycle: Lifecycle["Service"]) =>
     Effect.sleep(SHUTDOWN_DELAY).pipe(Effect.andThen(lifecycle.requestShutdown)),
   ).pipe(Effect.asVoid)
 
+/** Reply first, then restart, for the same reason as `stopAfterTheReply`. */
+export const restartAfterTheReply = (lifecycle: Lifecycle["Service"]) =>
+  Effect.forkDetach(
+    Effect.sleep(SHUTDOWN_DELAY).pipe(Effect.andThen(lifecycle.requestRestart)),
+  ).pipe(Effect.asVoid)
+
 /** The answer of `daemon.doctor`: each tool of `DOCTOR_TOOLS`, found or not. */
 export const checkDoctorTools = (probe: ToolProbe["Service"]) =>
   Effect.forEach(
@@ -58,6 +64,7 @@ export const DaemonHandlersLive = DaemonCoreRpcs.toLayer(
           home: home.root,
         }),
       "daemon.shutdown": () => stopAfterTheReply(lifecycle),
+      "daemon.restartInSameProcess": () => restartAfterTheReply(lifecycle),
       "daemon.doctor": () => checkDoctorTools(probe),
     }
   }),

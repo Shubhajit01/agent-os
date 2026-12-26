@@ -117,7 +117,8 @@ it. "Use this folder" is the same yes as the adopt prompt of `agent-os setup`; i
 
 **You:** `agent-os open` (or `agent-os` with no command) to start it and open the GUI, or
 `agent-os daemon start` for the daemon alone. Later `agent-os status`, `agent-os daemon stop` and
-`agent-os daemon restart`.
+`agent-os daemon restart` (or "Stop" and "Restart" in the GUI's Settings; the GUI's restart keeps the
+same process and port, `daemon.restartInSameProcess`).
 
 **System:**
 
@@ -135,7 +136,7 @@ it. "Use this folder" is the same yes as the adopt prompt of `agent-os setup`; i
 6. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
 7. It listens for RPC calls on `~/.agent-os/daemon.sock`.
 8. It listens for the local GUI on `http://127.0.0.1:<free port>`: a WebSocket at `/rpc` with the
-   same handlers, less the forge token and the shutdown. A tab gets in only with a one-time
+   same handlers, less the forge token and the sign-in link. A tab gets in only with a one-time
    sign-in code (`gui.createSignInLink`), which it swaps for a session token (see
    [gui.md](gui.md)). Any other path gets a file of the built GUI: from inside the binary, or
    from the folder in `AGENT_OS_GUI_FILES` when it is set.
