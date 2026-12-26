@@ -20,7 +20,7 @@ export function PageBesideColorPanel(props: {
   children: JSX.Element
 }) {
   return (
-    <div class="grid min-h-screen w-full lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <div class="grid min-h-screen w-full shrink-0 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
       <aside class="sticky top-0 hidden h-screen p-3 lg:block">
         <ColorGlow class="flex h-full flex-col items-center justify-center gap-4 rounded-2xl border border-line px-12 text-center">
           <p class="max-w-100 text-3xl leading-tight font-medium tracking-tight text-balance">
