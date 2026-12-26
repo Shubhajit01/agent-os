@@ -8,7 +8,7 @@ import { ToolProbe } from "./ToolProbe.ts"
 /** `daemon.shutdown` and `daemon.doctor` of a daemon in setup mode: it has no `daemon.status`. */
 const SetupDaemonCoreHandlersLive = DaemonCoreRpcs.omit(
   "daemon.status",
-  "daemon.restartInSameProcess",
+  "daemon.restartInNewProcess",
 ).toLayer(
   Effect.gen(function* () {
     const lifecycle = yield* Lifecycle

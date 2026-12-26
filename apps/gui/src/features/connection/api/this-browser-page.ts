@@ -8,6 +8,7 @@ export const thisBrowserPage = (): BrowserPage => ({
   clearFragment: () =>
     window.history.replaceState(null, "", window.location.pathname + window.location.search),
   goToPath: (path) => window.history.replaceState(null, "", path),
+  reload: () => window.location.reload(),
   postJson: async (path, body) => {
     const response = await fetch(path, {
       method: "POST",

@@ -33,9 +33,17 @@ import {
   TaskWorktreesLive,
 } from "../execution/index.ts"
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
-import { GuiSignInMemory } from "../gui/index.ts"
+import { type GuiHandover, GuiSignInMemory } from "../gui/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
-import { Lifecycle, LifecycleLive, ToolProbeLive } from "../lifecycle/index.ts"
+import {
+  DaemonProcess,
+  type DaemonRunEnding,
+  Lifecycle,
+  LifecycleLive,
+  makeDaemonProcessLive,
+  selfCommand,
+  ToolProbeLive,
+} from "../lifecycle/index.ts"
 import { PermissionsSqlite } from "../permission/index.ts"
 import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index.ts"
 import { ProjectLive } from "../project/index.ts"
@@ -125,7 +133,7 @@ const GuiServicesLive = Layer.mergeAll(GuiSignInMemory, GuiOriginFromHttpServer)
 )
 
 /**
- * Runs the servers until `daemon.shutdown`, `daemon.restartInSameProcess`, SIGINT or SIGTERM, and says which
+ * Runs the servers until `daemon.shutdown`, `daemon.restartInNewProcess`, SIGINT or SIGTERM, and says which
  * one ended the run. Needs Home, the Bun services and the GUI services (`GuiServicesLive`), which
  * can outlive it.
  */
@@ -143,7 +151,7 @@ const serveFullDaemonOnce = Effect.gen(function* () {
   yield* Effect.forkScoped((yield* DesktopAlerts).showAlertsWhileTheDaemonRuns)
   const ending = yield* lifecycle.awaitEndOfRun
   yield* Effect.logInfo(
-    ending === "RestartAsked" ? "agent-os daemon restarting" : "agent-os daemon stopping",
+    ending._tag === "RestartAsked" ? "agent-os daemon restarting" : "agent-os daemon stopping",
   )
   return ending
 }).pipe(
@@ -156,17 +164,11 @@ const serveFullDaemonOnce = Effect.gen(function* () {
 )
 
 /**
- * Runs the full daemon again after each `daemon.restartInSameProcess`, until a stop. The GUI services stay, so
- * a tab keeps its session across a restart.
+ * Runs the servers until `daemon.shutdown`, `daemon.restartInNewProcess`, SIGINT or SIGTERM, and
+ * says which one ended the run. The GUI port is free again when it returns. Needs Home and the Bun
+ * services.
  */
-const serveFullDaemon = Effect.gen(function* () {
-  while ((yield* serveFullDaemonOnce) === "RestartAsked") {
-    yield* Effect.logInfo("agent-os daemon starting again")
-  }
-})
-
-/** Runs the servers until `daemon.shutdown`, SIGINT or SIGTERM. Needs Home and the Bun services. */
-export const serveDaemon = serveFullDaemon.pipe(Effect.provide(GuiServicesLive))
+export const serveDaemon = serveFullDaemonOnce.pipe(Effect.provide(GuiServicesLive))
 
 /**
  * The setup daemon's own lock and socket, in its private temp folder (D7). `GuiSetup` and the
@@ -213,19 +215,44 @@ const homeFolderIsReady = Effect.map(DeviceGuard, (guard) => guard.state).pipe(
  * the full daemon, which stops with `HomeNotSetUp`. Not ready and `setup`: the setup daemon; after
  * it the home folder is checked again, and the full daemon starts in the same process when it is
  * ready. The GUI server and its sessions live for the whole process, so a GUI tab keeps its
- * session across the hand-over. Needs Home and the Bun services.
+ * session across the hand-over. Says what ended the run. Needs Home and the Bun services.
  */
 export const serveDaemonWithSetupMode = (options: { readonly setup: boolean }) =>
   Effect.gen(function* () {
     if (options.setup && !(yield* homeFolderIsReady)) {
       yield* serveSetupDaemon
-      if (!(yield* homeFolderIsReady)) return
+      if (!(yield* homeFolderIsReady)) return STOPPED_IN_SETUP_MODE
     }
-    yield* serveFullDaemon
+    return yield* serveFullDaemonOnce
   }).pipe(Effect.provide(GuiServicesLive))
 
-/** `agent-os daemon run [--setup]`: Home from the environment, real platform. */
-export const runDaemon = (options: { readonly setup: boolean }) =>
-  serveDaemonWithSetupMode(options).pipe(
-    Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))),
+const STOPPED_IN_SETUP_MODE: DaemonRunEnding = { _tag: "StopAsked" }
+
+/**
+ * The end of `daemon.restartInNewProcess`: starts a new daemon process from the program at this
+ * process's path, so an update installed since the start loads. It gets the GUI port and the
+ * handover code. Called after the run let go of its lock, socket and GUI port.
+ */
+const startTheNewDaemonProcess = (handover: GuiHandover) =>
+  Effect.gen(function* () {
+    const daemonProcess = yield* DaemonProcess
+    const started = yield* daemonProcess.startWithGuiHandover(handover)
+    yield* Effect.logInfo(`agent-os daemon started again in process ${started.pid}`)
+  }).pipe(
+    Effect.catch((error) => Effect.logError("agent-os daemon could not start again", error)),
+    Effect.provide(
+      makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) }).pipe(
+        Layer.provide(Layer.mergeAll(DeviceGuardLive, SetupDaemonFolderLive)),
+      ),
+    ),
   )
+
+/**
+ * `agent-os daemon run [--setup]`: Home from the environment, real platform. After a restart ask,
+ * the new daemon process starts, then this one exits.
+ */
+export const runDaemon = (options: { readonly setup: boolean }) =>
+  Effect.gen(function* () {
+    const ending = yield* serveDaemonWithSetupMode(options)
+    if (ending._tag === "RestartAsked") yield* startTheNewDaemonProcess(ending.handover)
+  }).pipe(Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))))

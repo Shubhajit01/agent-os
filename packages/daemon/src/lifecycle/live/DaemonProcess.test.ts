@@ -3,8 +3,10 @@ import { existsSync } from "node:fs"
 import { mkdtemp, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { BunServices } from "@effect/platform-bun"
-import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Schema } from "effect"
+import { DaemonCoreRpcs, GuiSignInRpcs } from "@agent-os/protocol"
+import { BunServices, BunSocket } from "@effect/platform-bun"
+import { Cause, ConfigProvider, Effect, Exit, Layer, Option, Redacted, Schema } from "effect"
+import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import {
   Consent,
   DeviceGuard,
@@ -27,6 +29,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
   await rm(tempFolder, { recursive: true, force: true })
 })
+
+const UnixSocketRpcs = DaemonCoreRpcs.merge(GuiSignInRpcs)
 
 const RUN_DAEMON = [process.execPath, join(import.meta.dir, "fixtures", "run-daemon.ts")]
 
@@ -103,6 +107,60 @@ describe("DaemonProcessLive", () => {
     )
     expect(Exit.isSuccess(exit) ? "ok" : String(exit.cause)).toBe("ok")
   })
+
+  test("a restart starts a new daemon process on the same GUI port, which accepts the code of the reply once", async () => {
+    const callOverUnixSocket = <A, E>(
+      use: (
+        client: RpcClient.FromGroup<typeof UnixSocketRpcs, RpcClientError.RpcClientError>,
+      ) => Effect.Effect<A, E>,
+    ) =>
+      Effect.flatMap(RpcClient.make(UnixSocketRpcs), use).pipe(
+        Effect.scoped,
+        Effect.provide(
+          RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+            Layer.provide(RpcSerialization.layerNdjson),
+            Layer.provide(BunSocket.layerNet({ path: join(root, "daemon.sock") })),
+            Layer.provide(BunServices.layer),
+          ),
+        ),
+      )
+    const guiAddressNow = callOverUnixSocket((client) => client["gui.createSignInLink"]()).pipe(
+      Effect.map(({ url }) => new URL(Redacted.value(url)).origin),
+    )
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* setup
+        const client = yield* DaemonClient
+        const before = yield* (yield* DaemonProcess).start
+        const guiAddressBefore = yield* guiAddressNow
+        const { signInCode } = yield* callOverUnixSocket((rpc) =>
+          rpc["daemon.restartInNewProcess"](),
+        )
+        const pidOfTheDaemonNow = client.status.pipe(
+          Effect.map((status) => status.pid),
+          Effect.orElseSucceed(() => before.pid),
+        )
+        let pidNow = yield* pidOfTheDaemonNow
+        for (let i = 0; i < 200 && pidNow === before.pid; i++) {
+          yield* Effect.sleep("50 millis")
+          pidNow = yield* pidOfTheDaemonNow
+        }
+        expect(pidNow).not.toBe(before.pid)
+        expect(yield* guiAddressNow).toBe(guiAddressBefore)
+        const postCode = Effect.promise(() =>
+          fetch(new URL("/session", guiAddressBefore), {
+            method: "POST",
+            headers: { origin: guiAddressBefore, "content-type": "application/json" },
+            body: JSON.stringify({ code: Redacted.value(signInCode) }),
+          }).then((response) => response.status),
+        )
+        expect(yield* postCode).toBe(200)
+        expect(yield* postCode).toBe(401)
+        yield* client.shutdown
+      }),
+    )
+    expect(Exit.isSuccess(exit) ? "ok" : String(exit.cause)).toBe("ok")
+  }, 30_000)
 
   test("a daemon that exits at start gives DaemonStartFailed with the log tail", async () => {
     const exit = await run(

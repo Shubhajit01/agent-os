@@ -1,6 +1,7 @@
 import { DaemonCoreRpcs } from "@agent-os/protocol"
 import { DateTime, Effect } from "effect"
 import { DeviceIdentity, Home } from "../device/index.ts"
+import { type GuiHandover, GuiOrigin, GuiSignIn } from "../gui/index.ts"
 import { VERSION } from "../version.ts"
 import { Lifecycle } from "./Lifecycle.ts"
 import { ToolProbe } from "./ToolProbe.ts"
@@ -26,10 +27,13 @@ export const stopAfterTheReply = (lifecycle: Lifecycle["Service"]) =>
   ).pipe(Effect.asVoid)
 
 /** Reply first, then restart, for the same reason as `stopAfterTheReply`. */
-export const restartAfterTheReply = (lifecycle: Lifecycle["Service"]) =>
+export const restartAfterTheReply = (lifecycle: Lifecycle["Service"], handover: GuiHandover) =>
   Effect.forkDetach(
-    Effect.sleep(SHUTDOWN_DELAY).pipe(Effect.andThen(lifecycle.requestRestart)),
+    Effect.sleep(SHUTDOWN_DELAY).pipe(Effect.andThen(lifecycle.requestRestart(handover))),
   ).pipe(Effect.asVoid)
+
+/** The port in an origin such as `http://127.0.0.1:53121`. */
+const portOfOrigin = (origin: string) => Number(new URL(origin).port)
 
 /** The answer of `daemon.doctor`: each tool of `DOCTOR_TOOLS`, found or not. */
 export const checkDoctorTools = (probe: ToolProbe["Service"]) =>
@@ -45,13 +49,15 @@ export const checkDoctorTools = (probe: ToolProbe["Service"]) =>
     { concurrency: "unbounded" },
   )
 
-/** Handlers for `daemon.status`, `daemon.shutdown` and `daemon.doctor`. */
+/** Handlers for `daemon.status`, `daemon.shutdown`, `daemon.restartInNewProcess` and `daemon.doctor`. */
 export const DaemonHandlersLive = DaemonCoreRpcs.toLayer(
   Effect.gen(function* () {
     const home = yield* Home
     const device = yield* DeviceIdentity
     const lifecycle = yield* Lifecycle
     const probe = yield* ToolProbe
+    const signIn = yield* GuiSignIn
+    const { origin } = yield* GuiOrigin
     return {
       "daemon.status": () =>
         Effect.succeed({
@@ -64,7 +70,12 @@ export const DaemonHandlersLive = DaemonCoreRpcs.toLayer(
           home: home.root,
         }),
       "daemon.shutdown": () => stopAfterTheReply(lifecycle),
-      "daemon.restartInSameProcess": () => restartAfterTheReply(lifecycle),
+      "daemon.restartInNewProcess": () =>
+        Effect.gen(function* () {
+          const signInCode = yield* signIn.createSignInCodeForTheNextProcess
+          yield* restartAfterTheReply(lifecycle, { guiPort: portOfOrigin(origin), signInCode })
+          return { signInCode }
+        }),
       "daemon.doctor": () => checkDoctorTools(probe),
     }
   }),

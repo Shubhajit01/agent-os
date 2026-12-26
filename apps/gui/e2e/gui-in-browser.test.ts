@@ -4,9 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   Consent,
+  type DaemonRunEnding,
   DeviceGuard,
   DeviceGuardLive,
   DeviceIdentitySqlite,
+  guiHandoverEnvironment,
   HomeAt,
   IdGeneratorLive,
   ProjectRegistry,
@@ -614,20 +616,29 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       if (homeBeforeSetup === "FolderLeftByUninstall") {
         await mkdir(join(setupHome, "forge"), { recursive: true })
       }
-      const config = ConfigProvider.fromEnvRecord({
-        AGENT_OS_GUI_FILES: join(guiFolder, "dist"),
-        TMPDIR: setupParent,
-      })
-      setupDaemonFiber = Effect.runFork(
-        serveDaemonWithSetupMode({ setup: true }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              HomeAt(setupHome).pipe(Layer.provideMerge(BunServices.layer)),
-              ConfigProvider.layer(config),
-            ),
+      const daemonEnvironment = (handoverEnvironment: Record<string, string>) =>
+        Layer.mergeAll(
+          HomeAt(setupHome).pipe(Layer.provideMerge(BunServices.layer)),
+          ConfigProvider.layer(
+            ConfigProvider.fromEnvRecord({
+              AGENT_OS_GUI_FILES: join(guiFolder, "dist"),
+              TMPDIR: setupParent,
+              ...handoverEnvironment,
+            }),
           ),
-        ),
-      )
+        )
+      /** `agent-os daemon run --setup`, but the new daemon of each restart runs in this process. */
+      const runDaemonAndEachRestartInThisProcess = Effect.gen(function* () {
+        let ending: DaemonRunEnding = yield* serveDaemonWithSetupMode({ setup: true }).pipe(
+          Effect.provide(daemonEnvironment({})),
+        )
+        while (ending._tag === "RestartAsked") {
+          ending = yield* serveDaemon.pipe(
+            Effect.provide(daemonEnvironment(guiHandoverEnvironment(ending.handover))),
+          )
+        }
+      })
+      setupDaemonFiber = Effect.runFork(runDaemonAndEachRestartInThisProcess)
       await waitUntilAnswers(setupDaemonSocket())
     }, 30_000)
 
@@ -689,14 +700,16 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       await page.getByRole("dialog", { name: "Choose a repository" }).waitFor()
       await page.keyboard.press("Escape")
       await sidebar.getByRole("link", { name: "Settings" }).click()
-      const thisComputer = page.getByRole("region", { name: "This computer" })
-      await thisComputer.getByRole("button", { name: "Restart", exact: true }).click()
-      await thisComputer.getByRole("button", { name: "Restart now" }).click()
+      const startAndStop = page.getByRole("region", { name: "Start and stop" })
+      await page.evaluate(() => Object.assign(window, { loadedBeforeTheRestart: true }))
+      await startAndStop.getByRole("button", { name: "Restart", exact: true }).click()
+      await startAndStop.getByRole("button", { name: "Restart now" }).click()
       await page.getByRole("heading", { name: "Restarting Agent OS" }).waitFor()
-      await thisComputer.getByRole("button", { name: "Restart", exact: true }).waitFor()
+      await startAndStop.getByRole("button", { name: "Restart", exact: true }).waitFor()
       expect(new URL(page.url()).pathname).toBe("/settings")
-      await thisComputer.getByRole("button", { name: "Stop", exact: true }).click()
-      await thisComputer.getByRole("button", { name: "Stop now" }).click()
+      expect(await page.evaluate(() => "loadedBeforeTheRestart" in window)).toBe(false)
+      await startAndStop.getByRole("button", { name: "Stop", exact: true }).click()
+      await startAndStop.getByRole("button", { name: "Stop now" }).click()
       await page.getByRole("heading", { name: "Agent OS stopped" }).waitFor()
       expect(await Effect.runPromise(socketAnswers(fullDaemonSocket()))).toBe(false)
       await page.close()

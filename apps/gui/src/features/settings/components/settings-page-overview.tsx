@@ -86,7 +86,7 @@ function ConfirmedButton(props: {
       disabled={props.change.changeState()._tag === "Saving"}
       onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
     >
-      <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} />}</Show>
+      <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} size={16} />}</Show>
       {props.confirmation.waitingForSecondPress() === props.confirmationKey
         ? props.askAgain
         : props.label}
@@ -94,11 +94,7 @@ function ConfirmedButton(props: {
   )
 }
 
-function ThisComputer(props: {
-  overview: SettingsOverview
-  change: SettingsChange
-  confirmation: Confirmation
-}) {
+function ThisComputer(props: { overview: SettingsOverview }) {
   return (
     <SettingsSection title="This computer">
       <SettingRow name="Name" value={props.overview.daemon.deviceName} />
@@ -115,6 +111,18 @@ function ThisComputer(props: {
           </>
         }
       />
+      <SettingRow
+        name="Home folder"
+        value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
+      />
+    </SettingsSection>
+  )
+}
+
+/** At the bottom of the page: what ends the work of every agent on this computer. */
+function RestartAndStop(props: { change: SettingsChange; confirmation: Confirmation }) {
+  return (
+    <SettingsSection title="Restart and stop">
       <SettingRow
         name="Restart Agent OS"
         description="Try this if agents or the forge stop responding. Running agents stop and start again later."
@@ -145,10 +153,6 @@ function ThisComputer(props: {
           icon="stop"
         />
       </SettingRow>
-      <SettingRow
-        name="Home folder"
-        value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
-      />
     </SettingsSection>
   )
 }
@@ -404,7 +408,10 @@ function Projects(props: {
 const reasonOfFailedSave = (state: SettingsChangeState) =>
   state._tag === "SaveFailed" ? state.reason : undefined
 
-/** The Settings page: this computer, its agents, its forge, how tasks run, and the projects. */
+/**
+ * The Settings page: this computer, its agents, its forge, how tasks run, the projects, and at the
+ * bottom restart and stop.
+ */
 export function SettingsPageOverview() {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
@@ -416,7 +423,7 @@ export function SettingsPageOverview() {
         {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
-      <ThisComputer overview={overview()} change={change} confirmation={confirmation} />
+      <ThisComputer overview={overview()} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
       <RunningTasks overview={overview()} change={change} />
@@ -426,6 +433,7 @@ export function SettingsPageOverview() {
         confirmation={confirmation}
         lookEditing={lookEditing}
       />
+      <RestartAndStop change={change} confirmation={confirmation} />
     </Loading>
   )
 }

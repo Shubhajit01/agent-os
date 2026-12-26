@@ -21,6 +21,7 @@ const checkAgainstDaemonOf = async (daemonVersion: string | undefined) => {
       calls.push("start")
       return { pid: 7, alreadyRunning: false }
     }),
+    startWithGuiHandover: () => Effect.die("not used"),
     startSetupDaemon: Effect.die("not used"),
   }
   await Effect.runPromise(

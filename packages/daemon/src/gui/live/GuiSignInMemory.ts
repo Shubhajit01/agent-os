@@ -1,5 +1,10 @@
-import { Clock, Duration, Effect, Layer, Redacted, Ref } from "effect"
-import { GuiSignIn, SIGN_IN_CODE_LIFETIME, SignInCodeNotValid } from "../GuiSignIn.ts"
+import { Clock, Config, Duration, Effect, Layer, Option, Redacted, Ref } from "effect"
+import {
+  GUI_HANDOVER_ENVIRONMENT,
+  GuiSignIn,
+  SIGN_IN_CODE_LIFETIME,
+  SignInCodeNotValid,
+} from "../GuiSignIn.ts"
 
 const RANDOM_BYTES_IN_A_SECRET = 32
 
@@ -18,12 +23,16 @@ const areEqualInConstantTime = (left: string, right: string) => {
   return difference === 0
 }
 
-/** `GuiSignIn` in daemon memory: a restart ends every code and session. */
+/**
+ * `GuiSignIn` in daemon memory: a restart ends every code and session. A process started by a
+ * restart accepts the handover code from its environment (`GUI_HANDOVER_ENVIRONMENT.signInCode`).
+ */
 export const GuiSignInMemory = Layer.effect(
   GuiSignIn,
   Effect.gen(function* () {
     const expiryTimeByCode = yield* Ref.make(new Map<string, number>())
     const sessionTokens = yield* Ref.make(new Set<string>())
+    const handoverCode = yield* Config.option(Config.Redacted(GUI_HANDOVER_ENVIRONMENT.signInCode))
 
     const removeExpiredCodes = (now: number) =>
       Ref.update(expiryTimeByCode, (codes) => {
@@ -32,14 +41,23 @@ export const GuiSignInMemory = Layer.effect(
         return stillValid
       })
 
+    const acceptCodeOnce = (code: string) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        yield* removeExpiredCodes(now)
+        const expiresAt = now + Duration.toMillis(SIGN_IN_CODE_LIFETIME)
+        yield* Ref.update(expiryTimeByCode, (codes) => new Map(codes).set(code, expiresAt))
+      })
+
+    if (Option.isSome(handoverCode)) yield* acceptCodeOnce(Redacted.value(handoverCode.value))
+
     const createSignInCode = Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis
-      yield* removeExpiredCodes(now)
       const code = yield* createRandomSecret
-      const expiresAt = now + Duration.toMillis(SIGN_IN_CODE_LIFETIME)
-      yield* Ref.update(expiryTimeByCode, (codes) => new Map(codes).set(code, expiresAt))
+      yield* acceptCodeOnce(code)
       return Redacted.make(code)
     })
+
+    const createSignInCodeForTheNextProcess = Effect.map(createRandomSecret, Redacted.make)
 
     const useUpCode = (code: string, now: number) =>
       Ref.modify(expiryTimeByCode, (codes) => {
@@ -67,6 +85,11 @@ export const GuiSignInMemory = Layer.effect(
         return found
       })
 
-    return { createSignInCode, exchangeCodeForSessionToken, isSessionTokenValid }
+    return {
+      createSignInCode,
+      createSignInCodeForTheNextProcess,
+      exchangeCodeForSessionToken,
+      isSessionTokenValid,
+    }
   }),
 )

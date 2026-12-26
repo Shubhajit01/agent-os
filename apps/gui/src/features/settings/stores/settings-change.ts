@@ -38,7 +38,10 @@ export interface SettingsChange {
   readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
   /** `daemon.shutdown`: the daemon stops after its reply, and the page then shows "Agent OS stopped". */
   readonly stopAgentOs: () => void
-  /** `daemon.restartInSameProcess`: the page shows "Restarting Agent OS", then comes back with the same session. */
+  /**
+   * `daemon.restartInNewProcess`: the page shows "Restarting Agent OS", then loads again from the
+   * new daemon process, at the same address.
+   */
   readonly restartAgentOs: () => void
 }
 

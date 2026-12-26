@@ -3,20 +3,28 @@ import { BunHttpServer } from "@effect/platform-bun"
 import { Config, Effect, FileSystem, Layer, Option, Path, Redacted, Schema } from "effect"
 import { HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { RpcSerialization, RpcServer } from "effect/rpc"
-import { EmbeddedGuiFiles, GuiOrigin, GuiSignIn, GuiSignInHandlersLive } from "../../gui/index.ts"
+import {
+  EmbeddedGuiFiles,
+  GUI_HANDOVER_ENVIRONMENT,
+  GuiOrigin,
+  GuiSignIn,
+  GuiSignInHandlersLive,
+} from "../../gui/index.ts"
 import { SetupDaemonHandlersLive } from "../../lifecycle/index.ts"
 import { DaemonHandlersForEveryTransport } from "./DaemonHandlersForEveryTransport.ts"
 
 /**
- * The GUI server: Bun HTTP on `127.0.0.1` only, on a free port that the OS picks at start.
+ * The GUI server: Bun HTTP on `127.0.0.1` only, on a free port that the OS picks at start. A
+ * process started by a restart takes the port of the process before
+ * (`GUI_HANDOVER_ENVIRONMENT.guiPort`), so the tab keeps its address.
  * `disablePreemptiveShutdown`: Bun counts an open WebSocket as a request in flight and would wait
  * 20 s for it on stop, so `agent-os daemon stop` with a GUI tab open would be slow.
  */
-export const GuiHttpServerBun = BunHttpServer.layer({
-  hostname: "127.0.0.1",
-  port: 0,
-  disablePreemptiveShutdown: true,
-})
+export const GuiHttpServerBun = Layer.unwrap(
+  Effect.map(Config.Port(GUI_HANDOVER_ENVIRONMENT.guiPort).pipe(Config.withDefault(0)), (port) =>
+    BunHttpServer.layer({ hostname: "127.0.0.1", port, disablePreemptiveShutdown: true }),
+  ),
+)
 
 /** `GuiOrigin` from the address the GUI server listens on, such as `http://127.0.0.1:53121`. */
 export const GuiOriginFromHttpServer = Layer.effect(

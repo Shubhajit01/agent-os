@@ -4,11 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DaemonCoreRpcs, GuiSignInRpcs, TaskRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { ConfigProvider, Effect, Exit, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
-import { EmbeddedGuiFiles } from "../../gui/index.ts"
+import { EmbeddedGuiFiles, guiHandoverEnvironment } from "../../gui/index.ts"
 import { socketAnswers } from "../../lifecycle/index.ts"
 import { serveDaemon } from "../../main/index.ts"
 
@@ -53,7 +53,10 @@ const callOverUnixSocket = <A, E>(
     ),
   )
 
-/** Starts the daemon, gets a sign-in link over the Unix socket, runs `use`, then stops the daemon. */
+/**
+ * Starts the daemon, gets a sign-in link over the Unix socket, runs `use`, then stops the daemon
+ * if it still runs. Gives the end of the daemon's run.
+ */
 const withRunningDaemon = async (
   use: (signInLink: URL) => Promise<void>,
   environmentVariables: Record<string, string> = {},
@@ -83,7 +86,13 @@ const withRunningDaemon = async (
     if (await Effect.runPromise(socketAnswers(socket()))) {
       await Effect.runPromise(callOverUnixSocket((client) => client["daemon.shutdown"]()))
     }
-    await Effect.runPromise(Fiber.await(fiber))
+  }
+  return await Effect.runPromise(Fiber.await(fiber))
+}
+
+const waitUntilTheSocketIsSilent = async () => {
+  for (let i = 0; i < 100 && (await Effect.runPromise(socketAnswers(socket()))); i++) {
+    await Bun.sleep(20)
   }
 }
 
@@ -167,38 +176,36 @@ describe("DaemonServerWebSocket", () => {
     })
   })
 
-  test("the GUI restarts the daemon in the same process, and its session still works", async () => {
-    await withRunningDaemon(async (signInLink) => {
+  test("a restart from the GUI hands the GUI port and a new sign-in code to the next daemon, which accepts the code once", async () => {
+    let addressBefore = ""
+    let codeInTheReply = ""
+    const endOfTheRunBefore = await withRunningDaemon(async (signInLink) => {
+      addressBefore = signInLink.origin
       const token = await signIn(signInLink)
-      const runBefore = await Effect.runPromise(
-        callOverUnixSocket((client) => client["daemon.status"]()),
-      )
-      await Effect.runPromise(
+      const { signInCode } = await Effect.runPromise(
         callOverWebSocket(signInLink, token, (client) =>
-          client["daemon.restartInSameProcess"]().pipe(Effect.timeout("2 seconds")),
+          client["daemon.restartInNewProcess"]().pipe(Effect.timeout("2 seconds")),
         ),
       )
-      const startTimeOfTheRunNow = () =>
-        Effect.runPromise(
-          callOverUnixSocket((client) => client["daemon.status"]()).pipe(
-            Effect.map((status) => DateTime.toEpochMillis(status.startedAt)),
-            Effect.orElseSucceed(() => undefined),
-          ),
-        )
-      const startTimeBefore = DateTime.toEpochMillis(runBefore.startedAt)
-      let startTimeNow = await startTimeOfTheRunNow()
-      for (let i = 0; i < 200 && (startTimeNow ?? startTimeBefore) === startTimeBefore; i++) {
-        await Bun.sleep(20)
-        startTimeNow = await startTimeOfTheRunNow()
-      }
-      expect(startTimeNow).toBeGreaterThan(startTimeBefore)
-      const statusOverTheSameSession = await Effect.runPromise(
-        callOverWebSocket(signInLink, token, (client) =>
-          client["daemon.status"]().pipe(Effect.timeout("2 seconds")),
-        ),
+      codeInTheReply = Redacted.value(signInCode)
+      const answerOfTheDaemonBefore = await postSession(signInLink, codeInTheReply).then(
+        (response) => response.status,
+        () => "no answer",
       )
-      expect(statusOverTheSameSession.pid).toBe(runBefore.pid)
+      expect(answerOfTheDaemonBefore).not.toBe(200)
+      await waitUntilTheSocketIsSilent()
     })
+    if (!Exit.isSuccess(endOfTheRunBefore) || endOfTheRunBefore.value._tag !== "RestartAsked") {
+      throw new Error(`the run did not end as a restart: ${String(endOfTheRunBefore)}`)
+    }
+    const { handover } = endOfTheRunBefore.value
+    expect(handover.guiPort).toBe(Number(new URL(addressBefore).port))
+    expect(Redacted.value(handover.signInCode)).toBe(codeInTheReply)
+    await withRunningDaemon(async (signInLink) => {
+      expect(signInLink.origin).toBe(addressBefore)
+      expect((await postSession(signInLink, codeInTheReply)).status).toBe(200)
+      expect((await postSession(signInLink, codeInTheReply)).status).toBe(401)
+    }, guiHandoverEnvironment(handover))
   })
 
   test("the GUI cannot get the forge token", async () => {

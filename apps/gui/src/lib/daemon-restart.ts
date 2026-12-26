@@ -1,8 +1,8 @@
 import { createContext, useContext } from "solid-js"
 
 /**
- * `daemon.restartInSameProcess` for the screens under `ConnectionGate`: the page shows "Restarting Agent OS",
- * then connects to the daemon's next run with the same session.
+ * `daemon.restartInNewProcess` for the screens under `ConnectionGate`: the page shows "Restarting
+ * Agent OS", then loads again from the new daemon process, at the same address.
  */
 export const DaemonRestartContext = createContext<() => void>()
 
