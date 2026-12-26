@@ -258,6 +258,9 @@ message (`requirement.add`, then `requirement.chatTurn`).
    (`requirement.shaped`), then sends `ChatTurnFinished` with the turn.
 6. It stops the agent.
 
+If the agent has no login, the turn stops with `AgentAuthRequired`. Your message stays in the chat.
+The GUI shows the command that signs in (such as `claude auth login`); then send your message again.
+
 The daemon keeps no agent running between turns. The stored chat is the memory.
 
 **Code:** `commands/Requirements.ts`, `RequirementRefinement`, `Requirements` (`requirement/`).

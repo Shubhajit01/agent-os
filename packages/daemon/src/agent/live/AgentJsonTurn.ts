@@ -34,10 +34,16 @@ type JsonTurnStep =
 type JsonTurnState =
   { readonly _tag: "WritingAnswer"; readonly answerText: string } | { readonly _tag: "Ended" }
 
-/** The steps that one agent update gives, and the turn's next state. */
+/**
+ * Comes after the agent's last update when its stream ends with no error. `mapAccum`'s `onHalt`
+ * cannot do this: it also runs when the stream fails, and what it gives hides the agent's error.
+ */
+const NO_MORE_UPDATES = { _tag: "NoMoreUpdates" } as const
+
+/** The steps that one agent update, or the end of the updates, gives, and the turn's next state. */
 const stepsOfUpdate = (
   state: JsonTurnState,
-  update: AgentUpdate,
+  update: AgentUpdate | typeof NO_MORE_UPDATES,
 ): readonly [JsonTurnState, ReadonlyArray<JsonTurnStep>] => {
   if (state._tag === "Ended") return [state, []]
   if (update._tag === "Message") {
@@ -45,17 +51,16 @@ const stepsOfUpdate = (
     return [{ _tag: "WritingAnswer", answerText }, [{ _tag: "AnswerTextSoFar", text: answerText }]]
   }
   if (update._tag === "TurnEnded") return [{ _tag: "Ended" }, [update]]
+  if (update._tag === "NoMoreUpdates") return [state, [{ _tag: "TurnDidNotEnd" }]]
   return [state, []]
 }
-
-const stepsAtStreamEnd = (state: JsonTurnState): ReadonlyArray<JsonTurnStep> =>
-  state._tag === "Ended" ? [] : [{ _tag: "TurnDidNotEnd" }]
 
 /**
  * One prompt in a new agent session whose final answer is JSON of `schema` (the prompt's
  * `outputSchema`), as a stream: the answer text while the agent writes it, then the decoded
  * answer. The session stops when the stream ends. The turn must end with `end_turn` and a
- * `result` that decodes, else `AgentProtocolError`.
+ * `result` that decodes, else `AgentProtocolError`. An error of the agent (such as
+ * `AgentAuthRequired`) passes through as it is.
  */
 export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurnInput<S>) =>
   Stream.unwrap(
@@ -105,10 +110,10 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
       }
 
       return session.prompt(input.prompt, { outputSchema: jsonSchemaOf(input.schema) }).pipe(
+        Stream.concat(Stream.succeed(NO_MORE_UPDATES)),
         Stream.mapAccum(
           (): JsonTurnState => ({ _tag: "WritingAnswer", answerText: "" }),
           stepsOfUpdate,
-          { onHalt: stepsAtStreamEnd },
         ),
         Stream.mapEffect(progressOfStep),
       )

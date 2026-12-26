@@ -1,5 +1,5 @@
 // A fake ACP adapter for AgentRuntimeAcp tests, written with the ACP SDK's agent app.
-// Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, crash, silent, refine (answers a
+// Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, auth-at-prompt, error-at-prompt, crash, silent, refine (answers a
 // refinement turn: a question first, then a reply with the structured form; and a planning
 // turn: two tasks, the second needs the first's contract).
 import { Readable, Writable } from "node:stream"
@@ -23,7 +23,7 @@ const app = agent()
       : {
           protocolVersion: mode === "v2" ? 2 : 1,
           agentCapabilities: {},
-          authMethods: mode === "auth" ? [{ id: "fake-login", name: "Log in" }] : [],
+          authMethods: mode.startsWith("auth") ? [{ id: "fake-login", name: "Log in" }] : [],
           agentInfo: { name: "fake-acp", version: "1.2.3" },
         },
   )
@@ -37,6 +37,8 @@ const app = agent()
     waiters.get(params.sessionId)?.()
   })
   .onRequest("session/prompt", async ({ params }) => {
+    if (mode === "auth-at-prompt") throw RequestError.authRequired()
+    if (mode === "error-at-prompt") throw new Error("the model is not available")
     const sessionId = params.sessionId
     cancelled.delete(sessionId)
     const first = params.prompt[0]

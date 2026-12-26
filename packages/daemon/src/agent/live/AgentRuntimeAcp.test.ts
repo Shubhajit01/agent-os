@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
 import type { AgentAccess, AgentLaunch, AgentUpdate, RequestedToolCall } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Duration, Effect, Exit, Layer, Stream } from "effect"
+import { Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
 import { AgentAdapters } from "../AgentAdapters.ts"
 import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
+import { agentJsonTurn } from "./AgentJsonTurn.ts"
 import { installHint, makeAgentRuntimeAcp } from "./AgentRuntimeAcp.ts"
 
 const FAKE = join(import.meta.dir, "fixtures", "fake-acp-agent.ts")
@@ -226,5 +227,32 @@ describe.concurrent("AgentRuntimeAcp", () => {
     )
     expect(e._tag).toBe("AgentAuthRequired")
     expect(e.methods).toEqual(["fake-login"])
+  })
+
+  /** The error of one JSON turn, as refinement and planning run it. */
+  const errorOfJsonTurn = async (mode: string) =>
+    failure(
+      await run(
+        agentJsonTurn({
+          launch: fake(mode),
+          cwd: import.meta.dir,
+          access: "read-only",
+          prompt: "hello",
+          schema: Schema.Struct({ reply: Schema.String }),
+          what: "a reply",
+        }),
+      ),
+    )
+
+  test("a JSON turn: auth_required at the first prompt is AgentAuthRequired", async () => {
+    const e = await errorOfJsonTurn("auth-at-prompt")
+    expect(e._tag).toBe("AgentAuthRequired")
+    expect(e.methods).toEqual(["fake-login"])
+  })
+
+  test("a JSON turn: an error of the agent keeps its cause", async () => {
+    const e = await errorOfJsonTurn("error-at-prompt")
+    expect(e._tag).toBe("AgentProtocolError")
+    expect(e.reason).toBe("session/prompt: Internal error: the model is not available")
   })
 })

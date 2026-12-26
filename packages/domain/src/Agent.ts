@@ -44,22 +44,30 @@ export const launchName = (launch: AgentLaunch): string => {
 /**
  * Known agents: `agent-os agent add <name>` with no `--command` uses the launch of the name.
  * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
+ * `signInCommand` is the agent's own command that signs the user in.
  */
 export const AGENT_PRESETS: Readonly<
   Record<
     string,
-    { readonly displayName: string; readonly launch: AgentLaunch; readonly npmPackage?: string }
+    {
+      readonly displayName: string
+      readonly launch: AgentLaunch
+      readonly npmPackage?: string
+      readonly signInCommand: string
+    }
   >
 > = {
   claude: {
     displayName: "Claude Code",
     launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
     npmPackage: "@agentclientprotocol/claude-agent-acp",
+    signInCommand: "claude auth login",
   },
   codex: {
     displayName: "Codex",
     launch: { _tag: "Acp", command: "codex-acp", args: [] },
     npmPackage: "@agentclientprotocol/codex-acp",
+    signInCommand: "codex login",
   },
 }
 
