@@ -155,8 +155,10 @@ adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` wit
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save icon and color" calls `project.setAppearance`. Not built yet: restarting the
-daemon (the GUI never gets `daemon.shutdown`), and a spend limit.
+under the project's row; "Save icon and color" calls `project.setAppearance`. "Stop Agent OS" has
+a "Stop" button that asks once more ("Stop now"), then calls `daemon.shutdown`: the daemon stops
+after its reply, the socket closes, and the tab shows "Agent OS stopped". Not built yet: restarting
+the daemon, and a spend limit.
 
 ## Requirement panel
 
@@ -263,7 +265,8 @@ cannot show is logged as a warning; the daemon goes on.
 ## What the GUI cannot call
 
 `DaemonGuiServedRpcs` is what the daemon serves, less `rpcsTheGuiNeverGets`: `task.gitCredential`
-(the forge token is for git only), `daemon.shutdown`, and `gui.createSignInLink`. The handlers are
+(the forge token is for git only) and `gui.createSignInLink`. The GUI does get `daemon.shutdown`
+(the owner asked for a stop button, 2026-12-26). The handlers are
 the same ones the Unix socket uses (`DaemonHandlersForEveryTransport`).
 
 ## The CLI and the GUI
@@ -285,7 +288,8 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |
-| `daemon start`, `stop`, `restart`, `run`, `uninstall`       | No: the GUI runs on the daemon, and `daemon.shutdown` is not served               |
+| `daemon stop`                                               | Settings, Stop Agent OS                                                           |
+| `daemon start`, `restart`, `run`, `uninstall`               | No: the GUI runs on the daemon                                                    |
 | `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup`         |
 | `git-credential`                                            | No: git calls it, with a token the GUI never gets                                 |
 

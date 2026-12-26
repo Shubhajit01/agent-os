@@ -652,7 +652,7 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       await rm(setupParent, { recursive: true, force: true })
     })
 
-    test("a new computer asks before it makes the folder; after the yes the same tab shows the setup steps", async () => {
+    test("a new computer asks before it makes the folder; after the yes the same tab shows the setup steps, and Settings stops Agent OS", async () => {
       const { url } = await callSetupDaemon((client) => client["gui.createSignInLink"]())
       const page = await browser.newPage()
       await page.goto(Redacted.value(url))
@@ -687,6 +687,13 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       await sidebar.getByText("No project yet").waitFor()
       await sidebar.getByRole("button", { name: "Add a project", exact: true }).last().click()
       await page.getByRole("dialog", { name: "Choose a repository" }).waitFor()
+      await page.keyboard.press("Escape")
+      await sidebar.getByRole("link", { name: "Settings" }).click()
+      const stopRow = page.getByRole("region", { name: "This computer" })
+      await stopRow.getByRole("button", { name: "Stop", exact: true }).click()
+      await stopRow.getByRole("button", { name: "Stop now" }).click()
+      await page.getByRole("heading", { name: "Agent OS stopped" }).waitFor()
+      expect(await Effect.runPromise(socketAnswers(fullDaemonSocket()))).toBe(false)
       await page.close()
     }, 40_000)
   })

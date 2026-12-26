@@ -11,6 +11,7 @@ import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
@@ -86,7 +87,11 @@ function ConfirmedDangerButton(props: {
   )
 }
 
-function ThisComputer(props: { overview: SettingsOverview }) {
+function ThisComputer(props: {
+  overview: SettingsOverview
+  change: SettingsChange
+  confirmation: Confirmation
+}) {
   return (
     <SettingsSection title="This computer">
       <SettingRow name="Name" value={props.overview.daemon.deviceName} />
@@ -103,6 +108,18 @@ function ThisComputer(props: { overview: SettingsOverview }) {
           </>
         }
       />
+      <SettingRow
+        name="Stop Agent OS"
+        description="Every agent stops its work. To start Agent OS again, run agent-os open."
+      >
+        <Button
+          disabled={props.change.changeState()._tag === "Saving"}
+          onClick={() => props.confirmation.press("stop-agent-os", props.change.stopAgentOs)}
+        >
+          <SolarIcon name="stop" />
+          {props.confirmation.waitingForSecondPress() === "stop-agent-os" ? "Stop now" : "Stop"}
+        </Button>
+      </SettingRow>
       <SettingRow
         name="Home folder"
         value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
@@ -371,7 +388,7 @@ export function SettingsPageOverview() {
         {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
-      <ThisComputer overview={overview()} />
+      <ThisComputer overview={overview()} change={change} confirmation={confirmation} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
       <RunningTasks overview={overview()} change={change} />

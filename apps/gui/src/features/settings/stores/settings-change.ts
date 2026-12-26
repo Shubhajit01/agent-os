@@ -35,6 +35,8 @@ export interface SettingsChange {
   readonly disconnectForge: () => void
   readonly forgetProject: (project: ProjectId) => void
   readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
+  /** `daemon.shutdown`: the daemon stops after its reply, and the page then shows "Agent OS stopped". */
+  readonly stopAgentOs: () => void
 }
 
 /** Every change the Settings page makes, one at a time. */
@@ -80,5 +82,6 @@ export function createSettingsChange(): SettingsChange {
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
     setProjectAppearance: (project, appearance) =>
       save(daemon["project.setAppearance"]({ project, appearance })),
+    stopAgentOs: () => save(daemon["daemon.shutdown"]()),
   }
 }

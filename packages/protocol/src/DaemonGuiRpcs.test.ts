@@ -11,10 +11,13 @@ const tagsOf = (group: { readonly requests: ReadonlyMap<string, unknown> }) => [
 ]
 
 describe("DaemonGuiRpcs", () => {
-  test("the GUI never gets the forge token, the shutdown or the sign-in link", () => {
+  test("the GUI never gets the forge token or the sign-in link", () => {
     expect(tagsOf(DaemonGuiRpcs)).not.toContain("task.gitCredential")
-    expect(tagsOf(DaemonGuiRpcs)).not.toContain("daemon.shutdown")
     expect(tagsOf(DaemonGuiRpcs)).not.toContain("gui.createSignInLink")
+  })
+
+  test("the GUI can stop the daemon", () => {
+    expect(tagsOf(DaemonGuiRpcs)).toContain("daemon.shutdown")
   })
 
   test("the GUI gets every other RPC of the API", () => {
@@ -25,7 +28,7 @@ describe("DaemonGuiRpcs", () => {
 })
 
 describe("SetupDaemonGuiServedRpcs", () => {
-  test("a setup daemon gives the GUI only setup and the tool check, none of rpcsTheGuiNeverGets", () => {
+  test("a setup daemon gives the GUI only setup and the tool check: no stop, token or sign-in link", () => {
     const neverForTheGui: ReadonlyArray<string> = rpcsTheGuiNeverGets
     const tags = tagsOf(SetupDaemonGuiServedRpcs)
     expect(tags.filter((tag) => neverForTheGui.includes(tag))).toEqual([])
