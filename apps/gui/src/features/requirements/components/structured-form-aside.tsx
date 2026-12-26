@@ -1,13 +1,16 @@
-import type { ProjectId, RequirementDetail } from "@agent-os/domain"
+import type { Agent, ProjectId, RequirementDetail } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
-import { For, Match, Show, Switch } from "solid-js"
+import { For, Show } from "solid-js"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { Button } from "@/ui/button.tsx"
+import { Button, ButtonLink } from "@/ui/button.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import type { LockAndPlan } from "../stores/lock-and-plan.ts"
 import type { PlanApproval } from "../stores/plan-approval.ts"
-import { canLock, canPlan, lockReadinessChecks } from "../utils/lock-readiness.ts"
+import { canLock, lockReadinessChecks } from "../utils/lock-readiness.ts"
+import { plannedTasksHeading, whatHappensWithTasksNow } from "../utils/planned-tasks.ts"
+import type { RequirementPlanning } from "../utils/requirement-planning.ts"
+import { PlanningStatus } from "./planning-status.tsx"
 
 function FormList(props: { heading: string; items: ReadonlyArray<string>; numbered?: boolean }) {
   return (
@@ -32,69 +35,67 @@ function FormList(props: { heading: string; items: ReadonlyArray<string>; number
 }
 
 function LockAndPlanControls(props: { detail: RequirementDetail; lock: LockAndPlan }) {
-  const busy = () => {
+  const lockAndPlanIsRunning = () => {
     const tag = props.lock.lockAndPlanState()._tag
     return tag === "Locking" || tag === "Planning"
   }
+  const failure = () => {
+    const state = props.lock.lockAndPlanState()
+    return state._tag === "Failed" ? state.reason : undefined
+  }
   return (
     <>
-      <Show when={props.detail.requirement.status === "draft"}>
-        <div class="flex flex-col gap-2">
-          <span class="text-sm font-medium">Ready to lock</span>
-          <For each={lockReadinessChecks(props.detail)}>
-            {(check) => (
-              <span class="flex items-center gap-2 text-xs text-zinc-700">
-                <StatusDot tone={check.holds ? "green" : "gray"} />
-                {check.label}
-              </span>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show
-        when={props.detail.requirement.status === "draft"}
-        fallback={
-          <Button
-            variant="primary"
-            size="large"
-            disabled={!canPlan(props.detail) || busy()}
-            onClick={() => props.lock.planLockedRequirement()}
-          >
-            <Show when={props.lock.lockAndPlanState()._tag === "Planning"} fallback="Plan">
-              The agent plans the tasks
-            </Show>
-          </Button>
-        }
+      <div class="flex flex-col gap-2">
+        <span class="text-sm font-medium">Ready to lock</span>
+        <For each={lockReadinessChecks(props.detail)}>
+          {(check) => (
+            <span class="flex items-center gap-2 text-xs text-zinc-700">
+              <StatusDot tone={check.holds ? "green" : "gray"} />
+              {check.label}
+            </span>
+          )}
+        </For>
+      </div>
+      <Button
+        variant="primary"
+        size="large"
+        disabled={!canLock(props.detail)}
+        busy={lockAndPlanIsRunning()}
+        onClick={() => props.lock.lockAndPlan()}
       >
-        <Button
-          variant="primary"
-          size="large"
-          disabled={!canLock(props.detail) || busy()}
-          onClick={() => props.lock.lockAndPlan()}
-        >
-          <Switch fallback="Lock and plan">
-            <Match when={props.lock.lockAndPlanState()._tag === "Locking"}>Locking</Match>
-            <Match when={props.lock.lockAndPlanState()._tag === "Planning"}>
-              The agent plans the tasks
-            </Match>
-          </Switch>
-        </Button>
+        Lock and plan
+      </Button>
+      <Show when={failure()}>
+        {(reason) => <AlertText>The requirement was not locked: {reason()}</AlertText>}
       </Show>
-      <Show when={props.lock.lockAndPlanState()._tag === "Failed"}>
-        <AlertText>
-          <Show
-            when={props.detail.requirement.status === "draft"}
-            fallback="Planning did not finish. The requirement is locked; press Plan to try again."
-          >
-            Locking did not finish. Try again.
-          </Show>
-        </AlertText>
-      </Show>
-      <Show when={props.detail.requirement.status === "draft"}>
+      <span class="text-xs leading-snug text-zinc-500">
+        Locking approves this scope. It never changes after that. The agent then plans the tasks at
+        once.
+      </span>
+    </>
+  )
+}
+
+function PlannedTasksSummary(props: {
+  project: ProjectId
+  detail: RequirementDetail
+  projectIsPaused: boolean
+}) {
+  return (
+    <>
+      <div role="status" class="flex flex-col gap-1">
+        <span class="text-sm font-medium">{plannedTasksHeading(props.detail.tasks)}</span>
         <span class="text-xs leading-snug text-zinc-500">
-          Locking approves this scope. It never changes after that. Planning starts at once.
+          {whatHappensWithTasksNow(props.detail.tasks, props.projectIsPaused)}
         </span>
-      </Show>
+      </div>
+      <ButtonLink
+        variant="primary"
+        size="large"
+        href={taskGraphPath(props.project, props.detail.requirement.id)}
+      >
+        See the tasks
+      </ButtonLink>
     </>
   )
 }
@@ -145,18 +146,24 @@ function PlanApprovalControls(props: {
 }
 
 /**
- * The structured form the agent fills; "Lock and plan" for a draft, "Plan" for a locked one,
- * "Approve plan" for a plan that waits for the user.
+ * The structured form the agent fills, and under it what happens now: "Lock and plan" for a draft, how
+ * the plan goes for a locked one, "Approve plan" for a plan that waits for the user, then the tasks.
  */
 export function StructuredFormAside(props: {
   project: ProjectId
   detail: RequirementDetail
+  planning: RequirementPlanning
+  projectIsPaused: boolean
+  agent: Agent | undefined
   lock: LockAndPlan
   approval: PlanApproval
   /** At the bottom: "Discard draft", or "Cancel requirement" once it is locked. */
   endRequirementControls?: JSX.Element
 }) {
   const form = () => props.detail.requirement.structured
+  const showsPlannedTasks = () =>
+    props.detail.tasks.length > 0 &&
+    ["planned", "blocked", "failed", "done"].includes(props.detail.requirement.status)
   return (
     <aside class="flex max-w-95 min-w-0 flex-[1_1_320px] flex-col border-l border-line">
       <div class="flex min-h-0 grow flex-col gap-5 overflow-y-auto p-6">
@@ -186,13 +193,18 @@ export function StructuredFormAside(props: {
         </Show>
       </div>
       <div class="flex shrink-0 flex-col gap-5 border-t border-line p-6 empty:hidden">
-        <Show
-          when={
-            props.detail.requirement.status === "draft" ||
-            props.detail.requirement.status === "locked"
-          }
-        >
+        <Show when={props.detail.requirement.status === "draft"}>
           <LockAndPlanControls detail={props.detail} lock={props.lock} />
+        </Show>
+        <Show when={props.detail.requirement.status === "locked"}>
+          <PlanningStatus planning={props.planning} agent={props.agent} lock={props.lock} />
+        </Show>
+        <Show when={showsPlannedTasks()}>
+          <PlannedTasksSummary
+            project={props.project}
+            detail={props.detail}
+            projectIsPaused={props.projectIsPaused}
+          />
         </Show>
         <Show when={props.detail.requirement.status === "waiting_for_approval"}>
           <PlanApprovalControls

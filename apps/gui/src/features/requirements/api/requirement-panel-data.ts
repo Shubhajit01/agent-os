@@ -10,11 +10,16 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { planningOfRequirement, type RequirementPlanning } from "../utils/requirement-planning.ts"
 
 /** What the requirement panel shows: the requirement, its chat, its project and the agent. */
 export interface RequirementPanelData {
   readonly project: typeof ProjectSummary.Type | undefined
   readonly detail: RequirementDetail
+  /** How its plan goes; it says something only while the requirement is `locked`. */
+  readonly planning: RequirementPlanning
+  /** No task of the project starts until the user resumes it. */
+  readonly projectIsPaused: boolean
   readonly messages: ReadonlyArray<RequirementMessage>
   /** The default agent, which the chat uses. `undefined`: no agent yet. */
   readonly agent: Agent | undefined
@@ -25,15 +30,28 @@ const loadRequirementPanelData = (daemon: DaemonClient, project: ProjectId, id: 
     {
       projects: daemon["project.list"](),
       detail: daemon["requirement.get"]({ project, requirement: id }),
+      requirements: daemon["requirement.list"]({ project }),
+      plans: daemon["requirement.planningProgress"]({ project }),
+      scheduler: daemon["scheduler.status"]({ project }),
       messages: daemon["requirement.messages"]({ project, requirement: id }),
       agents: daemon["agent.list"](),
     },
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map(
-      ({ projects, detail, messages, agents }): RequirementPanelData => ({
+      ({
+        projects,
+        detail,
+        requirements,
+        plans,
+        scheduler,
+        messages,
+        agents,
+      }): RequirementPanelData => ({
         project: projects.find((candidate) => candidate.id === project),
         detail,
+        planning: planningOfRequirement(detail.requirement, plans, requirements),
+        projectIsPaused: scheduler.paused,
         messages,
         agent: agents.find(({ isDefault }) => isDefault),
       }),

@@ -275,8 +275,9 @@ text that the agent gets stay. If you no longer want a draft, press "Discard dra
 ### Step 8. Lock the requirement
 
 **You:** `agent-os req lock <id>`. In the GUI, "Lock and plan" in the requirement panel does this
-step and step 9 (`requirement.lock`, then `requirement.plan`). If planning fails, the panel
-shows "Plan" to try step 9 again.
+step and step 9 (`requirement.lock`, then `requirement.plan`). The panel
+then says that the agent plans the tasks, also when you close it and open it again. If planning
+fails, it shows the reason and "Plan again", which tries step 9 again.
 
 **System:** It sets the status to `locked` (`requirement.locked`). This works only on a draft that
 has a structured form; else `NotStructured`. A locked requirement never changes. To change it, see
@@ -286,7 +287,8 @@ step 12.
 
 ### Step 9. Plan it into tasks
 
-**You:** `agent-os req plan <id>`. Then `agent-os tasks` to see them.
+**You:** `agent-os req plan <id>`. Then `agent-os tasks` to see them. In the GUI, the requirement
+panel says how many tasks are planned and has "See the tasks".
 
 **System:**
 
@@ -307,7 +309,8 @@ step 12.
    `requirement.plan.approved`). To turn the plan down, cancel or change the requirement.
 
 The plan runs in the daemon, so it goes on when you close the tab. While it runs, and when it failed,
-the daemon can say so at any time (`requirement.planningProgress`).
+the daemon can say so at any time (`requirement.planningProgress`). A cancel of the requirement stops
+the agent. An agent that does not answer for 30 minutes is stopped, and the plan fails.
 
 **Code:** `PlanningHandlers.ts`, `Planning` (`PlanningLive`, `approvePlan`), `Planner` (`PlannerAgent`),
 `domain/TaskGraph`. Full rules: [planning.md](planning.md).

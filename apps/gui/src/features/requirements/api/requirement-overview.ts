@@ -5,6 +5,7 @@ import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
 import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
 import { groupOfRequirement, type RequirementRow } from "../utils/requirement-groups.ts"
+import { planningOfRequirement } from "../utils/requirement-planning.ts"
 
 /** An open question of a requirement, with where it comes from. */
 export interface OpenQuestion {
@@ -28,11 +29,13 @@ const loadRequirementOverview = (daemon: DaemonClient) =>
       readableProjects,
       (project) =>
         Effect.gen(function* () {
-          const { requirements, discussions, projectTasks } = yield* Effect.all(
+          const { requirements, discussions, projectTasks, plans, scheduler } = yield* Effect.all(
             {
               requirements: daemon["requirement.list"]({ project: project.id }),
               discussions: daemon["discussion.list"]({ project: project.id }),
               projectTasks: daemon["task.list"]({ project: project.id }),
+              scheduler: daemon["scheduler.status"]({ project: project.id }),
+              plans: daemon["requirement.planningProgress"]({ project: project.id }),
             },
             { concurrency: "unbounded" },
           )
@@ -44,6 +47,8 @@ const loadRequirementOverview = (daemon: DaemonClient) =>
                 (discussion) =>
                   discussion.requirementId === requirement.id && discussion.status === "open",
               ),
+              planning: planningOfRequirement(requirement, plans, requirements),
+              projectIsPaused: scheduler.paused,
               currentTasks: currentTasksOfRequirement(requirement, projectTasks),
             }),
           )
