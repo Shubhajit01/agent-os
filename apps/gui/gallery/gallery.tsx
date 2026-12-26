@@ -17,6 +17,7 @@ import {
 } from "@/ui/dialog.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { Field, FieldError, FieldLabel } from "@/ui/field.tsx"
+import { GuideCard, GuideCardFocus } from "@/ui/guide-card.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
@@ -401,6 +402,18 @@ function ColorAndCommands() {
         <ColorGlow class="flex h-60 w-full items-center justify-center rounded-2xl border border-line">
           <p class="text-xl font-medium">A short message</p>
         </ColorGlow>
+      </Example>
+      <Example part="Guide card">
+        <div class="w-full">
+          <GuideCard top="1 of 2 ready">
+            <GuideCardFocus>
+              What the user does now
+              <div>
+                <Button variant="primary">Create the folder</Button>
+              </div>
+            </GuideCardFocus>
+          </GuideCard>
+        </div>
       </Example>
       <Example part="Command">
         <CommandText command="agent-os open" />

@@ -67,6 +67,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                    |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
 | See color beside a page               | `ColorGlow`                                              |
+| See what belongs together, and act    | `GuideCard` with `GuideCardFocus`                        |
 | Copy a command for a terminal         | `CommandText`                                            |
 | Know where they are                   | `PageHeader`, `SectionHeading`                           |
 | Read a secondary explanation          | `InfoTip`                                                |
@@ -89,10 +90,12 @@ Rules (lint checks the first three):
 Color and empty space (Shubhajit, 2026-12-26):
 
 - A page without the sidebar uses `PageBesideColorPanel` (`components/`): an indigo glow with one short message on
-  the left, the page on the right. The message is a fact that helps on that page: no slogan, no quote.
+  the left, the page on the right. Each screen, and each state of Setup, has its own
+  message: a fact that helps there and that the page does not say. No slogan, no quote.
 - A list with nothing in it uses `EmptyState`: plain, no color behind it, with a small drawing made for its message
   (`components/empty-state-drawings.tsx`): thin gray lines, and orange for one thing only.
-- A guide with steps is one light gray card with the count at its top. Each step that needs the user or
+- What belongs together sits in a `GuideCard` (light gray); what the user does now is white (`GuideCardFocus`).
+- A guide with steps is one `GuideCard` with the count at its top. Each step that needs the user or
   runs now is a white card on it; the others are one quiet line.
 - No color behind content that the user reads or edits, such as lists and forms.
 

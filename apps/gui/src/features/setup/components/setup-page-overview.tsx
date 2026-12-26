@@ -5,8 +5,8 @@ import {
   type SetupPartState,
 } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
-import type { JSX } from "@solidjs/web"
 import { type Accessor, For, Loading, Match, Show, Switch } from "solid-js"
+import { PageBesideColorPanel } from "@/components/page-beside-color-panel.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
 import { dockerNameOn, systemOfThisComputer } from "@/lib/computer-system.ts"
@@ -14,6 +14,7 @@ import { HOME_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
+import { GuideCard } from "@/ui/guide-card.tsx"
 import { Label } from "@/ui/label.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
@@ -33,6 +34,7 @@ import {
   stateOfPart,
 } from "../utils/setup-choices.ts"
 import { NOT_NEEDED, statusOfSetupLine, WILL_BE_CONNECTED } from "../utils/setup-lines.ts"
+import { panelMessageOfSetup, WHAT_AGENTS_NEED } from "../utils/setup-panel-message.ts"
 import { countSetupSteps, statusOfAgentsStep } from "../utils/setup-steps.ts"
 import { helpForForge, helpForTool, type ToolWithHelp } from "../utils/tool-help.ts"
 import { ForgeKindChoice, OwnGiteaFields } from "./forge-choice-form.tsx"
@@ -284,16 +286,6 @@ function SetupActions(props: {
   )
 }
 
-/** The gray card that holds the steps, in `top` how far they are. */
-function SetupGuideCard(props: { top: JSX.Element; children: JSX.Element }) {
-  return (
-    <div class="flex flex-col gap-3 rounded-3xl bg-zinc-100/70 p-2 pt-5">
-      <div class="px-4">{props.top}</div>
-      {props.children}
-    </div>
-  )
-}
-
 function SetupWizard(props: { setup: ComputerSetup }) {
   const phase = () => phaseOfSetup(props.setup)
   const forge = createForgeChoice()
@@ -308,9 +300,12 @@ function SetupWizard(props: { setup: ComputerSetup }) {
     return state._tag === "Refused" ? state.reason : undefined
   }
   return (
-    <>
+    <PageBesideColorPanel
+      message={panelMessageOfSetup(props.setup, forgeTarget())}
+      contentPlace="top"
+    >
       <PageHeader title={HEADING[phase()].title} lead={HEADING[phase()].lead} />
-      <SetupGuideCard top={<StepCount ready={steps().ready} total={steps().total} />}>
+      <GuideCard top={<StepCount ready={steps().ready} total={steps().total} />}>
         <ul class="flex flex-col gap-1">
           <ToolStep
             tool="git"
@@ -329,7 +324,7 @@ function SetupWizard(props: { setup: ComputerSetup }) {
           <ForgeStep setup={props.setup} choice={forge} />
           <CodingAgentsStep setup={props.setup} phase={phase()} choice={agents} install={install} />
         </ul>
-      </SetupGuideCard>
+      </GuideCard>
       <Show when={phase() === "Choosing"}>
         <DesktopAlertsRow alerts={alerts} />
       </Show>
@@ -342,25 +337,25 @@ function SetupWizard(props: { setup: ComputerSetup }) {
         alerts={alerts}
         install={install}
       />
-    </>
+    </PageBesideColorPanel>
   )
 }
 
 function CheckingThisComputer() {
   return (
-    <>
+    <PageBesideColorPanel message={WHAT_AGENTS_NEED} contentPlace="top">
       <PageHeader title={HEADING.Choosing.title} lead="Checking what is ready on this computer." />
       <LoadingPlaceholder label="Checking this computer">
-        <SetupGuideCard top={<Skeleton class="h-5 w-24" />}>
+        <GuideCard top={<Skeleton class="h-5 w-24" />}>
           <div class="flex flex-col gap-3 px-4 pb-3">
             <Skeleton class="h-6 w-40" />
             <Skeleton class="h-6 w-56" />
             <Skeleton class="h-40" />
             <Skeleton class="h-32" />
           </div>
-        </SetupGuideCard>
+        </GuideCard>
       </LoadingPlaceholder>
-    </>
+    </PageBesideColorPanel>
   )
 }
 

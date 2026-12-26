@@ -55,7 +55,7 @@ export const dockerIsNeeded = (setup: ComputerSetup, forge: ForgeTarget | undefi
 export const neededPartsOf = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
   setup.parts.filter(({ name }) => name !== "docker" || dockerIsNeeded(setup, forge))
 
-const onlyTheUserCanDoIt = (state: SetupPartState) =>
+export const onlyTheUserCanDoIt = (state: SetupPartState) =>
   (state._tag === "Missing" && !state.canInstall) || (state._tag === "Stopped" && !state.canStart)
 
 /** What "Install" asks the daemon for, or `undefined` while something is missing for it. */
