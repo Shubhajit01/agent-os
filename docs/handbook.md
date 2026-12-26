@@ -339,7 +339,8 @@ stateDiagram-v2
 - **WaitingForWork:** it waits for a `Wake` (plan stored, attempt ended), or for
   `review.pollSeconds` (30 by default).
 - **Paused:** no rounds. You paused it (`agent-os scheduler pause`), or a device problem happened,
-  such as an agent that needs a login, or the forge token is gone.
+  such as an agent that needs a login, or the forge token is gone. No new agent starts. After a device
+  problem, an agent that already works finishes its task; when you pause, it stops.
 
 **Which tasks are ready?** A task is ready when all of these are true:
 

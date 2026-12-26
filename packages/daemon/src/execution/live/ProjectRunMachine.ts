@@ -29,7 +29,7 @@ export type ProjectRunEvent =
   | { readonly type: "Wake" }
   /** The user pauses: no new round, and the attempts of the project stop. */
   | { readonly type: "Pause" }
-  /** An attempt hit an error of the device: no new round; other attempts run on. */
+  /** An attempt hit an error of the device: no new round; agents that already work run on. */
   | { readonly type: "DeviceProblem"; readonly reason: PauseReason }
   | { readonly type: "Resume" }
 
@@ -41,9 +41,10 @@ export type ProjectRunEvent =
  *   `execution.parallel`. A wake during the round is kept in the child state `WokenDuringRound`,
  *   so one more round runs right after.
  * - `WaitingForWork`: waits for a wake, or `review.pollSeconds` with no wake.
- * - `Paused`: no round runs until `Resume`.
+ * - `Paused`: no round runs and no agent starts until `Resume`. A claimed task whose agent has not
+ *   started goes back to `planned`.
  *
- * The round and the stop of attempts are Effect code from `SchedulerLive`, which gives them with
+ * The round and the stops of attempts are Effect code from `SchedulerLive`, which gives them with
  * `machine.provide`. Each attempt runs in the background, outside the machine, and sends `Wake`
  * when it ends (or `DeviceProblem` first, for an error of the device).
  */
@@ -60,6 +61,7 @@ export const projectRunMachine = setup({
   },
   actions: {
     stopAttemptsOfProject: () => {},
+    stopAttemptsWhoseAgentHasNotStarted: () => {},
     rememberPauseReason: assign({
       pauseReason: (_, params: { readonly reason: PauseReason }) => params.reason,
     }),
@@ -124,6 +126,7 @@ export const projectRunMachine = setup({
       after: { timeToNextRound: "CheckingPullRequestsAndStartingReadyTasks" },
     },
     Paused: {
+      entry: "stopAttemptsWhoseAgentHasNotStarted",
       on: { Resume: "CheckingPullRequestsAndStartingReadyTasks" },
     },
   },
