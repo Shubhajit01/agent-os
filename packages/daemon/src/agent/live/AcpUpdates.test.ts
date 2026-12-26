@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { RequestPermissionRequest } from "@agentclientprotocol/sdk"
+import type { RequestPermissionRequest } from "@agentclientprotocol/sdk/unstable"
 import {
   answerFromAccessAlone,
   requestedToolCallOf,

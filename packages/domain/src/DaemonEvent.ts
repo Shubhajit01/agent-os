@@ -38,6 +38,11 @@ export const ProjectListChanged = Schema.TaggedStruct("ProjectListChanged", {
   project: ProjectId,
 })
 
+/** An agent of the project used more tokens or money. It comes again and again while the agent works. */
+export const SpendingChanged = Schema.TaggedStruct("SpendingChanged", {
+  project: ProjectId,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
 export const DaemonEvent = Schema.Union([
   ProjectChangeApplied,
@@ -45,5 +50,6 @@ export const DaemonEvent = Schema.Union([
   PermissionRequestsChanged,
   PermissionSettingsChanged,
   ProjectListChanged,
+  SpendingChanged,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type

@@ -1,6 +1,6 @@
 import type { AgentAccess, AgentLaunch, AgentUpdate } from "@agent-os/domain"
 import { Effect, Schema, Stream } from "effect"
-import { AgentRuntime } from "../AgentRuntime.ts"
+import { AgentRuntime, type UsageRecorder } from "../AgentRuntime.ts"
 import { AgentProtocolError } from "../Errors.ts"
 
 /** The input of one JSON turn. */
@@ -8,6 +8,7 @@ export interface AgentJsonTurnInput<S extends Schema.Top> {
   readonly launch: AgentLaunch
   readonly cwd: string
   readonly access: AgentAccess
+  readonly recordUsage: UsageRecorder
   readonly prompt: string
   readonly schema: S
   /** What the answer is, for the error text: "a refinement turn", "a plan". */
@@ -71,6 +72,7 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
         launch: input.launch,
         cwd: input.cwd,
         access: input.access,
+        recordUsage: input.recordUsage,
       })
       const decodeAnswer = Schema.decodeEffect(Schema.fromJsonString(input.schema))
 

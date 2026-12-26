@@ -18,6 +18,7 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { Projects } from "../../project/index.ts"
+import { Spending } from "../../spending/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { ChangeManager } from "../ChangeManager.ts"
 import { Planner, type ReplacementContext, type UnfinishedWork } from "../Planner.ts"
@@ -29,7 +30,7 @@ import { Planning } from "../Planning.ts"
  * this daemon for the local user. A replacement (slice 8) gets `ChangeManager.replacementContext`,
  * and the tasks that waited for its discarded work wait for the new providers. At Careful the plan
  * waits for the user's approval. Needs `Projects`, `Agents`, `Planner`, `ChangeManager`,
- * `Permissions`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
+ * `Permissions`, `Spending`, `IdGenerator`, `ProjectStateStore` and `DeviceIdentity`.
  */
 const FINAL: ReadonlySet<string> = new Set(FinalTaskStatus.literals)
 const UNSUCCESSFUL: ReadonlySet<string> = new Set(UnsuccessfulTaskStatus.literals)
@@ -43,6 +44,7 @@ export const PlanningLive = Layer.effect(
     const changes = yield* ChangeManager
     const ids = yield* IdGenerator
     const permissions = yield* Permissions
+    const spending = yield* Spending
     const state = yield* ProjectStateStore
     const device = yield* DeviceIdentity
     const actor = { kind: "daemon", id: device.deviceId } as const
@@ -147,6 +149,11 @@ export const PlanningLive = Layer.effect(
             yield* Effect.logInfo(`Agent ${agent.name} plans requirement ${id}`)
             const draft = yield* planner.askAgentForTasks({
               launch: agent.launch,
+              recordUsage: yield* spending.recorderForNewRun({
+                project,
+                agent: agent.name,
+                work: { _tag: "Planning", requirement: id },
+              }),
               repo: path,
               requirement,
               openWork,

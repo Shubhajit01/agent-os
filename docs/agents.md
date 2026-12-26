@@ -58,7 +58,7 @@ AgentLaunch = Acp { command, args } | ClaudeAgentSdk {} | CodexSdk {}   // domai
 AgentAccess = "read-only" | "workspace-write"                           // domain
 
 AgentRuntime.handshake(launch)                  -> AgentHandshake
-AgentRuntime.open({ launch, cwd, access })      -> AgentSession   (lives in a Scope)
+AgentRuntime.open({ launch, cwd, access, recordUsage }) -> AgentSession   (lives in a Scope)
 AgentSession.prompt(text, { outputSchema? })    -> Stream<AgentUpdate>, last = TurnEnded
 TurnEnded { stopReason, result? }   // result: the final answer; JSON text with outputSchema
 ```
@@ -89,7 +89,7 @@ package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP
 
 - The adapter is a child process (Effect `ChildProcessSpawner`), ndjson over stdio, through the SDK's `ndJsonStream` and client app. The SDK stays behind the `AgentRuntime` interface.
 - Agent OS speaks ACP 1 (`PROTOCOL_VERSION`). Another version in the answer gives `AgentProtocolError`.
-- No client capabilities (`fs`, `terminal`): the agent reads and writes files itself in `cwd`. Each tool call it wants to run goes to the session's answerer (`answerToolCall`, else `answerFromAccessAlone`), as a `RequestedToolCall`. A call can wait for the user; the driver answers in the session's scope. The answer is the agent's `allow_once` or `reject_once` option. Never `allow_always`.
+- The only client capability in a session is `session.tokenUsage`: the agent reports its tokens and cost, and `recordUsage` gets them ([spending.md](spending.md)). No `fs`, no `terminal`: the agent reads and writes files itself in `cwd`. Each tool call it wants to run goes to the session's answerer (`answerToolCall`, else `answerFromAccessAlone`), as a `RequestedToolCall`. A call can wait for the user; the driver answers in the session's scope. The answer is the agent's `allow_once` or `reject_once` option. Never `allow_always`.
 - The child gets the daemon's environment (the agent finds the user's login) and nothing from the `SecretStore`. The last lines of its stderr go into `AgentStartError`.
 - `signInState` asks ACP `auth/status`. `signIn` offers the client capability `auth.terminal`, then uses the auth method with the given ID: a `terminal` method (`claude-agent-acp`) is the adapter's command with the method's arguments; any other (`codex-acp`) is ACP `authenticate`. Both open the browser themselves. Then it asks `signInState` again.
 - Time limits: 30 s for `initialize` (a first `npx` run is slow), 30 s for `session/new`. A prompt turn has no limit here: the caller sets it.

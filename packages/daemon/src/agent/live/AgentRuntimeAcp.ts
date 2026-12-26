@@ -16,7 +16,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type RequestPermissionResponse,
-} from "@agentclientprotocol/sdk"
+} from "@agentclientprotocol/sdk/unstable"
 import {
   type Cause,
   Duration,
@@ -38,6 +38,7 @@ import {
   type PromptOptions,
   type ToolCallAnswer,
   type ToolCallAnswerer,
+  type UsageRecorder,
 } from "../AgentRuntime.ts"
 import {
   AgentAuthRequired,
@@ -54,6 +55,7 @@ import {
   turnResult,
   withOutputSchema,
 } from "./AcpUpdates.ts"
+import { NOTHING_REPORTED, type ReportedUsage, usageSoFar, withUsageOfUpdate } from "./AcpUsage.ts"
 
 export interface AgentRuntimeAcpOptions {
   /** Time limit for `initialize` and for `session/new`. Default 30 s (a first `npx` run is slow). */
@@ -101,6 +103,15 @@ interface Connection {
   ) => Effect.Effect<A, AgentStartError | RequestError>
   /** The open turn; `session/update` goes there. */
   readonly turn: Ref.Ref<Turn | undefined>
+  readonly usage: SessionUsage
+}
+
+/** What the agent used in the session. Its updates count outside a turn too. */
+interface SessionUsage {
+  reported: ReportedUsage
+  endedTurns: number
+  /** Has an item when `reported` changed and is not recorded yet. */
+  readonly changes: Queue.Queue<void>
 }
 
 interface Turn {
@@ -134,7 +145,7 @@ interface ToolCallToAnswer {
 /**
  * `AgentRuntime` over ACP 1 with `@agentclientprotocol/sdk`: the adapter is a child process
  * (Effect `ChildProcessSpawner`), ndjson over its stdin and stdout. Agent OS offers no client
- * capability, so the agent works on files itself in `cwd`. Stderr is logged at debug level; its
+ * capability but `session.tokenUsage`, so the agent works on files itself in `cwd`. Stderr is logged at debug level; its
  * last lines go into `AgentStartError`. Closing the scope cancels a running turn and stops the
  * process.
  */
@@ -189,6 +200,11 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           )
 
           const turn = yield* Ref.make<Turn | undefined>(undefined)
+          const usage: SessionUsage = {
+            reported: NOTHING_REPORTED,
+            endedTurns: 0,
+            changes: yield* Queue.sliding<void>(1),
+          }
           const tools: ToolCalls = new Map()
 
           const toolCallsToAnswer = yield* Queue.unbounded<ToolCallToAnswer>()
@@ -218,6 +234,11 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                 }),
             )
             .onNotification("session/update", ({ params }) => {
+              const reported = withUsageOfUpdate(usage.reported, params.update)
+              if (reported !== usage.reported) {
+                usage.reported = reported
+                Queue.offerUnsafe(usage.changes, undefined)
+              }
               const update = toAgentUpdate(params.update, tools)
               // Sync, so the updates keep the order in which they came.
               const open = Ref.getUnsafe(turn)
@@ -269,7 +290,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             return limited.pipe(Effect.catch((e) => explain(what, e)))
           }
 
-          return { acp, request, turn }
+          return { acp, request, turn, usage }
         })
 
       /** `initialize` with ACP 1; another version is a protocol error. */
@@ -420,12 +441,28 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           }
         })
 
+      /** Records the usage while the session lives, and once more when its last turn is over. */
+      const recordUsageUntilSessionCloses = (usage: SessionUsage, recordUsage: UsageRecorder) =>
+        Effect.gen(function* () {
+          const recordUsageSoFar = Effect.suspend(() => recordUsage(usageSoFar(usage.reported)))
+          yield* Effect.addFinalizer(() =>
+            usage.endedTurns > 0 || usage.reported !== NOTHING_REPORTED
+              ? recordUsageSoFar
+              : Effect.void,
+          )
+          yield* Stream.fromQueue(usage.changes).pipe(
+            Stream.runForEach(() => recordUsageSoFar),
+            Effect.forkScoped,
+          )
+        })
+
       const open: AgentRuntime["Service"]["open"] = (input) =>
         Effect.gen(function* () {
           const launch = yield* acpLaunch(input.launch)
           const { cwd, access } = input
           const c = yield* connect(launch, access, input.env, input.answerToolCall)
-          const init = yield* initialize(c)
+          yield* recordUsageUntilSessionCloses(c.usage, input.recordUsage)
+          const init = yield* initialize(c, { session: { tokenUsage: {} } })
           const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
           const agentErrorOf = (what: string, e: RequestError) =>
             e.code === AUTH_REQUIRED
@@ -497,6 +534,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                     ),
                     Effect.matchEffect({
                       onSuccess: (r) => {
+                        c.usage.endedTurns += 1
                         const result = turnResult(open.answer, outputSchema !== undefined)
                         return Queue.offer(queue, {
                           _tag: "TurnEnded",

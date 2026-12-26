@@ -208,4 +208,18 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   ]),
   // The name the user gave a requirement, none until then.
   "11_requirement_name": statements([`ALTER TABLE requirements ADD COLUMN name TEXT`]),
+  // What each agent session used (docs/spending.md). No reference to `projects`: the spending of a
+  // forgotten project stays.
+  "12_agent_runs": statements([
+    `CREATE TABLE agent_runs (
+      id TEXT PRIMARY KEY,
+      project TEXT NOT NULL,
+      agent TEXT NOT NULL,
+      work TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      usage TEXT NOT NULL
+    ) STRICT`,
+    `CREATE INDEX agent_runs_started_at ON agent_runs (started_at)`,
+    `CREATE INDEX agent_runs_project ON agent_runs (project)`,
+  ]),
 }

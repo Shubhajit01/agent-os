@@ -78,6 +78,7 @@ applies the kept events. No change falls between the two.
   started to wait for the user, or a waiting one ended ([permissions.md](permissions.md)). It
   blocks work.
 - `PermissionSettingsChanged`: a rule was saved or revoked, or the autonomy level changed.
+- `SpendingChanged`: an agent of the project used more tokens or money. It comes often while an agent works.
 - `ProjectListChanged`: a project was added (`project.init`), forgotten, or got a new icon or
   color. The sidebar's project list loads again on every event.
 

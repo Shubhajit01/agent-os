@@ -1,0 +1,146 @@
+import {
+  AgentRun,
+  AgentRunId,
+  AgentUsage,
+  AgentWork,
+  intervalStartsOf,
+  MOST_TOP_REQUIREMENTS,
+  type ProjectId,
+  type RequirementId,
+  requirementDisplayName,
+  spendingBy,
+  spendingByWork,
+  spendingIntervalsOf,
+  spendingTotalOf,
+} from "@agent-os/domain"
+import { DateTime, Effect, Layer, Schema } from "effect"
+import { SqlClient, SqlSchema } from "effect/sql"
+import { IdGenerator } from "../../ids/index.ts"
+import { ProjectRegistry } from "../../project/index.ts"
+import { json, row } from "../../sql/index.ts"
+import { DaemonEvents, ProjectStateStore, stateError } from "../../state/index.ts"
+import { Spending } from "../Spending.ts"
+
+/** The `agent_runs` table: one row per agent session. */
+export const AgentRunRow = row({
+  ...AgentRun.fields,
+  work: json(AgentWork),
+  usage: json(AgentUsage),
+})
+
+/**
+ * `Spending` on the `agent_runs` table of the state database. The totals are made in memory from
+ * the rows of the period: one device has a few thousand runs a year. A forgotten project keeps its
+ * rows, because the money is still spent.
+ * Needs `SqlClient` (`StateDatabaseSqlite`), `ProjectRegistry`, `ProjectStateStore`,
+ * `DaemonEvents` and `IdGenerator`.
+ */
+export const SpendingSqlite = Layer.effect(
+  Spending,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const registry = yield* ProjectRegistry
+    const store = yield* ProjectStateStore
+    const daemonEvents = yield* DaemonEvents
+    const ids = yield* IdGenerator
+
+    const saveRun = SqlSchema.void({
+      Request: AgentRunRow,
+      execute: (run) =>
+        sql`INSERT INTO agent_runs ${sql.insert(run)}
+            ON CONFLICT (id) DO UPDATE SET usage = excluded.usage`,
+    })
+    const runsStartedSince = SqlSchema.findAll({
+      Request: Schema.DateTimeUtcFromString,
+      Result: AgentRunRow,
+      execute: (since) => sql`SELECT * FROM agent_runs WHERE started_at >= ${since}`,
+    })
+    const runsOfProject = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: AgentRunRow,
+      execute: (project) => sql`SELECT * FROM agent_runs WHERE project = ${project}`,
+    })
+
+    const projectNames = Effect.map(
+      registry.list,
+      (projects) => new Map(projects.map(({ record }) => [record.id, record.name])),
+    )
+
+    const nameOfRequirement = (project: ProjectId, requirement: RequirementId) =>
+      store.requirement(project, requirement).pipe(
+        Effect.map(requirementDisplayName),
+        Effect.catchTag("RequirementNotFound", () => Effect.undefined),
+      )
+
+    /** The requirements that cost the most. One whose project was forgotten has no name: left out. */
+    const topRequirementsOf = (runs: ReadonlyArray<AgentRun>) =>
+      Effect.gen(function* () {
+        const projectOf = new Map(runs.map((run) => [run.work.requirement, run.project]))
+        const top: Array<{
+          project: ProjectId
+          requirement: RequirementId
+          name: string
+          total: ReturnType<typeof spendingTotalOf>
+        }> = []
+        for (const { key: requirement, total } of spendingBy(runs, (run) => run.work.requirement)) {
+          if (top.length === MOST_TOP_REQUIREMENTS) break
+          const project = projectOf.get(requirement) as ProjectId
+          const name = yield* nameOfRequirement(project, requirement)
+          if (name !== undefined) top.push({ project, requirement, name, total })
+        }
+        return top
+      })
+
+    return Spending.of({
+      recorderForNewRun: ({ project, agent, work }) =>
+        Effect.gen(function* () {
+          const id = AgentRunId.make(yield* ids.make("agentRun"))
+          const startedAt = yield* DateTime.now
+          return (usage) =>
+            saveRun({ id, project, agent, work, startedAt, usage }).pipe(
+              Effect.andThen(daemonEvents.publish({ _tag: "SpendingChanged", project })),
+              Effect.catch((error) => Effect.logWarning("agent usage not saved", error)),
+            )
+        }),
+
+      overview: (period, timeZone) =>
+        Effect.gen(function* () {
+          const intervalStarts = intervalStartsOf(
+            period,
+            DateTime.setZone(yield* DateTime.now, timeZone),
+          )
+          const periodStart = intervalStarts[0] as DateTime.Zoned
+          const runs = yield* runsStartedSince(DateTime.toUtc(periodStart))
+          const nameOf = yield* projectNames
+          return {
+            total: spendingTotalOf(runs),
+            intervals: spendingIntervalsOf(runs, intervalStarts),
+            byWork: spendingByWork(runs),
+            byAgent: spendingBy(runs, (run) => run.agent).map(({ key, total }) => ({
+              agent: key,
+              total,
+            })),
+            byProject: spendingBy(runs, (run) => run.project).map(({ key, total }) => {
+              const name = nameOf.get(key)
+              return { project: key, ...(name === undefined ? {} : { name }), total }
+            }),
+            topRequirements: yield* topRequirementsOf(runs),
+          }
+        }).pipe(Effect.mapError(stateError)),
+
+      ofProject: (project) =>
+        runsOfProject(project).pipe(
+          Effect.map((runs) => ({
+            requirements: spendingBy(runs, (run) => run.work.requirement).map(({ key, total }) => ({
+              requirement: key,
+              total,
+            })),
+            tasks: spendingBy(runs, ({ work }) =>
+              work._tag === "TaskAttempt" ? work.task : undefined,
+            ).map(({ key, total }) => ({ task: key, total })),
+          })),
+          Effect.mapError(stateError),
+        ),
+    })
+  }),
+)

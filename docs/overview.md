@@ -76,6 +76,7 @@ disk writes.
 | execution   | `TaskWorktrees`                                          | infra (git worktrees)                       |
 | agent       | `RunLog`                                                 | infra (JSONL run logs)                      |
 | permission  | `Permissions`                                            | use case (tool calls, autonomy)             |
+| spending    | `Spending`                                               | use case (what the agents cost)             |
 | uninstall   | `Uninstaller`                                            | use case (`agent-os uninstall`)             |
 
 Rules:
@@ -100,6 +101,7 @@ Every use case is one RPC in `DaemonRpcs`. A CLI command is one file in `apps/cl
 | Agents         | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                                                           |
 | Requirements   | `req add`, `req chat`, `req log`, `req lock`, `req list`, `req show` | `requirement.add`, `.chat`, `.messages`, `.lock`, `.list`, `.get`                                   |
 | Questions      | `discuss`, `discuss answer`                                          | `discussion.list`, `discussion.answer`                                                              |
+| Spending       | (GUI only)                                                           | `spending.overview`, `spending.ofProject`                                                           |
 | Planning       | `req plan <id>`, `tasks`                                             | `requirement.plan`, `task.list`                                                                     |
 
 `doctor` and `setup` run without the daemon: they check tools and make the home folder.

@@ -29,6 +29,7 @@ import { Git, type GitCommit } from "../../git/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { FORGE_REMOTE } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
+import { Spending } from "../../spending/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 import { type TaskWorktree, TaskWorktrees } from "../TaskWorktrees.ts"
@@ -144,7 +145,7 @@ const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
  * the forge at `HEAD`, the diff against `spec.writes`. The work tree is removed and the run log
  * finished whatever the end.
  * Needs `TaskWorktrees`, `Agents`, `AgentRuntime`, `RunLog`, `Git`, `ForgeApi`, `Settings`,
- * `ProjectStateStore`, `DeviceIdentity`.
+ * `Permissions`, `Spending`, `ProjectStateStore`, `DeviceIdentity`.
  */
 export const TaskRunnerLive = Layer.effect(
   TaskRunner,
@@ -159,6 +160,7 @@ export const TaskRunnerLive = Layer.effect(
     const settings = yield* Settings
     const store = yield* ProjectStateStore
     const permissions = yield* Permissions
+    const spending = yield* Spending
     const actor: Actor = { kind: "daemon", id: (yield* DeviceIdentity).deviceId }
 
     /** D11: grow the footprint when no task in flight holds an extra path; else the paths. */
@@ -368,6 +370,16 @@ export const TaskRunnerLive = Layer.effect(
           cwd: workspace.path,
           access: "workspace-write",
           env: workspace.env,
+          recordUsage: yield* spending.recorderForNewRun({
+            project,
+            agent: agent.name,
+            work: {
+              _tag: "TaskAttempt",
+              requirement: task.requirementId,
+              task: task.id,
+              attempt: task.attempts,
+            },
+          }),
           answerToolCall: yield* permissions.answererForAttempt({
             project,
             task: task.id,

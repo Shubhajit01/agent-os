@@ -1,0 +1,69 @@
+# Spending
+
+What the coding agents cost. Every number comes from the agent itself: Agent OS has no price list
+and converts no currency. `SpendingRpcs` reads it.
+
+## What an agent reports
+
+`AgentRuntimeAcp` offers the ACP client capability `session.tokenUsage` and reads two updates:
+
+| Update                         | What it says                                      | Claude Code | Codex |
+| ------------------------------ | ------------------------------------------------- | ----------- | ----- |
+| `token_usage`                  | The tokens of one model call                      | yes         | yes   |
+| `usage_update.cumulativeUsage` | All tokens of the session, with its subagents     | yes         | no    |
+| `usage_update.cost`            | The cost of the session so far, with its currency | yes, in USD | no    |
+
+- **The cost is an estimate.** Claude Code computes it from its own price list, at API prices. For a
+  user who signs in with a subscription it is what the same work would cost through the API, not a
+  charge. ACP does not say how the user pays, so the GUI says "estimate" for everyone.
+- **No cost is not zero.** A run whose agent gives no cost has tokens only. Totals count such runs in
+  `runsWithoutCost`.
+- The running total and the sum of the calls count the same tokens. `usageSoFar` (`AcpUsage.ts`)
+  takes the larger one and never adds them.
+- A total that goes down is not used: an agent that crashes can report 0 at its end.
+- The two token fields are not stable in ACP yet, so the driver imports the SDK's `/unstable` entry. An
+  older adapter sends no tokens; its cost still counts.
+
+## How a run is saved
+
+A run is one agent session: one reply in a requirement chat, one plan, or one attempt of a task.
+`AgentRuntime.open` needs a `recordUsage`, so no use case can open a session that is not counted.
+
+```mermaid
+sequenceDiagram
+  participant U as Use case (chat, planning, task attempt)
+  participant S as Spending
+  participant R as AgentRuntime
+  participant A as Agent
+  U->>S: recorderForNewRun project, agent, work
+  U->>R: open with recordUsage
+  loop while the agent works
+    A-->>R: token_usage, usage_update
+    R->>S: recordUsage: the usage so far
+    S->>S: insert or update the run in agent_runs
+    S-->>S: publish SpendingChanged
+  end
+  U->>R: the session closes, or is stopped
+  R->>S: recordUsage: the last usage
+```
+
+- A stopped turn (the daemon stops, the claim is lost) records what it used until then. After a crash
+  of the daemon, the last saved usage stays.
+- Failed attempts cost money too, so they count.
+- A save that fails is logged and never stops the agent.
+- Runs from before this table existed are not known, so they are not counted.
+
+`agent_runs` has `id`, `project`, `agent`, `work` (JSON of `AgentWork`), `started_at` and `usage` (JSON
+of `AgentUsage`). `projects forget` keeps the rows: the money is spent. They hold IDs and numbers
+only. `agent-os uninstall` deletes them with the database.
+
+## What the RPCs give
+
+| RPC                  | Gives                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, one interval per day (or month), and totals by work, agent, project and requirement |
+| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) and of each task, from the first run                                                                |
+
+- `timeZone` in `spending.overview` is the reader's. It decides when a day starts. A run counts in the
+  day in which it started.
+- A total has one amount for each currency, the largest first.

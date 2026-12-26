@@ -8,7 +8,12 @@ import type {
   UnfinishedTask,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
-import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../agent/index.ts"
+import type {
+  AgentAuthRequired,
+  AgentProtocolError,
+  AgentStartError,
+  UsageRecorder,
+} from "../agent/index.ts"
 
 /**
  * The pending work of the project that a plan must fit (docs/planning.md, "Pending work").
@@ -52,6 +57,7 @@ export class Planner extends Context.Service<
      */
     readonly askAgentForTasks: (input: {
       readonly launch: AgentLaunch
+      readonly recordUsage: UsageRecorder
       /** Absolute path of the project's repo: the agent reads it to plan. */
       readonly repo: string
       /** A `locked` requirement, with its structured form. */

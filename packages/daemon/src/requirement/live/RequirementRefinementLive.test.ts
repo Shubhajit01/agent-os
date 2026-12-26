@@ -6,6 +6,7 @@ import {
   type AgentLaunch,
   type AgentName,
   type AgentUpdate,
+  type AgentWork,
   type DeviceId,
   type ProjectId,
   ProjectNotFound,
@@ -24,6 +25,7 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { ChangeManager, ChangeManagerLive } from "../../planning/index.ts"
 import { Projects } from "../../project/index.ts"
+import { Spending } from "../../spending/index.ts"
 import {
   makeStateDatabaseForTests,
   ProjectStateStore,
@@ -64,6 +66,7 @@ interface Turn {
 interface Seen {
   readonly opens: Array<{ launch: AgentLaunch; cwd: string; access: AgentAccess }>
   readonly prompts: Array<{ text: string; outputSchema: unknown }>
+  readonly runs: Array<{ agent: AgentName; work: AgentWork }>
   closed: number
 }
 
@@ -115,7 +118,7 @@ const run = <A, E>(
   >,
   options: { readonly noAgent?: boolean } = {},
 ) => {
-  const seen: Seen = { opens: [], prompts: [], closed: 0 }
+  const seen: Seen = { opens: [], prompts: [], runs: [], closed: 0 }
   return Effect.gen(function* () {
     const script = yield* Ref.make(turns)
     const result = yield* body.pipe(
@@ -129,6 +132,13 @@ const run = <A, E>(
               default: options.noAgent
                 ? Effect.fail(new AgentNotFound({ agent: "default" }))
                 : Effect.succeed(agent),
+            }),
+            Layer.mock(Spending)({
+              recorderForNewRun: ({ agent, work }) =>
+                Effect.sync(() => {
+                  seen.runs.push({ agent, work })
+                  return () => Effect.void
+                }),
             }),
             Layer.mock(Projects)({
               get: (id) =>
@@ -253,6 +263,11 @@ describe("RequirementRefinementLive", () => {
       { launch, cwd: "/work/app", access: "read-only" },
     ])
     expect(seen.closed).toBe(2)
+    const chat = {
+      agent: agent.name,
+      work: { _tag: "RequirementChat" as const, requirement: result.requirement.id },
+    }
+    expect(seen.runs).toEqual([chat, chat])
     expect(seen.prompts.map((p) => p.outputSchema)).toEqual([
       REFINEMENT_OUTPUT_SCHEMA,
       REFINEMENT_OUTPUT_SCHEMA,

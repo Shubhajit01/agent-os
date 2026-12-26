@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { AgentAccess, AgentLaunch, AgentUpdate, RequestedToolCall } from "@agent-os/domain"
+import type {
+  AgentAccess,
+  AgentLaunch,
+  AgentUpdate,
+  AgentUsage,
+  RequestedToolCall,
+} from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
 import { AgentAdapters } from "../AgentAdapters.ts"
@@ -43,11 +49,18 @@ const failure = <A, E>(exit: Exit.Exit<A, E>) => {
   return e.error as E & { _tag: string; reason?: string; install?: string; methods?: Array<string> }
 }
 
+const recordNoUsage = () => Effect.void
+
 const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions) =>
   Effect.scoped(
     Effect.gen(function* () {
       const runtime = yield* AgentRuntime
-      const session = yield* runtime.open({ launch: fake("ok"), cwd: import.meta.dir, access })
+      const session = yield* runtime.open({
+        launch: fake("ok"),
+        cwd: import.meta.dir,
+        access,
+        recordUsage: recordNoUsage,
+      })
       const updates = yield* Stream.runCollect(session.prompt(text, options))
       return Array.from(updates) as Array<AgentUpdate>
     }),
@@ -122,6 +135,57 @@ describe.concurrent("AgentRuntimeAcp", () => {
     ])
   })
 
+  /** Every usage that one session records: it opens, sends `text`, reads it with `read`, closes. */
+  const usageRecordedFor = async (
+    text: string,
+    read: (updates: Stream.Stream<AgentUpdate, unknown>) => Effect.Effect<unknown, unknown>,
+  ) => {
+    const recorded: Array<AgentUsage> = []
+    const exit = await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* AgentRuntime
+          const session = yield* runtime.open({
+            launch: fake("ok"),
+            cwd: import.meta.dir,
+            access: "read-only",
+            recordUsage: (usageSoFar) => Effect.sync(() => void recorded.push(usageSoFar)),
+          })
+          yield* read(session.prompt(text))
+        }),
+      ),
+    )
+    if (Exit.isFailure(exit)) throw new Error(String(exit.cause))
+    return recorded
+  }
+
+  test("usage: the agent's own running total and cost", async () => {
+    const recorded = await usageRecordedFor("hello", Stream.runDrain)
+    expect(recorded.at(-1)).toEqual({
+      totalTokens: 1200,
+      inputTokens: 1000,
+      outputTokens: 200,
+      cachedInputTokens: 600,
+      cost: { amount: 0.25, currency: "USD" },
+    })
+  })
+
+  test("usage: an agent that gives no total and no cost has the sum of its calls", async () => {
+    const recorded = await usageRecordedFor("usage", Stream.runDrain)
+    expect(recorded.at(-1)).toEqual({ totalTokens: 150, inputTokens: 135, outputTokens: 15 })
+  })
+
+  test("usage: a turn that is stopped still records what it cost", async () => {
+    const recorded = await usageRecordedFor("wait", (updates) =>
+      updates.pipe(Stream.runDrain, Effect.timeoutOption("150 millis")),
+    )
+    expect(recorded.at(-1)).toEqual({ totalTokens: 7, cost: { amount: 0.02, currency: "USD" } })
+  })
+
+  test("usage: an agent that reports nothing records a run with no usage", async () => {
+    expect(await usageRecordedFor("env", Stream.runDrain)).toEqual([{ totalTokens: 0 }])
+  })
+
   test("open: the given answerer decides each tool call, and gets what the agent asks", async () => {
     const asked: Array<RequestedToolCall> = []
     const exit = await run(
@@ -132,6 +196,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
             launch: fake("ok"),
             cwd: import.meta.dir,
             access: "workspace-write",
+            recordUsage: recordNoUsage,
             answerToolCall: (toolCall) =>
               Effect.sync(() => {
                 asked.push(toolCall)
@@ -162,6 +227,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
             launch: fake("ok"),
             cwd: import.meta.dir,
             access: "read-only",
+            recordUsage: recordNoUsage,
             env: { AGENT_OS_TEST_ENV: "from-daemon" },
           })
           return yield* Stream.runCollect(session.prompt("env"))
@@ -198,6 +264,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
             launch: fake("ok"),
             cwd: import.meta.dir,
             access: "read-only",
+            recordUsage: recordNoUsage,
           })
           const first = yield* session
             .prompt("wait")
@@ -222,6 +289,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
               launch: fake("auth"),
               cwd: import.meta.dir,
               access: "read-only",
+              recordUsage: recordNoUsage,
             }),
           ),
         ),
@@ -239,6 +307,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
           launch: fake(mode),
           cwd: import.meta.dir,
           access: "read-only",
+          recordUsage: recordNoUsage,
           prompt: "hello",
           schema: Schema.Struct({ reply: Schema.String }),
           what: "a reply",
