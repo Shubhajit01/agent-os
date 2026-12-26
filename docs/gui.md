@@ -102,7 +102,8 @@ its top (`createPageScrollingToTopOnNewPage`).
 ## Home
 
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
-`task.list`, and loads again after each state change. It shows:
+`task.list`, `requirement.planningProgress` and `scheduler.status`, and loads again after each state
+change. It shows:
 
 - the greeting, and with a project one line: how many requirements wait for the user, and how many
   are on track. With a project and no requirement yet, Home shows only the logo in soft gray and
@@ -203,7 +204,8 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 ## Requirement panel
 
 `/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,
-`requirement.messages`, `project.list` and `agent.list`, and loads again after each state
+`requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
+`project.list` and `agent.list`, and loads again after each state
 change. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
