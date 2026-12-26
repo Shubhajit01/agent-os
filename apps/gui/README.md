@@ -72,6 +72,9 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | See color beside a page               | `ColorGlow`                                              |
 | See what belongs together, and act    | `GuideCard` with `GuideCardFocus`                        |
 | Copy a command for a terminal         | `CommandText`                                            |
+| See the few numbers of a page         | `Stats` with `Stat`                                      |
+| See an amount change over time        | `StackedBarChart` with a `ChartLegend`                   |
+| Compare amounts of named things       | `RankedBars`                                             |
 | Know where they are                   | `PageHeader`, `SectionHeading`                           |
 | Read a secondary explanation          | `InfoTip`                                                |
 
@@ -170,7 +173,7 @@ screen moves only to answer a press, to show where something came from, or to so
 ## Styles
 
 Tailwind classes in the components. `styles/app.css` keeps Tailwind's spacing, sizes and grid, and
-adds only our fonts (Geist, Geist Mono), our colors (`brand`, `line`, `running`, `project-*`), and
+adds only our fonts (Geist, Geist Mono), our colors (`brand`, `line`, `running`, `chart-*`, `project-*`), and
 removes the font weights above 600, so `font-bold` and heavier do not exist.
 
 ## Docs for agents

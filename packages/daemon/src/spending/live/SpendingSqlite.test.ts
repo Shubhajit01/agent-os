@@ -152,9 +152,9 @@ describe("SpendingSqlite", () => {
         { currency: "USD", amount: 0.25 },
       ],
     })
-    expect(overview.byAgent.map(({ agent }) => agent)).toEqual([CODEX, CLAUDE])
-    expect(overview.byWork.map(({ work }) => work)).toEqual(["TaskAttempt", "RequirementChat"])
-    expect(overview.topRequirements).toMatchObject([
+    expect(overview.byAgent.map(({ agent }) => agent)).toEqual([CLAUDE, CODEX])
+    expect(overview.byWork.map(({ work }) => work)).toEqual(["RequirementChat", "TaskAttempt"])
+    expect(overview.byRequirement).toMatchObject([
       { project: P, requirement: R, name: "Add login" },
     ])
   })
@@ -220,7 +220,7 @@ describe("SpendingSqlite", () => {
     expect(overview.total.costs).toEqual([{ currency: "USD", amount: 1 }])
     expect(overview.byProject).toMatchObject([{ project: P }])
     expect(overview.byProject[0]).not.toHaveProperty("name")
-    expect(overview.topRequirements).toEqual([])
+    expect(overview.byRequirement).toEqual([])
   })
 
   test("each save publishes SpendingChanged", async () => {

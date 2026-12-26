@@ -7,6 +7,7 @@ import { RequirementPanelPage } from "./routes/requirement-panel-page.tsx"
 import { RequirementsPage } from "./routes/requirements-page.tsx"
 import { SettingsPage } from "./routes/settings-page.tsx"
 import { SetupPage } from "./routes/setup-page.tsx"
+import { SpendingPage } from "./routes/spending-page.tsx"
 import { TaskGraphPage } from "./routes/task-graph-page.tsx"
 import { TasksPage } from "./routes/tasks-page.tsx"
 
@@ -23,6 +24,7 @@ export const Router = createRouter({
     { path: "/tasks/:project/:requirement/:task?", component: TaskGraphPage },
     { path: "/permissions", component: PermissionsPage },
     { path: "/activity", component: ActivityPage },
+    { path: "/spending", component: SpendingPage },
     { path: "/settings", component: SettingsPage },
     { path: "/setup", component: SetupPage },
   ],

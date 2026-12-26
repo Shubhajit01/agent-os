@@ -28,11 +28,14 @@ import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
 import { ProgressBar } from "@/ui/progress-bar.tsx"
 import { RadioGroup, RadioOption, RadioSwatch, RadioTile } from "@/ui/radio-group.tsx"
+import { RankedBars } from "@/ui/ranked-bars.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { Select } from "@/ui/select.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
+import { ChartLegend, StackedBarChart } from "@/ui/stacked-bar-chart.tsx"
+import { Stat, Stats } from "@/ui/stats.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
 import { StepCount } from "@/ui/step-count.tsx"
@@ -471,6 +474,60 @@ function LinesOfText() {
   )
 }
 
+const FRUIT = ["Apples", "Pears", "Plums"]
+
+const PICKED_FRUIT = [
+  { name: "Monday", label: "Mon", amounts: [4, 1, 2] },
+  { name: "Tuesday", label: "Tue", amounts: [0, undefined, 0] },
+  { name: "Wednesday", label: "Wed", amounts: [7, 0, 1] },
+  { name: "Thursday", label: "Thu", amounts: [0.4, 0, 0.3] },
+]
+
+const kilogramsInWords = (amount: number | undefined) =>
+  amount === undefined ? "Not weighed" : `${amount} kg`
+
+function NumbersAndCharts() {
+  return (
+    <>
+      <Example part="Stats">
+        <Stats>
+          <Stat name="Fruit" value="15.7 kg" info="Everything picked this week." />
+          <Stat name="Days" value="4" />
+        </Stats>
+      </Example>
+      <Example part="Stacked bar chart">
+        <ChartLegend
+          parts={[
+            { name: "Apples", amount: "11.4 kg" },
+            { name: "Pears", amount: "1 kg" },
+            { name: "Plums", amount: "3.3 kg" },
+          ]}
+        />
+        <div class="w-full">
+          <StackedBarChart
+            label="Fruit each day"
+            parts={FRUIT}
+            bars={PICKED_FRUIT}
+            nameAmount={kilogramsInWords}
+            nameScaleAmount={kilogramsInWords}
+          />
+        </div>
+      </Example>
+      <Example part="Ranked bars">
+        <div class="w-full">
+          <RankedBars
+            label="Fruit"
+            bars={[
+              { name: "Apples", amount: 11.4, amountInWords: "11.4 kg" },
+              { name: "Plums", amount: 3.3, amountInWords: "3.3 kg" },
+            ]}
+          />
+        </div>
+      </Example>
+    </>
+  )
+}
+
 /** Every part of the design system on one page, to look at and to test in a browser. */
 export function Gallery() {
   return (
@@ -493,6 +550,7 @@ export function Gallery() {
       <Groups />
       <ListRows />
       <StatusAndFeedback />
+      <NumbersAndCharts />
       <LinesOfText />
     </main>
   )

@@ -171,6 +171,13 @@ older history stopped, so no gap shows (`mergeRowsWithNoGap`). Each row is one s
 opens the requirement panel or the task on its graph. Chat messages and plan edges are left out.
 Rows are grouped into days; tabs show all projects or one.
 
+## Spending
+
+The Spending page loads `spending.overview` for the chosen period, in the browser's time zone. It shows
+the cost and the tokens, a bar for each day or month (tasks, planning, requirement chats), and the
+projects, agents and requirements that used the most. What the numbers mean, and how they stay live:
+[spending.md](spending.md).
+
 ## Logs
 
 The terminal button beside the device name (`DeviceStatusRow`) opens a dialog with the daemon's log
@@ -441,4 +448,5 @@ empty groups or tabs:
 - **No requirement yet** (Requirements).
 - **No task yet** (Tasks).
 - **Nothing happened yet** (Activity).
+- **No agent worked in the last 30 days** (Spending; the period control stays).
 - **No agent** (Home's box): "Add an agent first" opens Settings.

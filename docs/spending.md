@@ -59,11 +59,27 @@ only. `agent-os uninstall` deletes them with the database.
 
 ## What the RPCs give
 
-| RPC                  | Gives                                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, one interval per day (or month), and totals by work, agent, project and requirement |
-| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) and of each task, from the first run                                                                |
+| RPC                  | Gives                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, one interval per day (or month), and totals by work, agent, project and requirement, not ranked |
+| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) and of each task, from the first run                                                                            |
 
 - `timeZone` in `spending.overview` is the reader's. It decides when a day starts. A run counts in the
   day in which it started.
 - A total has one amount for each currency, the largest first.
+
+## Where the GUI shows it
+
+The Spending page (`features/spending`, `/spending`) shows one period: the last 7 days, 30 days (at the
+start) or 12 months.
+
+- The chart, the bars and the list count one thing at a time, which the user picks: a currency, or
+  tokens. At the start it is money. With no cost at all there is no choice, only tokens.
+- The daemon ranks nothing, because amounts in two currencies cannot be compared. The page ranks by
+  what the user looks at.
+- Work whose agents gave no cost shows "No cost given" everywhere, also in the chart. `$0.00` means that no
+  agent did such work. A cost below one cent shows
+  `<$0.01`.
+- The spending of a removed project shows as "Removed project".
+- It loads again after each event of `daemon.watch`, `SpendingChanged` too
+  (`createSpendingChangeCount`), so the numbers grow while an agent works.
