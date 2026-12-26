@@ -159,7 +159,11 @@ function ForgeStepForm(props: { change: SetupChange; tools: ReadonlyArray<ToolCh
           onCheckAgain={() => props.change.checkToolsAgain()}
         />
       </Show>
-      <Show when={props.change.changeState()._tag === "WaitingForDockerToRun"}>
+      <Show
+        when={
+          choice.kind() === "Managed" && props.change.changeState()._tag === "WaitingForDockerToRun"
+        }
+      >
         <AlertText>{dockerStartHelp(THIS_COMPUTER_SYSTEM)}</AlertText>
       </Show>
       <div class="flex items-center gap-2">
@@ -215,25 +219,12 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         title="Tools"
         detail={toolsInWords(props.overview.tools)}
       >
-        <Show
-          when={toolIsMissing(props.overview.tools, "git")}
-          fallback={
-            <Button
-              class="self-start"
-              variant="outline"
-              onClick={() => props.change.checkToolsAgain()}
-            >
-              Check again
-            </Button>
-          }
-        >
-          <ToolInstallHelpBox
-            tool="git"
-            system={THIS_COMPUTER_SYSTEM}
-            why="Agent OS needs git to make a worktree for each task."
-            onCheckAgain={() => props.change.checkToolsAgain()}
-          />
-        </Show>
+        <ToolInstallHelpBox
+          tool="git"
+          system={THIS_COMPUTER_SYSTEM}
+          why="Agent OS needs git to make a worktree for each task."
+          onCheckAgain={() => props.change.checkToolsAgain()}
+        />
       </SetupStep>
       <SetupStep
         number={3}
@@ -296,7 +287,7 @@ const reasonOfFailedStep = (state: SetupChangeState) =>
 /** The Setup page: home folder, tools, forge, coding agent and desktop alerts, in order. */
 export function SetupPageOverview() {
   const change = createSetupChange()
-  const overview = createSetupOverview(change.savedChangeCount)
+  const overview = createSetupOverview(change.overviewReloadCount)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading setup" sectionCount={3} />}>
       <Show when={reasonOfFailedStep(change.changeState())}>

@@ -8,6 +8,7 @@ import {
   createAdapterInstall,
 } from "@/lib/adapter-install.ts"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /** Where the user's last setup step is. */
@@ -20,11 +21,8 @@ export type SetupChangeState =
 
 export interface SetupChange {
   readonly changeState: Accessor<SetupChangeState>
-  /**
-   * Counts the saved steps and each "Check again": `forge.setup`, `agent.add`, `settings.set` and a
-   * tool the user installed send no `daemon.watch` event.
-   */
-  readonly savedChangeCount: Accessor<number>
+  /** Counts the times the page must load again: saved steps and "Check again" send no `daemon.watch` event. */
+  readonly overviewReloadCount: Accessor<number>
   /** Loads the page again, so that a tool the user just installed shows as found. */
   readonly checkToolsAgain: () => void
   readonly connectForge: (target: ForgeTarget) => void
@@ -34,14 +32,8 @@ export interface SetupChange {
   readonly chooseDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
 }
 
-const dockerDoesNotRun = (error: unknown): boolean =>
-  typeof error === "object" &&
-  error !== null &&
-  "_tag" in error &&
-  error._tag === "DockerUnavailable"
-
 const stateAfterFailedStep = (error: unknown): SetupChangeState =>
-  dockerDoesNotRun(error)
+  daemonErrorCodeIs(error, "DockerUnavailable")
     ? { _tag: "WaitingForDockerToRun" }
     : { _tag: "SaveFailed", reason: daemonErrorMessage(error) }
 
@@ -51,8 +43,8 @@ export function createSetupChange(): SetupChange {
   const [changeState, setChangeState] = createSignal<SetupChangeState>({
     _tag: "WaitingForTheUser",
   })
-  const [savedChangeCount, setSavedChangeCount] = createSignal(0)
-  const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
+  const [overviewReloadCount, setOverviewReloadCount] = createSignal(0)
+  const adapterInstall = createAdapterInstall(() => setOverviewReloadCount((count) => count + 1))
   const save = (request: Effect.Effect<unknown, unknown>) => {
     if (changeState()._tag === "Saving") return
     setChangeState({ _tag: "Saving" })
@@ -60,7 +52,7 @@ export function createSetupChange(): SetupChange {
       Effect.matchCause(request, {
         onSuccess: () => {
           setChangeState({ _tag: "WaitingForTheUser" })
-          setSavedChangeCount((count) => count + 1)
+          setOverviewReloadCount((count) => count + 1)
         },
         onFailure: (cause) => setChangeState(stateAfterFailedStep(Cause.squash(cause))),
       }),
@@ -68,10 +60,10 @@ export function createSetupChange(): SetupChange {
   }
   return {
     changeState,
-    savedChangeCount,
+    overviewReloadCount,
     checkToolsAgain: () => {
       setChangeState({ _tag: "WaitingForTheUser" })
-      setSavedChangeCount((count) => count + 1)
+      setOverviewReloadCount((count) => count + 1)
     },
     connectForge: (target) => save(daemon["forge.setup"]({ provider: "gitea", target })),
     addPresetAgent: (name) =>
