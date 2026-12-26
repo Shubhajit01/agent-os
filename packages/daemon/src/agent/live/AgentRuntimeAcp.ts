@@ -8,6 +8,8 @@ import {
 } from "@agent-os/domain"
 import {
   type AuthMethod,
+  type AuthMethodTerminal,
+  type ClientCapabilities,
   type ClientConnection,
   client,
   ndJsonStream,
@@ -37,7 +39,12 @@ import {
   type ToolCallAnswer,
   type ToolCallAnswerer,
 } from "../AgentRuntime.ts"
-import { AgentAuthRequired, AgentProtocolError, AgentStartError } from "../Errors.ts"
+import {
+  AgentAuthRequired,
+  AgentProtocolError,
+  AgentSignInFailed,
+  AgentStartError,
+} from "../Errors.ts"
 import {
   answerFromAccessAlone,
   requestedToolCallOf,
@@ -265,15 +272,15 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           return { acp, request, turn }
         })
 
-      /** `initialize` with ACP 1 and no client capabilities; another version is a protocol error. */
-      const initialize = (c: Connection) =>
+      /** `initialize` with ACP 1; another version is a protocol error. */
+      const initialize = (c: Connection, clientCapabilities: ClientCapabilities = {}) =>
         c
           .request(
             "initialize",
             () =>
               c.acp.agent.request("initialize", {
                 protocolVersion: PROTOCOL_VERSION,
-                clientCapabilities: {},
+                clientCapabilities,
                 clientInfo: { name: "agent-os", version: VERSION },
               }),
             timeout,
@@ -309,6 +316,109 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             }
           }),
         )
+
+      const signInState = (launch: AgentLaunch) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const c = yield* connect(yield* acpLaunch(launch), "read-only")
+            const { agentCapabilities } = yield* initialize(c)
+            if (!agentCapabilities?.auth?.status) return "CannotTell"
+            const { state } = yield* c
+              .request("auth/status", () => c.acp.agent.request("auth/status", {}), timeout)
+              .pipe(
+                Effect.catchIf(
+                  (e): e is RequestError => e instanceof RequestError,
+                  (e) =>
+                    Effect.fail(
+                      new AgentProtocolError({ reason: `auth/status: ${requestErrorInWords(e)}` }),
+                    ),
+                ),
+              )
+            if (state === "authenticated") return "SignedIn"
+            return state === "unauthenticated" ? "SignedOut" : "CannotTell"
+          }),
+        )
+
+      /** A `terminal` auth method: the agent's own command, with the method's arguments, signs in. */
+      const runSignInCommand = (launch: AcpLaunch, method: AuthMethodTerminal) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const running = yield* spawner.spawn(
+              ChildProcess.make(launch.command, [...launch.args, ...(method.args ?? [])], {
+                stdin: "ignore",
+                stdout: "ignore",
+                env: { PATH: commandSearchPath, ...method.env },
+                extendEnv: true,
+              }),
+            )
+            const [errorOutput, exitCode] = yield* Effect.all(
+              [Stream.mkString(Stream.decodeText(running.stderr)), running.exitCode],
+              { concurrency: "unbounded" },
+            )
+            if (Number(exitCode) !== 0) {
+              const lastLine = errorOutput.trim().split(/\r?\n/).at(-1)
+              return yield* new AgentSignInFailed({
+                command: launch.command,
+                reason: lastLine || `the sign-in ended with code ${exitCode}`,
+              })
+            }
+          }),
+        ).pipe(
+          Effect.mapError((e) =>
+            e instanceof AgentSignInFailed
+              ? e
+              : new AgentSignInFailed({ command: launch.command, reason: e.message }),
+          ),
+        )
+
+      /** An `agent` auth method: the running agent signs in, and answers when it is done. */
+      const askAgentToSignIn = (c: Connection, launch: AcpLaunch, methodId: string) =>
+        c
+          .request(
+            "authenticate",
+            () => c.acp.agent.request("authenticate", { methodId }),
+            undefined,
+          )
+          .pipe(
+            Effect.catchIf(
+              (e): e is RequestError => e instanceof RequestError,
+              (e) =>
+                Effect.fail(
+                  new AgentSignInFailed({
+                    command: launch.command,
+                    reason: requestErrorInWords(e),
+                  }),
+                ),
+            ),
+          )
+
+      const signIn: AgentRuntime["Service"]["signIn"] = ({ launch, acpMethodId }) =>
+        Effect.gen(function* () {
+          const acp = yield* acpLaunch(launch)
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const c = yield* connect(acp, "read-only")
+              const { authMethods } = yield* initialize(c, { auth: { terminal: true } })
+              const method = authMethods?.find(({ id }) => id === acpMethodId)
+              if (method === undefined) {
+                return yield* new AgentSignInFailed({
+                  command: acp.command,
+                  reason: "the agent offers no browser sign-in on this computer",
+                })
+              }
+              if ("type" in method && method.type === "terminal") {
+                return yield* runSignInCommand(acp, method)
+              }
+              yield* askAgentToSignIn(c, acp, acpMethodId)
+            }),
+          )
+          if ((yield* signInState(launch)) === "SignedOut") {
+            return yield* new AgentSignInFailed({
+              command: acp.command,
+              reason: "the sign-in ended without a login",
+            })
+          }
+        })
 
       const open: AgentRuntime["Service"]["open"] = (input) =>
         Effect.gen(function* () {
@@ -414,7 +524,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           return session
         })
 
-      return { handshake, open }
+      return { handshake, signInState, signIn, open }
     }),
   )
 

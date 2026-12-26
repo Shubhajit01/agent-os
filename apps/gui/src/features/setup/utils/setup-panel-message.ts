@@ -5,6 +5,7 @@ import {
   everythingIsInstalled,
   forgeQuestionOf,
   neededPartsOf,
+  onlyTheSignInIsLeft,
   onlyTheUserCanDoIt,
   phaseOfSetup,
 } from "./setup-choices.ts"
@@ -17,6 +18,10 @@ const WINDOW_TO_LOOK_FOR: Record<SetupUserAction, ColorPanelMessage> = {
   FinishTheGitInstaller: {
     title: "Look for the window from Apple",
     text: "It can be behind this one.",
+  },
+  SignInInTheBrowser: {
+    title: "Look for the sign-in page",
+    text: "It opened in your browser.",
   },
 }
 
@@ -60,6 +65,11 @@ const ONLY_THE_START_IS_LEFT: ColorPanelMessage = {
   text: "It only has to start again.",
 }
 
+const WHY_THE_AGENT_NEEDS_A_LOGIN: ColorPanelMessage = {
+  title: "Your agents use your own account",
+  text: "You sign in on their page. Agent OS never sees your password.",
+}
+
 /** What the color panel says beside Setup: the fact that helps with what the page shows now. */
 export const panelMessageOfSetup = (
   setup: ComputerSetup,
@@ -69,7 +79,7 @@ export const panelMessageOfSetup = (
   if (phase === "Finished") return WHICH_FOLDER_CAN_BE_A_PROJECT
   const neededParts = neededPartsOf(setup, forge)
   if (phase === "Installing") {
-    for (const { state } of neededParts) {
+    for (const { state } of [...neededParts, ...setup.agents]) {
       if (state._tag === "InProgress" && state.work._tag === "WaitingForUser") {
         return WINDOW_TO_LOOK_FOR[state.work.action]
       }
@@ -84,5 +94,6 @@ export const panelMessageOfSetup = (
   if (partForTheUser !== undefined) {
     return partForTheUser.name === "forge" ? WHY_THE_OWN_GITEA_MUST_RUN : WHY_THE_USER_DOES_IT
   }
-  return everythingIsInstalled(setup, forge) ? ONLY_THE_START_IS_LEFT : WHAT_AGENTS_NEED
+  if (!everythingIsInstalled(setup, forge)) return WHAT_AGENTS_NEED
+  return onlyTheSignInIsLeft(setup, forge) ? WHY_THE_AGENT_NEEDS_A_LOGIN : ONLY_THE_START_IS_LEFT
 }

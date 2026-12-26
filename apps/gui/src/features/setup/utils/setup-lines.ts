@@ -34,6 +34,8 @@ export const statusOfSetupLine = (state: SetupPartState): SetupLineStatus => {
       return state.canStart
         ? { mark: "ToDo", words: "Will be started" }
         : { mark: "NeedsTheUser", words: "Not running" }
+    case "SignedOut":
+      return { mark: state.canSignIn ? "ToDo" : "NeedsTheUser", words: "Not signed in" }
     case "InProgress":
       return { mark: "Working", words: WORK_IN_WORDS[state.work._tag] }
     case "Failed":
@@ -46,6 +48,7 @@ const USER_ACTION_IN_WORDS: Record<SetupUserAction, string> = {
   FinishTheGitInstaller: "Press Install in the window that Apple opened.",
   AcceptTheDockerTerms:
     "Docker Desktop opens now. If it shows its terms, accept them there. The install then goes on.",
+  SignInInTheBrowser: "Sign in on the page that opened in your browser.",
 }
 
 export const userActionInWords = (state: SetupPartState): string | undefined =>

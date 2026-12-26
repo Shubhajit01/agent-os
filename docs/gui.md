@@ -198,7 +198,9 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 event. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
-chat shows the command that signs in (`signInCommand` of the agent's preset). On the right is the structured form, the "Ready to
+chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.install` with that agent and follows
+`computerSetup.watch`. If the sign-in fails, it also shows the terminal command (`signIn.command` of the
+agent's preset). After a failed turn the user's text is back in the reply box. On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
 checks only inform. A locked requirement with no plan (planning failed or never ran) gets "Plan",
@@ -301,7 +303,8 @@ every "Add a project" see each change at once. `phaseOfSetup` gives the page's p
   `Redacted`), the agents (Claude Code is picked at first when there is none) and desktop alerts (on at
   first). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
   `computerSetup.install`. With their own Gitea, the forge says "Will be connected" and Docker "Not needed". When only Docker or the forge
-  stopped, the button is "Start Docker Desktop" or "Start the forge".
+  stopped, the button is "Start Docker Desktop" or "Start the forge". When only the login of an agent is
+  missing, it is "Sign in".
 - **Installing.** The same lines show a spinner, what runs now, and a bar with megabytes for a download.
   A line says so when the user must act in Docker's or Apple's window. A closed window stops nothing.
 - **Finished.** "Add a project" is the main button.

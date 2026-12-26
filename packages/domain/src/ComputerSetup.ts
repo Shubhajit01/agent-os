@@ -14,6 +14,8 @@ export const SetupUserAction = Schema.Literals([
   "FinishTheGitInstaller",
   /** Docker Desktop shows its terms at its first start. Only the user can accept them. */
   "AcceptTheDockerTerms",
+  /** The agent opened its sign-in page. */
+  "SignInInTheBrowser",
 ])
 export type SetupUserAction = typeof SetupUserAction.Type
 
@@ -39,6 +41,11 @@ export const SetupPartState = Schema.TaggedUnion({
    * false: Agent OS cannot start it (Docker Engine on Linux, the user's own Gitea).
    */
   Stopped: { canStart: Schema.Boolean },
+  /**
+   * Only an agent: it is added and it starts, but it has no login, so it cannot answer.
+   * `canSignIn` false: Agent OS does not know how to start its sign-in.
+   */
+  SignedOut: { canSignIn: Schema.Boolean },
   InProgress: { work: SetupWork },
   /** The last install failed, or the forge refuses its token. A new install tries again. */
   Failed: { reason: Schema.String },
@@ -48,7 +55,10 @@ export type SetupPartState = typeof SetupPartState.Type
 export const SetupPart = Schema.Struct({ name: SetupPartName, state: SetupPartState })
 export type SetupPart = typeof SetupPart.Type
 
-/** One agent that Agent OS knows (a preset) or that the user added. `Ready`: it is added. */
+/**
+ * One agent that Agent OS knows (a preset) or that the user added. `Ready`: it is added, it starts,
+ * and it has a login (or it cannot tell).
+ */
 export const SetupAgent = Schema.Struct({ name: AgentName, state: SetupPartState })
 export type SetupAgent = typeof SetupAgent.Type
 

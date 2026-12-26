@@ -44,7 +44,8 @@ export const launchName = (launch: AgentLaunch): string => {
 /**
  * Known agents: `agent-os agent add <name>` with no `--command` uses the launch of the name.
  * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
- * `signInCommand` is the agent's own command that signs the user in.
+ * `signIn.acpMethodId` is the ACP auth method that Agent OS starts for the user (it opens the
+ * browser). `signIn.command` does the same in a terminal, for when Agent OS cannot.
  */
 export const AGENT_PRESETS: Readonly<
   Record<
@@ -53,7 +54,7 @@ export const AGENT_PRESETS: Readonly<
       readonly displayName: string
       readonly launch: AgentLaunch
       readonly npmPackage?: string
-      readonly signInCommand: string
+      readonly signIn: { readonly acpMethodId: string; readonly command: string }
     }
   >
 > = {
@@ -61,13 +62,13 @@ export const AGENT_PRESETS: Readonly<
     displayName: "Claude Code",
     launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
     npmPackage: "@agentclientprotocol/claude-agent-acp",
-    signInCommand: "claude auth login",
+    signIn: { acpMethodId: "claude-ai-login", command: "claude auth login" },
   },
   codex: {
     displayName: "Codex",
     launch: { _tag: "Acp", command: "codex-acp", args: [] },
     npmPackage: "@agentclientprotocol/codex-acp",
-    signInCommand: "codex login",
+    signIn: { acpMethodId: "chat-gpt", command: "codex login" },
   },
 }
 
@@ -83,6 +84,13 @@ export const agentDisplayName = (name: string): string => AGENT_PRESETS[name]?.d
  */
 export const AgentAccess = Schema.Literals(["read-only", "workspace-write"])
 export type AgentAccess = typeof AgentAccess.Type
+
+/**
+ * What the agent says about the user's login. `CannotTell`: it has no such answer, as with an
+ * agent that needs no login or an older adapter.
+ */
+export const AgentSignInState = Schema.Literals(["SignedIn", "SignedOut", "CannotTell"])
+export type AgentSignInState = typeof AgentSignInState.Type
 
 /** What the agent says about itself when Agent OS checks it (`AgentRuntime.handshake`). */
 export const AgentHandshake = Schema.Struct({

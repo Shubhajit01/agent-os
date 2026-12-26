@@ -43,6 +43,13 @@ describe("ComputerSetup", () => {
     )
   })
 
+  test("an agent with no login does not make the computer ready", () => {
+    const signedOut: SetupPartState = { _tag: "SignedOut", canSignIn: true }
+    expect(
+      computerIsReady(computerWith({ docker: ready, claude: signedOut, codex: missing })),
+    ).toBe(false)
+  })
+
   test("setup is in progress while one part or one agent installs", () => {
     expect(
       setupIsInProgress(computerWith({ docker: installing, claude: ready, codex: ready })),

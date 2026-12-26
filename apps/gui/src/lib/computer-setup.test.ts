@@ -4,13 +4,17 @@ import { setupProblemInWords } from "./computer-setup.ts"
 
 const READY: SetupPartState = { _tag: "Ready" }
 
-const setupWith = (docker: SetupPartState, forge: SetupPartState): ComputerSetup => ({
+const setupWith = (
+  docker: SetupPartState,
+  forge: SetupPartState,
+  claude: SetupPartState = READY,
+): ComputerSetup => ({
   parts: [
     { name: "git", state: READY },
     { name: "docker", state: docker },
     { name: "forge", state: forge },
   ],
-  agents: [{ name: AgentName.make("claude"), state: READY }],
+  agents: [{ name: AgentName.make("claude"), state: claude }],
 })
 
 const problemWith = (docker: SetupPartState, forge: SetupPartState) =>
@@ -25,6 +29,13 @@ describe("setupProblemInWords", () => {
     const stopped: SetupPartState = { _tag: "Stopped", canStart: true }
     expect(problemWith(stopped, stopped)).toBe("Docker Desktop is not running")
     expect(problemWith(READY, stopped)).toBe("The forge does not answer")
+  })
+
+  test("an agent with no login is named", () => {
+    const signedOut: SetupPartState = { _tag: "SignedOut", canSignIn: true }
+    expect(setupProblemInWords(setupWith(READY, READY, signedOut))).toBe(
+      "Claude Code is not signed in",
+    )
   })
 
   test("an install in progress is not a problem to solve, and a missing part is unfinished setup", () => {

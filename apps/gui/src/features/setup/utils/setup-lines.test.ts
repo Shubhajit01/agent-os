@@ -9,6 +9,8 @@ describe("statusOfSetupLine", () => {
     expect(inWords({ _tag: "Stopped", canStart: true })).toBe("Will be started")
     expect(statusOfSetupLine({ _tag: "Missing", canInstall: false }).mark).toBe("NeedsTheUser")
     expect(statusOfSetupLine({ _tag: "Stopped", canStart: false }).mark).toBe("NeedsTheUser")
+    expect(inWords({ _tag: "SignedOut", canSignIn: true })).toBe("Not signed in")
+    expect(statusOfSetupLine({ _tag: "SignedOut", canSignIn: false }).mark).toBe("NeedsTheUser")
   })
 })
 

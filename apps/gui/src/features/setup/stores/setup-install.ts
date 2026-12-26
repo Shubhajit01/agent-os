@@ -15,7 +15,8 @@ export interface SetupInstall {
   readonly requestState: Accessor<SetupRequestState>
   /** The press of "Install": the user's yes to everything that the page lists. */
   readonly install: (choices: SetupChoices, desktopAlertsAreOn: boolean) => void
-  readonly installAgentAgain: (agent: AgentName) => void
+  /** Tries a failed agent again, or signs in to one that has no login. */
+  readonly makeAgentReady: (agent: AgentName) => void
   readonly stop: () => void
 }
 
@@ -45,7 +46,7 @@ export function createSetupInstall(): SetupInstall {
           daemon["computerSetup.install"](choices),
         ),
       ),
-    installAgentAgain: (agent) => ask(daemon["computerSetup.install"]({ agents: [agent] })),
+    makeAgentReady: (agent) => ask(daemon["computerSetup.install"]({ agents: [agent] })),
     stop: () => ask(daemon["computerSetup.stopInstall"]()),
   }
 }

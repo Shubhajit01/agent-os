@@ -2,12 +2,18 @@ import type {
   AgentAccess,
   AgentHandshake,
   AgentLaunch,
+  AgentSignInState,
   AgentUpdate,
   RequestedToolCall,
   ToolCallVerdict,
 } from "@agent-os/domain"
 import { Context, type Effect, type Scope, type Stream } from "effect"
-import type { AgentAuthRequired, AgentProtocolError, AgentStartError } from "./Errors.ts"
+import type {
+  AgentAuthRequired,
+  AgentProtocolError,
+  AgentSignInFailed,
+  AgentStartError,
+} from "./Errors.ts"
 
 /** One prompt turn's options. */
 export interface PromptOptions {
@@ -62,6 +68,22 @@ export class AgentRuntime extends Context.Service<
     readonly handshake: (
       launch: AgentLaunch,
     ) => Effect.Effect<AgentHandshake, AgentStartError | AgentProtocolError>
+    /**
+     * Starts the agent, asks whether the user is signed in, then stops it. It sends no prompt, so
+     * it costs nothing. ACP: `auth/status`.
+     */
+    readonly signInState: (
+      launch: AgentLaunch,
+    ) => Effect.Effect<AgentSignInState, AgentStartError | AgentProtocolError>
+    /**
+     * Starts the agent's own sign-in, which opens the browser, and waits until the user is signed
+     * in. `acpMethodId`: from the preset's `signIn`. No time limit: the caller sets it. An
+     * interrupt stops the sign-in.
+     */
+    readonly signIn: (input: {
+      readonly launch: AgentLaunch
+      readonly acpMethodId: string
+    }) => Effect.Effect<void, AgentStartError | AgentProtocolError | AgentSignInFailed>
     /**
      * Starts the agent and opens a session in `cwd` (absolute) with `access`. The agent lives
      * as long as the scope; closing the scope cancels a running turn and stops it. No login:

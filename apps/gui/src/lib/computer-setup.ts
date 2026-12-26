@@ -1,5 +1,5 @@
 import type { ComputerSetup } from "@agent-os/domain"
-import { computerIsReady, setupIsInProgress } from "@agent-os/domain"
+import { agentDisplayName, computerIsReady, setupIsInProgress } from "@agent-os/domain"
 import { Effect, Fiber, Stream } from "effect"
 import { type Accessor, createContext, createSignal, onSettled, useContext } from "solid-js"
 import { dockerNameOn, systemOfThisComputer } from "./computer-system.ts"
@@ -54,5 +54,10 @@ export const setupProblemInWords = (
     setup.parts.some((part) => part.name === name && part.state._tag === "Stopped")
   if (isStopped("docker")) return `${dockerName} is not running`
   if (isStopped("forge")) return "The forge does not answer"
+  const signedOutAgent = setup.agents.find(({ state }) => state._tag === "SignedOut")
+  const noAgentIsReady = setup.agents.every(({ state }) => state._tag !== "Ready")
+  if (signedOutAgent !== undefined && noAgentIsReady) {
+    return `${agentDisplayName(signedOutAgent.name)} is not signed in`
+  }
   return "Setup is not finished"
 }

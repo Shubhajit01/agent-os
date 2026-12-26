@@ -1,13 +1,21 @@
 import { describe, expect, test } from "bun:test"
 import {
+  AGENT_PRESETS,
   type Agent,
+  type AgentLaunch,
   AgentName,
   type ComputerSetup,
   computerIsReady,
   type ForgeStatus,
 } from "@agent-os/domain"
 import { DateTime, Deferred, Effect, Layer, Redacted, Stream } from "effect"
-import { AgentAdapters, Agents } from "../../agent/index.ts"
+import {
+  AgentAdapters,
+  AgentRuntime,
+  AgentSignInFailed,
+  AgentStartError,
+  Agents,
+} from "../../agent/index.ts"
 import { ForgeAlreadyConnected, ForgeConnector, ForgeNotConnected } from "../../forge/index.ts"
 import { DockerDesktop, DockerNotReady, type DockerState } from "../DockerDesktop.ts"
 import { GitInstaller } from "../GitInstaller.ts"
@@ -27,6 +35,12 @@ interface FakeComputer {
   forgeAnswers: boolean
   readonly agents: Array<AgentName>
   readonly installed: Array<string>
+  /** Agents that the user must sign in to. */
+  readonly signedOut: Set<string>
+  readonly signIns: Array<string>
+  signInProblem?: string
+  /** The adapters are gone: an added agent does not start until its adapter is installed. */
+  adaptersAreGone?: boolean
   /** Docker's install waits here when it is given. */
   dockerCanFinish?: Deferred.Deferred<void>
 }
@@ -36,6 +50,8 @@ const newComputer = (state: Partial<FakeComputer> = {}): FakeComputer => ({
   forgeAnswers: true,
   agents: [],
   installed: [],
+  signedOut: new Set(),
+  signIns: [],
   ...state,
 })
 
@@ -53,7 +69,9 @@ const forgeStatusOf = (computer: FakeComputer): ForgeStatus => {
   }
 }
 
-const agentNamed = (name: AgentName) => ({ name }) as Agent
+const agentNamed = (name: AgentName) => ({ name, launch: AGENT_PRESETS[name]?.launch }) as Agent
+
+const commandOf = (launch: AgentLaunch) => (launch._tag === "Acp" ? launch.command : launch._tag)
 
 const portsOf = (computer: FakeComputer) =>
   Layer.mergeAll(
@@ -99,8 +117,33 @@ const portsOf = (computer: FakeComputer) =>
     }),
     Layer.succeed(AgentAdapters, {
       commandSearchPath: "",
-      needsInstall: () => Effect.succeed(true),
-      install: (name) => Effect.sync(() => void computer.installed.push(`${name} adapter`)),
+      needsInstall: (name) =>
+        Effect.sync(() => computer.adaptersAreGone ?? !computer.agents.includes(name)),
+      install: (name) =>
+        Effect.sync(() => {
+          computer.installed.push(`${name} adapter`)
+          computer.adaptersAreGone = false
+        }),
+    }),
+    Layer.succeed(AgentRuntime, {
+      handshake: () => Effect.die("not used"),
+      open: () => Effect.die("not used"),
+      signInState: (launch) =>
+        Effect.suspend(() => {
+          const command = commandOf(launch)
+          if (computer.adaptersAreGone)
+            return Effect.fail(new AgentStartError({ command, reason: "not on the PATH" }))
+          return Effect.succeed(computer.signedOut.has(command) ? "SignedOut" : "SignedIn")
+        }),
+      signIn: ({ launch, acpMethodId }) =>
+        Effect.suspend(() => {
+          const command = commandOf(launch)
+          computer.signIns.push(acpMethodId)
+          if (computer.signInProblem !== undefined)
+            return Effect.fail(new AgentSignInFailed({ command, reason: computer.signInProblem }))
+          computer.signedOut.delete(command)
+          return Effect.void
+        }),
     }),
     Layer.succeed(Agents, {
       add: ({ name }) =>
@@ -292,6 +335,62 @@ describe("SetupInstallerLive", () => {
       }),
     )
     expect(computer.installed).toEqual(["codex adapter"])
+  })
+
+  test("an agent with no login is not ready; the install opens its sign-in and waits for the user", async () => {
+    const computer = newComputer({
+      dockerRuns: true,
+      forge: "managed",
+      agents: [claude],
+      signedOut: new Set(["claude-agent-acp"]),
+    })
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        const before = yield* watchUntil(installer, isSettled)
+        expect(stateOf(before, "claude")).toEqual({ _tag: "SignedOut", canSignIn: true })
+        expect(computerIsReady(before)).toBe(false)
+        yield* installer.install({ agents: [claude] })
+        yield* watchUntil(installer, computerIsReady)
+      }),
+    )
+    expect(computer.signIns).toEqual(["claude-ai-login"])
+    expect(computer.installed).toEqual([])
+  })
+
+  test("a sign-in that fails says why; a login from a terminal then makes the agent ready", async () => {
+    const computer = newComputer({
+      agents: [codex],
+      signedOut: new Set(["codex-acp"]),
+      signInProblem: "the window was closed",
+    })
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        yield* installer.install({ agents: [codex] })
+        const failed = yield* watchUntil(
+          installer,
+          (setup) => stateOf(setup, "codex")?._tag === "Failed",
+        )
+        expect(stateOf(failed, "codex")).toEqual({
+          _tag: "Failed",
+          reason: "the window was closed",
+        })
+        computer.signedOut.clear()
+        yield* watchUntil(installer, (setup) => stateOf(setup, "codex")?._tag === "Ready")
+      }),
+    )
+  })
+
+  test("an added agent whose adapter is gone is not ready, and the install brings it back", async () => {
+    const computer = newComputer({ agents: [claude], adaptersAreGone: true })
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        const before = yield* watchUntil(installer, isSettled)
+        expect(stateOf(before, "claude")).toEqual({ _tag: "Failed", reason: "not on the PATH" })
+        yield* installer.install({ agents: [claude] })
+        yield* watchUntil(installer, (setup) => stateOf(setup, "claude")?._tag === "Ready")
+      }),
+    )
+    expect(computer.installed).toEqual(["claude adapter"])
   })
 
   test("a watching tab sees a change that came from outside", async () => {

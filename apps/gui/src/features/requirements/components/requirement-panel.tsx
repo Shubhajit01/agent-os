@@ -1,4 +1,5 @@
 import {
+  agentDisplayName,
   type ProjectId,
   ReplaceableRequirementStatus,
   type RequirementId,
@@ -56,6 +57,10 @@ export function RequirementPanel(props: {
     props.openRequirement,
   )
   const cancelling = createRequirementCancelling(props.project, props.requirement)
+  const agentName = () => {
+    const { agent } = panelData()
+    return agent === undefined ? undefined : agentDisplayName(agent.name)
+  }
   const isReplaceable = () => canBeReplacedOrCancelled(panelData().detail.requirement.status)
   onSettled(() => {
     if (props.firstMessage === undefined) return
@@ -81,19 +86,18 @@ export function RequirementPanel(props: {
           </span>
           <span class="grow" />
           <span class="shrink-0 text-xs whitespace-nowrap text-zinc-500">
-            {panelData().agentName ?? "No agent"}
+            {agentName() ?? "No agent"}
           </span>
           <DialogCloseButton />
         </header>
         <div class="flex min-h-0 grow">
           <RequirementChatColumn
             messages={panelData().messages}
-            agentName={panelData().agentName ?? "Agent"}
-            agentSignInCommand={panelData().agentSignInCommand}
+            agentName={agentName() ?? "Agent"}
+            agent={panelData().agent}
             chat={chat}
             canChat={
-              panelData().detail.requirement.status === "draft" &&
-              panelData().agentName !== undefined
+              panelData().detail.requirement.status === "draft" && panelData().agent !== undefined
             }
             boxWhenChatIsOver={
               <Show when={isReplaceable()}>

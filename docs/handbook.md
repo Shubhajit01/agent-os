@@ -186,7 +186,8 @@ forge ("Managed Gitea", or "My own Gitea" with its address and a token), the age
 alerts, then press "Install" (`computerSetup.install`). Agent OS installs git and Docker Desktop on
 a Mac, then the managed Gitea, and the agents. The page shows what it does now
 (`computerSetup.watch`). The install runs in the daemon, so a closed window does not stop it. You
-accept Docker's terms in Docker's own window. Full rules: [setup.md](setup.md).
+accept Docker's terms in Docker's own window, and you sign in to the agent on its page in your browser.
+The computer is ready only when one agent is installed, starts and is signed in. Full rules: [setup.md](setup.md).
 
 **Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForgeContainer`, `ForgeHealthCheck`,
 `ForgeConnectionStore` (`forge/`), `SecretStore` (`secrets/`). Full rules: [forge.md](forge.md).
@@ -259,7 +260,8 @@ message (`requirement.add`, then `requirement.chatTurn`).
 6. It stops the agent.
 
 If the agent has no login, the turn stops with `AgentAuthRequired`. Your message stays in the chat.
-The GUI shows the command that signs in (such as `claude auth login`); then send your message again.
+In the GUI, press "Sign in": the agent's own page opens in your browser. Then send your message again.
+In the CLI, sign in with the agent's own command (such as `claude auth login`).
 
 The daemon keeps no agent running between turns. The stored chat is the memory.
 

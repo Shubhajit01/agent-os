@@ -6,12 +6,12 @@ is not part of this page: see [overview.md](overview.md).
 
 ## Parts and agents
 
-| Line           | `Ready` when                                                         | `Install` does                                |
-| -------------- | -------------------------------------------------------------------- | --------------------------------------------- |
-| `git`          | `git --version` works                                                | macOS: opens Apple's installer                |
-| `docker`       | A Docker engine answers (Docker Desktop, OrbStack, Colima)           | macOS: installs Docker Desktop, or starts it  |
-| `forge`        | A forge is connected and accepts the token                           | Starts and connects the managed Gitea         |
-| each **agent** | It is added (`agents` table). `claude` and `codex` are always listed | Installs its adapter, starts it once, adds it |
+| Line           | `Ready` when                                                                                        | `Install` does                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `git`          | `git --version` works                                                                               | macOS: opens Apple's installer                                                  |
+| `docker`       | A Docker engine answers (Docker Desktop, OrbStack, Colima)                                          | macOS: installs Docker Desktop, or starts it                                    |
+| `forge`        | A forge is connected and accepts the token                                                          | Starts and connects the managed Gitea                                           |
+| each **agent** | It is added (`agents` table), it starts, and it has a login. `claude` and `codex` are always listed | Installs its adapter, starts it once, adds it, opens its sign-in in the browser |
 
 `computerIsReady`: every part and at least one agent are `Ready`. There is no `docker` line when the
 connected forge is the user's own.
@@ -26,6 +26,8 @@ stateDiagram-v2
   InProgress --> Missing: stopInstall
   Failed --> InProgress: install
   Ready --> Stopped: Docker quits
+  Ready --> SignedOut: the agent lost its login
+  SignedOut --> InProgress: install
 ```
 
 `Missing` has `canInstall`, and `Stopped` has `canStart`. Both are false when only the user can do it:
@@ -43,6 +45,19 @@ on Linux, git and Docker need admin rights, which Agent OS never asks for.
 - `computerSetup.stopInstall` stops all installs. Finished lines stay.
 
 Nothing is stored: the state comes from the computer, and the progress is in daemon memory.
+
+## The sign-in of an agent
+
+An agent with no login refuses each message, so it is not `Ready`. The daemon asks it with
+`AgentRuntime.signInState` (ACP `auth/status`; no prompt, so no cost). It trusts a login for 5
+minutes; it asks an agent with no login at each look, so a login from a terminal also counts. An
+agent that has no `auth/status` counts as signed in. An agent that does not start is `Failed`.
+
+`computerSetup.install` with that agent starts the agent's own sign-in (`AgentRuntime.signIn`, the
+method `signIn.acpMethodId` of the preset). It opens the agent's page in the browser, and the line
+shows `WaitingForUser` with `SignInInTheBrowser` for up to 10 minutes. The login goes from the
+browser to the agent; Agent OS never sees it. `SignedOut` with `canSignIn: false` is an agent with no
+preset: the user signs in with its own program. The requirement chat uses the same call.
 
 ## Docker Desktop on macOS
 

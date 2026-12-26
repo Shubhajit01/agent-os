@@ -1,4 +1,5 @@
 import type {
+  Agent,
   ProjectId,
   RequirementDetail,
   RequirementId,
@@ -9,7 +10,6 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
-import { defaultAgentDisplayName, defaultAgentSignInCommand } from "../utils/default-agent.ts"
 
 /** What the requirement panel shows: the requirement, its chat, its project and the agent. */
 export interface RequirementPanelData {
@@ -17,8 +17,7 @@ export interface RequirementPanelData {
   readonly detail: RequirementDetail
   readonly messages: ReadonlyArray<RequirementMessage>
   /** The default agent, which the chat uses. `undefined`: no agent yet. */
-  readonly agentName: string | undefined
-  readonly agentSignInCommand: string | undefined
+  readonly agent: Agent | undefined
 }
 
 const loadRequirementPanelData = (daemon: DaemonClient, project: ProjectId, id: RequirementId) =>
@@ -36,8 +35,7 @@ const loadRequirementPanelData = (daemon: DaemonClient, project: ProjectId, id: 
         project: projects.find((candidate) => candidate.id === project),
         detail,
         messages,
-        agentName: defaultAgentDisplayName(agents),
-        agentSignInCommand: defaultAgentSignInCommand(agents),
+        agent: agents.find(({ isDefault }) => isDefault),
       }),
     ),
   )

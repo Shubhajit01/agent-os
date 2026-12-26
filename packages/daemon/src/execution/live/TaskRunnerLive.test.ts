@@ -188,6 +188,8 @@ const setUp = (behaviour: Behaviour, log: Array<AgentUpdate>, heartbeatSeconds =
         } as never),
       }),
       Layer.succeed(AgentRuntime, {
+        signInState: () => Effect.die("not used"),
+        signIn: () => Effect.die("not used"),
         handshake: () => Effect.die("unused"),
         open: (input) =>
           (input.answerToolCall === undefined

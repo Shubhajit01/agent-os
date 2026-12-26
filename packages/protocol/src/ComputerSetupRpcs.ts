@@ -10,7 +10,10 @@ export const SetupChoices = Schema.Struct({
    * it is stopped. So nobody types the token of their own Gitea a second time.
    */
   forge: Schema.optionalKey(ForgeTarget),
-  /** The agents to add, such as `claude`. One that is added already stays as it is. */
+  /**
+   * The agents to make ready, such as `claude`: Agent OS adds one that is missing, and opens the
+   * browser sign-in of one that has no login.
+   */
   agents: Schema.Array(AgentName),
 })
 export type SetupChoices = typeof SetupChoices.Type
