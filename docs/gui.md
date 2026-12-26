@@ -264,24 +264,24 @@ the same ones the Unix socket uses (`DaemonHandlersForEveryTransport`).
 
 Each CLI command has its place in the GUI, except the ones in the last rows, on purpose.
 
-| CLI                                                         | GUI                                                                       |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `setup`, `doctor`                                           | Setup from the GUI, Setup page (tools, with install help)                 |
-| `init`, `projects list`, `projects forget`                  | Add a project; sidebar; Settings, Projects                                |
-| `forge setup`, `forge status`, `forge disconnect`, `status` | Setup, Forge step; Settings                                               |
-| `agent add`, `agent list`, `agent remove`                   | Settings, Agents (installs a missing adapter after a yes); Setup          |
-| `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                             |
-| `req lock`, `req plan`, approve a plan                      | Requirement panel: Lock and plan, Plan, Approve plan                      |
-| `req change`, `req cancel`                                  | Requirement panel: What should change, Cancel requirement                 |
-| `req list`, `req show`                                      | Home; Requirements                                                        |
-| `discuss`                                                   | Home, Needs you                                                           |
-| `tasks`, `tasks logs`                                       | Tasks; task graph and its live log                                        |
-| `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                  |
-| `settings`                                                  | Settings, Permissions                                                     |
-| `open`                                                      | (opens the GUI)                                                           |
-| `daemon start`, `stop`, `restart`, `run`, `uninstall`       | No: the GUI runs on the daemon, and `daemon.shutdown` is not served       |
-| `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup` |
-| `git-credential`                                            | No: git calls it, with a token the GUI never gets                         |
+| CLI                                                         | GUI                                                                               |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `setup`, `doctor`                                           | Setup from the GUI, Setup page (tools, with install help)                         |
+| `init`, `projects list`, `projects forget`                  | Add a project; sidebar; Settings, Projects                                        |
+| `forge setup`, `forge status`, `forge disconnect`, `status` | Setup, Forge step; Settings                                                       |
+| `agent add`, `agent list`, `agent remove`                   | Settings, Agents (installs a missing adapter after a yes); Setup                  |
+| `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                                     |
+| `req lock`, `req plan`                                      | Requirement panel: Lock and plan, Plan (and Approve plan, which only the GUI has) |
+| `req change`, `req cancel`                                  | Requirement panel: What should change, Cancel requirement                         |
+| `req list`, `req show`                                      | Home; Requirements                                                                |
+| `discuss`                                                   | Home, Needs you                                                                   |
+| `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |
+| `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
+| `settings`                                                  | Settings, Permissions                                                             |
+| `open`                                                      | (opens the GUI)                                                                   |
+| `daemon start`, `stop`, `restart`, `run`, `uninstall`       | No: the GUI runs on the daemon, and `daemon.shutdown` is not served               |
+| `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup`         |
+| `git-credential`                                            | No: git calls it, with a token the GUI never gets                                 |
 
 ## Loading and empty states
 

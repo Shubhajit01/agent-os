@@ -105,7 +105,7 @@ export function RequirementPanel(props: {
             lock={lock}
             approval={approval}
             cancelControls={
-              <Show when={isReplaceable()}>
+              <Show when={isReplaceable() || cancelling.cancellingState()._tag === "Cancelled"}>
                 <CancelRequirementControls cancelling={cancelling} />
               </Show>
             }

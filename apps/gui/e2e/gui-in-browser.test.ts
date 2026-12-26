@@ -491,6 +491,10 @@ describe("the GUI in a browser", () => {
       .getByRole("button", { name: "Cancel requirement" })
       .click()
     await planned.getByText("Cancelled", { exact: true }).waitFor()
+    await planned
+      .getByRole("status")
+      .getByText(/^Cancelled\. \d+ unfinished tasks? (was|were) discarded/)
+      .waitFor()
     await page.close()
   }, 30_000)
 

@@ -45,6 +45,11 @@ export function ChangeRequirementBox(props: { replacement: RequirementReplacemen
 const reasonOfFailedCancel = (state: CancellingState) =>
   state._tag === "CancelFailed" ? state.reason : ""
 
+const cancelledInWords = (state: CancellingState) => {
+  const count = state._tag === "Cancelled" ? state.discardedTaskCount : 0
+  return `Cancelled. ${count} unfinished ${count === 1 ? "task was" : "tasks were"} discarded; merged work stays.`
+}
+
 /** "Cancel requirement", then a yes that says what it discards. */
 export function CancelRequirementControls(props: { cancelling: RequirementCancelling }) {
   const state = () => props.cancelling.cancellingState()
@@ -74,6 +79,11 @@ export function CancelRequirementControls(props: { cancelling: RequirementCancel
             </Button>
           </div>
         </section>
+      </Match>
+      <Match when={state()._tag === "Cancelled"}>
+        <p class="text-sm text-zinc-600" role="status">
+          {cancelledInWords(state())}
+        </p>
       </Match>
       <Match when={state()._tag === "CancelFailed"}>
         <AlertText>Not cancelled: {reasonOfFailedCancel(state())}</AlertText>
