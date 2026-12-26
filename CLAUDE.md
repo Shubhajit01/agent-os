@@ -25,4 +25,5 @@
   say what it does without its body, rename it. Details: CONTRIBUTING.md.
 - GUI (`apps/gui` only): bulletproof-react feature folders, kebab-case file and folder names, signals inside
   named `create...` functions (no raw signals in components), basic parts from `@/ui/`, Tailwind with no weight above 600.
-  Read apps/gui/README.md and the Solid 2 and ui-sdk skills before you change it.
+  Read apps/gui/README.md (with its copy rules: one main action per page, no sublabels, tooltips for
+  secondary text) and the Solid 2 and ui-sdk skills before you change it.

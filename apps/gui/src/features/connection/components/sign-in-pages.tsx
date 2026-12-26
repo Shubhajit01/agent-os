@@ -21,5 +21,5 @@ export function SignInNeededPage() {
 }
 
 export function ConnectionLostPage() {
-  return <OpenAgentOsAgainPage title="The daemon stopped answering" />
+  return <OpenAgentOsAgainPage title="Agent OS stopped" />
 }

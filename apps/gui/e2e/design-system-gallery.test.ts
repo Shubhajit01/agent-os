@@ -57,6 +57,16 @@ describe("the design system in a browser", () => {
     expect(browserProblems).toEqual([])
   })
 
+  test("an info tip shows its text on hover and hides it on Escape", async () => {
+    await part("Info tip").getByRole("button", { name: "About Agents at once" }).hover()
+    const tip = page
+      .getByRole("tooltip")
+      .filter({ hasText: "On this computer, over all projects." })
+    await tip.waitFor()
+    await page.keyboard.press("Escape")
+    await tip.waitFor({ state: "hidden" })
+  })
+
   test("a button runs its action from the keyboard, and Tab skips a disabled one", async () => {
     await part("Button").getByRole("button", { name: "Primary" }).focus()
     await page.keyboard.press("Enter")

@@ -14,6 +14,7 @@ import {
 } from "@/ui/dialog.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/ui/field.tsx"
+import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
@@ -157,20 +158,20 @@ function Choices() {
           <RadioOption
             value="careful"
             title="Careful"
-            description="You approve the plan and each merge."
+            info="You approve the plan and each merge."
             size="large"
           />
           <RadioOption
             value="balanced"
             title="Balanced"
             note="default"
-            description="Locking is your approval."
+            info="Locking is your approval."
             size="large"
           />
         </RadioGroup>
         <RadioGroup label="Home folder" value={homeFolder()} onValueChange={setHomeFolder}>
-          <RadioOption value="default" title="The usual place" description="~/.agent-os" />
-          <RadioOption value="other" title="Another folder" description="You pick it next." />
+          <RadioOption value="default" title="The usual place" info="~/.agent-os" />
+          <RadioOption value="other" title="Another folder" info="You pick it next." />
         </RadioGroup>
         <RadioGroup label="Color" value={color()} onValueChange={setColor} class="flex gap-3">
           <RadioSwatch value="orange" label="orange" colorClass="bg-orange-500 ring-orange-500" />
@@ -274,7 +275,7 @@ function Dialogs() {
       <Button onClick={() => setOpenDialog("default")}>Open the dialog</Button>
       <Button onClick={() => setOpenDialog("page")}>Open the page dialog</Button>
       <Dialog open={openDialog() === "default"} onClose={close}>
-        <DialogHeader overline="Tools" title="Install the Claude adapter?" />
+        <DialogHeader title="Install the Claude adapter?" />
         <DialogDescription>
           Agent OS runs one command on this computer. Nothing else changes.
         </DialogDescription>
@@ -321,6 +322,12 @@ function Groups() {
 function StatusAndFeedback() {
   return (
     <>
+      <Example part="Info tip">
+        <span class="flex items-center gap-2 text-sm font-medium">
+          Agents at once
+          <InfoTip label="Agents at once" text="On this computer, over all projects." />
+        </span>
+      </Example>
       <Example part="Status">
         <For each={PILL_TONES}>{(tone) => <StatusPill tone={tone}>{tone}</StatusPill>}</For>
         <For each={DOT_TONES}>{(tone) => <StatusDot tone={tone} label={tone} />}</For>
@@ -337,7 +344,6 @@ function StatusAndFeedback() {
           <EmptyState
             icon={<SolarIcon name="folder" size={32} />}
             title="No project yet"
-            text="A project is a git repo that agents work on. Add one to start."
             action={<Button variant="primary">Add a project</Button>}
           />
         </div>
@@ -345,8 +351,7 @@ function StatusAndFeedback() {
           <EmptyState
             size="compact"
             title="No project yet"
-            text="A project is a git repo that agents work on. Add one to start."
-            action={<Button variant="primary">Add a project</Button>}
+            action={<Button variant="outline">Add a project</Button>}
           />
         </div>
       </Example>

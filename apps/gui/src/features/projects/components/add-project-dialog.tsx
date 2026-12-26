@@ -5,7 +5,7 @@ import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, IconButton, RowButton } from "@/ui/button.tsx"
 import { Dialog, DialogHeader } from "@/ui/dialog.tsx"
-import { Field, FieldDescription, FieldLabel } from "@/ui/field.tsx"
+import { Field, FieldLabel } from "@/ui/field.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
@@ -32,7 +32,7 @@ function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAddi
         </span>
         <span class="grow truncate">{props.folder.name}</span>
         <Show when={props.folder.isGitRepo}>
-          <span class="font-mono text-xs text-zinc-500">git repo</span>
+          <span class="text-xs text-zinc-500">Repository</span>
         </Show>
       </RowButton>
     </li>
@@ -49,9 +49,6 @@ function RepoFolderStep(props: { adding: ProjectAdding }) {
   const listing = createFolderListing(props.adding.browsedFolder)
   return (
     <div class="flex flex-col gap-4">
-      <p class="text-sm text-zinc-600">
-        Pick the git repo the agents work on. Folders that are repos say so.
-      </p>
       <Loading
         fallback={
           <LoadingPlaceholder label="Loading folders" class="flex flex-col gap-2">
@@ -109,7 +106,7 @@ const addFailureReason = (state: ProjectAddingState) =>
 
 function AddingNote(props: { adding: ProjectAdding }) {
   return (
-    <Switch fallback={<span class="text-xs text-zinc-500">You can change this later.</span>}>
+    <Switch>
       <Match when={takenRepo(props.adding.addingState())}>
         {(repo) => (
           <AlertText tone="warning">{repo()} exists on the forge. Here is a free name.</AlertText>
@@ -133,7 +130,6 @@ function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
           <Input value={props.adding.name()} onValueChange={(name) => props.adding.setName(name)} />
           <span class="truncate font-mono text-xs text-zinc-500">{props.repoPath}</span>
         </InputGroup>
-        <FieldDescription>Also the name of its repo on the forge.</FieldDescription>
       </Field>
       <ProjectLookPicker
         appearance={props.adding.appearance()}
@@ -173,16 +169,13 @@ export function AddProjectDialog(props: { onClose: () => void; onAdded: () => vo
     <Dialog open closeOnOutsidePress={false} onClose={() => props.onClose()}>
       <Switch>
         <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
-          <DialogHeader overline="Add a project · step 1 of 2" title="Which repo?" />
+          <DialogHeader title="Choose a repository" />
           <RepoFolderStep adding={adding} />
         </Match>
         <Match when={chosenRepo(adding.step())}>
           {(repo) => (
             <>
-              <DialogHeader
-                overline="Add a project · step 2 of 2"
-                title="How it looks in the sidebar"
-              />
+              <DialogHeader title="Name, icon and color" />
               <LookStep adding={adding} repoPath={repo().path} />
             </>
           )}

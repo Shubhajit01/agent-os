@@ -144,12 +144,12 @@ connected), `settings.get` and `project.list`. It loads again after each `daemon
 after each of its own changes, since most of them send no event. It shows this computer (device
 name, daemon version and start, home folder), the agents with Remove and "Add claude" / "Add codex"
 for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
-adapter?", `AdapterInstallDialog`, whose "Install" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
+adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save look" calls `project.setAppearance`. Not built yet: restarting the
+under the project's row; "Save icon and color" calls `project.setAppearance`. Not built yet: restarting the
 daemon (the GUI never gets `daemon.shutdown`), and a spend limit.
 
 ## Requirement panel
@@ -173,10 +173,11 @@ requirement"), then calls `requirement.cancel`.
 
 ## Add a project
 
-The + next to "Projects" in the sidebar opens the dialog; with no project yet, the sidebar shows
-"No project yet" (`EmptyState` size `compact`) with an "Add a project" button in the place of the list. Step 1 ("Which repo?") starts at `~`;
-a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("How it
-looks in the sidebar") has the name (the repo folder's name at first; also the forge repo name),
+The + next to "Projects" in the sidebar opens the dialog (it shows only when there is a project);
+with no project yet, the sidebar shows "No project yet" (`EmptyState` size `compact`) with an
+`outline` "Add a project" button in the place of the list. Step 1 ("Choose a repository") starts at `~`;
+a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("Name, icon and
+color") has the name (the repo folder's name at first; also the forge repo name),
 the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
 `project.init` with the path, the name and the look (saved in the same first record), and closes
 the dialog.
@@ -210,7 +211,7 @@ marker; `setup.accept` adopts it only when its payload says `adoptExisting: true
 The tab asks `setup.status` before anything else; the full daemon serves it too and always answers
 `Ready` (`SetupFinishedHandlersLive`). `WaitingForConsent` shows "Welcome to Agent OS" with the
 folder and what goes in it; `HomeNotOurs` shows "Use this folder for Agent OS?" with the first 20
-names in the folder (`firstEntries`, `entryCount`). "Make the folder" or "Use this folder" calls
+names in the folder (`firstEntries`, `entryCount`). "Create the folder" or "Use this folder" calls
 `setup.accept` (`adoptExisting` is true only on the second page), shows "Setting up", and tries the full daemon about 80 times, 250 ms apart
 (each try waits at most 4 s), each time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
 the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then the setup

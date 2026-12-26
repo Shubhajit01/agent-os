@@ -19,7 +19,7 @@ import { RequirementChatColumn } from "./requirement-chat-column.tsx"
 import { StructuredFormAside } from "./structured-form-aside.tsx"
 
 const STATUS_LABEL: Record<RequirementStatus, string> = {
-  draft: "Draft · refining",
+  draft: "Draft",
   locked: "Locked",
   waiting_for_approval: "Plan waits for you",
   planned: "Planned",
@@ -73,15 +73,12 @@ export function RequirementPanel(props: {
         <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
           <ProjectIcon appearance={panelData().project?.appearance} />
           <span class="text-sm text-zinc-500">{panelData().project?.name}</span>
-          <span class="text-zinc-300">/</span>
           <DialogTitle size="small">{panelData().detail.requirement.text}</DialogTitle>
           <span class="rounded-md bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">
             {STATUS_LABEL[panelData().detail.requirement.status]}
           </span>
           <span class="grow" />
-          <span class="text-xs text-zinc-500">
-            {panelData().agentName ?? "No agent"} · read only
-          </span>
+          <span class="text-xs text-zinc-500">{panelData().agentName ?? "No agent"}</span>
           <DialogCloseButton />
         </header>
         <div class="flex min-h-0 grow">

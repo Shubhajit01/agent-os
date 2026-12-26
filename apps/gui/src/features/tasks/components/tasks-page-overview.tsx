@@ -112,7 +112,6 @@ function NoTaskYetState() {
     <EmptyState
       icon={<SolarIcon name="tasks" size={32} />}
       title="No task yet"
-      text="Tasks come from a requirement's plan. Lock a requirement and plan it, and its tasks show here."
       action={
         <ButtonLink variant="outline" href="/requirements">
           Open requirements
@@ -135,17 +134,19 @@ export function TasksPageOverview() {
     <Loading fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}>
       <Switch>
         <Match when={overview().readableProjectCount === 0}>
-          <NoProjectYetState text="Tasks come from the requirements of a project, a git repo on this computer. Add one first." />
+          <NoProjectYetState />
         </Match>
         <Match when={overview().readableProjectCount > 0}>
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
-              <StatusDot tone="green" />
-              {workingAgentsText(overview().schedulers)}
-            </span>
-            <span class="grow" />
-            <PauseAllButton schedulers={overview().schedulers} pausing={pausing} />
-          </div>
+          <Show when={overview().rows.length > 0}>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
+                <StatusDot tone="green" />
+                {workingAgentsText(overview().schedulers)}
+              </span>
+              <span class="grow" />
+              <PauseAllButton schedulers={overview().schedulers} pausing={pausing} />
+            </div>
+          </Show>
           <For each={pausedProjectNotes(overview().schedulers)}>
             {(note) => (
               <p class="-mt-4 text-sm text-amber-700" role="status">

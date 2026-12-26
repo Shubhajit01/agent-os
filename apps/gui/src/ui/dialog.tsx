@@ -8,7 +8,6 @@ import {
   DialogTitle as UnstyledDialogTitle,
 } from "@ui-sdk/solid/dialog"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Show } from "solid-js"
 import { iconButtonLook } from "./button.tsx"
 import { SolarIcon } from "./solar-icon.tsx"
 
@@ -88,13 +87,10 @@ export function DialogCloseButton() {
 }
 
 /** The top of a dialog: a small line, the title, and the close button. */
-export function DialogHeader(props: { overline?: string; title: string }) {
+export function DialogHeader(props: { title: string }) {
   return (
     <div class="flex items-start gap-4">
       <div class="flex grow flex-col gap-1">
-        <Show when={props.overline}>
-          <span class="text-xs text-zinc-500">{props.overline}</span>
-        </Show>
         <DialogTitle>{props.title}</DialogTitle>
       </div>
       <DialogCloseButton />

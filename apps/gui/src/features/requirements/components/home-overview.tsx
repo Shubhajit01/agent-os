@@ -42,13 +42,12 @@ export function HomeOverview(props: { toolCallsThatWait?: JSX.Element }) {
       </div>
       <Switch>
         <Match when={overview().readableProjectCount === 0}>
-          <NoProjectYetState text="A project is a git repo on this computer. Add one, then say here what you want built: agents plan it and build it." />
+          <NoProjectYetState />
         </Match>
         <Match when={overview().rows.length === 0}>
           <EmptyState
             icon={<SolarIcon name="requirements" size={32} />}
             title="No requirement yet"
-            text="Say what you want built in the box below. The agent asks what it needs to know and writes the requirement with you."
           />
         </Match>
         <Match when={overview().rows.length > 0}>

@@ -7,7 +7,7 @@ export function SetupPage() {
     <main class="mx-auto flex w-full max-w-160 grow flex-col gap-10 px-8 pt-20 pb-16">
       <PageHeader
         title="Set up this computer"
-        lead="A few steps, once. Each step keeps its result, so you can stop and come back."
+        info="Each step keeps its result, so you can stop and come back."
       />
       <SetupPageOverview />
     </main>

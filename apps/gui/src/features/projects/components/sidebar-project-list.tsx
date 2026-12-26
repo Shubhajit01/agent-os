@@ -27,8 +27,7 @@ function NoProjectYet() {
       <EmptyState
         size="compact"
         title="No project yet"
-        text="A project is a git repo that agents work on. Add one to start."
-        action={<AddProjectButton />}
+        action={<AddProjectButton variant="outline" />}
       />
     </div>
   )
@@ -40,13 +39,17 @@ export function SidebarProjectList() {
   const addProjectDialog = useAddProjectDialogOpening()
   return (
     <section aria-labelledby="sidebar-projects-heading">
-      <div class="mx-3 mt-5 mb-1 flex items-center">
+      <div class="mx-3 mt-5 mb-1 flex min-h-7 items-center">
         <h2 id="sidebar-projects-heading" class="grow text-xs text-zinc-500">
           Projects
         </h2>
-        <IconButton label="Add a project" size="small" onClick={() => addProjectDialog.show()}>
-          <SolarIcon name="add" size={16} />
-        </IconButton>
+        <Loading>
+          <Show when={projects().length > 0}>
+            <IconButton label="Add a project" size="small" onClick={() => addProjectDialog.show()}>
+              <SolarIcon name="plus" size={16} />
+            </IconButton>
+          </Show>
+        </Loading>
       </div>
       <Loading
         fallback={

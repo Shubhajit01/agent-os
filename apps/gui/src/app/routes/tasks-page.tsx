@@ -5,10 +5,7 @@ import { PageHeader } from "@/ui/page-header.tsx"
 export function TasksPage() {
   return (
     <main class="mx-auto flex w-full max-w-260 grow flex-col gap-8 px-8 pt-16 pb-12">
-      <PageHeader
-        title="Tasks"
-        lead="Every task from every locked requirement. An agent starts a task when the tasks it needs are merged."
-      />
+      <PageHeader title="Tasks" info="An agent starts a task when the tasks it needs are merged." />
       <TasksPageOverview />
     </main>
   )

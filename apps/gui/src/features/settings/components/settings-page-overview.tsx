@@ -8,6 +8,7 @@ import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
+import { InfoTip } from "@/ui/info-tip.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
@@ -27,25 +28,34 @@ import {
 } from "../stores/settings-change.ts"
 import { agentDetail, startedAgo } from "../utils/settings-words.ts"
 
-function SettingsSection(props: { title: string; note: string; children: JSX.Element }) {
+function SettingsSection(props: { title: string; info?: string; children: JSX.Element }) {
   return (
     <section aria-label={props.title} class="flex flex-col gap-4">
-      <div class="flex flex-col gap-1">
+      <div class="flex items-center gap-2">
         <SectionHeading>{props.title}</SectionHeading>
-        <p class="text-sm text-zinc-600">{props.note}</p>
+        <Show when={props.info}>{(info) => <InfoTip label={props.title} text={info()} />}</Show>
       </div>
       <div class="flex flex-col">{props.children}</div>
     </section>
   )
 }
 
-function SettingRow(props: { name: string; detail: JSX.Element; children?: JSX.Element }) {
+/** One setting: its name (with an optional `InfoTip`), its value, and the controls that change it. */
+function SettingRow(props: {
+  name: string
+  info?: string
+  value?: JSX.Element
+  children?: JSX.Element
+}) {
   return (
     <div class="flex min-h-14 flex-wrap items-center gap-4 border-t border-zinc-100 py-2">
-      <div class="flex min-w-0 flex-[1_1_240px] flex-col">
+      <div class="flex min-w-0 flex-[1_1_240px] items-center gap-2">
         <span class="text-sm font-medium">{props.name}</span>
-        <span class="text-xs text-zinc-500">{props.detail}</span>
+        <Show when={props.info}>{(info) => <InfoTip label={props.name} text={info()} />}</Show>
       </div>
+      <Show when={props.value}>
+        <span class="flex min-w-0 items-center gap-3 text-sm text-zinc-600">{props.value}</span>
+      </Show>
       {props.children}
     </div>
   )
@@ -75,24 +85,24 @@ function ConfirmedDangerButton(props: {
 
 function ThisComputer(props: { overview: SettingsOverview }) {
   return (
-    <SettingsSection
-      title="This computer"
-      note="The daemon runs here and keeps everything on this disk."
-    >
-      <SettingRow name={props.overview.daemon.deviceName} detail="Device name from the system" />
+    <SettingsSection title="This computer">
+      <SettingRow name="Name" value={props.overview.daemon.deviceName} />
       <SettingRow
-        name="Daemon"
-        detail={
-          <span class="inline-flex items-center gap-2">
-            <StatusDot tone="green" />
-            Running · v{props.overview.daemon.version} ·{" "}
-            {startedAgo(props.overview.daemon.startedAt, new Date())}
-          </span>
+        name="Agent OS"
+        value={
+          <>
+            <span class="inline-flex items-center gap-2">
+              <StatusDot tone="green" />
+              Running
+            </span>
+            <span>Version {props.overview.daemon.version}</span>
+            <span>{startedAgo(props.overview.daemon.startedAt, new Date())}</span>
+          </>
         }
       />
       <SettingRow
-        name="Home folder"
-        detail={<span class="font-mono">{props.overview.daemon.home}</span>}
+        name="Folder"
+        value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
       />
     </SettingsSection>
   )
@@ -106,7 +116,7 @@ function CodingAgents(props: {
   return (
     <SettingsSection
       title="Coding agents"
-      note="Agent OS starts these through ACP. Your login stays with the agent."
+      info="Agent OS starts these agents on this computer. You sign in to each agent in its own app."
     >
       <Show
         when={props.overview.agents.length > 0}
@@ -114,7 +124,17 @@ function CodingAgents(props: {
       >
         <For each={props.overview.agents}>
           {(agent) => (
-            <SettingRow name={agent.name} detail={agentDetail(agent)}>
+            <SettingRow
+              name={agent.name}
+              value={
+                <>
+                  <span>{agentDetail(agent)}</span>
+                  <Show when={agent.isDefault}>
+                    <span class="text-xs text-zinc-500">Default</span>
+                  </Show>
+                </>
+              }
+            >
               <ConfirmedDangerButton
                 confirmation={props.confirmation}
                 change={props.change}
@@ -144,10 +164,10 @@ function CodingAgents(props: {
   )
 }
 
-const forgeHealthInWords = (forge: ForgeStatus): string => {
+const forgeProblemInWords = (forge: ForgeStatus): string | undefined => {
   if (!forge.health.reachable) return forge.health.problem ?? "Not reachable"
   if (!forge.health.authenticated) return forge.health.problem ?? "The forge refuses the token"
-  return `${forge.connection.url} · ${forge.connection.user}`
+  return undefined
 }
 
 function Forge(props: {
@@ -158,12 +178,12 @@ function Forge(props: {
   return (
     <SettingsSection
       title="Forge"
-      note="Where task branches and pull requests live. Your repo gets only what you merge."
+      info="Agents push their branches and pull requests here. Your repository gets only what you merge."
     >
       <Show
         when={props.overview.forge}
         fallback={
-          <SettingRow name="No forge" detail="Agents need one to open pull requests.">
+          <SettingRow name="No forge">
             <ButtonLink href="/setup">Set up a forge</ButtonLink>
           </SettingRow>
         }
@@ -171,15 +191,26 @@ function Forge(props: {
         {(forge) => (
           <SettingRow
             name={forge().connection.mode === "managed" ? "Managed Gitea" : "Gitea"}
-            detail={
-              <span class="inline-flex items-center gap-2">
-                <StatusDot
-                  tone={
-                    forge().health.reachable && forge().health.authenticated ? "green" : "amber"
-                  }
-                />
-                {forgeHealthInWords(forge())}
-              </span>
+            value={
+              <Show
+                when={forgeProblemInWords(forge())}
+                fallback={
+                  <>
+                    <span class="inline-flex items-center gap-2">
+                      <StatusDot tone="green" />
+                      {forge().connection.url}
+                    </span>
+                    <span>{forge().connection.user}</span>
+                  </>
+                }
+              >
+                {(problem) => (
+                  <span class="inline-flex items-center gap-2">
+                    <StatusDot tone="amber" />
+                    {problem()}
+                  </span>
+                )}
+              </Show>
             }
           >
             <ButtonLink href={forge().connection.url} opensNewTab variant="quiet">
@@ -214,11 +245,8 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
   const agentsAtOnce = () => props.overview.settings["execution.parallel"]
   const saving = () => props.change.changeState()._tag === "Saving"
   return (
-    <SettingsSection
-      title="Running tasks"
-      note="How much work runs at once, who merges, and when Agent OS alerts you."
-    >
-      <SettingRow name="Agents at once" detail="On this computer, over all projects">
+    <SettingsSection title="Running tasks">
+      <SettingRow name="Agents at once" info="On this computer, over all projects.">
         <NumberStepper
           label="Agents at once"
           value={agentsAtOnce()}
@@ -227,10 +255,7 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
           onValueCommit={(count) => props.change.setAgentsAtOnce(count)}
         />
       </SettingRow>
-      <SettingRow
-        name="Who merges"
-        detail="A project at Careful always waits for you (Permissions)"
-      >
+      <SettingRow name="Who merges" info="A project at Careful always waits for you to merge.">
         <SegmentedControl
           label="Who merges"
           items={MERGE_MODES}
@@ -239,7 +264,7 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
           onValueChange={(mode) => props.change.setMergeMode(mode)}
         />
       </SettingRow>
-      <SettingRow name="Desktop alerts" detail="Only when work is blocked and needs you">
+      <SettingRow name="Desktop alerts" info="Only when work is blocked and needs you.">
         <Switch
           label="Desktop alerts"
           checked={props.overview.settings["alerts.desktop"] === "on"}
@@ -263,7 +288,7 @@ function Projects(props: {
   return (
     <SettingsSection
       title="Projects"
-      note="Forget removes the project from Agent OS. Your repo and the forge stay as they are."
+      info="Forget removes a project from Agent OS. Its folder and the forge stay as they are."
     >
       <For each={props.overview.projects}>
         {(project) => (
@@ -312,7 +337,7 @@ function Projects(props: {
                         props.lookEditing.stop()
                       }}
                     >
-                      Save look
+                      Save icon and color
                     </Button>
                     <Button variant="quiet" onClick={() => props.lookEditing.stop()}>
                       Cancel

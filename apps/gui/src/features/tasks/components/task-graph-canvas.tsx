@@ -23,11 +23,11 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
       }}
     >
       <span class="flex min-w-0 grow flex-col">
-        <span class="truncate text-xs text-zinc-500">
-          <span class={`font-medium ${TASK_GROUP_LOOK[group() ?? "Planned"].textClass}`}>
+        <span class="flex min-w-0 gap-x-3 text-xs text-zinc-500">
+          <span class={`shrink-0 font-medium ${TASK_GROUP_LOOK[group() ?? "Planned"].textClass}`}>
             {taskStatusWords(props.row)}
           </span>
-          {taskWorkPlace(props.row.task) === undefined ? "" : ` · ${taskWorkPlace(props.row.task)}`}
+          <span class="truncate">{taskWorkPlace(props.row.task)}</span>
         </span>
         <span class="truncate text-base font-medium">{props.row.task.spec.title}</span>
       </span>

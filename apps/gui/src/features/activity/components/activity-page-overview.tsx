@@ -57,12 +57,7 @@ export function ActivityPageOverview() {
     shownProjects().some((loaded) => loaded.oldestLoadedAtWhenMoreIsOlder !== undefined)
   return (
     <Loading fallback={<GroupedListLoading label="Loading activity" groupCount={2} />}>
-      <Show
-        when={feed().length > 0}
-        fallback={
-          <NoProjectYetState text="Activity shows what agents and you did in your projects. Add a project, a git repo on this computer, first." />
-        }
-      >
+      <Show when={feed().length > 0} fallback={<NoProjectYetState />}>
         <ProjectTabs projects={feed().map((loaded) => loaded.project)} tabs={tabs}>
           <Show
             when={shownRows().length > 0}
@@ -70,7 +65,6 @@ export function ActivityPageOverview() {
               <EmptyState
                 icon={<SolarIcon name="activity" size={32} />}
                 title="Nothing happened yet"
-                text="When you add a requirement or an agent works on a task, it shows here, newest first."
               />
             }
           >

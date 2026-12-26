@@ -159,13 +159,9 @@ export function StructuredFormAside(props: {
   const form = () => props.detail.requirement.structured
   return (
     <aside class="flex max-w-95 min-w-0 flex-[1_1_320px] flex-col gap-5 border-l border-line p-6">
-      <div class="flex flex-col gap-1">
-        <span class="text-xs text-zinc-500">Structured form · the agent fills it</span>
-        <h2 class="text-xl font-medium tracking-tight">{props.detail.requirement.text}</h2>
-      </div>
       <Show
         when={form()}
-        fallback={<p class="text-sm text-zinc-500">The agent writes the form as the chat goes.</p>}
+        fallback={<p class="text-sm text-zinc-500">The agent fills this in as you chat.</p>}
       >
         {(structured) => (
           <>

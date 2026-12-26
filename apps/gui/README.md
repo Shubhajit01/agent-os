@@ -65,6 +65,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                                   |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`                       |
 | Know where they are                   | `PageHeader`, `SectionHeading`                                           |
+| Read a secondary explanation          | `InfoTip`                                                                |
 
 Rules (lint checks the first three):
 
@@ -78,6 +79,25 @@ Rules (lint checks the first three):
   `e2e/design-system-gallery.test.ts`.
 
 Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-system.md).
+
+## Copy and actions
+
+The owner's rules for every screen (2026-12-26). Reviewers check them.
+
+- A page has one main action (one `primary` button). With no project, that action is "Add a
+  project", and the page shows no other one. The sidebar's "No project yet" card uses an `outline`
+  button; the sidebar's + shows only when there is a project.
+- Delete all text the user can act without. No sublabels, no lead sentences that explain the page.
+- Helpful but secondary explanations go in an `InfoTip`, not on the page.
+- Use words the user knows, with one term for one concept on every surface (a project, a
+  repository, the forge). No code names or tech words (daemon, ACP, worktree, npm, SQLite).
+- Show each fact once on a page.
+- An input has one label. No sublabel, except to show an error.
+- Plain, literal copy. No slogans, no cute headings, no "X, not Y".
+- A button names the exact action ("Create the folder", "Install adapter", not "Submit" or "OK").
+- No eyebrow labels, no numbers with a zero in front ("01"), no ALL CAPS.
+- Never join words with a separator (`a · b`, `a | b`, `a / b`). Put each fact in its own element
+  and let the layout space them.
 
 ## Styles
 

@@ -65,7 +65,10 @@ Never push, merge, change the PR branch, or edit the PR.
 12. **PR description.** Short, as you would tell Shubhajit in a chat: what changes and why, one state
     or flow diagram if there is a flow, a few bullets, a read order. Parts that need Effect knowledge
     are told in `async`/`await` words.
-13. **Docs.** A flow change updates `docs/handbook.md` and the KB page in the same PR. The KB says what
+13. **GUI copy and actions.** A GUI change follows "Copy and actions" in `apps/gui/README.md`: one
+    main action per page, no text the user can act without, secondary explanations in an `InfoTip`,
+    one term per concept, no tech words, no ALL CAPS, eyebrows or `a · b` separators.
+14. **Docs.** A flow change updates `docs/handbook.md` and the KB page in the same PR. The KB says what
     the code does now; plans stay in `docs/plans`.
 
 ## What stops a PR

@@ -5,6 +5,7 @@ import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
+import { InfoTip } from "@/ui/info-tip.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
 import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
@@ -28,8 +29,8 @@ import {
 } from "../utils/permission-rule-rows.ts"
 
 const GROUP_TONE: Record<PermissionRuleGroup["name"], StatusPillTone> = {
-  ALLOWED: "green",
-  DENIED: "red",
+  Allowed: "green",
+  Denied: "red",
 }
 
 function AutonomyLevelRadios(props: {
@@ -52,7 +53,7 @@ function AutonomyLevelRadios(props: {
               value={choice.level}
               title={choice.name}
               note={choice.level === DEFAULT_AUTONOMY_LEVEL ? "default" : undefined}
-              description={choice.meaning}
+              info={choice.meaning}
               size="large"
             />
           )}
@@ -72,17 +73,16 @@ function RulesYouGave(props: {
     )
   return (
     <section aria-labelledby="rules-heading" class="flex flex-col">
-      <div class="mb-2">
+      <div class="mb-2 flex items-center gap-2">
         <SectionHeading id="rules-heading">Rules you gave</SectionHeading>
+        <InfoTip
+          label="Rules you gave"
+          text='Your answer to an agent that waits adds a rule: "Allow for this task", "Always allow" or "Always deny".'
+        />
       </div>
       <Show
         when={groups().length > 0}
-        fallback={
-          <p class="text-sm text-zinc-500">
-            No rules yet. "Allow for this task", "Always allow" or "Always deny" on a waiting tool
-            call adds one.
-          </p>
-        }
+        fallback={<p class="text-sm text-zinc-500">No rules yet.</p>}
       >
         <For each={groups()}>
           {(group) => (
@@ -90,7 +90,7 @@ function RulesYouGave(props: {
               <div class="flex items-center gap-2 px-1 pt-3 pb-2">
                 <StatusPill tone={GROUP_TONE[group.name]}>{group.name}</StatusPill>
                 <span class="text-xs text-zinc-500">
-                  · {group.rows.length} {group.rows.length === 1 ? "rule" : "rules"}
+                  {group.rows.length} {group.rows.length === 1 ? "rule" : "rules"}
                 </span>
               </div>
               <For each={group.rows}>
@@ -121,36 +121,6 @@ function RulesYouGave(props: {
   )
 }
 
-function LimitsAtEveryLevel() {
-  return (
-    <section aria-labelledby="limits-heading" class="flex flex-col gap-2">
-      <SectionHeading id="limits-heading">Always true, at every level</SectionHeading>
-      <div class="grid grid-cols-2 gap-2">
-        <For each={LIMITS_AT_EVERY_LEVEL}>
-          {(limit) => (
-            <div class="flex gap-2 py-2 text-sm leading-5">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                class="size-5 shrink-0 text-zinc-500"
-                fill="none"
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-width="1.5"
-              >
-                <path d="M8 22H16C18.83 22 20.24 22 21.12 21.12C22 20.24 22 18.83 22 16C22 13.17 22 11.76 21.12 10.88C20.24 10 18.83 10 16 10H8C5.17 10 3.76 10 2.88 10.88C2 11.76 2 13.17 2 16C2 18.83 2 20.24 2.88 21.12C3.76 22 5.17 22 8 22Z" />
-                <path d="M12 14V18" opacity=".5" />
-                <path d="M6 10V8C6 4.69 8.69 2 12 2C15.31 2 18 4.69 18 8V10" opacity=".5" />
-              </svg>
-              <span>{limit}</span>
-            </div>
-          )}
-        </For>
-      </div>
-    </section>
-  )
-}
-
 /** The Permissions page: one project at a time, its level, its rules, and the fixed limits. */
 export function PermissionsPageOverview() {
   const allPermissions = createProjectPermissions()
@@ -167,8 +137,8 @@ export function PermissionsPageOverview() {
         onValueChange={(project) => chosen.pickProject(project as ProjectId)}
       >
         <PageHeader
-          title="What agents may do"
-          lead="Set once for each project. Agent OS enforces it in code, not the agent."
+          title="Permissions"
+          info={`What agents may do, set for each project. At every level: ${LIMITS_AT_EVERY_LEVEL.join(" ")}`}
           actions={
             <TabsList aria-label="Project">
               <For each={allPermissions()} keyed={(permissions) => permissions.project.id}>
@@ -182,12 +152,7 @@ export function PermissionsPageOverview() {
             </TabsList>
           }
         />
-        <Show
-          when={shownPermissions()}
-          fallback={
-            <NoProjectYetState text="What agents may do is set for each project. Add a project, a git repo on this computer, first." />
-          }
-        >
+        <Show when={shownPermissions()} fallback={<NoProjectYetState />}>
           {(permissions) => (
             <TabsPanel value={permissions().project.id} class="flex flex-col gap-8">
               <AutonomyLevelRadios permissions={permissions()} change={change} />
@@ -199,7 +164,6 @@ export function PermissionsPageOverview() {
           )}
         </Show>
       </Tabs>
-      <LimitsAtEveryLevel />
     </Loading>
   )
 }

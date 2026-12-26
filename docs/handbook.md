@@ -104,7 +104,7 @@ writes nowhere else on your computer. If the folder has other files and no marke
 From the GUI: `agent-os open` starts the daemon in setup mode (`agent-os daemon run --setup`)
 when there is no home folder, or one that is not ours. It keeps its socket, pid lock and log in a
 private temp folder and serves only setup and the tool check to the GUI. The tab opens on "Welcome to Agent OS", which shows the folder and what goes in
-it. A click on "Make the folder" is the same yes as the prompt (`setup.accept`). Then the same
+it. A click on "Create the folder" is the same yes as the prompt (`setup.accept`). Then the same
 process starts the full daemon, and the GUI tab keeps its session: it shows "Setting up" until the
 full daemon answers, then the Setup page (`/setup`). For a folder with other files and no marker
 (for example what an uninstall kept), the tab shows "Use this folder for Agent OS?" with what is in

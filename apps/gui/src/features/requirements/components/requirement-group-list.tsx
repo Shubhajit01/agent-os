@@ -15,9 +15,9 @@ import {
 } from "../utils/requirement-groups.ts"
 
 const GROUP_LABEL: Record<RequirementGroupName, string> = {
-  WaitingForYou: "WAITING FOR YOU",
-  OnTrack: "ON TRACK",
-  Done: "DONE",
+  WaitingForYou: "Waiting for you",
+  OnTrack: "On track",
+  Done: "Done",
 }
 
 const GROUP_TONE: Record<RequirementGroupName, StatusPillTone> = {
@@ -35,8 +35,9 @@ function RequirementRowLink(props: { row: RequirementRow }) {
       <ProjectIcon appearance={props.row.project.appearance} />
       <span class="flex min-w-0 flex-col gap-0.5">
         <span class="truncate text-sm">{props.row.requirement.text}</span>
-        <span class="text-xs text-zinc-500">
-          {props.row.project.name} · {requirementNote(props.row)}
+        <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
+          <span>{props.row.project.name}</span>
+          <span>{requirementNote(props.row)}</span>
         </span>
       </span>
       <span class="text-xs whitespace-nowrap text-zinc-500">{requirementProgress(props.row)}</span>
