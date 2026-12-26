@@ -503,7 +503,8 @@ many tokens it used and what it cost. A failed attempt counts too. The numbers c
 Claude Code gives an estimate in US dollars at API prices: with a subscription, that is not what you
 pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
 `spending.ofProject` from the `agent_runs` table. The GUI's Spending page shows it: the total, a chart by
-day or month, and which projects, agents and requirements used the most. Details: [spending.md](spending.md).
+day or month, and which projects, agents and requirements used the most. The GUI
+also shows the amount beside each requirement and task. Details: [spending.md](spending.md).
 
 ## Questions you may ask
 
@@ -519,7 +520,7 @@ day or month, and which projects, agents and requirements used the most. Details
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                          |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                                          |
 | Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                                       |
-| What do my agents cost?              | The GUI's Spending page: an estimate from the agents, not your bill.                                                                     |
+| What do my agents cost?              | The GUI's Spending page: the agents' own estimate at API prices.                                                                         |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions.                        |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                  |
 

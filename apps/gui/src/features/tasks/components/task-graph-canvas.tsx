@@ -1,5 +1,6 @@
 import type { TaskId } from "@agent-os/domain"
 import { For } from "solid-js"
+import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
 import { taskStatusWords, taskWorkPlace } from "../utils/task-detail.ts"
 import { TASK_CARD_HEIGHT, TASK_CARD_WIDTH } from "../utils/task-graph-layout.ts"
@@ -27,7 +28,10 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
           <span class={`shrink-0 font-medium ${TASK_GROUP_LOOK[group() ?? "Planned"].textClass}`}>
             {taskStatusWords(props.row)}
           </span>
-          <span class="truncate">{taskWorkPlace(props.row.task)}</span>
+          <span class="grow truncate">{taskWorkPlace(props.row.task)}</span>
+          <span class="shrink-0">
+            <SpentAmount on={{ task: props.row.task.id }} />
+          </span>
         </span>
         <span class="truncate text-base font-medium">{props.row.task.spec.title}</span>
       </span>

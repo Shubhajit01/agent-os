@@ -115,6 +115,13 @@ describe("the design system in a browser", () => {
     await tip.waitFor({ state: "hidden" })
   })
 
+  test("the text of a tip stays in its box, also beside text that does not wrap", async () => {
+    await part("Info tip").getByRole("button", { name: "About a long text" }).hover()
+    const tip = page.getByRole("tooltip").filter({ hasText: "more than one line" })
+    await tip.waitFor()
+    expect(await tip.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true)
+  })
+
   test("a button runs its action from the keyboard, and Tab skips a disabled one", async () => {
     await part("Button").getByRole("button", { name: "Primary" }).focus()
     await page.keyboard.press("Enter")

@@ -4,6 +4,7 @@ import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
+import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
@@ -38,7 +39,7 @@ import {
 import { NewestAgentActivity } from "./agent-activity-log.tsx"
 import { PausedProjectNotice } from "./paused-project-notice.tsx"
 
-const ROW_COLUMNS = "grid-cols-[112px_minmax(0,1fr)_200px_120px]"
+const ROW_COLUMNS = "grid-cols-[112px_minmax(0,1fr)_200px_120px_100px]"
 
 /** "Pause all", or "Resume all" for two or more projects: one paused project has its own "Resume". */
 function PauseAllButton(props: {
@@ -113,6 +114,9 @@ function TaskTableRow(props: { row: TaskRow }) {
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}
       </span>
+      <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
+        <SpentAmount on={{ task: props.row.task.id }} />
+      </span>
     </ListRow>
   )
 }
@@ -125,6 +129,7 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
         <span>Task</span>
         <span>Requirement</span>
         <span>Project</span>
+        <span class="text-right">Spent</span>
       </div>
       <For each={props.rows} keyed={(row) => row.task.id}>
         {(row) => <TaskTableRow row={row()} />}

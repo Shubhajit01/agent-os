@@ -69,3 +69,26 @@ export const axisAmountInWords = (
     maximumFractionDigits: decimals,
   })
 }
+
+/** An agent that stopped at once, such as one that is not signed in, used nothing. */
+export const nothingIsSpent = (total: SpendingTotal): boolean =>
+  total.tokens === 0 && total.costs.every(({ amount }) => amount === 0)
+
+/** `$3.25`, or tokens when no agent gave a cost. Two currencies stay apart: `$3.25 + 5 credits`. */
+export const spentInWords = (total: SpendingTotal): string =>
+  total.costs.length === 0
+    ? amountInWords(total.tokens, TOKENS)
+    : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
+
+const runsInWords = (runs: number) => `${runs} agent ${runs === 1 ? "run" : "runs"}`
+
+/** What a `spentInWords` stands for: where the cost comes from, and what it leaves out. */
+export const spendingDetailsInWords = (total: SpendingTotal): string => {
+  const tokensAndRuns = `${amountInWords(total.tokens, TOKENS)} in ${runsInWords(total.runs)}.`
+  if (total.costs.length === 0) return `${tokensAndRuns} The agent gave no cost.`
+  const estimate =
+    "The agent's own estimate at API prices. With a subscription, this is not what you pay."
+  return total.runsWithoutCost === 0
+    ? `${estimate} ${tokensAndRuns}`
+    : `${estimate} ${tokensAndRuns} ${total.runsWithoutCost} of them gave no cost.`
+}

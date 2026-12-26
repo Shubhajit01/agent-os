@@ -1,5 +1,6 @@
 import type { Task } from "@agent-os/domain"
 import { For, Show } from "solid-js"
+import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
 import {
   taskPositionText,
@@ -31,6 +32,7 @@ export function TaskDetailAside(props: { row: TaskRow; requirementTasks: Readonl
           <Show when={task().attempts > 1}>
             <span>Attempt {task().attempts}</span>
           </Show>
+          <SpentAmountWithDetails on={{ task: task().id }} />
         </span>
       </div>
       <div class="flex flex-col gap-2">

@@ -1,6 +1,7 @@
 import { requirementDisplayName } from "@agent-os/domain"
 import { For } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { requirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -43,7 +44,10 @@ function RequirementRowLink(props: { row: RequirementRow }) {
           <span>{requirementNote(props.row)}</span>
         </span>
       </span>
-      <span class="text-xs whitespace-nowrap text-zinc-500">{requirementProgress(props.row)}</span>
+      <span class="flex flex-col items-end gap-0.5 text-xs whitespace-nowrap text-zinc-500">
+        <span>{requirementProgress(props.row)}</span>
+        <SpentAmount on={{ requirement: props.row.requirement.id }} />
+      </span>
     </ListRow>
   )
 }
