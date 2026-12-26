@@ -38,6 +38,7 @@ export const LeaseColumn = Schema.DateTimeUtcFromMillis
 
 const requirementColumns = {
   ...Requirement.fields,
+  name: nullable(Requirement.fields.name.schema),
   structured: nullable(StructuredColumn),
   lockedAt: nullable(Requirement.fields.lockedAt.schema),
   replaces: nullable(Requirement.fields.replaces.schema),

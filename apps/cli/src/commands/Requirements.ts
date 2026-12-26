@@ -6,6 +6,7 @@ import {
   RequirementId,
   RequirementMessageText,
   RequirementText,
+  requirementDisplayName,
   type StructuredRequirement,
 } from "@agent-os/domain"
 import { Console, Effect, Schema } from "effect"
@@ -23,7 +24,7 @@ const replacementLinks = (r: Requirement) =>
 
 const line = (r: Requirement) => {
   const links = replacementLinks(r)
-  return `${r.id}  ${r.status}  v${r.version}  ${r.text}${links === "" ? "" : `  (${links})`}`
+  return `${r.id}  ${r.status}  v${r.version}  ${requirementDisplayName(r)}${links === "" ? "" : `  (${links})`}`
 }
 
 /** The structured form, one item per line. */
@@ -237,6 +238,7 @@ const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
         [
           `${r.id} (${r.status}, version ${r.version})`,
           ...(replacementLinks(r) === "" ? [] : [replacementLinks(r)]),
+          ...(r.name === undefined ? [] : [`Name: ${r.name}`]),
           r.text,
           ...(r.structured === undefined ? [] : structuredLines(r.structured)),
           `Progress: ${d.progress.done} of ${d.progress.total} tasks done`,

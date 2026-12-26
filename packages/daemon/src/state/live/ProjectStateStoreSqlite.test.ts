@@ -15,6 +15,7 @@ import type {
   RepoPath,
   RequirementId,
   RequirementMessageText,
+  RequirementName,
   RequirementText,
   RequirementVersion,
   TaskId,
@@ -994,6 +995,30 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
       }),
     )
     expect(result).toEqual({ status: "cancelled", again: "InvalidChange" })
+  })
+
+  test("only a draft is discarded; a requirement is renamed at any status", async () => {
+    const renamed: Change = {
+      type: "requirement.renamed",
+      payload: { requirement: R, name: "Sign in" as RequirementName },
+    }
+    const discarded: Change = { type: "requirement.discarded", payload: { requirement: R } }
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        const unknown = yield* failure(apply(s, renamed))
+        yield* plan(s, 1)
+        const discardPlanned = yield* failure(apply(s, discarded))
+        yield* apply(s, renamed)
+        const { name, status } = yield* s.requirement(P, R)
+        return { unknown: unknown?._tag, discardPlanned: discardPlanned?._tag, name, status }
+      }),
+    )
+    expect(result).toEqual({
+      unknown: "InvalidChange",
+      discardPlanned: "InvalidChange",
+      name: "Sign in" as RequirementName,
+      status: "planned",
+    })
   })
 
   test("a plan that waits for approval has no ready task until the user approves it", async () => {

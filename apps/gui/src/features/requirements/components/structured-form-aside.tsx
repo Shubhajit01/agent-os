@@ -153,8 +153,8 @@ export function StructuredFormAside(props: {
   detail: RequirementDetail
   lock: LockAndPlan
   approval: PlanApproval
-  /** At the bottom: "Cancel requirement", for a requirement that can still be cancelled. */
-  cancelControls?: JSX.Element
+  /** At the bottom: "Discard draft", or "Cancel requirement" once it is locked. */
+  endRequirementControls?: JSX.Element
 }) {
   const form = () => props.detail.requirement.structured
   return (
@@ -162,7 +162,11 @@ export function StructuredFormAside(props: {
       <div class="flex min-h-0 grow flex-col gap-5 overflow-y-auto p-6">
         <Show
           when={form()}
-          fallback={<p class="text-sm text-zinc-500">The agent fills this in as you chat.</p>}
+          fallback={
+            <Show when={props.detail.requirement.status === "draft"}>
+              <p class="text-sm text-zinc-500">The agent fills this in as you chat.</p>
+            </Show>
+          }
         >
           {(structured) => (
             <>
@@ -197,7 +201,7 @@ export function StructuredFormAside(props: {
             approval={props.approval}
           />
         </Show>
-        {props.cancelControls}
+        {props.endRequirementControls}
       </div>
     </aside>
   )

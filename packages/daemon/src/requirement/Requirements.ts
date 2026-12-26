@@ -4,6 +4,7 @@ import type {
   Requirement,
   RequirementDetail,
   RequirementId,
+  RequirementName,
   RequirementNotFound,
   RequirementText,
 } from "@agent-os/domain"
@@ -28,6 +29,15 @@ export class Requirements extends Context.Service<
       project: ProjectId,
       text: RequirementText,
     ) => Effect.Effect<Requirement, ProjectNotFound | ChangeError>
+    /**
+     * ProjectStateStore.requirement (else `RequirementNotFound`), then apply requirement.renamed.
+     * Works at any status: the name is only what people see. Returns the row with the new name.
+     */
+    readonly changeName: (
+      project: ProjectId,
+      id: RequirementId,
+      name: RequirementName,
+    ) => Effect.Effect<Requirement, RequirementNotFound | ChangeError>
     /** ProjectStateStore.requirements: every requirement of the project, oldest first. */
     readonly list: (project: ProjectId) => Effect.Effect<ReadonlyArray<Requirement>, StateError>
     /**

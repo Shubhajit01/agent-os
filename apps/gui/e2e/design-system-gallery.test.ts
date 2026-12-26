@@ -247,10 +247,9 @@ describe("the design system in a browser", () => {
 
   test("a list row is a link only when it opens a page", async () => {
     const rows = part("List row")
-    const link = rows.getByRole("link")
-    expect(await link.count()).toBe(1)
-    expect(await link.getAttribute("href")).toBe("#task")
-    expect(await link.textContent()).toContain("A row that opens a page")
+    await rows.getByRole("link", { name: "A row that opens a page" }).waitFor()
+    expect(await rows.getByRole("link").count()).toBe(2)
+    expect(await rows.getByRole("link", { name: "A row with nothing to open" }).count()).toBe(0)
   })
 
   test("a group folds, and says so to a screen reader", async () => {
@@ -335,5 +334,16 @@ describe("the design system in a browser", () => {
       ["writing-dot-fade", "0.1s"],
       ["writing-dot-fade", "0.2s"],
     ])
+  })
+
+  test("the actions of a row open by keyboard, run, and do not open the row's page", async () => {
+    const row = part("List row")
+    await row.getByRole("button", { name: "Actions of the row" }).focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("menuitem", { name: "Rename" }).waitFor()
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Enter")
+    await row.getByText("The last one: Discard draft").waitFor()
+    expect(new URL(page.url()).hash).toBe("")
   })
 })

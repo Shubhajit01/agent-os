@@ -9,6 +9,7 @@ import {
   type Requirement,
   RequirementHasDependents,
   type RequirementId,
+  type RequirementName,
   RequirementNotFound,
   type RequirementText,
   type RequirementVersion,
@@ -59,6 +60,10 @@ const withClient = <A, E>(
                 project === P
                   ? Effect.succeed({ ...requirement, text })
                   : Effect.fail(new ProjectNotFound({ project })),
+              changeName: (_project, id, name) =>
+                id === R
+                  ? Effect.succeed({ ...requirement, name })
+                  : Effect.fail(new RequirementNotFound({ requirement: id })),
               list: () => Effect.succeed([requirement]),
               get: (_project, id) =>
                 id === R
@@ -107,6 +112,11 @@ describe("RequirementHandlersLive", () => {
           text: "Login by link" as RequirementText,
         }),
         cancelled: c["requirement.cancel"]({ project: P, requirement: R }),
+        renamed: c["requirement.rename"]({
+          project: P,
+          requirement: R,
+          name: "Sign in" as RequirementName,
+        }),
         list: c["requirement.list"]({ project: P }),
         detail: c["requirement.get"]({ project: P, requirement: R }),
         open: c["discussion.list"]({ project: P }),
@@ -120,6 +130,7 @@ describe("RequirementHandlersLive", () => {
     expect(result.added).toMatchObject({ id: R, text: "Logout" })
     expect(result.changed).toMatchObject({ replaces: R, text: "Login by link" })
     expect(result.cancelled).toEqual({ discarded: [T] })
+    expect(result.renamed).toEqual({ ...requirement, name: "Sign in" as RequirementName })
     expect(result.list).toEqual([requirement])
     expect(result.detail.openDiscussions).toEqual([discussion])
     expect(result.open).toEqual([discussion])

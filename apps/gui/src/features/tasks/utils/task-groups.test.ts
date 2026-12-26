@@ -26,7 +26,7 @@ const rowWith = (
   } = {},
 ): TaskRow => ({
   project: options.project ?? projectNamed("prj_1", "shop-api"),
-  requirementText: "Export tasks as CSV",
+  requirementName: "Export tasks as CSV",
   task: {
     id: `tsk_${status}`,
     status,

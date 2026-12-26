@@ -1,3 +1,4 @@
+import { requirementDisplayName } from "@agent-os/domain"
 import { For } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
@@ -13,6 +14,7 @@ import {
   requirementNote,
   requirementProgress,
 } from "../utils/requirement-groups.ts"
+import { RequirementRowActions } from "./requirement-row-actions.tsx"
 
 const GROUP_LABEL: Record<RequirementGroupName, string> = {
   WaitingForYou: "Waiting for you",
@@ -31,10 +33,11 @@ function RequirementRowLink(props: { row: RequirementRow }) {
     <ListRow
       href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
       class="grid-cols-[16px_minmax(0,1fr)_auto]"
+      actions={<RequirementRowActions row={props.row} />}
     >
       <ProjectIcon appearance={props.row.project.appearance} />
       <span class="flex min-w-0 flex-col gap-0.5">
-        <span class="truncate text-sm">{props.row.requirement.text}</span>
+        <span class="truncate text-sm">{requirementDisplayName(props.row.requirement)}</span>
         <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
           <span>{props.row.project.name}</span>
           <span>{requirementNote(props.row)}</span>

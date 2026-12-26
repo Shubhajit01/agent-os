@@ -1,10 +1,11 @@
-import type {
-  Change,
-  DaemonEvent,
-  ProjectId,
-  RequirementId,
-  SchedulerStatus,
-  TaskId,
+import {
+  type Change,
+  type DaemonEvent,
+  type ProjectId,
+  type RequirementId,
+  requirementDisplayName,
+  type SchedulerStatus,
+  type TaskId,
 } from "@agent-os/domain"
 import { Effect, Stream } from "effect"
 import { ProjectRegistry } from "../project/index.ts"
@@ -53,7 +54,9 @@ export const logProjectEventsWhileTheDaemonRuns = Effect.gen(function* () {
 
   const nameOfRequirement = (project: ProjectId, requirement: RequirementId) =>
     store.requirement(project, requirement).pipe(
-      Effect.map(({ text }) => `Requirement "${shortText(text)}" (${requirement})`),
+      Effect.map(
+        (row) => `Requirement "${shortText(requirementDisplayName(row))}" (${requirement})`,
+      ),
       Effect.orElseSucceed(() => `Requirement ${requirement}`),
     )
 

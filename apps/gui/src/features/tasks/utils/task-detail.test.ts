@@ -10,7 +10,7 @@ const rowWith = (
   question?: string,
 ): TaskRow => ({
   project: { id: "prj_1", name: "shop-api" } as typeof ProjectSummary.Type,
-  requirementText: "Add login with email",
+  requirementName: "Add login with email",
   task: {
     id: `tsk_${status}`,
     status,

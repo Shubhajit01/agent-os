@@ -12,7 +12,7 @@ export interface OpenQuestion {
   readonly discussion: Discussion
 }
 
-/** The requirements Home shows (not replaced or cancelled), and their open questions. */
+/** The requirements Home shows (not the ones with a final status), and their open questions. */
 export interface RequirementOverview {
   readonly rows: ReadonlyArray<RequirementRow>
   readonly openQuestions: ReadonlyArray<OpenQuestion>

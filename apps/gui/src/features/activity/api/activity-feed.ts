@@ -1,4 +1,10 @@
-import { type AttentionLevel, attentionLevelOfChange, type HistoryEntry } from "@agent-os/domain"
+import {
+  type AttentionLevel,
+  attentionLevelOfChange,
+  type HistoryEntry,
+  type RequirementId,
+  requirementDisplayName,
+} from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
@@ -40,9 +46,13 @@ const loadProjectActivity = (
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map(({ page, requirements, tasks, discussions }) => {
+      const requirementName = (id: RequirementId) => {
+        const requirement = requirements.find((r) => r.id === id)
+        return requirement === undefined ? id : requirementDisplayName(requirement)
+      }
       const names: ProjectNames = {
         project: project.id,
-        requirementText: (id) => requirements.find((r) => r.id === id)?.text ?? id,
+        requirementName,
         taskTitle: (id) => tasks.find((t) => t.id === id)?.spec.title ?? id,
         requirementOfTask: (id) => tasks.find((t) => t.id === id)?.requirementId,
         requirementOfDiscussion: (id) => discussions.find((d) => d.id === id)?.requirementId,

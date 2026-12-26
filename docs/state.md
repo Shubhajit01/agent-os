@@ -68,7 +68,7 @@ computed columns (`TASK_COLUMNS`). The tables are plain DDL in `state/live/migra
 The code uses pure Effect, not Drizzle: `@effect/sql-drizzle` is Effect 3 only, and drizzle-kit would
 add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateStoreSqlite`.
 
-- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `status`, `structured` (JSON), `locked_at`, `replaces`, `replaced_by`.
+- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `name` (what the user calls it, NULL at first), `status`, `structured` (JSON), `locked_at`, `replaces`, `replaced_by`.
 - `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`), `text`, `at`. The refinement chat.
 - `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `pr_closed_at`, `note`.
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.deriveDependenciesAndConflicts`.
@@ -109,14 +109,14 @@ A file with a migration that this agent-os does not know (a newer agent-os migra
 
 ## Changes (`domain/Changes.ts`)
 
-| Group       | Changes                                                                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Requirement | `requirement.created` {replaces?}, `requirement.message`, `requirement.shaped`, `requirement.locked`, `requirement.replaced` {by}, `requirement.cancelled`                 |
-| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                                                                                        |
-| Planning    | `task.planned`, `task.edge.added`, `task.edge.removed` (only to a discarded task), `requirement.plan.approval.asked`, `requirement.plan.approved` (Careful)                |
-| Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note) |
-| Result      | `task.verified` (PR title and body), `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`, `task.rework.needed` (back to planned)      |
-| Change      | `task.discarded` (any unfinished status), `pr.closed` (the PR of a discarded task; the one change a final task takes)                                                      |
+| Group       | Changes                                                                                                                                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Requirement | `requirement.created` {replaces?}, `requirement.message`, `requirement.shaped`, `requirement.locked`, `requirement.replaced` {by}, `requirement.cancelled`, `requirement.discarded` (a draft), `requirement.renamed` {name} |
+| Discussion  | `discussion.opened` {blocks}, `discussion.resolved`                                                                                                                                                                         |
+| Planning    | `task.planned`, `task.edge.added`, `task.edge.removed` (only to a discarded task), `requirement.plan.approval.asked`, `requirement.plan.approved` (Careful)                                                                 |
+| Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note)                                                  |
+| Result      | `task.verified` (PR title and body), `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`, `task.rework.needed` (back to planned)                                                       |
+| Change      | `task.discarded` (any unfinished status), `pr.closed` (the PR of a discarded task; the one change a final task takes)                                                                                                       |
 
 ## Task status
 
@@ -150,7 +150,7 @@ still holds younger ones, so a task with a large footprint is not passed over.
 ## Requirement status
 
 The store derives the status each time a change touches the requirement (`refreshRequirement`),
-except `replaced` and `cancelled`: they are set by their change and never change again.
+except `replaced`, `cancelled` and `discarded`: they are set by their change and never change again.
 `waiting_for_approval` is set by `requirement.plan.approval.asked` (only when no task of it has
 started) and stays until `requirement.plan.approved`.
 
@@ -165,6 +165,7 @@ started) and stays until `requirement.plan.approved`.
 | `failed`               | A task failed. This happens at once, also while other tasks still run  |
 | `replaced`             | A newer requirement replaced it (`req change`, then `req lock`). Final |
 | `cancelled`            | The user cancelled it (`req cancel`). Final                            |
+| `discarded`            | The user discarded the draft; it was never locked. Final               |
 
 A requirement becomes `replaced` or `cancelled` only with no unfinished task left: its unfinished
 tasks are discarded first, in the same transaction.

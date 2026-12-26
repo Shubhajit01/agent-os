@@ -24,6 +24,9 @@ type Known =
   | DatabaseFromNewerAgentOs
   | ApiError
 
+const DISCARDED_DRAFT =
+  'This draft was discarded, and it does not come back. Add a new one: agent-os req add "<text>"'
+
 const DATABASE_NEXT_STEP =
   "Nothing was changed. If another agent-os command is running, wait and run this command again. If not, check the free disk space and that you own the file."
 
@@ -74,7 +77,9 @@ export const explainApiError = (error: ApiError, root: string): string => {
     case "RequirementNotFound":
       return "No requirement with this ID in this project. See: agent-os req list"
     case "RequirementLocked":
-      return 'This requirement is locked: it never changes. For a change: agent-os req change <id> "<what changes>"'
+      return error.message.includes("status discarded")
+        ? DISCARDED_DRAFT
+        : 'This requirement is locked: it never changes. For a change: agent-os req change <id> "<what changes>"'
     case "NotStructured":
       return 'The agent has not written the structured form yet. Chat more: agent-os req chat <id> "<text>"'
     case "RequirementNotLocked":
@@ -82,13 +87,17 @@ export const explainApiError = (error: ApiError, root: string): string => {
         ? "This requirement is a draft. Refine it until it has a structured form, then lock it: agent-os req lock <id>"
         : error.message.includes("status replaced") || error.message.includes("status cancelled")
           ? "This requirement was replaced or cancelled: it is not planned. See: agent-os req list"
-          : 'This requirement has tasks already. For a change: agent-os req change <id> "<what changes>"'
+          : error.message.includes("status discarded")
+            ? DISCARDED_DRAFT
+            : 'This requirement has tasks already. For a change: agent-os req change <id> "<what changes>"'
     case "RequirementCannotBeReplaced":
       return error.message.includes("status draft")
         ? 'This requirement is still a draft. Chat more instead: agent-os req chat <id> "<text>"'
         : error.message.includes("status done")
           ? 'This requirement is done. For more work, add a new requirement: agent-os req add "<text>"'
-          : "This requirement was replaced or cancelled already. Change the newest one: agent-os req list"
+          : error.message.includes("status discarded")
+            ? DISCARDED_DRAFT
+            : "This requirement was replaced or cancelled already. Change the newest one: agent-os req list"
     case "RequirementHasDependents":
       return `Tasks of other requirements wait for this requirement's work: ${error.message}\nCancel or change those requirements first, or change this one: agent-os req change <id> "<what changes>"`
     case "PlanInProgress":

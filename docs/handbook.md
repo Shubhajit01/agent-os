@@ -265,6 +265,11 @@ In the CLI, sign in with the agent's own command (such as `claude auth login`).
 
 The daemon keeps no agent running between turns. The stored chat is the memory.
 
+**In the GUI you can also** give the requirement another name (the pencil in its panel, or "Rename"
+behind the three dots of its row: `requirement.rename`). Only people see the name: the chat and the
+text that the agent gets stay. If you no longer want a draft, press "Discard draft" (same places,
+`requirement.discardDraft`). It asks first. Then the draft is `discarded` and leaves your lists.
+
 **Code:** `commands/Requirements.ts`, `RequirementRefinement`, `Requirements` (`requirement/`).
 
 ### Step 8. Lock the requirement

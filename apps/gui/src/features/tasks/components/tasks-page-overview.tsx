@@ -70,7 +70,7 @@ function TaskTableRow(props: { row: TaskRow; dotTone: StatusDotTone }) {
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
         <span class="truncate text-xs text-zinc-500">{taskNote(props.row)}</span>
       </span>
-      <span class="truncate text-sm text-zinc-600">{props.row.requirementText}</span>
+      <span class="truncate text-sm text-zinc-600">{props.row.requirementName}</span>
       <span class="flex items-center gap-2 text-sm text-zinc-700">
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}

@@ -206,4 +206,6 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       autonomy TEXT NOT NULL
     ) STRICT`,
   ]),
+  // The name the user gave a requirement, none until then.
+  "11_requirement_name": statements([`ALTER TABLE requirements ADD COLUMN name TEXT`]),
 }

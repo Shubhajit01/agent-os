@@ -10,7 +10,7 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
 
-// Slice 5b: a draft requirement is shaped in a chat with an agent, then locked
+// Slice 5b: a draft requirement is shaped in a chat with an agent, then locked or discarded
 // (docs/requirements.md).
 
 export const RequirementRefinementRpcs = RpcGroup.make(
@@ -34,6 +34,12 @@ export const RequirementRefinementRpcs = RpcGroup.make(
   }),
   /** `agent-os req lock <id>`: a draft with a structured form becomes `locked`. */
   Rpc.make("requirement.lock", {
+    payload: { project: ProjectId, requirement: RequirementId },
+    success: Requirement,
+    error: ApiError,
+  }),
+  /** A draft that the user no longer wants becomes `discarded`. Only in the GUI. */
+  Rpc.make("requirement.discardDraft", {
     payload: { project: ProjectId, requirement: RequirementId },
     success: Requirement,
     error: ApiError,

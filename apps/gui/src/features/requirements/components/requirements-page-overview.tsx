@@ -1,3 +1,4 @@
+import { requirementDisplayName } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
@@ -26,6 +27,7 @@ import {
   type RequirementsPageGroup,
   type RequirementsPageGroupName,
 } from "../utils/requirements-page-groups.ts"
+import { RequirementRowActions } from "./requirement-row-actions.tsx"
 
 const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
   WaitingForYou: "Waiting for you",
@@ -58,10 +60,13 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
     <ListRow
       href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
       class={ROW_COLUMNS}
+      actions={<RequirementRowActions row={props.row} />}
     >
       <StatusDot tone={props.dotTone} />
       <span class="flex min-w-0 flex-col">
-        <span class="truncate text-sm font-medium">{props.row.requirement.text}</span>
+        <span class="truncate text-sm font-medium">
+          {requirementDisplayName(props.row.requirement)}
+        </span>
         <span class="truncate text-xs text-zinc-500">{requirementNote(props.row)}</span>
       </span>
       <span class="flex items-center gap-2 text-sm text-zinc-700">
@@ -89,7 +94,7 @@ function RequirementsPageGroupSection(props: {
       onOpenChange={() => props.toggleFolding()}
     >
       <Show when={props.group.rows.length > 0}>
-        <div class={`grid ${ROW_COLUMNS} gap-4 px-3 py-2 text-xs text-zinc-400`}>
+        <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
           <span />
           <span>Name</span>
           <span>Project</span>

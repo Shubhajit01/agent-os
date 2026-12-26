@@ -163,7 +163,9 @@ export const RequirementRefinementLive = Layer.effect(
     const draft = (project: ProjectId, id: RequirementId) =>
       Effect.gen(function* () {
         const requirement = yield* state.requirement(project, id)
-        if (requirement.status !== "draft") return yield* new RequirementLocked({ requirement: id })
+        if (requirement.status !== "draft") {
+          return yield* new RequirementLocked({ requirement: id, status: requirement.status })
+        }
         return requirement
       })
 
@@ -218,6 +220,17 @@ export const RequirementRefinementLive = Layer.effect(
             // The row was just written in this daemon: it is there.
             Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)),
           )
+        }),
+
+      discardDraft: (project, id) =>
+        Effect.gen(function* () {
+          yield* draft(project, id)
+          yield* state.applyChange(
+            project,
+            { type: "requirement.discarded", payload: { requirement: id } },
+            actor,
+          )
+          return yield* state.requirement(project, id)
         }),
     })
   }),

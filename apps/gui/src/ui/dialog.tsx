@@ -36,6 +36,8 @@ export function Dialog(
     onClose: () => void
     /** `false` for a dialog with input that a press outside must not lose. */
     closeOnOutsidePress?: boolean
+    /** The part that gets the focus when the dialog opens, as a CSS selector. Else the first control. */
+    initialFocus?: string
     children: JSX.Element
   },
 ) {
@@ -48,7 +50,12 @@ export function Dialog(
       }}
     >
       <DialogBackdrop class={backdropLook({ size: props.size })} />
-      <DialogContent class={dialogLook({ size: props.size })}>{props.children}</DialogContent>
+      <DialogContent
+        class={dialogLook({ size: props.size })}
+        initialFocus={props.initialFocus ?? "auto"}
+      >
+        {props.children}
+      </DialogContent>
     </UnstyledDialog>
   )
 }

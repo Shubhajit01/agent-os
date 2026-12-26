@@ -11,7 +11,7 @@ import { requirementPanelPath, taskGraphPath } from "@/lib/screen-paths.ts"
 /** The names a sentence needs; an unknown ID stays as it is. */
 export interface ProjectNames {
   readonly project: ProjectId
-  readonly requirementText: (requirement: RequirementId) => string
+  readonly requirementName: (requirement: RequirementId) => string
   readonly taskTitle: (task: TaskId) => string
   readonly requirementOfTask: (task: TaskId) => RequirementId | undefined
   readonly requirementOfDiscussion: (discussion: DiscussionId) => RequirementId | undefined
@@ -60,51 +60,61 @@ export const sentenceOfHistoryEntry = (
         detail:
           change.payload.replaces === undefined
             ? "A draft, in a chat with the agent"
-            : `Changes ${names.requirementText(change.payload.replaces)}`,
+            : `Changes ${names.requirementName(change.payload.replaces)}`,
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.message":
       return {
-        title: `Chat message on ${names.requirementText(change.payload.requirement)}`,
+        title: `Chat message on ${names.requirementName(change.payload.requirement)}`,
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.shaped":
       return {
-        title: `The agent wrote the form of ${names.requirementText(change.payload.requirement)}`,
+        title: `The agent wrote the form of ${names.requirementName(change.payload.requirement)}`,
         detail: change.payload.structured.goal,
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.locked":
       return {
-        title: `${names.requirementText(change.payload.requirement)} was locked`,
+        title: `${names.requirementName(change.payload.requirement)} was locked`,
         detail: "It can be planned now",
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.replaced":
       return {
-        title: `${names.requirementText(change.payload.requirement)} was replaced`,
-        detail: `By ${names.requirementText(change.payload.by)}`,
+        title: `${names.requirementName(change.payload.requirement)} was replaced`,
+        detail: `By ${names.requirementName(change.payload.by)}`,
         link: panelOf(names, change.payload.by),
       }
     case "requirement.cancelled":
       return {
-        title: `${names.requirementText(change.payload.requirement)} was cancelled`,
+        title: `${names.requirementName(change.payload.requirement)} was cancelled`,
+        link: panelOf(names, change.payload.requirement),
+      }
+    case "requirement.discarded":
+      return {
+        title: `The draft ${names.requirementName(change.payload.requirement)} was discarded`,
+        link: panelOf(names, change.payload.requirement),
+      }
+    case "requirement.renamed":
+      return {
+        title: `A requirement was renamed to ${change.payload.name}`,
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.plan.approval.asked":
       return {
-        title: `The plan of ${names.requirementText(change.payload.requirement)} waits for your approval`,
+        title: `The plan of ${names.requirementName(change.payload.requirement)} waits for your approval`,
         detail: "No task starts before you approve",
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.plan.approved":
       return {
-        title: `The plan of ${names.requirementText(change.payload.requirement)} was approved`,
+        title: `The plan of ${names.requirementName(change.payload.requirement)} was approved`,
         link: panelOf(names, change.payload.requirement),
       }
     case "discussion.opened":
       return {
-        title: `The agent asked a question on ${names.requirementText(change.payload.requirement)}`,
+        title: `The agent asked a question on ${names.requirementName(change.payload.requirement)}`,
         detail: change.payload.question,
         link: panelOf(names, change.payload.requirement),
       }
@@ -134,7 +144,7 @@ const sentenceOfTaskChange = (change: TaskChange, names: ProjectNames): HistoryS
     case "task.planned":
       return {
         title: `${change.payload.spec.title} was planned`,
-        detail: names.requirementText(change.payload.requirement),
+        detail: names.requirementName(change.payload.requirement),
         link: taskGraphPath(names.project, change.payload.requirement, change.payload.task),
       }
     case "task.edge.added":

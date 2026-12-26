@@ -352,6 +352,55 @@ describe("RequirementRefinementLive", () => {
     expect(seen.opens.length).toBe(1)
   })
 
+  test("discardDraft: the draft is over, and its chat stays; a locked requirement is not discarded", async () => {
+    const { result } = await run(
+      [{ result: turnJson("Clear.", true) }, { result: turnJson("Clear.", true) }],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const unwanted = yield* draft
+        yield* finishedTurn(f, P, unwanted, msg("Magic link"))
+        const discarded = yield* f.discardDraft(P, unwanted)
+        const locked = yield* draft
+        yield* finishedTurn(f, P, locked, msg("Magic link"))
+        yield* f.lock(P, locked)
+        return {
+          discarded: discarded.status,
+          messages: (yield* f.messages(P, unwanted)).length,
+          refused: [
+            yield* Effect.flip(finishedTurn(f, P, unwanted, msg("more"))),
+            yield* Effect.flip(f.lock(P, unwanted)),
+            yield* Effect.flip(f.discardDraft(P, unwanted)),
+            yield* Effect.flip(f.discardDraft(P, locked)),
+          ].map((e) => e._tag),
+        }
+      }),
+    )
+    expect(result).toEqual({
+      discarded: "discarded",
+      messages: 2,
+      refused: ["RequirementLocked", "RequirementLocked", "RequirementLocked", "RequirementLocked"],
+    })
+  })
+
+  test("discardDraft of a change: the older requirement goes on", async () => {
+    const { result } = await run(
+      [{ result: turnJson("Clear.", true) }],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const changes = yield* ChangeManager
+        const state = yield* ProjectStateStore
+        const old = yield* plannedRequirement(f)
+        const change = yield* changes.startChange(P, old, "Allow passwords" as RequirementText)
+        yield* f.discardDraft(P, change.id)
+        return {
+          old: (yield* state.requirement(P, old)).status,
+          task: (yield* state.task(P, TASK)).status,
+        }
+      }),
+    )
+    expect(result).toEqual({ old: "planned", task: "planned" })
+  })
+
   test("unknown requirement or project", async () => {
     const unknown = `req_${ulid(7)}` as RequirementId
     const { result } = await run(

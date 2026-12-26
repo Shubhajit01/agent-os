@@ -47,10 +47,11 @@ const STATUSES: ReadonlyArray<RequirementStatus> = [
   "failed",
   "replaced",
   "cancelled",
+  "discarded",
 ]
 
 describe("groupRequirements", () => {
-  test("a question, a failure or a plan to approve waits for you; done is its own group; replaced and cancelled are hidden", () => {
+  test("a question, a failure or a plan to approve waits for you; done is its own group; final ones are hidden", () => {
     const groups = groupRequirements([
       rowWith("planned", { openQuestions: [question] }),
       rowWith("failed"),
@@ -59,6 +60,7 @@ describe("groupRequirements", () => {
       rowWith("done"),
       rowWith("replaced"),
       rowWith("cancelled"),
+      rowWith("discarded"),
     ])
     expect(
       groups.map((group) => [group.name, group.rows.map((row) => row.requirement.status)]),
@@ -77,7 +79,7 @@ describe("groupRequirements", () => {
         )
         const shown = groupRequirements(rows).flatMap((group) => group.rows)
         const hidden = rows.filter((row) =>
-          ["replaced", "cancelled"].includes(row.requirement.status),
+          ["replaced", "cancelled", "discarded"].includes(row.requirement.status),
         )
         expect(shown.length + hidden.length).toBe(rows.length)
         expect(new Set(shown).size).toBe(shown.length)

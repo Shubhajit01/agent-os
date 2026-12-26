@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import { createSignal, For } from "solid-js"
+import { ActionsMenu } from "@/ui/actions-menu.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
@@ -294,12 +295,28 @@ function ProjectTabs() {
 }
 
 function ListRows() {
+  const [lastAction, setLastAction] = createSignal("None yet")
   return (
     <Example part="List row">
       <div class="w-full">
         <ListRow href="#task" class="grid-cols-[minmax(0,1fr)_auto]">
           <span class="text-sm">A row that opens a page</span>
           <span class="text-xs text-zinc-500">0 of 2 tasks done</span>
+        </ListRow>
+        <ListRow
+          href="#requirement"
+          class="grid-cols-[minmax(0,1fr)]"
+          actions={
+            <ActionsMenu
+              label="Actions of the row"
+              actions={[
+                { name: "Rename", run: () => setLastAction("Rename") },
+                { name: "Discard draft", danger: true, run: () => setLastAction("Discard draft") },
+              ]}
+            />
+          }
+        >
+          <span class="text-sm">A row with actions. The last one: {lastAction()}</span>
         </ListRow>
         <ListRow class="grid-cols-[minmax(0,1fr)_auto]">
           <span class="text-sm">A row with nothing to open</span>
