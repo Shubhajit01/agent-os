@@ -49,7 +49,7 @@ export function Dialog(
         if (!open) props.onClose()
       }}
     >
-      <DialogBackdrop class="fixed inset-0 bg-zinc-900/25 transition-opacity duration-250 ease-out motion-reduce:duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150" />
+      <DialogBackdrop class={backdropLook({ size: props.size })} />
       <DialogContent
         class={dialogLook({ size: props.size })}
         initialFocus={props.initialFocus ?? "auto"}
@@ -59,6 +59,19 @@ export function Dialog(
     </UnstyledDialog>
   )
 }
+
+/**
+ * The dimmed page behind a dialog. Behind a small dialog it is also a little blurred. A `page`
+ * dialog covers almost all of the page, so its backdrop is not blurred: a blur there costs a lot
+ * of drawing (the Logs dialog updates all the time) for a thin edge.
+ */
+const backdropLook = cva(
+  "fixed inset-0 bg-zinc-900/25 transition-opacity duration-250 ease-out motion-reduce:duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150",
+  {
+    variants: { size: { default: "backdrop-blur-xs", page: "" } },
+    defaultVariants: { size: "default" },
+  },
+)
 
 const dialogTitleLook = cva("", {
   variants: {

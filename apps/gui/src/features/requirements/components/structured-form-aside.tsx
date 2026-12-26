@@ -158,48 +158,51 @@ export function StructuredFormAside(props: {
 }) {
   const form = () => props.detail.requirement.structured
   return (
-    <aside class="flex max-w-95 min-w-0 flex-[1_1_320px] flex-col gap-5 border-l border-line p-6">
-      <Show
-        when={form()}
-        fallback={
-          <Show when={props.detail.requirement.status === "draft"}>
-            <p class="text-sm text-zinc-500">The agent fills this in as you chat.</p>
-          </Show>
-        }
-      >
-        {(structured) => (
-          <>
-            <div class="flex flex-col gap-2">
-              <h3 class="text-sm font-medium">Goal</h3>
-              <p class="text-sm leading-relaxed">{structured().goal}</p>
-            </div>
-            <FormList
-              heading="Acceptance criteria"
-              items={structured().acceptanceCriteria}
-              numbered
-            />
-            <FormList heading="Constraints" items={structured().constraints} />
-            <FormList heading="Out of scope" items={structured().outOfScope} />
-          </>
-        )}
-      </Show>
-      <span class="grow" />
-      <Show
-        when={
-          props.detail.requirement.status === "draft" ||
-          props.detail.requirement.status === "locked"
-        }
-      >
-        <LockAndPlanControls detail={props.detail} lock={props.lock} />
-      </Show>
-      <Show when={props.detail.requirement.status === "waiting_for_approval"}>
-        <PlanApprovalControls
-          project={props.project}
-          detail={props.detail}
-          approval={props.approval}
-        />
-      </Show>
-      {props.endRequirementControls}
+    <aside class="flex max-w-95 min-w-0 flex-[1_1_320px] flex-col border-l border-line">
+      <div class="flex min-h-0 grow flex-col gap-5 overflow-y-auto p-6">
+        <Show
+          when={form()}
+          fallback={
+            <Show when={props.detail.requirement.status === "draft"}>
+              <p class="text-sm text-zinc-500">The agent fills this in as you chat.</p>
+            </Show>
+          }
+        >
+          {(structured) => (
+            <>
+              <div class="flex flex-col gap-2">
+                <h3 class="text-sm font-medium">Goal</h3>
+                <p class="text-sm leading-relaxed">{structured().goal}</p>
+              </div>
+              <FormList
+                heading="Acceptance criteria"
+                items={structured().acceptanceCriteria}
+                numbered
+              />
+              <FormList heading="Constraints" items={structured().constraints} />
+              <FormList heading="Out of scope" items={structured().outOfScope} />
+            </>
+          )}
+        </Show>
+      </div>
+      <div class="flex shrink-0 flex-col gap-5 border-t border-line p-6 empty:hidden">
+        <Show
+          when={
+            props.detail.requirement.status === "draft" ||
+            props.detail.requirement.status === "locked"
+          }
+        >
+          <LockAndPlanControls detail={props.detail} lock={props.lock} />
+        </Show>
+        <Show when={props.detail.requirement.status === "waiting_for_approval"}>
+          <PlanApprovalControls
+            project={props.project}
+            detail={props.detail}
+            approval={props.approval}
+          />
+        </Show>
+        {props.endRequirementControls}
+      </div>
     </aside>
   )
 }
