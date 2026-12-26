@@ -8,7 +8,6 @@ import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Field, FieldError } from "@/ui/field.tsx"
-import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input } from "@/ui/input.tsx"
 import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
 import { createSetupOverview, type SetupOverview } from "../api/setup-overview.ts"
@@ -55,7 +54,7 @@ function SetupStep(props: {
   number: number
   state: SetupStepState
   title: string
-  info?: string
+  description?: string
   detail?: JSX.Element
   children?: JSX.Element
 }) {
@@ -64,14 +63,14 @@ function SetupStep(props: {
       <StepMark number={props.number} state={props.state} />
       <div class="flex min-w-0 flex-col gap-4">
         <div class="flex flex-col">
-          <span class="flex items-center gap-2">
-            <span
-              class={`text-base font-medium ${props.state === "WaitsForEarlierStep" ? "text-zinc-500" : ""}`}
-            >
-              {props.title}
-            </span>
-            <Show when={props.info}>{(info) => <InfoTip label={props.title} text={info()} />}</Show>
+          <span
+            class={`text-base font-medium ${props.state === "WaitsForEarlierStep" ? "text-zinc-500" : ""}`}
+          >
+            {props.title}
           </span>
+          <Show when={props.description}>
+            <span class="text-sm text-zinc-600">{props.description}</span>
+          </Show>
           <Show when={props.detail}>
             <span class="flex flex-wrap gap-x-3 text-sm text-zinc-500">{props.detail}</span>
           </Show>
@@ -131,7 +130,7 @@ function ForgeStepForm(props: { change: SetupChange; tools: ReadonlyArray<ToolCh
       >
         <For each={FORGE_KIND_CHOICES}>
           {(option) => (
-            <RadioOption value={option.kind} title={option.title} info={option.detail} />
+            <RadioOption value={option.kind} title={option.title} description={option.detail} />
           )}
         </For>
       </RadioGroup>
@@ -229,7 +228,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         number={3}
         state={states().forge}
         title="Forge"
-        info="Agents push their branches and pull requests here. Your repository gets only what you merge."
+        description="Agents push their branches and pull requests here. Your repository gets only what you merge."
         detail={
           <Show when={props.overview.forge}>
             {(forge) => (
@@ -267,7 +266,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         number={5}
         state={states().desktopAlerts}
         title="Desktop alerts"
-        info="Only when work is blocked and needs you. You can change this in Settings."
+        description="Only when work is blocked and needs you. You can change this in Settings."
         detail={DESKTOP_ALERTS_IN_WORDS[props.overview.desktopAlerts]}
       >
         <div class="flex gap-2">

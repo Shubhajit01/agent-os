@@ -53,7 +53,7 @@ function AutonomyLevelRadios(props: {
               value={choice.level}
               title={choice.name}
               note={choice.level === DEFAULT_AUTONOMY_LEVEL ? "default" : undefined}
-              info={choice.meaning}
+              description={choice.meaning}
               size="large"
             />
           )}
@@ -138,7 +138,8 @@ export function PermissionsPageOverview() {
       >
         <PageHeader
           title="Permissions"
-          info={`What agents may do, set for each project. At every level: ${LIMITS_AT_EVERY_LEVEL.join(" ")}`}
+          lead="What agents may do, set for each project."
+          info={`At every level: ${LIMITS_AT_EVERY_LEVEL.join(" ")}`}
           actions={
             <TabsList aria-label="Project">
               <For each={allPermissions()} keyed={(permissions) => permissions.project.id}>

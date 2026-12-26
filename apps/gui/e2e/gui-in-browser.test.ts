@@ -360,6 +360,46 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("only the page scrolls; the sidebar stays in place, and a new page starts at its top", async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 480 } })
+    await page.goto(await newSignInLink())
+    const sidebar = page.getByRole("navigation", { name: "Main" })
+    await sidebar.getByRole("link", { name: "Settings" }).click()
+    await page.getByRole("main").getByRole("region", { name: "Projects" }).waitFor()
+    const pageArea = page.locator("main").locator("..")
+    await page.mouse.move(800, 240)
+    await page.mouse.wheel(0, 2000)
+    await page.waitForFunction(
+      () => (document.querySelector("main")?.parentElement?.scrollTop ?? 0) > 0,
+    )
+    expect(await pageArea.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect((await sidebar.boundingBox())?.y).toBe(0)
+    await sidebar.getByRole("link", { name: "Tasks" }).click()
+    await page.getByRole("heading", { name: "Tasks", level: 1 }).waitFor()
+    expect(await pageArea.evaluate((element) => element.scrollTop)).toBe(0)
+    await page.close()
+  })
+
+  test("the page keeps its bottom space when scrolled to the end", async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 480 } })
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    await page.getByRole("main").getByRole("region", { name: "Projects" }).waitFor()
+    const spaceUnderTheLastSection = await page.evaluate(() => {
+      const main = document.querySelector("main") as HTMLElement
+      const pageArea = main.parentElement as HTMLElement
+      const lastSection = main.lastElementChild as HTMLElement
+      pageArea.scrollTop = pageArea.scrollHeight
+      return pageArea.getBoundingClientRect().bottom - lastSection.getBoundingClientRect().bottom
+    })
+    expect(spaceUnderTheLastSection).toBeGreaterThanOrEqual(64)
+    await page.close()
+  })
+
   test("Settings shows this computer, changes how many agents run at once, and turns on desktop alerts", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
@@ -393,7 +433,7 @@ describe("the GUI in a browser", () => {
     await page
       .getByRole("listitem")
       .filter({ hasText: "Forge" })
-      .getByRole("button", { name: "About Forge" })
+      .getByText("Agents push their branches and pull requests here.", { exact: false })
       .waitFor()
     await page
       .getByRole("listitem")

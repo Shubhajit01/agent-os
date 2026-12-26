@@ -83,6 +83,11 @@ project's history, newest first. Each page ends with `nextPageBefore` (the posit
 row), which the tab passes as `before` for the next page; rows written at the same time are never
 lost.
 
+## Layout
+
+The sidebar stays in place; only the page on its right scrolls (`AppLayout`). A new page starts at
+its top (`createPageScrollingToTopOnNewPage`).
+
 ## Home
 
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and

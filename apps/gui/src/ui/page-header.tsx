@@ -4,7 +4,7 @@ import { InfoTip } from "./info-tip.tsx"
 
 /**
  * The top of a page: its title, an optional `InfoTip` about the page, and at the right the
- * page's one main action. `lead` is only for a page whose sentence the user needs to act.
+ * page's one main action. `lead` is a subheading that adds information the title does not give.
  */
 export function PageHeader(props: {
   title: string
