@@ -5,9 +5,10 @@ import {
 } from "@ui-sdk/solid/button"
 import { cva, type VariantProps } from "class-variance-authority"
 import { omit } from "solid-js"
+import { createDelayedPendingLook } from "./spin-delay.ts"
 
 const buttonLook = cva(
-  "focus-ring press-feedback inline-flex shrink-0 items-center justify-center gap-2 text-sm whitespace-nowrap data-disabled:opacity-50 data-pending:opacity-50",
+  "focus-ring press-feedback inline-flex shrink-0 items-center justify-center gap-2 text-sm whitespace-nowrap data-dimmed:opacity-50",
   {
     variants: {
       variant: {
@@ -27,13 +28,28 @@ const buttonLook = cva(
 
 type ButtonLook = VariantProps<typeof buttonLook>
 
-type ButtonProps = Omit<UnstyledButtonProps, "class"> & ButtonLook & { class?: string }
+type ButtonProps = Omit<UnstyledButtonProps, "class"> &
+  ButtonLook & {
+    class?: string
+    /**
+     * Work that this button waits for is running: presses do nothing and it keeps the focus. It
+     * looks dimmed only when the work takes a while (`createDelayedPendingLook`), so a quick answer
+     * from the daemon shows no flicker.
+     */
+    busy?: boolean
+  }
 
 /** Runs an action. `class` is for its place in the layout, not for its look. */
 export function Button(props: ButtonProps) {
+  const showsBusy = createDelayedPendingLook(() => props.busy === true)
+  const isDimmed = () => (props.disabled === true && props.busy !== true) || showsBusy()
   return (
     <UnstyledButton
-      {...omit(props, "variant", "size", "class")}
+      {...omit(props, "variant", "size", "class", "busy", "disabled")}
+      disabled={props.disabled === true || props.busy === true}
+      focusableWhenDisabled={props.busy === true || props.focusableWhenDisabled === true}
+      aria-busy={props.busy === true ? "true" : undefined}
+      data-dimmed={isDimmed() ? "" : undefined}
       class={[buttonLook({ variant: props.variant, size: props.size }), props.class]}
     />
   )

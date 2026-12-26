@@ -152,7 +152,7 @@ Rows are grouped into days; tabs show all projects or one.
 The Settings page loads `daemon.status`, `agent.list`, `forge.status` (none when no forge is
 connected), `settings.get` and `project.list`. It loads again after each `daemon.watch` event and
 after each of its own changes, since most of them send no event. It shows this computer (device
-name, daemon version and start, home folder), the agents with Remove and "Add claude" / "Add codex"
+name, daemon version and start, home folder), the agents by their known names (`agentDisplayName`) with Remove, and "Add Claude Code" or "Add Codex"
 for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
 adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges

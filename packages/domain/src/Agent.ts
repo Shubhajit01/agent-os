@@ -46,17 +46,25 @@ export const launchName = (launch: AgentLaunch): string => {
  * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
  */
 export const AGENT_PRESETS: Readonly<
-  Record<string, { readonly launch: AgentLaunch; readonly npmPackage?: string }>
+  Record<
+    string,
+    { readonly displayName: string; readonly launch: AgentLaunch; readonly npmPackage?: string }
+  >
 > = {
   claude: {
+    displayName: "Claude Code",
     launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
     npmPackage: "@agentclientprotocol/claude-agent-acp",
   },
   codex: {
+    displayName: "Codex",
     launch: { _tag: "Acp", command: "codex-acp", args: [] },
     npmPackage: "@agentclientprotocol/codex-acp",
   },
 }
+
+/** The name people know an agent by, such as "Claude Code" for `claude`; else its own name. */
+export const agentDisplayName = (name: string): string => AGENT_PRESETS[name]?.displayName ?? name
 
 /**
  * What an agent may do in its working folder during a session. Each driver maps it to the

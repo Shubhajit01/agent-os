@@ -1,9 +1,9 @@
 import type {
   AgentName,
-  DesktopAlertsChoice,
-  MergeMode,
+  DeviceSettings,
   ProjectAppearance,
   ProjectId,
+  SettingKey,
 } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
@@ -26,9 +26,16 @@ export interface SettingsChange {
   readonly changeState: Accessor<SettingsChangeState>
   /** Counts the saved changes: most do not send a `daemon.watch` event, so the page reloads on it. */
   readonly savedChangeCount: Accessor<number>
-  readonly setAgentsAtOnce: (count: number) => void
-  readonly setMergeMode: (mode: MergeMode) => void
-  readonly setDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
+  /**
+   * `settings.set`. The promise ends once the daemon saved it: then `reloadAfterSave` loads the
+   * page again. A failed save sets `SaveFailed` and the promise ends with `false`.
+   */
+  readonly saveSetting: <Key extends SettingKey>(
+    key: Key,
+    value: DeviceSettings[Key],
+  ) => Promise<boolean>
+  /** Loads the page again after a change that `daemon.watch` does not report. */
+  readonly reloadAfterSave: () => void
   /** Adds claude or codex; a missing ACP adapter opens the offer in `adapterInstall`. */
   readonly addPresetAgent: (name: AgentName) => void
   readonly adapterInstall: AdapterInstall
@@ -45,7 +52,7 @@ export interface SettingsChange {
   readonly restartAgentOs: () => void
 }
 
-/** Every change the Settings page makes, one at a time. */
+/** Every change the Settings page makes. Changes can run together; `changeState` sums them up. */
 export function createSettingsChange(): SettingsChange {
   const daemon = useDaemonClient()
   const restartDaemon = useDaemonRestart()
@@ -54,27 +61,51 @@ export function createSettingsChange(): SettingsChange {
   })
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
   const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
-  const save = (request: Effect.Effect<unknown, unknown>) => {
+  let savesRunning = 0
+  let firstFailureWhileSaving: SettingsChangeState | undefined
+  const startSaving = () => {
+    if (savesRunning === 0) firstFailureWhileSaving = undefined
+    savesRunning += 1
     setChangeState({ _tag: "Saving" })
+  }
+  const endSaving = (outcome: SettingsChangeState) => {
+    savesRunning -= 1
+    if (outcome._tag === "SaveFailed") firstFailureWhileSaving ??= outcome
+    if (savesRunning === 0) setChangeState(firstFailureWhileSaving ?? outcome)
+  }
+  const reloadAfterSave = () => setSavedChangeCount((count) => count + 1)
+  const save = (request: Effect.Effect<unknown, unknown>) => {
+    startSaving()
     void askDaemon(
       Effect.match(request, {
         onSuccess: () => {
-          setChangeState({ _tag: "NothingToSave" })
-          setSavedChangeCount((count) => count + 1)
+          endSaving({ _tag: "NothingToSave" })
+          reloadAfterSave()
         },
-        onFailure: (error) =>
-          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(error) }),
+        onFailure: (error) => endSaving({ _tag: "SaveFailed", reason: daemonErrorMessage(error) }),
+      }),
+    )
+  }
+  const saveSetting = <Key extends SettingKey>(key: Key, value: DeviceSettings[Key]) => {
+    startSaving()
+    return askDaemon(
+      Effect.match(daemon["settings.set"]({ key, value: String(value) }), {
+        onSuccess: () => {
+          endSaving({ _tag: "NothingToSave" })
+          return true
+        },
+        onFailure: (error) => {
+          endSaving({ _tag: "SaveFailed", reason: daemonErrorMessage(error) })
+          return false
+        },
       }),
     )
   }
   return {
     changeState,
     savedChangeCount,
-    setAgentsAtOnce: (count) =>
-      save(daemon["settings.set"]({ key: "execution.parallel", value: String(count) })),
-    setMergeMode: (mode) => save(daemon["settings.set"]({ key: "review.merge", value: mode })),
-    setDesktopAlerts: (choice) =>
-      save(daemon["settings.set"]({ key: "alerts.desktop", value: choice })),
+    saveSetting,
+    reloadAfterSave,
     addPresetAgent: (name) =>
       save(
         daemon["agent.add"]({ name }).pipe(

@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
-import { defaultAgentName } from "../utils/default-agent.ts"
+import { defaultAgentDisplayName } from "../utils/default-agent.ts"
 
 /** What the Home chat box offers: the projects a requirement can go to, and the chat's agent. */
 export interface NewRequirementChoices {
@@ -20,7 +20,7 @@ const loadNewRequirementChoices = (daemon: DaemonClient) =>
     Effect.map(
       ({ projects, agents }): NewRequirementChoices => ({
         projects: projects.filter((project) => project.status === "ok"),
-        agentName: defaultAgentName(agents),
+        agentName: defaultAgentDisplayName(agents),
       }),
     ),
   )

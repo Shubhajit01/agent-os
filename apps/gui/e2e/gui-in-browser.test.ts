@@ -456,6 +456,10 @@ describe("the GUI in a browser", () => {
 
   test("Settings shows this computer, changes how many agents run at once, and turns on desktop alerts", async () => {
     const page = await browser.newPage()
+    const daemonAnswers: Array<string> = []
+    page.on("websocket", (socket) =>
+      socket.on("framereceived", ({ payload }) => daemonAnswers.push(String(payload))),
+    )
     await page.goto(await newSignInLink())
     await page
       .getByRole("navigation", { name: "Main" })
@@ -467,11 +471,30 @@ describe("the GUI in a browser", () => {
     const running = page.getByRole("region", { name: "Running tasks" })
     const agentsAtOnce = running.getByRole("textbox", { name: "Agents at once" })
     expect(await agentsAtOnce.inputValue()).toBe("2")
+    await page.evaluate(() => {
+      const seen: Array<string> = []
+      Object.assign(window, { agentsAtOnceSeen: seen })
+      const record = () => {
+        const shown = document.querySelector<HTMLInputElement>('[aria-label="Agents at once"]')
+        if (shown !== null && seen.at(-1) !== shown.value) seen.push(shown.value)
+        requestAnimationFrame(record)
+      }
+      record()
+    })
     await running.getByRole("button", { name: "More" }).click()
     await page.waitForFunction(
       () =>
         document.querySelector<HTMLInputElement>('[aria-label="Agents at once"]')?.value === "3",
     )
+    const settingsReloadedWithThree = () =>
+      daemonAnswers.some((answer) => answer.includes('"execution.parallel":3'))
+    while (!settingsReloadedWithThree()) await page.waitForTimeout(20)
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { agentsAtOnceSeen: Array<string> }).agentsAtOnceSeen,
+      ),
+    ).toEqual(["2", "3"])
     const desktopAlerts = running.getByRole("switch", { name: "Desktop alerts" })
     expect(await desktopAlerts.getAttribute("aria-checked")).toBe("false")
     await desktopAlerts.click()
