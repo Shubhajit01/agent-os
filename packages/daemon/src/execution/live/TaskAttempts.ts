@@ -35,7 +35,7 @@ export const reasonOf = (error: unknown): string => {
 
 /** An error of the device as the pause reason: its tag as the code (`Defect` with none), and its text. */
 export const stoppedByErrorOf = (error: unknown): PauseReason => ({
-  _tag: "StoppedByError",
+  _tag: "PausedByError",
   errorCode: tagOf(error) || "Defect",
   message:
     typeof error === "object" && error !== null && "_tag" in error

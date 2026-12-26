@@ -45,7 +45,7 @@ const schedulerWith = (paused: boolean, inFlight: number): ProjectScheduler => (
   status: {
     paused,
     ...(paused
-      ? { reason: { _tag: "StoppedByError", errorCode: "ForgeNotConnected", message: "" } }
+      ? { reason: { _tag: "PausedByError", errorCode: "ForgeNotConnected", message: "" } }
       : {}),
     parallel: 2,
     inFlight: Array.from({ length: inFlight }),
@@ -128,5 +128,6 @@ describe("the header", () => {
     )
     expect(pauseErrorInWords("GitError", "git fetch failed")).toBe("git fetch failed")
     expect(pauseErrorInWords("SomeNewError", "")).toBe("an error stopped it")
+    expect(pauseErrorInWords("SomeNewError", "SomeNewError")).toBe("an error stopped it")
   })
 })

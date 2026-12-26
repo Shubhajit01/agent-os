@@ -37,7 +37,7 @@ export const PauseReason = Schema.Union([
    * An error of the device stopped it, such as no agent sign-in or no forge access: `errorCode`
    * is the error's tag (`AgentAuthRequired`), `message` its text.
    */
-  Schema.TaggedStruct("StoppedByError", { errorCode: Schema.String, message: Schema.String }),
+  Schema.TaggedStruct("PausedByError", { errorCode: Schema.String, message: Schema.String }),
 ])
 export type PauseReason = typeof PauseReason.Type
 

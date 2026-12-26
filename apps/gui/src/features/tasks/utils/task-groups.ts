@@ -114,7 +114,8 @@ const ERROR_CODES_IN_WORDS: Readonly<Record<string, string>> = {
 
 /** The error that paused a project, in the user's words: a known code gets its own words. */
 export const pauseErrorInWords = (errorCode: string, message: string): string =>
-  ERROR_CODES_IN_WORDS[errorCode] ?? (message || "an error stopped it")
+  ERROR_CODES_IN_WORDS[errorCode] ??
+  (message === "" || message === errorCode ? "an error stopped it" : message)
 
 const pausedNoteOf = (projectName: string, reason: PauseReason | undefined): string => {
   if (reason === undefined) return `${projectName} is paused`

@@ -101,7 +101,7 @@ export const projectRunMachine = setup({
                 reason:
                   event.output.forge._tag === "AccessLost"
                     ? event.output.forge.reason
-                    : { _tag: "StoppedByError", errorCode: "", message: "" },
+                    : { _tag: "PausedByError", errorCode: "", message: "" },
               }),
             },
           },

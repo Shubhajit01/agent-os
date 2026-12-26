@@ -12,7 +12,7 @@ describe("review status line", () => {
       reviewStatusLine({
         _tag: "Paused",
         reason: {
-          _tag: "StoppedByError",
+          _tag: "PausedByError",
           errorCode: "AgentAuthRequired",
           message: "command claude",
         },

@@ -66,7 +66,7 @@ describe("project run machine", () => {
   })
 
   const noForgeToken = {
-    _tag: "StoppedByError",
+    _tag: "PausedByError",
     errorCode: "ForgeNotConnected",
     message: "no token",
   } as const
@@ -85,7 +85,7 @@ describe("project run machine", () => {
     const run = startMachine()
     run.actor.send({
       type: "DeviceProblem",
-      reason: { _tag: "StoppedByError", errorCode: "GitError", message: "git failed" },
+      reason: { _tag: "PausedByError", errorCode: "GitError", message: "git failed" },
     })
     expect(run.state()).toBe('"Paused"')
     expect(run.stoppedAttempts()).toBe(0)
