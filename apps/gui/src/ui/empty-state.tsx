@@ -17,11 +17,6 @@ const emptyStateTitleLook = cva("font-medium", {
   defaultVariants: { size: "default" },
 })
 
-const emptyStateTextLook = cva("text-zinc-600", {
-  variants: { size: { default: "max-w-100 text-sm", compact: "text-xs leading-5" } },
-  defaultVariants: { size: "default" },
-})
-
 /**
  * In the place of an empty list: what comes here, and the button that starts it. Size `compact`
  * fits a narrow place such as the sidebar, and leaves out the icon.
@@ -30,7 +25,6 @@ export function EmptyState(
   props: VariantProps<typeof emptyStateLook> & {
     icon?: JSX.Element
     title: string
-    text: string
     action?: JSX.Element
   },
 ) {
@@ -39,10 +33,7 @@ export function EmptyState(
       <Show when={props.size !== "compact" && props.icon}>
         <span class="text-zinc-400">{props.icon}</span>
       </Show>
-      <div class="flex flex-col gap-1">
-        <p class={emptyStateTitleLook({ size: props.size })}>{props.title}</p>
-        <p class={emptyStateTextLook({ size: props.size })}>{props.text}</p>
-      </div>
+      <p class={emptyStateTitleLook({ size: props.size })}>{props.title}</p>
       {props.action}
     </div>
   )

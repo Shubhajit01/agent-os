@@ -33,9 +33,8 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
           <ProjectIcon appearance={props.waiting.project.appearance} />
           {props.waiting.project.name}
         </span>
-        <span>
-          {toolKindInWords(props.waiting.request.toolCall.toolKind)} · {props.waiting.taskTitle}
-        </span>
+        <span>{toolKindInWords(props.waiting.request.toolCall.toolKind)}</span>
+        <span>{props.waiting.taskTitle}</span>
         <span class="ml-auto font-medium text-amber-700">The agent waits</span>
       </div>
       <div class="flex flex-col gap-1">

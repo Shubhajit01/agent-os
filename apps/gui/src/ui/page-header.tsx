@@ -1,12 +1,24 @@
 import type { JSX } from "@solidjs/web"
 import { Show } from "solid-js"
+import { InfoTip } from "./info-tip.tsx"
 
-/** The top of a page: its title, one sentence, and at the right what the user can do first. */
-export function PageHeader(props: { title: string; lead?: JSX.Element; actions?: JSX.Element }) {
+/**
+ * The top of a page: its title, an optional `InfoTip` about the page, and at the right the
+ * page's one main action. `lead` is only for a page whose sentence the user needs to act.
+ */
+export function PageHeader(props: {
+  title: string
+  info?: string
+  lead?: JSX.Element
+  actions?: JSX.Element
+}) {
   return (
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="flex flex-col gap-2">
-        <h1 class="text-3xl font-semibold tracking-tight">{props.title}</h1>
+        <div class="flex items-center gap-2">
+          <h1 class="text-3xl font-semibold tracking-tight">{props.title}</h1>
+          <Show when={props.info}>{(info) => <InfoTip label={props.title} text={info()} />}</Show>
+        </div>
         <Show when={props.lead}>
           <p class="text-base text-zinc-600">{props.lead}</p>
         </Show>

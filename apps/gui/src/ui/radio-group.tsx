@@ -2,6 +2,8 @@ import type { JSX } from "@solidjs/web"
 import { Label as UnstyledLabel } from "@ui-sdk/solid/label"
 import { Radio as UnstyledRadio, RadioGroup as UnstyledRadioGroup } from "@ui-sdk/solid/radio"
 import { cva, type VariantProps } from "class-variance-authority"
+import { Show } from "solid-js"
+import { InfoTip } from "./info-tip.tsx"
 
 /** One choice of a few, all visible. Its options: `RadioOption`, `RadioSwatch` or `RadioTile`. */
 export function RadioGroup<Value extends string>(props: {
@@ -27,7 +29,7 @@ export function RadioGroup<Value extends string>(props: {
   )
 }
 
-const optionLook = cva("flex cursor-pointer items-start", {
+const optionLook = cva("flex items-start", {
   variants: {
     size: {
       default: "gap-3 py-3",
@@ -42,30 +44,38 @@ const optionTitleLook = cva("flex items-center gap-2 font-medium", {
   defaultVariants: { size: "default" },
 })
 
-/** An option with a title and a line that says what it means. */
+/** An option with one label. What it means, when the user may need it, is in an `InfoTip`. */
 export function RadioOption(
   props: VariantProps<typeof optionLook> & {
     value: string
     title: string
     /** A short word after the title, such as "default". */
     note?: string | undefined
-    description: string
+    info?: string | undefined
   },
 ) {
   return (
-    <UnstyledLabel class={optionLook({ size: props.size })}>
-      <UnstyledRadio
-        value={props.value}
-        class="focus-ring mt-0.5 size-4 shrink-0 rounded-full border-[1.5px] border-zinc-300 data-checked:border-[5px] data-checked:border-zinc-900"
-      />
-      <span class="flex flex-col gap-1">
+    <div class={optionLook({ size: props.size })}>
+      <UnstyledLabel class="flex cursor-pointer items-center gap-3">
+        <UnstyledRadio
+          value={props.value}
+          class="focus-ring size-4 shrink-0 rounded-full border-[1.5px] border-zinc-300 data-checked:border-[5px] data-checked:border-zinc-900"
+        />
         <span class={optionTitleLook({ size: props.size })}>
           {props.title}
-          <span class="text-xs font-normal text-zinc-500">{props.note}</span>
+          <Show when={props.note}>
+            <span class="text-xs font-normal text-zinc-500">{props.note}</span>
+          </Show>
         </span>
-        <span class="text-xs leading-normal text-zinc-600">{props.description}</span>
-      </span>
-    </UnstyledLabel>
+      </UnstyledLabel>
+      <Show when={props.info}>
+        {(info) => (
+          <span class="ml-1 flex items-center self-center">
+            <InfoTip label={props.title} text={info()} />
+          </span>
+        )}
+      </Show>
+    </div>
   )
 }
 

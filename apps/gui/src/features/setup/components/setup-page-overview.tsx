@@ -8,6 +8,7 @@ import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Field, FieldError } from "@/ui/field.tsx"
+import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input } from "@/ui/input.tsx"
 import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
 import { createSetupOverview, type SetupOverview } from "../api/setup-overview.ts"
@@ -54,7 +55,8 @@ function SetupStep(props: {
   number: number
   state: SetupStepState
   title: string
-  detail: JSX.Element
+  info?: string
+  detail?: JSX.Element
   children?: JSX.Element
 }) {
   return (
@@ -62,12 +64,17 @@ function SetupStep(props: {
       <StepMark number={props.number} state={props.state} />
       <div class="flex min-w-0 flex-col gap-4">
         <div class="flex flex-col">
-          <span
-            class={`text-base font-medium ${props.state === "WaitsForEarlierStep" ? "text-zinc-500" : ""}`}
-          >
-            {props.title}
+          <span class="flex items-center gap-2">
+            <span
+              class={`text-base font-medium ${props.state === "WaitsForEarlierStep" ? "text-zinc-500" : ""}`}
+            >
+              {props.title}
+            </span>
+            <Show when={props.info}>{(info) => <InfoTip label={props.title} text={info()} />}</Show>
           </span>
-          <span class="text-sm text-zinc-500">{props.detail}</span>
+          <Show when={props.detail}>
+            <span class="flex flex-wrap gap-x-3 text-sm text-zinc-500">{props.detail}</span>
+          </Show>
         </div>
         <Show when={props.state === "DoNow"}>{props.children}</Show>
       </div>
@@ -124,7 +131,7 @@ function ForgeStepForm(props: { change: SetupChange; tools: ReadonlyArray<ToolCh
       >
         <For each={FORGE_KIND_CHOICES}>
           {(option) => (
-            <RadioOption value={option.kind} title={option.title} description={option.detail} />
+            <RadioOption value={option.kind} title={option.title} info={option.detail} />
           )}
         </For>
       </RadioGroup>
@@ -155,7 +162,7 @@ function ForgeStepForm(props: { change: SetupChange; tools: ReadonlyArray<ToolCh
         <ToolInstallHelpBox
           tool="docker"
           system={THIS_COMPUTER_SYSTEM}
-          why="Managed Gitea runs in Docker. Or choose My own Gitea."
+          why="Managed Gitea needs Docker."
           onCheckAgain={() => props.change.checkToolsAgain()}
         />
       </Show>
@@ -177,18 +184,15 @@ function ForgeStepForm(props: { change: SetupChange; tools: ReadonlyArray<ToolCh
         >
           {forgeButtonLabel(choice.kind(), saving())}
         </Button>
-        <Show when={choice.kind() === "Managed"}>
-          <span class="text-xs text-zinc-500">Takes about a minute the first time.</span>
-        </Show>
       </div>
     </div>
   )
 }
 
-const DESKTOP_ALERTS_IN_WORDS: Record<DesktopAlertsChoice, string> = {
-  notChosen: "Only when work is blocked and needs you. You choose.",
-  on: "On: only when work is blocked and needs you.",
-  off: "Off. Turn them on in Settings at any time.",
+const DESKTOP_ALERTS_IN_WORDS: Record<DesktopAlertsChoice, string | undefined> = {
+  notChosen: undefined,
+  on: "On",
+  off: "Off",
 }
 
 function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
@@ -207,11 +211,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         number={1}
         state={states().homeFolder}
         title="Home folder"
-        detail={
-          <>
-            <span class="font-mono text-xs">{props.overview.daemon.home}</span> is ready.
-          </>
-        }
+        detail={<span class="font-mono text-xs">{props.overview.daemon.home}</span>}
       />
       <SetupStep
         number={2}
@@ -222,7 +222,6 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         <ToolInstallHelpBox
           tool="git"
           system={THIS_COMPUTER_SYSTEM}
-          why="Agent OS needs git to make a worktree for each task."
           onCheckAgain={() => props.change.checkToolsAgain()}
         />
       </SetupStep>
@@ -230,10 +229,16 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         number={3}
         state={states().forge}
         title="Forge"
+        info="Agents push their branches and pull requests here. Your repository gets only what you merge."
         detail={
-          props.overview.forge === undefined
-            ? "Task branches and pull requests live here, not in your repo."
-            : `${props.overview.forge.connection.url} · ${props.overview.forge.connection.user}`
+          <Show when={props.overview.forge}>
+            {(forge) => (
+              <>
+                <span>{forge().connection.url}</span>
+                <span>{forge().connection.user}</span>
+              </>
+            )}
+          </Show>
         }
       >
         <ForgeStepForm change={props.change} tools={props.overview.tools} />
@@ -244,7 +249,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         title="Coding agent"
         detail={
           props.overview.agents.length === 0
-            ? "Claude, Codex, or any agent that speaks ACP."
+            ? undefined
             : props.overview.agents.map((agent) => agent.name).join(", ")
         }
       >
@@ -262,6 +267,7 @@ function SetupSteps(props: { overview: SetupOverview; change: SetupChange }) {
         number={5}
         state={states().desktopAlerts}
         title="Desktop alerts"
+        info="Only when work is blocked and needs you. You can change this in Settings."
         detail={DESKTOP_ALERTS_IN_WORDS[props.overview.desktopAlerts]}
       >
         <div class="flex gap-2">
@@ -296,9 +302,6 @@ export function SetupPageOverview() {
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <SetupSteps overview={overview()} change={change} />
       <div class="flex items-center gap-2 border-t border-zinc-100 pt-2">
-        <span class="text-sm text-zinc-500">
-          Then add your first project: Add a project in the sidebar.
-        </span>
         <span class="grow" />
         <ButtonLink href="/" variant="quiet">
           Do the rest later

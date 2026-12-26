@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { Loading, Match, Switch } from "solid-js"
+import { Loading, Match, Show, Switch } from "solid-js"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
@@ -34,21 +34,18 @@ export function HomeOverview(props: { toolCallsThatWait?: JSX.Element }) {
     <Loading fallback={<HomeOverviewLoading />}>
       <div class="flex flex-col gap-2">
         <h1 class="text-4xl leading-tight font-medium tracking-tight">{greeting}</h1>
-        <p class="text-base text-zinc-600">
-          {overview().readableProjectCount === 0
-            ? "Start with a project."
-            : homeSummary(overview().rows)}
-        </p>
+        <Show when={overview().readableProjectCount > 0}>
+          <p class="text-base text-zinc-600">{homeSummary(overview().rows)}</p>
+        </Show>
       </div>
       <Switch>
         <Match when={overview().readableProjectCount === 0}>
-          <NoProjectYetState text="A project is a git repo on this computer. Add one, then say here what you want built: agents plan it and build it." />
+          <NoProjectYetState />
         </Match>
         <Match when={overview().rows.length === 0}>
           <EmptyState
             icon={<SolarIcon name="requirements" size={32} />}
             title="No requirement yet"
-            text="Say what you want built in the box below. The agent asks what it needs to know and writes the requirement with you."
           />
         </Match>
         <Match when={overview().rows.length > 0}>

@@ -29,7 +29,7 @@ describe("groupPermissionRules", () => {
       (task) => (task === "tsk_1" ? "Password hashing" : String(task)),
     )
     expect(groups.map((group) => [group.name, group.rows.map((row) => row.scope)])).toEqual([
-      ["ALLOWED", ["Task: Password hashing", "Always in shop-api"]],
+      ["Allowed", ["Task: Password hashing", "Always in shop-api"]],
     ])
     expect(groups[0]?.rows[0]?.whatItCovers).toBe("Network access")
     expect(groups[0]?.rows[0]?.givenOn).toBe("Dec 21")
@@ -41,7 +41,7 @@ describe("groupPermissionRules", () => {
       "shop-api",
       (task) => task,
     )
-    expect(groups.map((group) => group.name)).toEqual(["ALLOWED", "DENIED"])
+    expect(groups.map((group) => group.name)).toEqual(["Allowed", "Denied"])
   })
 
   test("a tool kind with no words keeps its own name", () => {

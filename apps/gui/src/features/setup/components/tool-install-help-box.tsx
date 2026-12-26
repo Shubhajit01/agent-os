@@ -15,7 +15,7 @@ const TOOL_NAME: Record<ToolWithInstallHelp, string> = { git: "git", docker: "Do
 export function ToolInstallHelpBox(props: {
   tool: ToolWithInstallHelp
   system: ComputerSystem
-  why: string
+  why?: string
   onCheckAgain: () => void
 }) {
   const help = () => toolInstallHelp(props.tool, props.system)
@@ -24,7 +24,7 @@ export function ToolInstallHelpBox(props: {
       <div class="flex flex-col gap-1">
         <p class="text-sm font-medium">{TOOL_NAME[props.tool]} is not on this computer</p>
         <p class="text-sm text-zinc-600">
-          {props.why} {help().steps}
+          {props.why === undefined ? help().steps : `${props.why} ${help().steps}`}
         </p>
       </div>
       <Show when={help().command}>

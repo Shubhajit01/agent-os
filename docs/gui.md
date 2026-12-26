@@ -88,7 +88,8 @@ lost.
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
 `task.list`, and loads again after each `daemon.watch` event (close events count once). It shows:
 
-- the greeting and one line: how many requirements wait for the user, and how many are on track;
+- the greeting, and with a project one line: how many requirements wait for the user, and how many
+  are on track;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
 - the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
   (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel;
@@ -101,7 +102,7 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
 The Requirements page uses the same data as Home. It shows every group, also when it is empty:
 waiting for you, on track (`planned`), draft, locked, done (folded). Replaced and cancelled ones
 are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
-and opens the requirement panel. "New requirement" opens Home with the cursor in its box.
+and opens the requirement panel. "New requirement" (only when there is a project) opens Home with the cursor in its box.
 
 ## Tasks
 
@@ -109,9 +110,9 @@ The Tasks page loads `project.list`, then for each project `task.list`, `require
 `discussion.list` and `scheduler.status`. It loads again after each `daemon.watch` event; a
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
-- how many agents work now (`inFlight` of every project), and one line for each paused project with
-  the reason;
-- "Pause all" (`scheduler.pause` for each project), or "Resume all" when every project is paused;
+- when there is a task: how many agents work now (`inFlight` of every project), and one line for
+  each paused project with the reason;
+- when there is a task: "Pause all" (`scheduler.pause` for each project), or "Resume all" when every project is paused;
 - project tabs, then the groups: waiting for you (`failed`, or an open question blocks it), running
   (`claimed`, `running`, `verified`), in review, planned, merged (folded). Discarded tasks are not
   shown. A planned task says which task it waits for. A row opens the task on its graph.
@@ -144,12 +145,12 @@ connected), `settings.get` and `project.list`. It loads again after each `daemon
 after each of its own changes, since most of them send no event. It shows this computer (device
 name, daemon version and start, home folder), the agents with Remove and "Add claude" / "Add codex"
 for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
-adapter?", `AdapterInstallDialog`, whose "Install" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
+adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save look" calls `project.setAppearance`. Not built yet: restarting the
+under the project's row; "Save icon and color" calls `project.setAppearance`. Not built yet: restarting the
 daemon (the GUI never gets `daemon.shutdown`), and a spend limit.
 
 ## Requirement panel
@@ -173,10 +174,11 @@ requirement"), then calls `requirement.cancel`.
 
 ## Add a project
 
-The + next to "Projects" in the sidebar opens the dialog; with no project yet, the sidebar shows
-"No project yet" (`EmptyState` size `compact`) with an "Add a project" button in the place of the list. Step 1 ("Which repo?") starts at `~`;
-a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("How it
-looks in the sidebar") has the name (the repo folder's name at first; also the forge repo name),
+The + next to "Projects" in the sidebar opens the dialog (it shows only when there is a project);
+with no project yet, the sidebar shows "No project yet" (`EmptyState` size `compact`) with an
+`outline` "Add a project" button in the place of the list. Step 1 ("Choose a repository") starts at `~`;
+a folder that is a git repo is chosen with one press, any other folder opens. Step 2 ("Name, icon and
+color") has the name (the repo folder's name at first; also the forge repo name),
 the color and the icon (`ProjectLookPicker`, shared with Settings). "Add project" calls
 `project.init` with the path, the name and the look (saved in the same first record), and closes
 the dialog.
@@ -210,7 +212,7 @@ marker; `setup.accept` adopts it only when its payload says `adoptExisting: true
 The tab asks `setup.status` before anything else; the full daemon serves it too and always answers
 `Ready` (`SetupFinishedHandlersLive`). `WaitingForConsent` shows "Welcome to Agent OS" with the
 folder and what goes in it; `HomeNotOurs` shows "Use this folder for Agent OS?" with the first 20
-names in the folder (`firstEntries`, `entryCount`). "Make the folder" or "Use this folder" calls
+names in the folder (`firstEntries`, `entryCount`). "Create the folder" or "Use this folder" calls
 `setup.accept` (`adoptExisting` is true only on the second page), shows "Setting up", and tries the full daemon about 80 times, 250 ms apart
 (each try waits at most 4 s), each time on a new socket: `setup.status` must say `Ready` and `daemon.status` must answer (for a moment
 the setup daemon still answers and says `Ready`, but has no `daemon.status`). Then the setup
@@ -233,10 +235,9 @@ daemon's message. "Do the rest later" goes to Home. Desktop alerts: "Turn on" or
 and Agent OS never asks for more rights. Setup helps instead (`toolInstallHelp`, for the system in
 the browser's user agent: the tab runs on the same computer):
 
-- Tools, with no git: what git is for, the command or installer for this system, the official
+- Tools, with no git: the command or installer for this system, the official
   page, and "Check again", which loads `daemon.doctor` again with no reload.
-- Forge, "Managed Gitea" with no `docker`: the same help for Docker Desktop (Linux: Docker Engine),
-  "Or choose My own Gitea", and "Start the forge" is off until Docker is found.
+- Forge, "Managed Gitea" with no `docker`: the same help for Docker Desktop (Linux: Docker Engine), and "Start the forge" is off until Docker is found.
 - `forge.setup` fails with `DockerUnavailable` (Docker is installed, but its engine does not
   answer): "Open Docker Desktop" (Linux: `sudo systemctl start docker`), then start the forge again.
 
@@ -294,13 +295,13 @@ a tooltip.
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.
 
-A page with nothing to show says what comes there and how to start (`EmptyState`), and shows no
+A page with nothing to show has a title and at most one button (`EmptyState`), and shows no
 empty groups or tabs:
 
-- **No project yet** (every page, `NoProjectYetState`): why the page needs a project, and "Add a
-  project". The sidebar card, the pages and the + button all open one dialog, which the app layout
+- **No project yet** (every page, `NoProjectYetState`): "Add a project", the page's only main
+  action. The sidebar card, the pages and the + button all open one dialog, which the app layout
   holds (`useAddProjectDialogOpening`).
-- **No requirement yet** (Home, Requirements): say what you want built in Home's box.
-- **No task yet** (Tasks): tasks come from a requirement's plan; "Open requirements".
+- **No requirement yet** (Home, Requirements).
+- **No task yet** (Tasks).
 - **Nothing happened yet** (Activity).
 - **No agent** (Home's box): "Add an agent first" opens Settings.

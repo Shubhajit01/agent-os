@@ -5,10 +5,7 @@ import { PageHeader } from "@/ui/page-header.tsx"
 export function ActivityPage() {
   return (
     <main class="mx-auto flex w-full max-w-260 grow flex-col gap-8 px-8 pt-16 pb-12">
-      <PageHeader
-        title="Activity"
-        lead="Everything that happened, newest first. What needs you is also on Home."
-      />
+      <PageHeader title="Activity" />
       <ActivityPageOverview />
     </main>
   )

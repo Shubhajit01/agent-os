@@ -27,15 +27,13 @@ export function AdapterInstallDialog(props: { adapterInstall: AdapterInstall }) 
         <Dialog open onClose={() => props.adapterInstall.dropTheOffer()}>
           <DialogHeader title={`Install the ${agentTitle(adapter())} adapter?`} />
           <DialogDescription>
-            Agent OS talks to {agentTitle(adapter())} through its ACP adapter,{" "}
-            <span class="font-mono text-xs">{adapter().npmPackage}</span>. It is not on this
-            computer yet. Agent OS can download it from npm and keep it in its own folder. No admin
-            rights are needed.
+            Agent OS needs this adapter to start {agentTitle(adapter())}. It downloads it into its
+            own folder.
           </DialogDescription>
           <Switch>
             <Match when={installing()}>
               <p class="text-sm text-zinc-600" role="status">
-                Installing. This can take a minute.
+                Installing
               </p>
             </Match>
             <Match when={failure()}>
@@ -55,7 +53,11 @@ export function AdapterInstallDialog(props: { adapterInstall: AdapterInstall }) 
               disabled={installing()}
               onClick={() => props.adapterInstall.installAdapterAndAddAgent()}
             >
-              {installing() ? "Installing" : failure() === undefined ? "Install" : "Try again"}
+              {installing()
+                ? "Installing"
+                : failure() === undefined
+                  ? "Install adapter"
+                  : "Try again"}
             </Button>
           </DialogActions>
         </Dialog>

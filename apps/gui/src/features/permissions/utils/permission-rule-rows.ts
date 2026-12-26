@@ -10,7 +10,7 @@ export interface PermissionRuleRow {
 }
 
 export interface PermissionRuleGroup {
-  readonly name: "ALLOWED" | "DENIED"
+  readonly name: "Allowed" | "Denied"
   readonly rows: ReadonlyArray<PermissionRuleRow>
 }
 
@@ -58,8 +58,8 @@ export const groupPermissionRules = (
       .filter((rule) => rule.verdict === verdict)
       .map((rule) => rowOfRule(rule, projectName, titleOfTask))
   return [
-    { name: "ALLOWED" as const, rows: rowsWith("allow") },
-    { name: "DENIED" as const, rows: rowsWith("deny") },
+    { name: "Allowed" as const, rows: rowsWith("allow") },
+    { name: "Denied" as const, rows: rowsWith("deny") },
   ].filter((group) => group.rows.length > 0)
 }
 
@@ -88,8 +88,8 @@ export const AUTONOMY_LEVEL_CHOICES: ReadonlyArray<{
 
 /** What stays true at every level (docs/permissions.md). */
 export const LIMITS_AT_EVERY_LEVEL: ReadonlyArray<string> = [
-  "Agents write only in their own worktree, never in your folder.",
+  "Agents write only in their own copy of the code, never in your folder.",
   "Chat and planning are read-only.",
-  "The forge token goes only to git, and only while the task runs.",
+  "The forge token goes out only through git, and only while the task runs.",
   "Locking a requirement is always yours.",
 ]

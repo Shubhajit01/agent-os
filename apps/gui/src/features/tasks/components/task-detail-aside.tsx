@@ -61,16 +61,18 @@ export function TaskDetailAside(props: {
       class="flex w-90 shrink-0 flex-col gap-8 overflow-y-auto border-l border-line px-6 py-8"
     >
       <div class="flex flex-col gap-2">
-        <span class="text-xs text-zinc-500">
-          {taskPositionText(task(), props.requirementTasks)}
+        <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
+          <span>{taskPositionText(task(), props.requirementTasks)}</span>
           <Show when={taskWorkPlace(task())}>
-            {(place) => <span class="font-mono"> · {place()}</span>}
+            {(place) => <span class="font-mono">{place()}</span>}
           </Show>
         </span>
         <h2 class="text-2xl font-semibold tracking-tight">{task().spec.title}</h2>
-        <span class="text-sm text-zinc-600">
-          {taskStatusWords(props.row)}
-          {task().attempts > 1 ? ` · attempt ${task().attempts}` : ""}
+        <span class="flex flex-wrap gap-x-3 text-sm text-zinc-600">
+          <span>{taskStatusWords(props.row)}</span>
+          <Show when={task().attempts > 1}>
+            <span>Attempt {task().attempts}</span>
+          </Show>
         </span>
       </div>
       <div class="flex flex-col gap-2">

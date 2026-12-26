@@ -2,6 +2,7 @@ import { Match, Show, Switch } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import { InfoTip } from "@/ui/info-tip.tsx"
 import type { CancellingState, RequirementCancelling } from "../stores/requirement-cancelling.ts"
 import type { RequirementReplacement } from "../stores/requirement-replacement.ts"
 
@@ -26,15 +27,16 @@ export function ChangeRequirementBox(props: { replacement: RequirementReplacemen
       >
         <ComposerTextBox
           label="What should change"
-          placeholder="Locked requirements do not change. Say what should change…"
+          placeholder="Say what should change…"
           value={props.replacement.changeText()}
           onValueChange={(text) => props.replacement.writeChangeText(text)}
           enterSends
         />
         <ComposerActions>
-          <span class="text-xs text-zinc-500">
-            A new draft replaces this one when you lock it. Until then this one runs on.
-          </span>
+          <InfoTip
+            label="changing a requirement"
+            text="A locked requirement does not change. This adds a new draft, which replaces it when you lock the draft."
+          />
           <ComposerSendButton />
         </ComposerActions>
       </Composer>

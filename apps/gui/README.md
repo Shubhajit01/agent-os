@@ -47,24 +47,25 @@ Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 ARIA) from UI SDK and its looks from `cva` variants. See them all with
 `bun run --cwd apps/gui gallery`.
 
-| The user needs to                     | Part                                                                     |
-| ------------------------------------- | ------------------------------------------------------------------------ |
-| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                                     |
-| Read a list, one row each             | `ListRow`; a link with `href`                                            |
-| Open or choose a row of a list        | `RowButton`                                                              |
-| Write one line                        | `Input` in a `Field` with `FieldLabel`, `FieldDescription`, `FieldError` |
-| Write a message                       | `Composer`                                                               |
-| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)                 |
-| Pick one of two or three, in a row    | `SegmentedControl`                                                       |
-| Pick one from a long list             | `Select`                                                                 |
-| Turn a setting on or off              | `Switch`                                                                 |
-| Set a small number                    | `NumberStepper`                                                          |
-| Change what a list shows              | `Tabs`                                                                   |
-| Do one task over the page             | `Dialog`                                                                 |
-| Fold a group of a list                | `CollapsibleGroup`                                                       |
-| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                                   |
-| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`                       |
-| Know where they are                   | `PageHeader`, `SectionHeading`                                           |
+| The user needs to                     | Part                                                     |
+| ------------------------------------- | -------------------------------------------------------- |
+| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                     |
+| Read a list, one row each             | `ListRow`; a link with `href`                            |
+| Open or choose a row of a list        | `RowButton`                                              |
+| Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`  |
+| Write a message                       | `Composer`                                               |
+| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`) |
+| Pick one of two or three, in a row    | `SegmentedControl`                                       |
+| Pick one from a long list             | `Select`                                                 |
+| Turn a setting on or off              | `Switch`                                                 |
+| Set a small number                    | `NumberStepper`                                          |
+| Change what a list shows              | `Tabs`                                                   |
+| Do one task over the page             | `Dialog`                                                 |
+| Fold a group of a list                | `CollapsibleGroup`                                       |
+| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
+| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
+| Know where they are                   | `PageHeader`, `SectionHeading`                           |
+| Read a secondary explanation          | `InfoTip`                                                |
 
 Rules (lint checks the first three):
 
@@ -78,6 +79,25 @@ Rules (lint checks the first three):
   `e2e/design-system-gallery.test.ts`.
 
 Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-system.md).
+
+## Copy and actions
+
+The owner's rules for every screen (2026-12-26). Reviewers check them.
+
+- A page has one main action (one `primary` button). With no project, that action is "Add a
+  project", and the page shows no other one. The sidebar's "No project yet" card uses an `outline`
+  button; the sidebar's + shows only when there is a project.
+- Delete all text the user can act without. No sublabels, no lead sentences that explain the page.
+- Helpful but secondary explanations go in an `InfoTip`, not on the page.
+- Use words the user knows, with one term for one concept on every surface (a project, a
+  repository, the forge). No code names or tech words (daemon, ACP, worktree, npm, SQLite).
+- Show each fact once on a page.
+- An input has one label. No sublabel, except to show an error.
+- Plain, literal copy. No slogans, no cute headings, no "X, not Y".
+- A button names the exact action ("Create the folder", "Install adapter", not "Submit" or "OK").
+- No eyebrow labels, no numbers with a zero in front ("01"), no ALL CAPS.
+- Never join words with a separator (`a · b`, `a | b`, `a / b`). Put each fact in its own element
+  and let the layout space them.
 
 ## Styles
 

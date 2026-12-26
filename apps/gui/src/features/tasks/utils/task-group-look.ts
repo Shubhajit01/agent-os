@@ -15,35 +15,35 @@ export interface TaskGroupLook {
 
 export const TASK_GROUP_LOOK: Record<TaskGroupName, TaskGroupLook> = {
   WaitingForYou: {
-    label: "WAITING FOR YOU",
+    label: "Waiting for you",
     statusWords: "Waits for you",
     pillTone: "orange",
     dotTone: "amber",
     textClass: "text-amber-700",
   },
   Running: {
-    label: "RUNNING",
+    label: "Running",
     statusWords: "Running",
     pillTone: "green",
     dotTone: "green",
     textClass: "text-green-700",
   },
   InReview: {
-    label: "IN REVIEW",
+    label: "In review",
     statusWords: "In review",
     pillTone: "blue",
     dotTone: "blue",
     textClass: "text-blue-700",
   },
   Planned: {
-    label: "PLANNED",
+    label: "Planned",
     statusWords: "Planned",
     pillTone: "gray",
     dotTone: "gray",
     textClass: "text-zinc-500",
   },
   Merged: {
-    label: "MERGED",
+    label: "Merged",
     statusWords: "Merged",
     pillTone: "violet",
     dotTone: "violet",
