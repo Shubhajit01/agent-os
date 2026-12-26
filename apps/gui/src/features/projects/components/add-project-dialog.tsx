@@ -312,6 +312,7 @@ function OpenFolderCheck(props: { listing: FolderListing; adding: ProjectAdding 
   const check = createOpenFolderUse(() => props.listing.path)
   return (
     <Loading
+      on={props.listing.path}
       fallback={
         <LoadingPlaceholder label="Checking the folder" class="flex flex-col gap-6">
           <Skeleton class="h-5 w-3/4" />

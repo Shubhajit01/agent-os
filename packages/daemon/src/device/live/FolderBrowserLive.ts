@@ -4,6 +4,7 @@ import { FolderBrowser, FolderNotReadable } from "../FolderBrowser.ts"
 import { Home } from "../Home.ts"
 
 const NAMES_LOOKED_AT_ONCE = 32
+const byName = new Intl.Collator().compare
 
 /**
  * `FolderBrowser` on the Effect `FileSystem`. It only reads folder names and checks for a `.git`
@@ -37,8 +38,8 @@ export const FolderBrowserLive = Layer.effect(
       Effect.map(fileSystem.readDirectory(folder), (names) =>
         names
           .filter((name) => !name.startsWith("."))
-          .filter((name) => after === undefined || name.localeCompare(after) > 0)
-          .sort((a, b) => a.localeCompare(b)),
+          .filter((name) => after === undefined || byName(name, after) > 0)
+          .sort(byName),
       )
 
     const entryOf = (folder: string, name: string) =>
@@ -48,8 +49,8 @@ export const FolderBrowserLive = Layer.effect(
         isGitRepo: gitRepo,
       }))
 
-    /** Looks at the names in chunks, so it stops soon after the page is full. */
-    const firstPageOfFolders = (folder: string, names: ReadonlyArray<string>) =>
+    /** One page of folders among `names`, looked at in chunks, so it stops soon after the page is full. */
+    const pageOfFoldersAmong = (folder: string, names: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const folderNames: Array<string> = []
         let looked = 0
@@ -77,7 +78,7 @@ export const FolderBrowserLive = Layer.effect(
         Effect.gen(function* () {
           const folder = yield* absolutePathOf(requested)
           const names = yield* visibleNamesAfter(folder, after)
-          const { pageNames, nextPageAfter } = yield* firstPageOfFolders(folder, names)
+          const { pageNames, nextPageAfter } = yield* pageOfFoldersAmong(folder, names)
           const folders = yield* Effect.forEach(pageNames, (name) => entryOf(folder, name), {
             concurrency: NAMES_LOOKED_AT_ONCE,
           })

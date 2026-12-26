@@ -19,6 +19,7 @@ export interface MoreFolderPages {
 }
 
 interface PagesAfterTheFirst {
+  readonly firstPage: FolderListing
   readonly path: string
   readonly folders: ReadonlyArray<typeof FolderEntry.Type>
   readonly nextPageAfter: string | undefined
@@ -26,8 +27,8 @@ interface PagesAfterTheFirst {
 }
 
 /**
- * The pages of folders after `firstPage`, loaded one by one as the user scrolls. A new open
- * folder (a new `firstPage.path`) starts again from its first page.
+ * The pages of folders after `firstPage`, loaded one by one as the user scrolls. A new first page
+ * (another folder, or the same one loaded again) starts again from there.
  */
 export function createMoreFolderPages(firstPage: Accessor<FolderListing>): MoreFolderPages {
   const daemon = useDaemonClient()
@@ -35,9 +36,15 @@ export function createMoreFolderPages(firstPage: Accessor<FolderListing>): MoreF
   const pagesOfTheOpenFolder = (): PagesAfterTheFirst => {
     const first = firstPage()
     const loaded = pagesAfterTheFirst()
-    return loaded?.path === first.path
+    return loaded?.firstPage === first
       ? loaded
-      : { path: first.path, folders: [], nextPageAfter: first.nextPageAfter, loading: "Idle" }
+      : {
+          firstPage: first,
+          path: first.path,
+          folders: [],
+          nextPageAfter: first.nextPageAfter,
+          loading: "Idle",
+        }
   }
   const nextPageState = (): NextFolderPageState => {
     const pages = pagesOfTheOpenFolder()
@@ -52,14 +59,14 @@ export function createMoreFolderPages(firstPage: Accessor<FolderListing>): MoreF
     if (after === undefined || pages.loading === "Loading") return
     setPagesAfterTheFirst({ ...pages, loading: "Loading" })
     const stillTheSameFolder = (current: PagesAfterTheFirst | undefined) =>
-      current?.path === pages.path
+      current?.firstPage === pages.firstPage
     void askDaemon(
       Effect.match(daemon["device.listFolders"]({ path: pages.path, after }), {
         onSuccess: (page) =>
           setPagesAfterTheFirst((current) =>
             stillTheSameFolder(current)
               ? {
-                  path: pages.path,
+                  ...pages,
                   folders: [...pages.folders, ...page.folders],
                   nextPageAfter: page.nextPageAfter,
                   loading: "Idle",
