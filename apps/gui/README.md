@@ -94,7 +94,8 @@ The owner's rules for every screen (2026-12-26, relaxed the same day). Reviewers
 - Use words the user knows, with one term for one concept on every surface (a project, a
   repository, the forge). No code names or tech words (daemon, ACP, worktree, npm, SQLite).
 - Show each fact once on a page.
-- An input has one label. No sublabel, except to show an error.
+- An input has one label and no sublabel, except to show an error. What a setting is for goes in
+  its row's description, not under the input.
 - Plain, literal copy. No slogans, no cute headings, no "X, not Y".
 - A button names the exact action ("Create the folder", "Install adapter", not "Submit" or "OK").
 - No eyebrow labels, no numbers with a zero in front ("01"), no ALL CAPS.

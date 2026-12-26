@@ -157,14 +157,14 @@ function Choices() {
           <RadioOption
             value="careful"
             title="Careful"
-            info="You approve the plan and each merge."
+            description="You approve the plan and each merge."
             size="large"
           />
           <RadioOption
             value="balanced"
             title="Balanced"
             note="default"
-            info="Locking is your approval."
+            description="Locking is your approval."
             size="large"
           />
         </RadioGroup>
