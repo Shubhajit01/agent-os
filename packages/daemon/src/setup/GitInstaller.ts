@@ -1,5 +1,5 @@
 import type { SetupPartState, SetupWork } from "@agent-os/domain"
-import { Context, type Effect, Schema, type Stream } from "effect"
+import { Context, type Effect, Schema } from "effect"
 
 /** git is still missing after the install. `reason` is for the user. */
 export class GitNotInstalled extends Schema.TaggedError<GitNotInstalled>()("GitNotInstalled", {
@@ -16,7 +16,9 @@ export class GitInstaller extends Context.Service<
   GitInstaller,
   {
     readonly state: Effect.Effect<Extract<SetupPartState, { _tag: "Ready" | "Missing" }>>
-    /** What the install does now. The stream ends when git runs. */
-    readonly install: Stream.Stream<SetupWork, GitNotInstalled>
+    /** Ends when git runs. It calls `showWork` with each new thing it does. */
+    readonly install: (
+      showWork: (work: SetupWork) => Effect.Effect<void>,
+    ) => Effect.Effect<void, GitNotInstalled>
   }
 >()("@agent-os/daemon/setup/GitInstaller") {}

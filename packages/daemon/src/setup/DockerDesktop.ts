@@ -1,5 +1,5 @@
 import type { SetupPartState, SetupWork } from "@agent-os/domain"
-import { Context, type Effect, Schema, type Stream } from "effect"
+import { Context, type Effect, Schema } from "effect"
 
 /** Docker does not answer after the install or the start. `reason` is for the user. */
 export class DockerNotReady extends Schema.TaggedError<DockerNotReady>()("DockerNotReady", {
@@ -33,7 +33,12 @@ export class DockerDesktop extends Context.Service<
   DockerDesktop,
   {
     readonly state: Effect.Effect<DockerState>
-    /** What it does now. Installs only when it is `Missing`. Ends when the engine answers. */
-    readonly installAndStart: Stream.Stream<SetupWork, DockerNotReady>
+    /**
+     * Installs only when it is `Missing`. Ends when the engine answers. It calls `showWork` with
+     * each new thing it does.
+     */
+    readonly installAndStart: (
+      showWork: (work: SetupWork) => Effect.Effect<void>,
+    ) => Effect.Effect<void, DockerNotReady>
   }
 >()("@agent-os/daemon/setup/DockerDesktop") {}
