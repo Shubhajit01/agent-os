@@ -77,6 +77,16 @@ const callOverUnixSocket = <A, E>(
 
 const SEEDED_PROJECT = "prj_01JGQ5000000000000000000P1" as ProjectId
 
+/** The daemon's state database, for a test that puts state in it before the page reads it. */
+const stateDatabaseForSeeding = () =>
+  Layer.mergeAll(ProjectRegistrySqlite, ProjectStateStoreSqlite).pipe(
+    Layer.provideMerge(DeviceIdentitySqlite),
+    Layer.provideMerge(IdGeneratorLive),
+    Layer.provideMerge(StateDatabaseSqlite),
+    Layer.provideMerge(DeviceGuardLive),
+    Layer.provideMerge(env()),
+  )
+
 /** One project with a draft that has an open question, and a second draft, as Home shows them. */
 const seedHomeRequirements = () =>
   Effect.gen(function* () {
@@ -129,17 +139,46 @@ const seedHomeRequirements = () =>
         text: "Per API key, 600 a minute." as RequirementMessageText,
       },
     })
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(ProjectRegistrySqlite, ProjectStateStoreSqlite).pipe(
-        Layer.provideMerge(DeviceIdentitySqlite),
-        Layer.provideMerge(IdGeneratorLive),
-        Layer.provideMerge(StateDatabaseSqlite),
-        Layer.provideMerge(DeviceGuardLive),
-        Layer.provideMerge(env()),
-      ),
-    ),
-  )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+const SHAPED_DRAFT = "req_01JGQ5000000000000000000R3" as RequirementId
+
+/** A draft whose structured form is longer than a short window, as an agent shapes it. */
+const seedLongShapedDraft = () =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "requirement.created",
+        payload: {
+          requirement: SHAPED_DRAFT,
+          text: "Cut silent parts of a recording" as RequirementText,
+        },
+      },
+      actor,
+    )
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "requirement.shaped",
+        payload: {
+          requirement: SHAPED_DRAFT,
+          structured: {
+            goal: "Find the silent and repeated parts of a screen recording and list them as cuts.",
+            acceptanceCriteria: Array.from(
+              { length: 8 },
+              (_, index) => `Criterion ${index + 1}: the cut list keeps the parts in time order.`,
+            ),
+            constraints: ["Python 3.12 and FastAPI.", "The cut list format is fixed."],
+            outOfScope: ["Rendering the final video.", "The recording client."],
+          },
+        },
+      },
+      actor,
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
 const newSignInLink = async () =>
   Redacted.value((await callOverUnixSocket((client) => client["gui.createSignInLink"]())).url)
@@ -1001,6 +1040,31 @@ describe("the GUI in a browser", () => {
     await second.getByRole("heading", { name: "Connect to Agent OS" }).waitFor()
     await first.close()
     await second.close()
+  }, 30_000)
+
+  test("in a short window the requirement panel keeps its title, and Lock and plan stays in view under a form that scrolls", async () => {
+    await Effect.runPromise(seedLongShapedDraft())
+    const windowHeight = 520
+    const page = await browser.newPage({ viewport: { width: 1200, height: windowHeight } })
+    await page.goto(await newSignInLink())
+    await page.getByRole("link", { name: /Cut silent parts of a recording/ }).click()
+    const panel = page.getByRole("dialog", { name: "Cut silent parts of a recording" })
+    const lockAndPlan = panel.getByRole("button", { name: "Lock and plan" })
+    await lockAndPlan.waitFor()
+    await panel.getByText("Rendering the final video.").scrollIntoViewIfNeeded()
+    await lockAndPlan.focus()
+    const bottomOfLockAndPlan = await lockAndPlan.evaluate(
+      (button) => button.getBoundingClientRect().bottom,
+    )
+    const titleStaysAtTheTop = await panel
+      .getByRole("heading", { name: "Cut silent parts of a recording" })
+      .evaluate((title) => {
+        const dialog = title.closest("[role=dialog]") as HTMLElement
+        return title.getBoundingClientRect().top >= dialog.getBoundingClientRect().top
+      })
+    expect(bottomOfLockAndPlan).toBeLessThanOrEqual(windowHeight)
+    expect(titleStaysAtTheTop).toBe(true)
+    await page.close()
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {
