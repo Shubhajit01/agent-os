@@ -39,6 +39,10 @@ const TASK_GROUP_ORDER: ReadonlyArray<TaskGroupName> = [
   "Done",
 ]
 
+/** Whether an agent has the task now: it starts, or it works. */
+export const agentWorksOnTask = (task: Task): boolean =>
+  task.status === "claimed" || task.status === "running"
+
 /** The group of a task; `undefined` for a discarded task, which the page does not show. */
 export const groupOfTask = (row: TaskRow): TaskGroupName | undefined => {
   if (row.task.status === "discarded") return undefined
@@ -99,7 +103,9 @@ export const taskNote = (row: TaskRow): string => {
     case "claimed":
       return "An agent is starting"
     case "running":
-      return task.attempts > 1 ? `Running, attempt ${task.attempts}` : "Running"
+      return task.attempts > 1
+        ? `The agent works on it, attempt ${task.attempts}`
+        : "The agent works on it"
     case "verified":
       return "Done by the agent, the PR opens next"
     case "in_review":

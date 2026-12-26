@@ -67,13 +67,7 @@ export function RequirementTaskGraphView(props: {
           hrefOfTask={(task) => taskGraphPath(props.project, props.requirement, task)}
         />
         <Show when={chosenRow()}>
-          {(row) => (
-            <TaskDetailAside
-              project={props.project}
-              row={row()}
-              requirementTasks={requirementTasks()}
-            />
-          )}
+          {(row) => <TaskDetailAside row={row()} requirementTasks={requirementTasks()} />}
         </Show>
       </div>
     </Loading>

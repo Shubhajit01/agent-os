@@ -156,9 +156,15 @@ its graph.
 as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
 that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
 each. A task needed from another requirement draws no line. The header has the count of
-done tasks and "Pause project". A paused project shows the same notice as on the Tasks page. The chosen task's panel says why it waits or runs, lists its
-acceptance criteria, follows the live log of its current attempt (`task.logs` with `attempt`;
-while the attempt runs and has no line yet, it asks again each second) and links its PR.
+done tasks and "Pause project". A paused project shows the same notice as on the Tasks page. The chosen task's panel says
+why it waits or runs, links its PR, and shows what the agent does (`task.logs` with `attempt`), then
+the acceptance criteria.
+
+"What the agent does now" is live, with the newest step first (`agentActivitiesOf`): the agent's words,
+its thoughts and its tool calls. The small pieces of one message are one step, and a tool call is one
+step while its status changes. The JSON result shows only its summary. The page keeps the newest 300
+steps. While the attempt runs and has no line yet, the panel says that the agent starts, and asks
+again each second. In the Tasks list, the line under a running task is the newest step.
 
 ## Activity
 

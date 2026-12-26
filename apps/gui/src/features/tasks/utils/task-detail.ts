@@ -49,10 +49,9 @@ export const whyTaskIsWhereItIs = (row: TaskRow): string => {
         ? whenPlannedTaskStarts(row)
         : `${lastAttemptProblemInWords(task.note)}. ${whenPlannedTaskStarts(row)}`
     case "claimed":
+      return "An agent starts on it now. When it finishes, the PR opens on its own."
     case "running":
-      return task.dependsOn.length === 0
-        ? "It needs no other task."
-        : "Every task it needs is merged."
+      return "An agent works on it now. When it finishes, the PR opens on its own."
     case "verified":
       return "The agent finished. The PR opens in the next round."
     case "in_review":

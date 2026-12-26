@@ -16,11 +16,12 @@ import { ProjectStateStore } from "../state/index.ts"
 
 const isClaimedStatus = Schema.is(ClaimedTaskStatus)
 
-/** One run log entry as a line for `agent-os logs`: its kind and its text. */
+/** One run log entry as a line: its kind and text for `agent-os logs`, the update for the GUI. */
 export const runLogLineOf = (entry: RunLogEntry) => ({
   at: entry.at,
   kind: entry.update._tag,
   text: textOfAgentUpdate(entry.update),
+  update: entry.update,
 })
 
 const textOfAgentUpdate = (update: AgentUpdate): string => {

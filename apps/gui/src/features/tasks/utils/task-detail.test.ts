@@ -40,11 +40,13 @@ describe("whyTaskIsWhereItIs", () => {
     )
   })
 
-  test("a question comes first; a running task says its needs are merged", () => {
+  test("a question comes first; a running task says what comes next", () => {
     expect(whyTaskIsWhereItIs(rowWith("planned", [], "Keep the file?"))).toBe(
       "A question blocks it: Keep the file?",
     )
-    expect(whyTaskIsWhereItIs(rowWith("running"))).toBe("Every task it needs is merged.")
+    expect(whyTaskIsWhereItIs(rowWith("running"))).toBe(
+      "An agent works on it now. When it finishes, the PR opens on its own.",
+    )
   })
 })
 
