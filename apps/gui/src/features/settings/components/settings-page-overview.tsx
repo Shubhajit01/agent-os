@@ -1,4 +1,10 @@
-import { agentDisplayName, type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
+import {
+  agentDisplayName,
+  DaemonLogKeptForMinutes,
+  type ForgeStatus,
+  MergeMode,
+  type ProjectId,
+} from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
@@ -13,6 +19,7 @@ import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
+import { Select } from "@/ui/select.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
@@ -30,7 +37,7 @@ import {
   type SettingsChange,
   type SettingsChangeState,
 } from "../stores/settings-change.ts"
-import { startedAgo } from "../utils/settings-words.ts"
+import { durationInWords, startedAgo } from "../utils/settings-words.ts"
 
 function SettingsSection(props: { title: string; description?: string; children: JSX.Element }) {
   return (
@@ -97,7 +104,17 @@ function ConfirmedButton(props: {
   )
 }
 
-function ThisComputer(props: { overview: SettingsOverview }) {
+const LOG_KEPT_FOR_CHOICES = DaemonLogKeptForMinutes.literals.map((minutes) => ({
+  value: String(minutes),
+  label: durationInWords(minutes),
+}))
+
+function ThisComputer(props: { overview: SettingsOverview; change: SettingsChange }) {
+  const editing = createDeviceSettingsEditing(() => props.overview.settings, props.change)
+  const keepLogsFor = (value: string) => {
+    const minutes = DaemonLogKeptForMinutes.literals.find((choice) => String(choice) === value)
+    if (minutes !== undefined) editing.saveSetting("log.keptForMinutes", minutes)
+  }
   return (
     <SettingsSection title="This computer">
       <SettingRow name="Name" value={props.overview.daemon.deviceName} />
@@ -118,6 +135,17 @@ function ThisComputer(props: { overview: SettingsOverview }) {
         name="Home folder"
         value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
       />
+      <SettingRow
+        name="Keep logs for"
+        description="Logs show what Agent OS did and which errors it met. Older ones are deleted."
+      >
+        <Select
+          label="Keep logs for"
+          items={LOG_KEPT_FOR_CHOICES}
+          value={String(editing.shownSettings["log.keptForMinutes"])}
+          onValueChange={keepLogsFor}
+        />
+      </SettingRow>
     </SettingsSection>
   )
 }
@@ -426,7 +454,7 @@ export function SettingsPageOverview() {
         {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
       </Show>
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
-      <ThisComputer overview={overview()} />
+      <ThisComputer overview={overview()} change={change} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
       <RunningTasks overview={overview()} change={change} />

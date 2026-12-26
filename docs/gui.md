@@ -148,12 +148,25 @@ older history stopped, so no gap shows (`mergeRowsWithNoGap`). Each row is one s
 opens the requirement panel or the task on its graph. Chat messages and plan edges are left out.
 Rows are grouped into days; tabs show all projects or one.
 
+## Logs
+
+The terminal button beside the device name (`DeviceStatusRow`) opens a dialog with the daemon's log
+([daemon-log.md](daemon-log.md)). `daemon.logs` runs only while the dialog is open: it sends every kept
+entry, then new ones (`createDaemonLogOnScreen`). Each line has its time on this computer, "Warning" or
+"Error", and the text; the details of an error are below it, in gray.
+
+A long log stays fast. `LineList` (`ui/`) puts only the lines in view in the page; every line has the
+same height, so long text is cut into lines that fit the width. A new entry adds its own lines and
+leaves the others. The list stays at the newest line until the user scrolls up; "Go to the newest"
+goes back. In a test with 100,000 entries (13 MB), the dialog opened in 0.2 s, all entries were there
+after 1.5 s, and a scroll kept 60 frames in a second.
+
 ## Settings
 
 The Settings page loads `daemon.status`, `agent.list`, `forge.status` (none when no forge is
 connected), `settings.get` and `project.list`. It loads again after each `daemon.watch` event and
 after each of its own changes, since most of them send no event. It shows this computer (device
-name, daemon version and start, home folder), the agents by their known names (`agentDisplayName`) with Remove, and "Add Claude Code" or "Add Codex"
+name, daemon version and start, home folder), how long the logs are kept (`settings.set log.keptForMinutes`), the agents by their known names (`agentDisplayName`) with Remove, and "Add Claude Code" or "Add Codex"
 for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
 adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`), the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
@@ -347,6 +360,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `discuss`                                                   | Home, Needs you                                                                   |
 | `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |
 | `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
+| (none: `tail -F ~/.agent-os/daemon.log`)                    | Show logs, beside the device name                                                 |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |
 | `daemon stop`, `restart`                                    | Settings, Stop Agent OS and Restart Agent OS                                      |

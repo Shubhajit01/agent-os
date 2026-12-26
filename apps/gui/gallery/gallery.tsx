@@ -21,6 +21,7 @@ import { GuideCard, GuideCardFocus } from "@/ui/guide-card.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
+import { LineList } from "@/ui/line-list.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
@@ -428,6 +429,27 @@ function ColorAndCommands() {
   )
 }
 
+function LinesOfText() {
+  const [lineCount, setLineCount] = createSignal(100_000)
+  const [charactersPerLine, setCharactersPerLine] = createSignal(0)
+  return (
+    <Example part="Line list">
+      <div class="flex h-80 w-full">
+        <LineList
+          label="Example log"
+          goToEndLabel="Go to the newest"
+          lineCount={lineCount()}
+          onWidthChange={setCharactersPerLine}
+        >
+          {(index) => <>Line {index + 1}</>}
+        </LineList>
+      </div>
+      <Button onClick={() => setLineCount((count) => count + 1)}>Add a line</Button>
+      <output aria-label="Characters in a line">{charactersPerLine()}</output>
+    </Example>
+  )
+}
+
 /** Every part of the design system on one page, to look at and to test in a browser. */
 export function Gallery() {
   return (
@@ -450,6 +472,7 @@ export function Gallery() {
       <Groups />
       <ListRows />
       <StatusAndFeedback />
+      <LinesOfText />
     </main>
   )
 }

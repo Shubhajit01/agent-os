@@ -272,6 +272,41 @@ describe("the design system in a browser", () => {
     expect(await page.getByRole("checkbox", { name: "Disabled" }).isDisabled()).toBe(true)
   })
 
+  test("a list of 100,000 lines has only the lines in view in the page, and follows its end", async () => {
+    const example = part("Line list")
+    const list = example.getByRole("log", { name: "Example log" })
+    await list.scrollIntoViewIfNeeded()
+    await list.getByText("Line 100000", { exact: true }).waitFor()
+    expect(await list.getByText(/^Line \d+$/).count()).toBeLessThan(80)
+    const addLine = example.getByRole("button", { name: "Add a line" })
+    await addLine.click()
+    await list.getByText("Line 100001", { exact: true }).waitFor()
+
+    await list.focus()
+    await page.keyboard.press("Home")
+    await list.getByText("Line 1", { exact: true }).waitFor()
+    await addLine.click()
+    expect(await list.evaluate((element) => element.scrollTop)).toBe(0)
+    await example.getByRole("button", { name: "Go to the newest" }).click()
+    await list.getByText("Line 100002", { exact: true }).waitFor()
+    await example.getByRole("button", { name: "Go to the newest" }).waitFor({ state: "detached" })
+  })
+
+  test("a line list says how many characters fit, also after its width changed", async () => {
+    const example = part("Line list")
+    const characters = async () =>
+      Number(await example.getByLabel("Characters in a line").textContent())
+    const before = await characters()
+    expect(before).toBeGreaterThan(40)
+    await page.setViewportSize({ width: 500, height: 800 })
+    await page.waitForFunction(
+      (charactersBefore) =>
+        Number(document.querySelector('[aria-label="Characters in a line"]')?.textContent) <
+        charactersBefore,
+      before,
+    )
+  })
+
   test("a progress bar says how far the work is; a spinner says only that it runs", async () => {
     const download = page.getByRole("progressbar", { name: "Download of Docker Desktop" })
     expect(await download.getAttribute("aria-valuenow")).toBe("312")

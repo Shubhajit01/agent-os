@@ -9,7 +9,7 @@ flowchart LR
   E[Main events and errors] --> L[DaemonLoggerToFile: full cause, secrets hidden]
   L --> F[(daemon.log)]
   C[stdout and stderr, such as a crash] --> F
-  F -- daemon.logs --> G[GUI]
+  F -- daemon.logs --> G[Logs dialog of the GUI]
   S[log.keptForMinutes] -- each minute --> F
 ```
 
@@ -41,7 +41,8 @@ same process becomes the full daemon, it writes to the home folder.
 
 ## How long it is kept
 
-The setting `log.keptForMinutes`: 30 (default), 60, 90, 150, 240, 390 or 630. The daemon deletes older
+The setting `log.keptForMinutes`: 30 (default), 60, 90, 150, 240, 390 or 630 ("Keep logs for" in the
+GUI's Settings). The daemon deletes older
 entries at its start and then each minute (`deleteOldLogEntriesEachMinute`). Entries of the daemon that
 ran before stay until they are that old. The age of a crash is not known (no time), so it stays until
 the next entry with a time is that old.
@@ -49,5 +50,6 @@ the next entry with a time is that old.
 ## How it is read
 
 `daemon.logs` streams groups of entries: first all that the file has, oldest first, then new ones. The
-daemon looks at the file (each 300 ms) only while a caller follows. To follow the file in a terminal:
+daemon looks at the file (each 300 ms) only while a caller follows. The GUI follows only while its
+Logs dialog is open ([gui.md](gui.md#logs)). To follow the file in a terminal:
 `tail -F ~/.agent-os/daemon.log`.

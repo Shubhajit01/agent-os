@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { appendFile, mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -468,6 +468,92 @@ describe("the GUI in a browser", () => {
     expect(spaceUnderTheLastSection).toBeGreaterThanOrEqual(64)
     await page.close()
   })
+
+  test("Show logs beside the device name shows every kept line, then new ones, only while the dialog is open", async () => {
+    const page = await browser.newPage()
+    const sentToTheDaemon: Array<string> = []
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => sentToTheDaemon.push(String(payload))),
+    )
+    await page.goto(await newSignInLink())
+    const showLogs = page.getByRole("button", { name: "Show logs" })
+    await showLogs.waitFor()
+    expect(sentToTheDaemon.some((sent) => sent.includes("daemon.logs"))).toBe(false)
+    await showLogs.click()
+    const dialog = page.getByRole("dialog", { name: "Logs" })
+    const log = dialog.getByRole("log", { name: "Logs" })
+    await log.focus()
+    await page.keyboard.press("Home")
+    await log.getByText(/^agent-os daemon .* on /).waitFor()
+    await page.keyboard.press("End")
+    await appendFile(
+      join(root, "daemon.log"),
+      `${new Date().toISOString()} ERROR   The plan failed\n  StateError: disk full\n`,
+    )
+    await log.getByText("The plan failed").waitFor()
+    await log.getByText("StateError: disk full").waitFor()
+    const sentBeforeClose = sentToTheDaemon.length
+    await dialog.getByRole("button", { name: "Close" }).click()
+    await waitUntil(() =>
+      sentToTheDaemon.slice(sentBeforeClose).some((sent) => sent.includes("Interrupt")),
+    )
+    await page.close()
+  }, 30_000)
+
+  test("a long log line ends inside the Logs dialog; wider characters are there with a sideways scroll", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("button", { name: "Show logs" }).click()
+    const log = page.getByRole("dialog", { name: "Logs" }).getByRole("log", { name: "Logs" })
+    const widthOutsideTheLog = () =>
+      log.evaluate((element) => element.scrollWidth - element.clientWidth)
+    const addEntry = async (name: string, message: string) => {
+      await appendFile(
+        join(root, "daemon.log"),
+        `${new Date().toISOString()} ERROR   ${message}\n${new Date().toISOString()} INFO    after ${name}\n`,
+      )
+      await log.getByText(`after ${name}`, { exact: true }).waitFor()
+    }
+    await addEntry("plain text", "0123456789".repeat(60))
+    await addEntry("tabs", "a\tb".repeat(130))
+    expect(await widthOutsideTheLog()).toBe(0)
+    await addEntry("Japanese", "日".repeat(400))
+    expect(await widthOutsideTheLog()).toBeGreaterThan(0)
+    const lastCharacterIsReachable = await log.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+      const wideLine = [...element.querySelectorAll("span")].find((span) =>
+        span.textContent?.startsWith("日日"),
+      )
+      const lineEnd = wideLine?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY
+      return lineEnd <= element.getBoundingClientRect().left + element.clientWidth + 1
+    })
+    expect(lastCharacterIsReachable).toBe(true)
+    await page.close()
+  }, 30_000)
+
+  test("Settings keeps logs for the time the user picks", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    const keepLogsFor = page.getByRole("combobox", { name: "Keep logs for" })
+    await keepLogsFor.click()
+    expect(await page.getByRole("option").allTextContents()).toEqual([
+      "30 minutes",
+      "1 hour",
+      "1 hour 30 minutes",
+      "2 hours 30 minutes",
+      "4 hours",
+      "6 hours 30 minutes",
+      "10 hours 30 minutes",
+    ])
+    await page.getByRole("option", { name: "4 hours" }).click()
+    await page.reload()
+    await keepLogsFor.getByText("4 hours").waitFor()
+    await page.close()
+  }, 30_000)
 
   test("Settings shows this computer, changes how many agents run at once, and turns on desktop alerts", async () => {
     const page = await browser.newPage()
