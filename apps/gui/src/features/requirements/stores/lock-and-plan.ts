@@ -2,8 +2,12 @@ import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
-/** Where "Lock and plan" is. Planning is one agent turn, so it can take a while. */
+/**
+ * Where the user's last press of "Lock and plan" or "Plan again" is. Only this panel knows it. How the
+ * plan itself goes comes from the daemon (`RequirementPlanning`), so it is there after a reload too.
+ */
 export type LockAndPlanState =
   | { readonly _tag: "NotStarted" }
   | { readonly _tag: "Locking" }
@@ -39,7 +43,7 @@ export function createLockAndPlan(project: ProjectId, id: RequirementId): LockAn
 
   const runShowingFailure = (steps: () => Promise<void>) => {
     steps().catch((error: unknown) =>
-      setLockAndPlanState({ _tag: "Failed", reason: String(error) }),
+      setLockAndPlanState({ _tag: "Failed", reason: daemonErrorMessage(error) }),
     )
   }
 

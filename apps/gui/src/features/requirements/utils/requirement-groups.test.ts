@@ -23,7 +23,13 @@ const requirementWith = (status: RequirementStatus, id = "req_1"): Requirement =
   ({ id, version: 1, text: "Export tasks as CSV", status }) as Requirement
 
 const taskWith = (status: TaskStatus, requirementId = "req_1", requirementVersion = 1): Task =>
-  ({ id: `tsk_${Math.random()}`, requirementId, requirementVersion, status }) as unknown as Task
+  ({
+    id: `tsk_${Math.random()}`,
+    requirementId,
+    requirementVersion,
+    status,
+    spec: { title: "Export" },
+  }) as unknown as Task
 
 const question = { id: "dsc_1", question: "Keep the partial file?" } as Discussion
 
@@ -34,6 +40,8 @@ const rowWith = (
   project,
   requirement: requirementWith(status),
   openQuestions: [],
+  planning: { _tag: "NotPlanned" },
+  projectIsPaused: false,
   currentTasks: [],
   ...extra,
 })
@@ -100,7 +108,7 @@ describe("requirementNote and requirementProgress", () => {
         taskWith("done", "req_other"),
       ]),
     })
-    expect(requirementNote(row)).toBe("1 task running")
+    expect(requirementNote(row)).toBe("An agent works on “Export”.")
     expect(requirementProgress(row)).toBe("1 of 2 tasks done")
   })
 

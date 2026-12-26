@@ -180,6 +180,37 @@ const seedLongShapedDraft = () =>
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
+const LOCKED_REQUIREMENT = "req_01JGQ5000000000000000000R5" as RequirementId
+
+/** A requirement that is locked and has no plan. */
+const seedLockedRequirement = () =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
+    const apply = (change: Parameters<typeof state.applyChange>[1]) =>
+      state.applyChange(SEEDED_PROJECT, change, actor)
+    yield* apply({
+      type: "requirement.created",
+      payload: { requirement: LOCKED_REQUIREMENT, text: "Print a receipt" as RequirementText },
+    })
+    yield* apply({
+      type: "requirement.shaped",
+      payload: {
+        requirement: LOCKED_REQUIREMENT,
+        structured: {
+          goal: "The shop prints a receipt.",
+          acceptanceCriteria: ["The receipt shows the total."],
+          constraints: [],
+          outOfScope: [],
+        },
+      },
+    })
+    yield* apply({
+      type: "requirement.locked",
+      payload: { requirement: LOCKED_REQUIREMENT },
+    })
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
 const newSignInLink = async () =>
   Redacted.value((await callOverUnixSocket((client) => client["gui.createSignInLink"]())).url)
 
@@ -355,6 +386,40 @@ describe("the GUI in a browser", () => {
     await callOverUnixSocket((client) => client["agent.remove"]({ name: claude }))
   }, 30_000)
 
+  test("a plan that fails says why and what to do next, also after the panel closes", async () => {
+    await Effect.runPromise(seedLockedRequirement())
+    const broken = AgentName.make("broken")
+    await callOverUnixSocket((client) =>
+      client["agent.add"]({
+        name: broken,
+        launch: {
+          _tag: "Acp",
+          command: process.execPath,
+          args: [fakeAcpAgent, "error-at-prompt"],
+        },
+      }),
+    )
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    const requirementRow = page.getByRole("link", { name: /Print a receipt/ })
+    await requirementRow.click()
+    const panel = page.getByRole("dialog", { name: "Print a receipt" })
+    await panel.getByRole("button", { name: "Plan the tasks" }).click()
+    await panel.getByText("The agent stopped before the plan was ready.").waitFor()
+    await panel.getByText(/the model is not available/).waitFor()
+    await panel.getByRole("button", { name: "Close" }).click()
+    await page.getByText("Planning failed", { exact: true }).waitFor()
+    await callOverUnixSocket((client) => client["agent.remove"]({ name: broken }))
+    await requirementRow.click()
+    await panel.getByRole("button", { name: "Plan again" }).click()
+    await panel.getByText("No agent is added.").waitFor()
+    await panel.getByRole("link", { name: "Add an agent in Settings" }).waitFor()
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement: LOCKED_REQUIREMENT }),
+    )
+  }, 30_000)
+
   test("a new requirement opens its panel; the chat streams; Lock and plan plans it; at Careful the user approves the plan", async () => {
     await callOverUnixSocket((client) =>
       client["agent.add"]({
@@ -381,11 +446,18 @@ describe("the GUI in a browser", () => {
     expect(await panel.getByText("Magic link", { exact: true }).count()).toBe(1)
     await panel.getByText("Users log in with an email magic link").waitFor()
     await panel.getByRole("button", { name: "Lock and plan" }).click()
-    await panel.getByRole("button", { name: "The agent plans the tasks" }).waitFor()
+    await panel.getByText("fake plans the tasks").waitFor()
+    await panel.getByRole("button", { name: "Close" }).click()
+    await page.getByText("The agent plans the tasks", { exact: true }).waitFor()
+    await page.getByRole("link", { name: /Log in by email/ }).click()
+    await panel.getByText("fake plans the tasks").waitFor()
+    expect(await panel.getByRole("button", { name: /^Plan/ }).count()).toBe(0)
     await panel.getByText("Plan waits for you", { exact: true }).waitFor()
     await panel.getByRole("link", { name: "See the tasks" }).waitFor()
     await panel.getByRole("button", { name: "Approve plan" }).click()
     await panel.getByText("Planned", { exact: true }).waitFor()
+    await panel.getByText("2 tasks planned").waitFor()
+    await panel.getByText("Work is paused.").waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
     await page.getByRole("link", { name: /Log in by email/ }).waitFor()
     await page.close()

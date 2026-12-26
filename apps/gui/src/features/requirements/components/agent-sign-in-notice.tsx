@@ -5,8 +5,12 @@ import { Button } from "@/ui/button.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
 import { createAgentSignIn } from "../stores/agent-sign-in.ts"
 
-/** The agent refused the user's message because it has no login: one press signs in. */
-export function AgentSignInNotice(props: { agent: AgentName }) {
+/** The agent refused to work because it has no login: one press signs in. */
+export function AgentSignInNotice(props: {
+  agent: AgentName
+  /** What the user does after the sign-in, such as "Send your message again." */
+  nextStep: string
+}) {
   const { signInProgress, signIn } = createAgentSignIn(() => props.agent)
   const agentName = () => agentDisplayName(props.agent)
   const failure = () => {
@@ -51,7 +55,7 @@ export function AgentSignInNotice(props: { agent: AgentName }) {
         </Match>
         <Match when={signInProgress()._tag === "SignedIn"}>
           <span role="status" class="text-sm text-zinc-600">
-            {agentName()} is signed in. Send your message again.
+            {agentName()} is signed in. {props.nextStep}
           </span>
         </Match>
       </Switch>
