@@ -27,10 +27,10 @@ const percentOf = (amount: number, whole: number) => `${whole === 0 ? 0 : (100 *
 
 /** The keyboard is on one bar at a time: Tab enters the chart once, the arrow keys move in it. */
 function createKeyboardPlace(barCount: () => number) {
-  const [chosenBar, setChosenBar] = createSignal<number>()
+  const [focusedBar, setFocusedBar] = createSignal<number>()
   const bars: Array<HTMLElement> = []
   const lastBar = () => barCount() - 1
-  const currentBar = () => Math.min(chosenBar() ?? lastBar(), lastBar())
+  const currentBar = () => Math.min(focusedBar() ?? lastBar(), lastBar())
   const barAfterKey = (key: string) =>
     ({
       ArrowLeft: Math.max(0, currentBar() - 1),
@@ -43,11 +43,11 @@ function createKeyboardPlace(barCount: () => number) {
     setBar: (index: number, element: HTMLElement) => {
       bars[index] = element
     },
+    stayAt: (index: number) => setFocusedBar(index),
     moveWithKey: (event: KeyboardEvent) => {
       const nextBar = barAfterKey(event.key)
       if (nextBar === undefined) return
       event.preventDefault()
-      setChosenBar(nextBar)
       bars[nextBar]?.focus()
     },
   }
@@ -72,6 +72,8 @@ function ScaleLines(props: { scale: ChartScale; nameAmount: (amount: number) => 
 }
 
 function BarParts(props: { amounts: ReadonlyArray<number>; top: number }) {
+  // Shares, because CSS leaves a part of the bar empty when the grow factors add up to less than 1.
+  const shareOf = (amount: number) => amount / sumOf(props.amounts)
   return (
     <span
       class="flex w-3/4 max-w-6 flex-col-reverse gap-0.5 overflow-hidden rounded-t"
@@ -80,7 +82,10 @@ function BarParts(props: { amounts: ReadonlyArray<number>; top: number }) {
       <For each={props.amounts} keyed={false}>
         {(amount, index) => (
           <Show when={amount() > 0}>
-            <span class={["min-h-px", colorOfPart(index)]} style={{ "flex-grow": amount() }} />
+            <span
+              class={["min-h-px", colorOfPart(index)]}
+              style={{ "flex-grow": shareOf(amount()) }}
+            />
           </Show>
         )}
       </For>
@@ -181,6 +186,7 @@ export function StackedBarChart(props: {
                 aria-label={barInWords(bar())}
                 tabindex={keyboardPlace.currentBar() === index ? 0 : -1}
                 ref={(element: HTMLElement) => keyboardPlace.setBar(index, element)}
+                onFocus={() => keyboardPlace.stayAt(index)}
                 onKeyDown={(event: KeyboardEvent) => keyboardPlace.moveWithKey(event)}
                 class="focus-ring relative flex h-full min-w-0 grow basis-0 items-end justify-center rounded-t hover:bg-zinc-900/5"
               >

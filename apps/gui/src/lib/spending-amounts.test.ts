@@ -57,6 +57,9 @@ describe("amounts in words", () => {
       "$0.50",
       "$1.00",
     ])
+    expect([0.025, 0.05, 0.075].map((amount) => axisAmountInWords(amount, 0.025, DOLLARS))).toEqual(
+      ["$0.025", "$0.050", "$0.075"],
+    )
     expect(axisAmountInWords(20, 10, DOLLARS)).toBe("$20")
     expect(axisAmountInWords(0.002, 0.002, DOLLARS)).toBe("$0.002")
     expect(axisAmountInWords(20_000, 10_000, TOKENS)).toBe("20K")

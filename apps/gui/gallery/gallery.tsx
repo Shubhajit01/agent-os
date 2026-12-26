@@ -480,6 +480,7 @@ const PICKED_FRUIT = [
   { name: "Monday", label: "Mon", amounts: [4, 1, 2] },
   { name: "Tuesday", label: "Tue", amounts: [0, 0, 0] },
   { name: "Wednesday", label: "Wed", amounts: [7, 0, 1] },
+  { name: "Thursday", label: "Thu", amounts: [0.4, 0, 0.3] },
 ]
 
 const kilogramsInWords = (amount: number) => `${amount} kg`
@@ -489,16 +490,16 @@ function NumbersAndCharts() {
     <>
       <Example part="Stats">
         <Stats>
-          <Stat name="Fruit" value="15 kg" info="Everything picked this week." />
-          <Stat name="Days" value="3" />
+          <Stat name="Fruit" value="15.7 kg" info="Everything picked this week." />
+          <Stat name="Days" value="4" />
         </Stats>
       </Example>
       <Example part="Stacked bar chart">
         <ChartLegend
           parts={[
-            { name: "Apples", amount: "11 kg" },
+            { name: "Apples", amount: "11.4 kg" },
             { name: "Pears", amount: "1 kg" },
-            { name: "Plums", amount: "3 kg" },
+            { name: "Plums", amount: "3.3 kg" },
           ]}
         />
         <div class="w-full">
@@ -516,8 +517,8 @@ function NumbersAndCharts() {
           <RankedBars
             label="Fruit"
             bars={[
-              { name: "Apples", amount: 11, amountInWords: "11 kg" },
-              { name: "Plums", amount: 3, amountInWords: "3 kg" },
+              { name: "Apples", amount: 11.4, amountInWords: "11.4 kg" },
+              { name: "Plums", amount: 3.3, amountInWords: "3.3 kg" },
             ]}
           />
         </div>

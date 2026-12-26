@@ -284,6 +284,20 @@ describe("the design system in a browser", () => {
     expect(browserProblems).toEqual([])
   })
 
+  test("the parts of a bar fill it, also when they add up to less than one", async () => {
+    const thursday = part("Stacked bar chart").getByRole("img", { name: "Thursday" })
+    const { barHeight, partsHeight } = await thursday.evaluate((trigger) => {
+      const bar = trigger.firstElementChild as Element
+      const heights = [...bar.children].map((child) => child.getBoundingClientRect().height)
+      return {
+        barHeight: bar.getBoundingClientRect().height,
+        partsHeight: heights.reduce((sum, height) => sum + height, 0),
+      }
+    })
+    const gapBetweenTwoParts = 2
+    expect(partsHeight).toBeCloseTo(barHeight - gapBetweenTwoParts, 0)
+  })
+
   test("a list of 100,000 lines has only the lines in view in the page, and follows its end", async () => {
     const example = part("Line list")
     const list = example.getByRole("log", { name: "Example log" })

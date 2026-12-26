@@ -46,8 +46,12 @@ export const amountInWords = (amount: number, measure: SpendingMeasure): string 
     ? `${tokensInWords(amount)} tokens`
     : costInWords(amount, measure.currency)
 
-const decimalsOf = (step: number) =>
-  Number.isInteger(step) ? 0 : Math.max(2, Math.ceil(-Math.log10(step)))
+/** How many decimals show `step` exactly: 0 for 10, 2 for 0.5 (as in `$0.50`), 3 for 0.025. */
+const decimalsOf = (step: number) => {
+  if (Number.isInteger(step)) return 0
+  const decimals = step.toFixed(12).replace(/0+$/, "").split(".")[1] ?? ""
+  return Math.max(2, decimals.length)
+}
 
 /** The numbers beside a chart, whose lines are `step` apart: all with the same decimals. */
 export const axisAmountInWords = (
