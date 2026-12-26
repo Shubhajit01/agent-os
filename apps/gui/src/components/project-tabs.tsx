@@ -24,7 +24,7 @@ export function ProjectTabs(props: {
   const shownTab = () => tabOfChoice(props.tabs.projectChoice())
   return (
     <Tabs
-      class="flex flex-col gap-8"
+      class="flex grow flex-col gap-8"
       value={shownTab()}
       onValueChange={(tab) => showTab(tab as ProjectId | typeof ALL_PROJECTS | null)}
     >
@@ -39,7 +39,7 @@ export function ProjectTabs(props: {
           )}
         </For>
       </TabsList>
-      <TabsPanel value={shownTab()} class="flex flex-col gap-8">
+      <TabsPanel value={shownTab()} class="flex grow flex-col gap-8">
         {props.children}
       </TabsPanel>
     </Tabs>

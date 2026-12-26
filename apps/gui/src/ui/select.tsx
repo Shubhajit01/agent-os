@@ -6,12 +6,29 @@ import {
   SelectValue,
   Select as UnstyledSelect,
 } from "@ui-sdk/solid/select"
-import { For } from "solid-js"
+import { cva } from "class-variance-authority"
+import { For, Show } from "solid-js"
+import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { SolarIcon } from "./solar-icon.tsx"
 
-/** One choice from a list that opens on a press. */
+const triggerLook = cva("focus-ring flex items-center gap-2 text-sm", {
+  variants: {
+    look: {
+      outline: "h-9 rounded-2xl border border-zinc-200 bg-white px-3 hover:bg-zinc-100",
+      quiet: "h-8 rounded-xl px-2 text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900",
+    },
+  },
+  defaultVariants: { look: "outline" },
+})
+
+/**
+ * One choice from a list that opens on a press. `quiet` has no border, for a row of choices
+ * around a message box.
+ */
 export function Select<Value extends string>(props: {
   label: string
+  look?: "outline" | "quiet"
+  icon?: SolarIconName
   items: ReadonlyArray<{ readonly value: Value; readonly label: string }>
   value: Value | undefined
   onValueChange: (value: Value) => void
@@ -24,10 +41,8 @@ export function Select<Value extends string>(props: {
         if (value !== null) props.onValueChange(value as Value)
       }}
     >
-      <SelectTrigger
-        aria-label={props.label}
-        class="focus-ring flex h-9 items-center gap-2 rounded-2xl border border-zinc-200 bg-white px-3 text-sm hover:bg-zinc-100"
-      >
+      <SelectTrigger aria-label={props.label} class={triggerLook({ look: props.look })}>
+        <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} size={16} />}</Show>
         <SelectValue />
         <SolarIcon name="chevron-down" size={14} />
       </SelectTrigger>

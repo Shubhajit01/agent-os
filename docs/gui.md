@@ -98,12 +98,13 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
 `task.list`, and loads again after each `daemon.watch` event (close events count once). It shows:
 
 - the greeting, and with a project one line: how many requirements wait for the user, and how many
-  are on track;
+  are on track. With a project and no requirement yet, Home shows only the logo in soft gray and
+  "Good afternoon. What do you want built?" in the middle, above the box;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
 - the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
   (folded). Replaced and cancelled ones are not shown. A row links to the requirement panel;
-- a box at the bottom for a new requirement: the text, the project (first one by default) and the
-  default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
+- a box for a new requirement, always at the bottom of the page: a flat gray frame with the project
+  on top (first one by default), then the text and the default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
   the text as its first chat message.
 
 ## Requirements
@@ -372,13 +373,14 @@ Home as a dialog, with no page fade.
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.
 
-A page with nothing to show has a small drawing, a title and at most one button (`EmptyState`), and shows no
+A page with nothing to show has a small drawing, a title and at most one button (`EmptyState`), with no
+border, in the middle of the rest of the page, and shows no
 empty groups or tabs:
 
 - **No project yet** (every page, `NoProjectYetState`): "Add a project", the page's only main
   action, or "Finish setup" while this computer is not ready. The sidebar card, the pages and the + button all open one dialog, which the app layout
   holds (`useAddProjectDialogOpening`).
-- **No requirement yet** (Home, Requirements).
+- **No requirement yet** (Requirements).
 - **No task yet** (Tasks).
 - **Nothing happened yet** (Activity).
 - **No agent** (Home's box): "Add an agent first" opens Settings.

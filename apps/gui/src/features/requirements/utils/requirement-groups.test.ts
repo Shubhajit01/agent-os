@@ -121,7 +121,6 @@ describe("requirementNote and requirementProgress", () => {
 
 describe("homeSummary and greetingForHour", () => {
   test("the summary counts the questions and the requirements on track", () => {
-    expect(homeSummary([])).toBe("No requirements yet. Say what you want built.")
     expect(homeSummary([rowWith("draft"), rowWith("planned", { openQuestions: [question] })])).toBe(
       "1 thing needs you. 1 requirement is moving.",
     )
