@@ -23,11 +23,11 @@ afterAll(() => rm(folder, { recursive: true, force: true }))
 
 const toolsWithGitAfterTheInstall = Layer.succeed(ToolProbe, {
   find: (name) =>
-    Effect.promise(async () => ({
-      name,
-      path: (await Bun.file(installedMark).exists()) ? "/usr/bin/git" : undefined,
-      version: undefined,
-    })),
+    Effect.promise(async () =>
+      (await Bun.file(installedMark).exists())
+        ? { name, path: "/usr/bin/git", version: "2.50.1" }
+        : { name, path: undefined, version: undefined },
+    ),
 })
 
 const withGitInstaller = <A, E>(

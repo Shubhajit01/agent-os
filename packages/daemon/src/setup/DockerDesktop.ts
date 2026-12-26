@@ -24,7 +24,7 @@ export type DockerState = Extract<SetupPartState, { _tag: "Ready" | "Stopped" | 
  *
  * Rules for every Layer:
  * - the download goes in the home folder (through DeviceGuard) and is deleted at the end;
- * - `Docker.app` is copied only when its code signature is valid and is from Docker Inc;
+ * - the copy becomes `Docker.app` only when its code signature is valid and is from Docker Inc;
  * - the copy gets its name `Docker.app` only when it is whole: it is made under another name, and
  *   renamed last. A new install first deletes a copy that a stop or a crash left;
  * - a `Docker.app` that is in Applications already is never replaced, only started.

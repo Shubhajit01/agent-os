@@ -114,8 +114,8 @@ export const makeToolProbe = (options: ToolProbeOptions = {}) =>
   })
 
 /**
- * ToolProbe on `AgentAdapters.commandSearchPath`: the adapters that Agent OS installed, then the
- * PATH of this process. `Bun.which`, then `<tool> --version`.
+ * ToolProbe on `AgentAdapters.commandSearchPath`: the adapters that Agent OS installed, the PATH
+ * of this process, then the folders of Docker Desktop. `Bun.which`, then `<tool> --version`.
  */
 export const ToolProbeLive: Layer.Layer<
   ToolProbe,

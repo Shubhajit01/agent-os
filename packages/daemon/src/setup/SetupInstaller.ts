@@ -20,7 +20,9 @@ export class SetupInstaller extends Context.Service<
      * Starts the install in the background: git, each agent, and Docker then the forge, at the
      * same time. One that fails becomes `Failed` and does not stop the others, except a managed
      * forge, which needs Docker. One that installs already goes on as it is. With no `forge`, the
-     * connected forge stays: a managed one starts again, the user's own is only checked again.
+     * connected forge stays: a managed one starts again, the user's own is only checked again, and
+     * when none is connected, the forge stays `Missing`. Docker is installed only for a managed
+     * forge, never for the user's own.
      */
     readonly install: (choices: {
       readonly forge?: ForgeTarget

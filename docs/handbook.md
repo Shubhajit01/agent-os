@@ -99,7 +99,7 @@ and prints what is missing. It runs without the daemon.
 **You:** `agent-os setup` (it asks yes or no; `--yes` for scripts)
 
 **System:** It makes `~/.agent-os` with mode 0700 and writes a marker file `.agent-os-home`. Agent OS
-writes nowhere else on your computer. If the folder has other files and no marker, setup refuses.
+writes nowhere else on your computer, except `Docker.app` in Applications when you say yes to its install. If the folder has other files and no marker, setup refuses.
 
 From the GUI: `agent-os open` starts the daemon in setup mode (`agent-os daemon run --setup`)
 when there is no home folder, or one that is not ours. It keeps its socket, pid lock and log in a
@@ -177,6 +177,11 @@ keychain, never in the database, a log or a command line.
 In the GUI, the Setup page (`/setup`, also "Set up a forge" in Settings) asks the same: "Managed
 Gitea" or "My own Gitea" with its address and a token, then `forge.setup`. The token goes out only
 in that call.
+
+Agent OS can also install what is missing (`computerSetup.install`, for the GUI): git, Docker
+Desktop on a Mac, then the managed Gitea, and the coding agents. The install runs in the daemon, so
+a closed tab does not stop it, and `computerSetup.watch` streams what it does now. You accept
+Docker's terms in Docker's own window. Full rules: [setup.md](setup.md).
 
 **Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForgeContainer`, `ForgeHealthCheck`,
 `ForgeConnectionStore` (`forge/`), `SecretStore` (`secrets/`). Full rules: [forge.md](forge.md).

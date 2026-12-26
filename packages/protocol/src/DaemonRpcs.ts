@@ -40,6 +40,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   DeviceRpcs,
   PermissionRpcs,
   SetupRpcs,
+  ComputerSetupRpcs,
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
