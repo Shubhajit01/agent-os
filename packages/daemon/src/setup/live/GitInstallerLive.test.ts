@@ -23,15 +23,15 @@ afterAll(() => rm(folder, { recursive: true, force: true }))
 
 const toolsWithGitAfterTheInstall = Layer.succeed(ToolProbe, {
   find: (name) =>
-    Effect.promise(async () => ({
-      name,
-      path: (await Bun.file(installedMark).exists()) ? "/usr/bin/git" : undefined,
-      version: undefined,
-    })),
+    Effect.promise(async () =>
+      (await Bun.file(installedMark).exists())
+        ? { name, path: "/usr/bin/git", version: "2.50.1" }
+        : { name, path: undefined, version: undefined },
+    ),
 })
 
 const withGitInstaller = <A, E>(
-  options: GitInstallerOptions,
+  options: GitInstallerOptions & { tools?: typeof toolsWithGitAfterTheInstall },
   use: (git: GitInstaller["Service"]) => Effect.Effect<A, E>,
 ) =>
   Effect.runPromise(
@@ -41,7 +41,7 @@ const withGitInstaller = <A, E>(
           xcodeSelect: join(folder, "xcode-select"),
           timeBetweenChecks: "10 millis",
           ...options,
-        }).pipe(Layer.provide([toolsWithGitAfterTheInstall, BunServices.layer])),
+        }).pipe(Layer.provide([options.tools ?? toolsWithGitAfterTheInstall, BunServices.layer])),
       ),
     ),
   )
@@ -53,6 +53,14 @@ describe("GitInstallerLive", () => {
     )
     expect(state).toEqual({ _tag: "Missing", canInstall: false })
     expect(failed.reason).toBe("Install git with the package manager of this computer.")
+  })
+
+  test("a git that does not run is missing: macOS has a git command that only opens the installer", async () => {
+    const tools = Layer.succeed(ToolProbe, {
+      find: (name) => Effect.succeed({ name, path: "/usr/bin/git", version: undefined }),
+    })
+    const state = await withGitInstaller({ system: "macOS", tools }, (git) => git.state)
+    expect(state).toEqual({ _tag: "Missing", canInstall: true })
   })
 
   test("on macOS it opens Apple's installer and waits until git is there", async () => {

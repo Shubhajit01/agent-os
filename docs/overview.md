@@ -90,15 +90,16 @@ Rules:
 
 Every use case is one RPC in `DaemonRpcs`. A CLI command is one file in `apps/cli/src/commands`.
 
-| Area         | CLI                                                                  | RPC                                                                               |
-| ------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Daemon       | `daemon start`, `daemon stop`, `daemon restart`, `status`, `doctor`  | `daemon.status`, `daemon.shutdown`, `daemon.restartInNewProcess`, `daemon.doctor` |
-| Forge        | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                                 |
-| Projects     | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`                                  |
-| Agents       | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                                         |
-| Requirements | `req add`, `req chat`, `req log`, `req lock`, `req list`, `req show` | `requirement.add`, `.chat`, `.messages`, `.lock`, `.list`, `.get`                 |
-| Questions    | `discuss`, `discuss answer`                                          | `discussion.list`, `discussion.answer`                                            |
-| Planning     | `req plan <id>`, `tasks`                                             | `requirement.plan`, `task.list`                                                   |
+| Area           | CLI                                                                  | RPC                                                                               |
+| -------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Daemon         | `daemon start`, `daemon stop`, `daemon restart`, `status`, `doctor`  | `daemon.status`, `daemon.shutdown`, `daemon.restartInNewProcess`, `daemon.doctor` |
+| Computer setup | (GUI only)                                                           | `computerSetup.watch`, `computerSetup.install`, `computerSetup.stopInstall`       |
+| Forge          | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                                 |
+| Projects       | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`                                  |
+| Agents         | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                                         |
+| Requirements   | `req add`, `req chat`, `req log`, `req lock`, `req list`, `req show` | `requirement.add`, `.chat`, `.messages`, `.lock`, `.list`, `.get`                 |
+| Questions      | `discuss`, `discuss answer`                                          | `discussion.list`, `discussion.answer`                                            |
+| Planning       | `req plan <id>`, `tasks`                                             | `requirement.plan`, `task.list`                                                   |
 
 `doctor` and `setup` run without the daemon: they check tools and make the home folder.
 
@@ -147,7 +148,7 @@ calls the daemon restarts a daemon of another version first (see the handbook, s
 The daemon never changes the user's real home without consent. Interface: `DeviceGuard` in `device/`.
 
 1. `Home` only computes paths. It never creates or writes anything.
-2. Only setup makes the home folder, after a yes: at the prompt of `agent-os setup`, `--yes`, or a click on "Create the folder" in a GUI page that signed in with a one-time code (`daemon run --setup`, D7). With no TTY and no `--yes`, `agent-os setup` refuses. A folder that is not ours is adopted only after its own yes: the adopt prompt, `--yes --adopt`, or "Use this folder" on a GUI page that lists what is in it. Before the yes, a setup daemon writes only its socket and pid lock, in a private temp folder (`agent-os-setup-<uid>`, mode 0700).
+2. Only setup makes the home folder, after a yes: at the prompt of `agent-os setup`, `--yes`, or a click on "Create the folder" in a GUI page that signed in with a one-time code (`daemon run --setup`, D7). With no TTY and no `--yes`, `agent-os setup` refuses. A folder that is not ours is adopted only after its own yes: the adopt prompt, `--yes --adopt`, or "Use this folder" on a GUI page that lists what is in it. Before the yes, a setup daemon writes only its socket and pid lock, in a private temp folder (`agent-os-setup-<uid>`, mode 0700). Outside the home folder Agent OS adds only `Docker.app` in Applications, after a yes to its install ([setup.md](setup.md)).
 3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not ours: setup refuses unless the user confirms to adopt it.
 4. `daemon start` calls `DeviceGuard.ensureReady` first.
 5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes nothing in a repo clone. Git itself adds the `agent-os` remote.

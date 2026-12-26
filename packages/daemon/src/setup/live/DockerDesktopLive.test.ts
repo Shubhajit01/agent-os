@@ -165,6 +165,14 @@ describe("DockerDesktopLive", () => {
     expect(await readdir(applications)).toEqual(["Docker.app"])
   })
 
+  test("a disk image that a crash left open is closed before the new download", async () => {
+    await withDockerDesktop(installAndCollectWork)
+    const diskImageCommands = (await commandsThatRan())
+      .filter((line) => line.startsWith("hdiutil"))
+      .map((line) => line.split(" ")[1])
+    expect(diskImageCommands).toEqual(["detach", "attach", "detach"])
+  })
+
   test("an installed Docker Desktop is only started; a long start says that it can wait for the user", async () => {
     await mkdir(join(applications, "Docker.app"))
     await command("open", "exit 0")

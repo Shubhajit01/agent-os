@@ -115,8 +115,12 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
         .remove(downloadFolder, { recursive: true, force: true })
         .pipe(Effect.ignore)
 
+      /** A crash can leave it open, and then its folder cannot be deleted. */
+      const closeDiskImage = run("hdiutil", "detach", "-force", openedDiskImage)
+
       const makeDownloadFolder = Effect.gen(function* () {
         yield* guard.allowWrite(downloadFolder)
+        yield* closeDiskImage
         yield* deleteDownloadFolder
         // biome-ignore lint/plugin/fs-write-via-guard: inside the home folder, checked with allowWrite above
         yield* fs.makeDirectory(downloadFolder, { recursive: true, mode: 0o700 })
@@ -155,7 +159,7 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
           openedDiskImage,
           diskImage,
         ),
-        () => run("hdiutil", "detach", "-force", openedDiskImage),
+        () => closeDiskImage,
       )
 
       const deleteUnfinishedDockerApp = fs

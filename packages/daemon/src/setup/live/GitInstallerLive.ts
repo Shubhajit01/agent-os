@@ -32,7 +32,7 @@ export const makeGitInstaller = (options: GitInstallerOptions = {}) =>
       const canInstall = (options.system ?? systemOfThisComputer()) === "macOS"
       const xcodeSelect = options.xcodeSelect ?? "/usr/bin/xcode-select"
 
-      const gitIsInstalled = Effect.map(tools.find("git"), (git) => git.path !== undefined)
+      const gitIsInstalled = Effect.map(tools.find("git"), (git) => git.version !== undefined)
 
       // Its exit code says nothing here: it also fails when the installer window is open already.
       const openAppleInstaller = runSetupCommand(spawner, {
