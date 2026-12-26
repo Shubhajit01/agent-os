@@ -1,10 +1,11 @@
 import { ProjectId, ProjectNotFound } from "@agent-os/domain"
-import { DateTime, Effect, Layer, Option, Path, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { ForgeApi, ForgeConnectionStore, savedConnection } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import {
   DetachedHead,
+  FolderInsideRepository,
   ForgeRepoNameTaken,
   GitRemoteTaken,
   NoCommits,
@@ -68,6 +69,7 @@ export const ProjectsLive = Layer.effect(
     const connections = yield* ForgeConnectionStore
     const ids = yield* IdGenerator
     const path = yield* Path.Path
+    const fs = yield* FileSystem.FileSystem
 
     const connection = Effect.map(savedConnection(connections), (s) => s.connection)
 
@@ -159,12 +161,49 @@ export const ProjectsLive = Layer.effect(
           : Effect.succeed(listed(hit))
       })
 
+    /** Git gives real paths, and a picked folder can be reached through a symbolic link. */
+    const isTheSameFolder = (repoRoot: string, folder: string) =>
+      Effect.map(
+        Effect.forEach([repoRoot, folder], (each) =>
+          fs.realPath(each).pipe(Effect.orElseSucceed(() => each)),
+        ),
+        ([realRoot, realFolder]) => realRoot === realFolder,
+      )
+
+    /**
+     * The repo that holds `folder`. With `makeRepository`, `folder` itself becomes a repo with a
+     * first commit when it is in none or has no commit yet, and a folder inside another repo is
+     * refused.
+     */
+    const findOrMakeRepository = (folder: string, makeRepository: boolean) =>
+      Effect.gen(function* () {
+        const root = yield* git.repoRoot(folder)
+        if (Option.isNone(root)) {
+          if (!makeRepository) return yield* new NotAGitRepo({ path: folder })
+          yield* git.makeRepositoryWithFirstCommit(folder)
+          return Option.getOrElse(yield* git.repoRoot(folder), () => folder)
+        }
+        if (!makeRepository) return root.value
+        if (!(yield* isTheSameFolder(root.value, folder))) {
+          return yield* new FolderInsideRepository({
+            folder,
+            repository: root.value,
+            reason: `It is inside the repository ${root.value}. Add that repository, or choose a folder outside it.`,
+          })
+        }
+        if (Option.isNone(yield* git.headCommit(root.value))) {
+          yield* git.makeRepositoryWithFirstCommit(root.value)
+        }
+        return root.value
+      })
+
     return Projects.of({
-      init: ({ path: from, name, forgeRepo, appearance }) =>
+      init: ({ path: from, name, forgeRepo, appearance, makeRepositoryAndFirstCommitIfMissing }) =>
         Effect.gen(function* () {
-          const root = yield* git.repoRoot(from)
-          if (Option.isNone(root)) return yield* new NotAGitRepo({ path: from })
-          const repo = root.value
+          const repo = yield* findOrMakeRepository(
+            from,
+            makeRepositoryAndFirstCommitIfMissing === true,
+          )
 
           const existing = yield* recordOf(repo)
           if (Option.isSome(existing)) {

@@ -1,10 +1,16 @@
 import type { ProjectAppearance, ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
-import type { GitError, PushRejected } from "../git/index.ts"
+import type {
+  FolderHoldsRepositories,
+  FolderTooBigForFirstCommit,
+  GitError,
+  PushRejected,
+} from "../git/index.ts"
 import type { StateError } from "../state/index.ts"
 import type {
   DetachedHead,
+  FolderInsideRepository,
   ForgeRepoNameTaken,
   GitRemoteTaken,
   NoCommits,
@@ -29,6 +35,13 @@ export interface InitInput {
   /** Any folder in the repo. The CLI sends its working folder. */
   readonly path: string
   /**
+   * The GUI's "Add a project": a folder in no git repo becomes one, and a repo with no commit gets
+   * its first commit (`Git.makeRepositoryWithFirstCommit`), so a stop between the two goes on. A
+   * folder inside another repo gives `FolderInsideRepository`. Without it, a folder in no repo
+   * gives `NotAGitRepo`, and a repo with no commit `NoCommits`.
+   */
+  readonly makeRepositoryAndFirstCommitIfMissing?: boolean | undefined
+  /**
    * The project name, also the forge repo name. Default: the repo folder name, made safe
    * for a forge repo name. When it is taken, init fails with `ForgeRepoNameTaken` and a
    * suggested free name; the CLI asks the user and calls init again with this field.
@@ -48,6 +61,9 @@ export interface InitInput {
 
 export type InitError =
   | NotAGitRepo
+  | FolderInsideRepository
+  | FolderHoldsRepositories
+  | FolderTooBigForFirstCommit
   | NoCommits
   | DetachedHead
   | ForgeAccessError
@@ -72,10 +88,12 @@ export class Projects extends Context.Service<
   {
     /**
      * Registers the repo as a project and connects it to the forge:
-     * Git.repoRoot, ProjectRegistry.list (resume: by repo path, or by the `agent-os` remote URL
+     * Git.repoRoot (with `makeRepositoryAndFirstCommitIfMissing`: Git.makeRepositoryWithFirstCommit
+     * for a folder in no repo or a repo with no commit),
+     * ProjectRegistry.list (resume: by repo path, or by the `agent-os` remote URL
      * if the clone moved), Git.headCommit, Git.currentBranch,
      * ForgeConnectionStore.get, ForgeApi.getRepo (name taken: `ForgeRepoNameTaken` with a
-     * suggested free name, nothing written), IdGenerator.make project,
+     * suggested free name, nothing written but the first commit of a plain folder), IdGenerator.make project,
      * ProjectRegistry.save, ForgeApi.createRepo, Git.remoteUrl /
      * addRemote, ForgeApi.gitAuth, Git.push, ProjectRegistry.save with `pushedAt`.
      *
