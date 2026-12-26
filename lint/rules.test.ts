@@ -351,6 +351,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
     "packages/daemon/src/execution/live/TaskWorktreesLive.ts",
     "packages/daemon/src/forge/live/ForgeConnectionStoreSqlite.ts",
     "packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts",
+    "packages/daemon/src/git/live/GitCli.ts",
     "packages/daemon/src/gui/live/BrowserOpenerSystemCommand.ts",
     "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
     "packages/daemon/src/lifecycle/live/LifecycleLive.ts",
