@@ -1,4 +1,4 @@
-import type { Discussion, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
+import type { Discussion, PauseReason, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { type ProjectChoice, projectIsShown } from "@/lib/project-choice.ts"
 
@@ -106,32 +106,23 @@ export const workingAgentsText = (schedulers: ReadonlyArray<ProjectScheduler>): 
 export const everySchedulerIsPaused = (schedulers: ReadonlyArray<ProjectScheduler>): boolean =>
   schedulers.length > 0 && schedulers.every((scheduler) => scheduler.status.paused)
 
-const PAUSE_REASON_IN_WORDS: Readonly<Record<string, string>> = {
+const ERROR_CODES_IN_WORDS: Readonly<Record<string, string>> = {
   ForgeNotConnected: "no forge is connected",
   ForgeConnectionStoreError: "Agent OS cannot read the forge connection",
+  AgentAuthRequired: "the agent needs you to sign in again",
 }
 
-/**
- * The daemon's pause reason in the user's words. The daemon gives an error as "Tag: text" or
- * "Tag": a known tag gets its own words, any other tag is left out and its text stays.
- */
-export const pauseReasonInWords = (reason: string): string => {
-  const taggedError = /^([A-Z][A-Za-z]+)(?:: (.+))?$/s.exec(reason)
-  if (taggedError === null) return reason
-  const [, tag = "", text] = taggedError
-  return PAUSE_REASON_IN_WORDS[tag] ?? text ?? "an error stopped it"
+/** The error that paused a project, in the user's words: a known code gets its own words. */
+export const pauseErrorInWords = (errorCode: string, message: string): string =>
+  ERROR_CODES_IN_WORDS[errorCode] ?? (message || "an error stopped it")
+
+const pausedNoteOf = (projectName: string, reason: PauseReason | undefined): string => {
+  if (reason === undefined) return `${projectName} is paused`
+  if (reason._tag === "PausedByUser") return `${projectName} is paused by you`
+  return `${projectName} is paused: ${pauseErrorInWords(reason.errorCode, reason.message)}`
 }
 
-const pausedNoteOf = (projectName: string, reason: string | undefined): string => {
-  if (reason === undefined || reason === "") return `${projectName} is paused`
-  if (reason.toLowerCase().startsWith("paused")) return `${projectName}: ${reason}`
-  return `${projectName} is paused: ${pauseReasonInWords(reason)}`
-}
-
-/**
- * One line for each paused project: "shop-api is paused: no forge is connected". A reason that already
- * says "paused" (a pause by the user) is not said twice: "shop-api: paused by the user".
- */
+/** One line for each paused project: "shop-api is paused: no forge is connected". */
 export const pausedProjectNotes = (
   schedulers: ReadonlyArray<ProjectScheduler>,
 ): ReadonlyArray<string> =>

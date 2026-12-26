@@ -1,3 +1,4 @@
+import type { PauseReason } from "@agent-os/domain"
 import { assign, fromPromise, setup, stateIn } from "xstate"
 
 /** What the forge said in the last check of the PRs. */
@@ -6,7 +7,7 @@ export type ForgeCheck =
   /** The forge did not answer: the next check tries again. */
   | { readonly _tag: "Unreachable"; readonly reason: string }
   /** No forge connection or token: the project pauses with the reason (R12). */
-  | { readonly _tag: "AccessLost"; readonly reason: string }
+  | { readonly _tag: "AccessLost"; readonly reason: PauseReason }
 
 /** What one round of `checkPullRequestsThenStartReadyTasks` gives back to the machine. */
 export interface RoundResult {
@@ -19,17 +20,17 @@ export interface ProjectRunContext {
   readonly secondsToNextRound: number
   /** The reason of the last forge problem, or `undefined` when the last check worked. */
   readonly forgeUnreachableReason: string | undefined
-  /** Why the project is paused: the user's reason, or an error such as `AgentAuthRequired`. */
-  readonly pauseReason: string | undefined
+  /** Why the project is paused: the user, or an error such as `AgentAuthRequired`. */
+  readonly pauseReason: PauseReason | undefined
 }
 
 export type ProjectRunEvent =
   /** A task changed (for example `req plan` stored tasks, or an attempt ended): start a round. */
   | { readonly type: "Wake" }
   /** The user pauses: no new round, and the attempts of the project stop. */
-  | { readonly type: "Pause"; readonly reason: string }
+  | { readonly type: "Pause" }
   /** An attempt hit an error of the device: no new round; other attempts run on. */
-  | { readonly type: "DeviceProblem"; readonly reason: string }
+  | { readonly type: "DeviceProblem"; readonly reason: PauseReason }
   | { readonly type: "Resume" }
 
 /**
@@ -60,7 +61,7 @@ export const projectRunMachine = setup({
   actions: {
     stopAttemptsOfProject: () => {},
     rememberPauseReason: assign({
-      pauseReason: (_, params: { readonly reason: string }) => params.reason,
+      pauseReason: (_, params: { readonly reason: PauseReason }) => params.reason,
     }),
     rememberRoundResult: assign((_, result: RoundResult) => ({
       secondsToNextRound: result.secondsToNextRound,
@@ -97,7 +98,10 @@ export const projectRunMachine = setup({
             actions: {
               type: "rememberPauseReason",
               params: ({ event }) => ({
-                reason: event.output.forge._tag === "AccessLost" ? event.output.forge.reason : "",
+                reason:
+                  event.output.forge._tag === "AccessLost"
+                    ? event.output.forge.reason
+                    : { _tag: "StoppedByError", errorCode: "", message: "" },
               }),
             },
           },
@@ -127,7 +131,7 @@ export const projectRunMachine = setup({
     Pause: {
       target: ".Paused",
       actions: [
-        { type: "rememberPauseReason", params: ({ event }) => ({ reason: event.reason }) },
+        { type: "rememberPauseReason", params: { reason: { _tag: "PausedByUser" } } },
         "stopAttemptsOfProject",
       ],
     },

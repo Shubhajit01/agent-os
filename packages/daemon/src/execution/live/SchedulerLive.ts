@@ -24,6 +24,7 @@ import {
   AttemptsInFlight,
   reasonOf,
   runAttemptToItsEnd,
+  stoppedByErrorOf,
 } from "./TaskAttempts.ts"
 
 export { finalChange, MAX_ATTEMPTS, reasonOf } from "./TaskAttempts.ts"
@@ -55,7 +56,9 @@ interface ProjectRun {
 const reviewStatusOf = (actor: ProjectRunActor): ReviewStatus => {
   const snapshot = actor.getSnapshot()
   const context = snapshot.context
-  if (snapshot.matches("Paused")) return { _tag: "Paused", reason: context.pauseReason ?? "" }
+  if (snapshot.matches("Paused")) {
+    return { _tag: "Paused", reason: context.pauseReason ?? { _tag: "PausedByUser" } }
+  }
   if (snapshot.matches("CheckingPullRequestsAndStartingReadyTasks")) {
     return { _tag: "CheckingPullRequests" }
   }
@@ -186,7 +189,10 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           const error = Exit.findErrorOption(sync)
           const reason = Option.isSome(error) ? reasonOf(error.value) : "the PR check stopped"
           if (Option.isSome(error) && FORGE_ACCESS_ERRORS.has(error.value._tag)) {
-            return { _tag: "AccessLost", reason } satisfies ForgeCheck
+            return {
+              _tag: "AccessLost",
+              reason: stoppedByErrorOf(error.value),
+            } satisfies ForgeCheck
           }
           yield* Effect.logWarning(`review of ${project}: ${reason}`)
           return { _tag: "Unreachable", reason } satisfies ForgeCheck
@@ -249,7 +255,9 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           )
           return {
             paused: snapshot.matches("Paused"),
-            ...(snapshot.matches("Paused") ? { reason: snapshot.context.pauseReason ?? "" } : {}),
+            ...(snapshot.matches("Paused")
+              ? { reason: snapshot.context.pauseReason ?? { _tag: "PausedByUser" } }
+              : {}),
             parallel,
             inFlight: attemptsInFlight.of(project),
             review: reviewStatusOf(actor),
@@ -320,8 +328,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
 
       return Scheduler.of({
         wake: (project) => Effect.asVoid(send(project, { type: "Wake" })),
-        pause: (project, reason) =>
-          Effect.andThen(send(project, { type: "Pause", reason }), status(project)),
+        pause: (project) => Effect.andThen(send(project, { type: "Pause" }), status(project)),
         resume: (project) => Effect.andThen(send(project, { type: "Resume" }), status(project)),
         status,
         claimAndStartReadyTasks,

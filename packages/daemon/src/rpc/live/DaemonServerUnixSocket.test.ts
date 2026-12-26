@@ -338,7 +338,7 @@ describe("DaemonServerUnixSocket", () => {
     )
     expect(result.first).toMatchObject({ paused: false, parallel: 2, inFlight: [] })
     expect(result.first.review?._tag).toBeDefined()
-    expect(result.paused).toMatchObject({ paused: true, reason: "paused by the user" })
+    expect(result.paused).toMatchObject({ paused: true, reason: { _tag: "PausedByUser" } })
     expect(result.resumed.paused).toBe(false)
     expect(result.set["execution.parallel"]).toBe(3)
     expect(result.got).toEqual(result.set)
