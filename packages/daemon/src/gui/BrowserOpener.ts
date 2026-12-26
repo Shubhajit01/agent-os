@@ -6,7 +6,8 @@ export class BrowserNotOpened extends Schema.TaggedError<BrowserNotOpened>()("Br
 }) {}
 
 /**
- * Opens an address in the user's default browser, for `agent-os open`. The address holds a
+ * Opens an address for `agent-os open`: in an app window of a Chromium browser (Chrome, Edge, Brave,
+ * Chromium), which looks like a desktop app, or else in the user's default browser. The address holds a
  * sign-in code, so it never goes on a command line where other users of the device can read it:
  * the opener writes a private page that sends the browser on.
  */
