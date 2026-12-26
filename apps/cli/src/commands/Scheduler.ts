@@ -1,9 +1,17 @@
 import { DaemonClient } from "@agent-os/daemon"
-import type { ProjectId, ReviewStatus, SchedulerStatus } from "@agent-os/domain"
+import type { PauseReason, ProjectId, ReviewStatus, SchedulerStatus } from "@agent-os/domain"
 import { Console, DateTime, Effect } from "effect"
 import { Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
+
+/** Why the scheduler paused, in a few words: "paused by the user", or the error's code and text. */
+export const pauseReasonText = (reason: PauseReason) => {
+  if (reason._tag === "PausedByUser") return "paused by the user"
+  return reason.message === "" || reason.message === reason.errorCode
+    ? reason.errorCode
+    : `${reason.errorCode}: ${reason.message}`
+}
 
 /** One line: what the scheduler does with the PRs of verified tasks. */
 export const reviewStatusLine = (review: ReviewStatus | undefined) => {
@@ -16,7 +24,7 @@ export const reviewStatusLine = (review: ReviewStatus | undefined) => {
     case "ForgeUnreachable":
       return `Review: the forge did not answer (${review.reason}). Next try in ${review.secondsToNextTry} s or less.`
     case "Paused":
-      return `Review: paused: ${review.reason}.`
+      return `Review: paused: ${pauseReasonText(review.reason)}.`
   }
 }
 
@@ -27,7 +35,7 @@ export const reviewStatusLine = (review: ReviewStatus | undefined) => {
 export const schedulerStatusText = (status: SchedulerStatus) =>
   [
     status.paused
-      ? `Paused: ${status.reason ?? "no reason given"}. To go on: agent-os scheduler resume`
+      ? `Paused: ${status.reason === undefined ? "no reason given" : pauseReasonText(status.reason)}. To go on: agent-os scheduler resume`
       : "Not paused: ready tasks start on their own.",
     `Limit: ${status.parallel} ${status.parallel === 1 ? "attempt" : "attempts"} at a time on this device.`,
     ...(status.inFlight.length === 0

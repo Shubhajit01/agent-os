@@ -111,7 +111,7 @@ The Tasks page loads `project.list`, then for each project `task.list`, `require
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
 - when there is a task: how many agents work now (`inFlight` of every project), and one line for
-  each paused project with the reason;
+  each paused project with the reason in plain words (no error codes);
 - when there is a task: "Pause all" (`scheduler.pause` for each project), or "Resume all" when every project is paused;
 - project tabs, then the groups: waiting for you (`failed`, or an open question blocks it), running
   (`claimed`, `running`, `verified`), in review, planned, merged (folded). Discarded tasks are not

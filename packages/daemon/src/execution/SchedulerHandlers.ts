@@ -8,7 +8,7 @@ export const SchedulerHandlersLive = SchedulerRpcs.toLayer(
     const scheduler = yield* Scheduler
     return {
       "scheduler.status": ({ project }) => scheduler.status(project),
-      "scheduler.pause": ({ project }) => scheduler.pause(project, "paused by the user"),
+      "scheduler.pause": ({ project }) => scheduler.pause(project),
       "scheduler.resume": ({ project }) => scheduler.resume(project),
     }
   }),

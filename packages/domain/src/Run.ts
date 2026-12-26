@@ -29,6 +29,18 @@ export const AttemptInFlight = Schema.Struct({
 })
 export type AttemptInFlight = typeof AttemptInFlight.Type
 
+/** Why a project's scheduler paused. */
+export const PauseReason = Schema.Union([
+  /** `scheduler.pause`: the user's safety stop. */
+  Schema.TaggedStruct("PausedByUser", {}),
+  /**
+   * An error of the device stopped it, such as no agent sign-in or no forge access: `errorCode`
+   * is the error's tag (`AgentAuthRequired`), `message` its text.
+   */
+  Schema.TaggedStruct("PausedByError", { errorCode: Schema.String, message: Schema.String }),
+])
+export type PauseReason = typeof PauseReason.Type
+
 /**
  * What the scheduler of a project does with the PRs of verified tasks now (docs/review.md):
  * it opens, checks and merges them in each round.
@@ -40,7 +52,7 @@ export const ReviewStatus = Schema.Union([
     reason: Schema.String,
     secondsToNextTry: Schema.Int,
   }),
-  Schema.TaggedStruct("Paused", { reason: Schema.String }),
+  Schema.TaggedStruct("Paused", { reason: PauseReason }),
 ])
 export type ReviewStatus = typeof ReviewStatus.Type
 
@@ -48,7 +60,7 @@ export type ReviewStatus = typeof ReviewStatus.Type
 export const SchedulerStatus = Schema.Struct({
   paused: Schema.Boolean,
   /** Why the scheduler paused: the user, or an error such as `AgentAuthRequired`. */
-  reason: Schema.optionalKey(Schema.String),
+  reason: Schema.optionalKey(PauseReason),
   /** The `execution.parallel` setting: attempts per device, over all projects. */
   parallel: Schema.Int,
   inFlight: Schema.Array(AttemptInFlight),

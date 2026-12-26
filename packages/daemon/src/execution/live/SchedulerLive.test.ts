@@ -330,7 +330,7 @@ describe("SchedulerLive", () => {
     )
     expect(result.paused).toMatchObject({
       paused: true,
-      reason: expect.stringContaining("AgentAuthRequired"),
+      reason: expect.objectContaining({ errorCode: "AgentAuthRequired" }),
     })
     expect(result.none).toBe(0)
     expect(result.task.status).toBe("planned")
@@ -342,7 +342,7 @@ describe("SchedulerLive", () => {
     const result = await run(({ scheduler, store }) =>
       Effect.gen(function* () {
         yield* scheduler.claimAndStartReadyTasks(P)
-        const status = yield* scheduler.pause(P, "the user")
+        const status = yield* scheduler.pause(P)
         yield* Effect.sleep("20 millis")
         return {
           status,
@@ -351,7 +351,7 @@ describe("SchedulerLive", () => {
         }
       }),
     )
-    expect(result.status).toMatchObject({ paused: true, reason: "the user" })
+    expect(result.status).toMatchObject({ paused: true, reason: { _tag: "PausedByUser" } })
     expect(result.t1).toMatchObject({ status: "planned", note: "stopped" })
     expect(result.after.inFlight).toEqual([])
   })
@@ -361,14 +361,16 @@ describe("SchedulerLive", () => {
       Effect.gen(function* () {
         const seen = yield* watchSchedulerStatuses(daemonEvents)
         yield* scheduler.claimAndStartReadyTasks(P)
-        yield* scheduler.pause(P, "the user")
+        yield* scheduler.pause(P)
         yield* scheduler.resume(P)
         yield* Effect.sleep("20 millis")
         return seen
       }),
     )
     expect(statuses.some((status) => status.inFlight.length > 0)).toBe(true)
-    expect(statuses).toContainEqual(expect.objectContaining({ paused: true, reason: "the user" }))
+    expect(statuses).toContainEqual(
+      expect.objectContaining({ paused: true, reason: { _tag: "PausedByUser" } }),
+    )
     expect(statuses.at(-1)).toMatchObject({ paused: false })
   })
 
@@ -436,7 +438,7 @@ describe("SchedulerLive", () => {
     ])
     expect(result.status).toMatchObject({
       paused: true,
-      reason: expect.stringContaining("GitError"),
+      reason: expect.objectContaining({ errorCode: "GitError" }),
     })
   })
 

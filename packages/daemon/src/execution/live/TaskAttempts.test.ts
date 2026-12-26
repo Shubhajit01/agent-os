@@ -23,7 +23,8 @@ const runToEnd = async (attempts: number, runAttempt: Effect.Effect<AttemptOutco
             steps.push(`apply ${change.type}${note}`)
           }),
         forgetAttempt: () => Effect.sync(() => void steps.push("forget")),
-        pauseProject: (reason) => Effect.sync(() => void steps.push(`pause: ${reason}`)),
+        pauseProject: (reason) =>
+          Effect.sync(() => void steps.push(`pause: ${JSON.stringify(reason)}`)),
         wakeProject: Effect.sync(() => void steps.push("wake")),
       },
       claimedTask(attempts),
@@ -62,11 +63,13 @@ describe("an attempt in the background", () => {
   test("a device error or a defect pauses the project first, then releases the task", async () => {
     const gitError = new GitError({ command: "git fetch", exitCode: 128, stderr: "no repo" })
     expect(await runToEnd(1, Effect.fail(gitError))).toEqual([
-      "pause: GitError: no repo",
+      `pause: ${JSON.stringify({ _tag: "PausedByError", errorCode: "GitError", message: "no repo" })}`,
       "apply task.released (GitError: no repo)",
       "forget",
     ])
-    expect((await runToEnd(1, Effect.die("boom")))[0]).toBe("pause: boom")
+    expect((await runToEnd(1, Effect.die("boom")))[0]).toBe(
+      `pause: ${JSON.stringify({ _tag: "PausedByError", errorCode: "Defect", message: "boom" })}`,
+    )
   })
 
   test("a stop releases the running task and wakes the project", async () => {

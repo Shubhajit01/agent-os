@@ -65,29 +65,38 @@ describe("project run machine", () => {
     expect(run.state()).toBe('"WaitingForWork"')
   })
 
+  const noForgeToken = {
+    _tag: "PausedByError",
+    errorCode: "ForgeNotConnected",
+    message: "no token",
+  } as const
+
   test("a forge that does not answer is kept for the status; a lost access pauses", async () => {
     const run = startMachine()
     await run.endRound({ _tag: "Unreachable", reason: "timeout" })
     expect(run.actor.getSnapshot().context.forgeUnreachableReason).toBe("timeout")
     run.actor.send({ type: "Wake" })
-    await run.endRound({ _tag: "AccessLost", reason: "no token" })
+    await run.endRound({ _tag: "AccessLost", reason: noForgeToken })
     expect(run.state()).toBe('"Paused"')
-    expect(run.actor.getSnapshot().context.pauseReason).toBe("no token")
+    expect(run.actor.getSnapshot().context.pauseReason).toEqual(noForgeToken)
   })
 
   test("the user's pause stops the attempts; a device problem does not", () => {
     const run = startMachine()
-    run.actor.send({ type: "DeviceProblem", reason: "GitError" })
+    run.actor.send({
+      type: "DeviceProblem",
+      reason: { _tag: "PausedByError", errorCode: "GitError", message: "git failed" },
+    })
     expect(run.state()).toBe('"Paused"')
     expect(run.stoppedAttempts()).toBe(0)
-    run.actor.send({ type: "Pause", reason: "the user" })
+    run.actor.send({ type: "Pause" })
     expect(run.stoppedAttempts()).toBe(1)
-    expect(run.actor.getSnapshot().context.pauseReason).toBe("the user")
+    expect(run.actor.getSnapshot().context.pauseReason).toEqual({ _tag: "PausedByUser" })
   })
 
   test("a paused project ignores wakes and the timer until it resumes", async () => {
     const run = startMachine()
-    run.actor.send({ type: "Pause", reason: "the user" })
+    run.actor.send({ type: "Pause" })
     run.actor.send({ type: "Wake" })
     run.clock.increment(60_000)
     expect(run.rounds()).toBe(1)

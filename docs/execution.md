@@ -177,6 +177,10 @@ sequenceDiagram
 | Agent start or protocol error                           | `task.released`                       | `task.failed` at attempt 3 (D7)          |
 | No agent, sign-in needed, git, forge or disk error      | `task.released`, the project pauses   | `scheduler status` shows the reason (D7) |
 
+The reason is a `PauseReason`: `PausedByUser` (`scheduler.pause`), or `PausedByError` with the
+error's tag as `errorCode` and its text as `message`. The CLI prints the code and the text; the GUI
+names the codes it knows in plain words (`pausedProjectNotes`) and shows the text of any other.
+
 ### Diff check
 
 The diff and the commit check start at the fork point of `HEAD` from the base branch as the forge

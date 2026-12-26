@@ -20,7 +20,7 @@ export class Scheduler extends Context.Service<
      * Safety stop (`agent-os scheduler pause`): no new claims; attempts in flight stop and their tasks
      * are released. In memory: a daemon restart resumes.
      */
-    readonly pause: (project: ProjectId, reason: string) => Effect.Effect<SchedulerStatus>
+    readonly pause: (project: ProjectId) => Effect.Effect<SchedulerStatus>
     readonly resume: (project: ProjectId) => Effect.Effect<SchedulerStatus>
     readonly status: (project: ProjectId) => Effect.Effect<SchedulerStatus>
     /**

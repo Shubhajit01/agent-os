@@ -1,4 +1,11 @@
-import type { AttemptInFlight, Change, ProjectId, Task, TaskId } from "@agent-os/domain"
+import type {
+  AttemptInFlight,
+  Change,
+  PauseReason,
+  ProjectId,
+  Task,
+  TaskId,
+} from "@agent-os/domain"
 import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import { Effect, Exit, Option } from "effect"
 import type { AttemptOutcome } from "../TaskRunner.ts"
@@ -18,13 +25,23 @@ const AGENT_ERRORS = new Set(["AgentProtocolError", "AgentStartError"])
 const tagOf = (error: unknown): string =>
   typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : ""
 
-/** An attempt's error in words, for the task's note and the pause reason: its tag and text. */
+/** An attempt's error in words, for the task's note: its tag and text. */
 export const reasonOf = (error: unknown): string => {
   if (typeof error !== "object" || error === null || !("_tag" in error)) return String(error)
   const tag = String(error._tag)
   const text = describeError(error as TaggedFailure, "named")
   return text === tag ? tag : `${tag}: ${text}`
 }
+
+/** An error of the device as the pause reason: its tag as the code (`Defect` with none), and its text. */
+export const pausedByErrorOf = (error: unknown): PauseReason => ({
+  _tag: "PausedByError",
+  errorCode: tagOf(error) || "Defect",
+  message:
+    typeof error === "object" && error !== null && "_tag" in error
+      ? describeError(error as TaggedFailure, "named")
+      : String(error),
+})
 
 /** The final change for an attempt that ran to its end. */
 export const finalChange = (task: TaskId, outcome: AttemptOutcome): Change => {
@@ -61,7 +78,7 @@ export interface AttemptEnding {
   /** Start ready tasks now; after an error the retry waits for the next round. */
   readonly startReadyTasksNow: boolean
   /** An error of the device: the project pauses with this reason before the change. */
-  readonly pauseReason?: string
+  readonly pauseReason?: PauseReason
 }
 
 export const endingAfterOutcome = (task: Task, outcome: AttemptOutcome): AttemptEnding => ({
@@ -79,7 +96,11 @@ export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
   if (tagOf(error) === "ClaimLost") return { change: undefined, startReadyTasksNow: true }
   const note = reasonOf(error)
   if (!AGENT_ERRORS.has(tagOf(error))) {
-    return { change: releaseChange(task.id, note), startReadyTasksNow: false, pauseReason: note }
+    return {
+      change: releaseChange(task.id, note),
+      startReadyTasksNow: false,
+      pauseReason: pausedByErrorOf(error),
+    }
   }
   if (task.attempts >= MAX_ATTEMPTS) {
     return {
@@ -100,7 +121,7 @@ export interface AttemptSteps {
   /** Called after the change: forgets the attempt in flight. */
   readonly forgetAttempt: (task: TaskId) => Effect.Effect<void>
   /** Sends `DeviceProblem` to the project's machine. */
-  readonly pauseProject: (reason: string) => Effect.Effect<void>
+  readonly pauseProject: (reason: PauseReason) => Effect.Effect<void>
   /** Sends `Wake` to the project's machine. */
   readonly wakeProject: Effect.Effect<void>
 }

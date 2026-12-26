@@ -1,4 +1,4 @@
-import type { Discussion, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
+import type { Discussion, PauseReason, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { type ProjectChoice, projectIsShown } from "@/lib/project-choice.ts"
 
@@ -106,16 +106,24 @@ export const workingAgentsText = (schedulers: ReadonlyArray<ProjectScheduler>): 
 export const everySchedulerIsPaused = (schedulers: ReadonlyArray<ProjectScheduler>): boolean =>
   schedulers.length > 0 && schedulers.every((scheduler) => scheduler.status.paused)
 
-const pausedNoteOf = (projectName: string, reason: string | undefined): string => {
-  if (reason === undefined) return `${projectName} paused`
-  if (reason.toLowerCase().startsWith("paused")) return `${projectName}: ${reason}`
-  return `${projectName} paused: ${reason}`
+const ERROR_CODES_IN_WORDS: Readonly<Record<string, string>> = {
+  ForgeNotConnected: "no forge is connected",
+  ForgeConnectionStoreError: "Agent OS cannot read the forge connection",
+  AgentAuthRequired: "the agent needs you to sign in again",
 }
 
-/**
- * One line for each paused project: "shop-api paused: ForgeNotConnected". A reason that already
- * says "paused" (a pause by the user) is not said twice: "shop-api: paused by the user".
- */
+/** The error that paused a project, in the user's words: a known code gets its own words. */
+export const pauseErrorInWords = (errorCode: string, message: string): string =>
+  ERROR_CODES_IN_WORDS[errorCode] ??
+  (message === "" || message === errorCode ? "an error stopped it" : message)
+
+const pausedNoteOf = (projectName: string, reason: PauseReason | undefined): string => {
+  if (reason === undefined) return `${projectName} is paused`
+  if (reason._tag === "PausedByUser") return `${projectName} is paused by you`
+  return `${projectName} is paused: ${pauseErrorInWords(reason.errorCode, reason.message)}`
+}
+
+/** One line for each paused project: "shop-api is paused: no forge is connected". */
 export const pausedProjectNotes = (
   schedulers: ReadonlyArray<ProjectScheduler>,
 ): ReadonlyArray<string> =>

@@ -7,6 +7,7 @@ import {
   groupTasks,
   type ProjectScheduler,
   pausedProjectNotes,
+  pauseErrorInWords,
   type TaskRow,
   taskNote,
   workingAgentsText,
@@ -43,7 +44,9 @@ const schedulerWith = (paused: boolean, inFlight: number): ProjectScheduler => (
   projectName: "shop-api",
   status: {
     paused,
-    ...(paused ? { reason: "ForgeNotConnected" } : {}),
+    ...(paused
+      ? { reason: { _tag: "PausedByError", errorCode: "ForgeNotConnected", message: "" } }
+      : {}),
     parallel: 2,
     inFlight: Array.from({ length: inFlight }),
   } as SchedulerStatus,
@@ -110,12 +113,21 @@ describe("the header", () => {
 
   test("says which projects are paused and why", () => {
     expect(pausedProjectNotes([schedulerWith(true, 0), schedulerWith(false, 0)])).toEqual([
-      "shop-api paused: ForgeNotConnected",
+      "shop-api is paused: no forge is connected",
     ])
     const pausedByUser = {
       ...schedulerWith(true, 0),
-      status: { paused: true, reason: "paused by the user", parallel: 2, inFlight: [] },
-    }
-    expect(pausedProjectNotes([pausedByUser])).toEqual(["shop-api: paused by the user"])
+      status: { paused: true, reason: { _tag: "PausedByUser" }, parallel: 2, inFlight: [] },
+    } as const
+    expect(pausedProjectNotes([pausedByUser])).toEqual(["shop-api is paused by you"])
+  })
+
+  test("a pause reason names a known error in words, and shows the text of any other", () => {
+    expect(pauseErrorInWords("AgentAuthRequired", "command claude")).toBe(
+      "the agent needs you to sign in again",
+    )
+    expect(pauseErrorInWords("GitError", "git fetch failed")).toBe("git fetch failed")
+    expect(pauseErrorInWords("SomeNewError", "")).toBe("an error stopped it")
+    expect(pauseErrorInWords("SomeNewError", "SomeNewError")).toBe("an error stopped it")
   })
 })

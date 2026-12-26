@@ -293,7 +293,7 @@ describe("the GUI in a browser", () => {
     await page.getByText("Add the login API", { exact: true }).waitFor()
     await page.getByText("Starts after Add the login API").waitFor()
     await page.getByText("Add the login form").waitFor()
-    await page.getByText("shop-api paused: ForgeNotConnected").waitFor()
+    await page.getByText("shop-api is paused: no forge is connected").waitFor()
     await page.getByRole("button", { name: "Resume all" }).waitFor()
     await page.close()
   }, 30_000)
