@@ -49,8 +49,8 @@ export function RequirementChatColumn(props: {
   const turnNotLoadedYet = () => props.chat.turnNotLoadedYet(props.messages.length)
   const agentIsWriting = () => props.chat.turnState()._tag === "AgentWriting"
   return (
-    <div class="flex min-w-0 flex-[999_1_420px] flex-col gap-4 p-6">
-      <div class="flex grow flex-col gap-4 overflow-y-auto" aria-live="polite">
+    <div class="flex min-h-0 min-w-0 flex-[999_1_420px] flex-col gap-4 p-6">
+      <div class="flex min-h-0 grow flex-col gap-4 overflow-y-auto" aria-live="polite">
         <For each={props.messages} keyed={(message) => message.seq}>
           {(message) => (
             <ChatMessage

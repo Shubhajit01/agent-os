@@ -47,7 +47,7 @@ export function Dialog(
         if (!open) props.onClose()
       }}
     >
-      <DialogBackdrop class="fixed inset-0 bg-zinc-900/25 transition-opacity duration-250 ease-out motion-reduce:duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150" />
+      <DialogBackdrop class="fixed inset-0 bg-zinc-900/25 backdrop-blur-xs transition-opacity duration-250 ease-out motion-reduce:duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150" />
       <DialogContent class={dialogLook({ size: props.size })}>{props.children}</DialogContent>
     </UnstyledDialog>
   )
