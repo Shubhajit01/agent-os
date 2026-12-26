@@ -94,6 +94,8 @@ Color and empty space (Shubhajit, 2026-12-26):
   message: a fact that helps there and that the page does not say. No slogan, no quote.
 - A list with nothing in it uses `EmptyState`: plain, no color behind it, with a small drawing made for its message
   (`components/empty-state-drawings.tsx`): thin gray lines, and orange for one thing only.
+- Connect, Restarting and Stopped show the robot of the logo in a scene made for that page
+  (`components/robot-pictures.tsx`). The scene takes the place of the logo.
 - What belongs together sits in a `GuideCard` (light gray); what the user does now is white (`GuideCardFocus`).
 - A guide with steps is one `GuideCard` with the count at its top. Each step that needs the user or
   runs now is a white card on it; the others are one quiet line.
@@ -138,6 +140,7 @@ screen moves only to answer a press, to show where something came from, or to so
 | A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`         |
 | A finished setup step           | The check fades and grows in 250 ms                     | `setup-step`             |
 | Work that runs                  | A spinner turns; a progress bar grows in 300 ms         | `Spinner`, `ProgressBar` |
+| Agent OS restarts               | A ring turns around the robot                           | `RobotWakingUpPicture`   |
 | The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`     |
 
 - No motion for what the user does all day: tabs, list rows, keyboard moves. No motion for data that
