@@ -64,8 +64,10 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Do one task over the page             | `Dialog`                                                 |
 | Fold a group of a list                | `CollapsibleGroup`                                       |
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
-| Know that work runs, and how far      | `Spinner`, `ProgressBar`                                 |
+| Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                    |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
+| See a place that would be empty       | `ColorBands`                                             |
+| Copy a command for a terminal         | `CommandText`                                            |
 | Know where they are                   | `PageHeader`, `SectionHeading`                           |
 | Read a secondary explanation          | `InfoTip`                                                |
 
@@ -83,6 +85,15 @@ Rules (lint checks the first three):
 - Before you make a part, look for it in UI SDK (`node_modules/@ui-sdk/solid/docs/README.md`).
 - A new part or variant goes on the gallery page, and its behavior in
   `e2e/design-system-gallery.test.ts`.
+
+Color and empty space (Shubhajit, 2026-12-26):
+
+- A page without the sidebar uses `PageBesideColorPanel` (`components/`): soft color with one short message on
+  the left, the page on the right. The message is a fact that helps on that page: no slogan, no quote.
+- A list with nothing in it uses `EmptyState`, on the same color.
+- A guide with steps is one light gray card with the count at its top. Each step that needs the user or
+  runs now is a white card on it; the others are one quiet line.
+- No color bands behind content that the user reads or edits, such as lists and forms.
 
 Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-system.md).
 
@@ -121,7 +132,7 @@ screen moves only to answer a press, to show where something came from, or to so
 | A dialog and its backdrop       | Fade and grow in 250 ms, out in 150 ms                  | `ui/dialog.tsx`          |
 | A folding group                 | Height and fade in 200 ms, out in 150 ms                | `ui/collapsible-group`   |
 | A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`         |
-| A finished setup line           | The check fades and grows in 250 ms                     | `setup-line-row`         |
+| A finished setup step           | The check fades and grows in 250 ms                     | `setup-step`             |
 | Work that runs                  | A spinner turns; a progress bar grows in 300 ms         | `Spinner`, `ProgressBar` |
 | The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`     |
 

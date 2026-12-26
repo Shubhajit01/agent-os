@@ -4,6 +4,8 @@ import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { ColorBands } from "@/ui/color-bands.tsx"
+import { CommandText } from "@/ui/command-text.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
 import {
   Dialog,
@@ -30,6 +32,7 @@ import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
+import { StepCount } from "@/ui/step-count.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
 
@@ -261,6 +264,9 @@ function WorkInProgress() {
       <div class="w-80">
         <ProgressBar label="Download of Docker Desktop" value={312} max={640} />
       </div>
+      <div class="w-80">
+        <StepCount ready={2} total={4} />
+      </div>
     </Example>
   )
 }
@@ -388,6 +394,21 @@ function StatusAndFeedback() {
   )
 }
 
+function ColorAndCommands() {
+  return (
+    <>
+      <Example part="Color bands">
+        <ColorBands class="flex h-60 w-full items-center justify-center rounded-2xl border border-line">
+          <p class="text-xl font-medium">A short message</p>
+        </ColorBands>
+      </Example>
+      <Example part="Command">
+        <CommandText command="agent-os open" />
+      </Example>
+    </>
+  )
+}
+
 /** Every part of the design system on one page, to look at and to test in a browser. */
 export function Gallery() {
   return (
@@ -398,6 +419,7 @@ export function Gallery() {
         actions={<Button variant="primary">The first action</Button>}
       />
       <Buttons />
+      <ColorAndCommands />
       <TextFields />
       <MessageComposer />
       <Choices />

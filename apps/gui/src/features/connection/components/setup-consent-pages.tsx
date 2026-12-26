@@ -1,7 +1,7 @@
 import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
-import { AgentOsMark } from "@/components/agent-os-mark.tsx"
+import { PageBesideColorPanel, WHAT_AGENT_OS_DOES } from "@/components/page-beside-color-panel.tsx"
 import { Button } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
@@ -13,13 +13,17 @@ const HOME_FOLDER_CONTENTS = [
   "It holds the forge data when Agent OS runs Gitea for you.",
 ]
 
-function SetupPage(props: { title: string; lead?: string; children?: JSX.Element }) {
+function SetupPage(props: {
+  title: string
+  lead?: string
+  isBusy?: boolean
+  children?: JSX.Element
+}) {
   return (
-    <main class="mx-auto flex w-full max-w-160 flex-col gap-8 px-8 pt-20 pb-16">
-      <AgentOsMark size="large" />
+    <PageBesideColorPanel message={WHAT_AGENT_OS_DOES} isBusy={props.isBusy ?? false}>
       <PageHeader title={props.title} lead={props.lead} />
       {props.children}
-    </main>
+    </PageBesideColorPanel>
   )
 }
 
@@ -80,7 +84,7 @@ export function HomeNotOursPage(props: {
 
 /** After the yes: the folder is made and the full daemon starts in the same process. */
 export function FinishingSetupPage() {
-  return <SetupPage title="Setting up" />
+  return <SetupPage title="Setting up" lead="Agent OS starts now." isBusy />
 }
 
 /** The page for a daemon in setup mode, by its setup status. */

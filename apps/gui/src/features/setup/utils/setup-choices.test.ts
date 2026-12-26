@@ -107,11 +107,14 @@ describe("choicesToInstall", () => {
 })
 
 test("installButtonLabel names what the button does", () => {
-  const labelOf = (setup: ComputerSetup) => installButtonLabel(setup, "Docker Desktop")
+  const labelOf = (setup: ComputerSetup, forge: ForgeTarget = MANAGED) =>
+    installButtonLabel(setup, forge, "Docker Desktop")
   expect(labelOf(newComputer)).toBe("Install")
   expect(labelOf(setupOf({ docker: STOPPED, forge: STOPPED }))).toBe("Start Docker Desktop")
   expect(labelOf(setupOf({ forge: STOPPED }))).toBe("Start the forge")
   const down: SetupPartState = { _tag: "Stopped", canStart: false }
   expect(labelOf(setupOf({ docker: "NotListed", forge: down }))).toBeUndefined()
-  expect(labelOf(setupOf({ docker: { _tag: "Failed", reason: "no network" } }))).toBe("Try again")
+  const dockerFailed = setupOf({ docker: { _tag: "Failed", reason: "no network" }, forge: MISSING })
+  expect(labelOf(dockerFailed)).toBe("Try again")
+  expect(labelOf(dockerFailed, OWN_GITEA)).toBe("Install")
 })

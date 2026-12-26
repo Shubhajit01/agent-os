@@ -2,7 +2,7 @@ import { For } from "solid-js"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 
 /**
- * The shape of a page of titled sections with rows (Settings, Setup) while it loads, so the
+ * The shape of a page of titled sections with rows (Settings) while it loads, so the
  * page does not jump when the content comes.
  */
 export function PageSectionsLoading(props: { label: string; sectionCount: number }) {

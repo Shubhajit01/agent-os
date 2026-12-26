@@ -257,8 +257,15 @@ daemon's client closes and the tab goes to `/setup`.
 
 ## Setup page
 
-`/setup` is like the install wizard of a desktop app: one list, one main button, no sidebar. What each
-line means and how the daemon installs it: [setup.md](setup.md).
+`/setup` is like the install wizard of a desktop app: one guide card, one main button, no sidebar. What
+each step means and how the daemon installs it: [setup.md](setup.md).
+
+The card (`SetupStep`) holds Git, Docker, the forge and the coding agents. All agents are one step, because
+one agent is enough. Its top says how many steps are ready (`countSetupSteps`; Docker does not count when it
+is not needed). A step that asks something, runs or failed is a white card; the others are one line.
+
+Setup, and each page that shows when the tab is not connected (consent, sign-in, restart, stopped), is a
+`PageBesideColorPanel`: a panel of soft color with a short message on the left, the page on the right.
 
 ```mermaid
 stateDiagram-v2
@@ -276,7 +283,7 @@ every "Add a project" see each change at once. `phaseOfSetup` gives the page's p
   ("Managed Gitea", or "My own Gitea" with its address and a token, which stays in memory and goes out
   `Redacted`), the agents (Claude Code is picked at first when there is none) and desktop alerts (on at
   first). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
-  `computerSetup.install`. With their own Gitea, Docker says "Not needed". When only Docker or the forge
+  `computerSetup.install`. With their own Gitea, the forge says "Will be connected" and Docker "Not needed". When only Docker or the forge
   stopped, the button is "Start Docker Desktop" or "Start the forge".
 - **Installing.** The same lines show a spinner, what runs now, and a bar with megabytes for a download.
   A line says so when the user must act in Docker's or Apple's window. A closed window stops nothing.
