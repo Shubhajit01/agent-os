@@ -23,10 +23,13 @@ export function createFolderListing(folder: Accessor<string>): Accessor<FolderLi
   return createMemo(() =>
     askDaemon(
       Effect.match(
-        Effect.all({
-          listing: daemon["device.listFolders"]({ path: folder() }),
-          projects: daemon["project.list"](),
-        }),
+        Effect.all(
+          {
+            listing: daemon["device.listFolders"]({ path: folder() }),
+            projects: daemon["project.list"](),
+          },
+          { concurrency: "unbounded" },
+        ),
         {
           onSuccess: ({ listing, projects }): FolderListingResult => ({
             _tag: "Listed",

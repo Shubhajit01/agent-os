@@ -48,6 +48,13 @@ describe("FolderBrowserLive", () => {
     expect((await listFolders(join(userHome, "code", "web-app"))).isGitRepo).toBe(true)
   })
 
+  test("a folder inside a repo names the nearest repo above it", async () => {
+    const inside = join(userHome, "code", "web-app", "src", "parts")
+    await mkdir(inside, { recursive: true })
+    expect((await listFolders(inside)).insideRepository).toBe(join(userHome, "code", "web-app"))
+    expect((await listFolders(join(userHome, "code"))).insideRepository).toBeUndefined()
+  })
+
   test("~ and a relative path start at the user's home folder", async () => {
     expect((await listFolders("~")).path).toBe(userHome)
     expect((await listFolders("~/code")).path).toBe(join(userHome, "code"))

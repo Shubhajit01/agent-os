@@ -1,5 +1,6 @@
 import type { FolderEntry, FolderListing } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
+import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
@@ -19,6 +20,7 @@ import {
 } from "../stores/project-adding.ts"
 import { foldersWithRepositoriesFirst } from "../utils/folder-order.ts"
 import { folderNameOf, folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
+import { type OpenFolderUse, openFolderUse } from "../utils/open-folder-use.ts"
 
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
   return (
@@ -99,22 +101,76 @@ function FolderLocation(props: { listing: FolderListing; adding: ProjectAdding }
   )
 }
 
-/** For a plain folder: what "Use this folder" leads to, before the user goes on. */
-function PlainFolderNote(props: { listing: FolderListing }) {
+function OpenFolderNote(props: { children: JSX.Element }) {
   return (
-    <Show when={!props.listing.isGitRepo}>
-      <p class="flex gap-2 text-sm text-zinc-600">
-        <span class="mt-0.5 shrink-0 text-zinc-400">
-          <SolarIcon name="info" size={16} />
-        </span>
-        <span>
-          {folderNameOf(props.listing.path)} is not a repository yet. When you add it, Agent OS
-          makes it one and commits its files, except secret files such as .env and keys.
-        </span>
-      </p>
-    </Show>
+    <p class="flex gap-2 text-sm text-zinc-600">
+      <span class="mt-0.5 shrink-0 text-zinc-400">
+        <SolarIcon name="info" size={16} />
+      </span>
+      <span>{props.children}</span>
+    </p>
   )
 }
+
+/** What the open folder can be used for, and the one action that does it. */
+function OpenFolderUseAndAction(props: {
+  listing: FolderListing
+  projectPaths: ReadonlySet<string>
+  adding: ProjectAdding
+}) {
+  const use = () => openFolderUse(props.listing, props.projectPaths)
+  const name = () => folderNameOf(props.listing.path)
+  const useThisFolder = (
+    <Button
+      variant="primary"
+      disabled={use()._tag === "AlreadyAProject" || use()._tag === "HoldsRepositories"}
+      onClick={() => props.adding.useFolder(openFolderEntry(props.listing))}
+    >
+      Use this folder
+    </Button>
+  )
+  return (
+    <>
+      <Switch>
+        <Match when={use()._tag === "MakingItARepository"}>
+          <OpenFolderNote>
+            {name()} is not a repository yet. When you add it, Agent OS makes it one and commits its
+            files, except secret files such as .env and keys.
+          </OpenFolderNote>
+        </Match>
+        <Match when={use()._tag === "AlreadyAProject"}>
+          <OpenFolderNote>{name()} is already a project.</OpenFolderNote>
+        </Match>
+        <Match when={use()._tag === "HoldsRepositories"}>
+          <OpenFolderNote>
+            {name()} has repositories in it, so it cannot become a repository. Open the folder you
+            want to add.
+          </OpenFolderNote>
+        </Match>
+        <Match when={repositoryAroundTheOpenFolder(use())}>
+          {(repository) => (
+            <OpenFolderNote>
+              {name()} is inside the repository {folderNameOf(repository())}. Add the repository as
+              a project.
+            </OpenFolderNote>
+          )}
+        </Match>
+      </Switch>
+      <div class="flex justify-end">
+        <Show when={repositoryAroundTheOpenFolder(use())} fallback={useThisFolder}>
+          {(repository) => (
+            <Button variant="primary" onClick={() => props.adding.openFolder(repository())}>
+              Open {folderNameOf(repository())}
+            </Button>
+          )}
+        </Show>
+      </div>
+    </>
+  )
+}
+
+const repositoryAroundTheOpenFolder = (use: OpenFolderUse) =>
+  use._tag === "InsideRepository" ? use.repository : undefined
 
 /** The open folder as a folder of the list, for "Use this folder". */
 const openFolderEntry = (listing: FolderListing): typeof FolderEntry.Type => ({
@@ -174,18 +230,11 @@ function FolderStep(props: { adding: ProjectAdding }) {
                 </For>
               </ul>
             </div>
-            <Show when={!shown().projectsByPath.has(shown().listing.path)}>
-              <PlainFolderNote listing={shown().listing} />
-            </Show>
-            <div class="flex justify-end">
-              <Button
-                variant="primary"
-                disabled={shown().projectsByPath.has(shown().listing.path)}
-                onClick={() => props.adding.useFolder(openFolderEntry(shown().listing))}
-              >
-                Use this folder
-              </Button>
-            </div>
+            <OpenFolderUseAndAction
+              listing={shown().listing}
+              projectPaths={new Set(shown().projectsByPath.keys())}
+              adding={props.adding}
+            />
           </div>
         )}
       </Show>
