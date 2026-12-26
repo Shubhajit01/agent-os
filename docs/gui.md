@@ -262,8 +262,8 @@ presets not added (`agent.add`, the same `presetsNotAdded` and install offer as 
 daemon's message. "Do the rest later" goes to Home. Desktop alerts: "Turn on" or "No alerts" (`settings.set alerts.desktop`
 `on` or `off`); see "Desktop alerts" above.
 
-**Missing tools.** Agent OS does not install git or Docker itself: both installs need admin rights,
-and Agent OS never asks for more rights. Setup helps instead (`toolInstallHelp`, for the system in
+**Missing tools.** The daemon can install git and Docker Desktop on a Mac ([setup.md](setup.md)), but the
+Setup page does not use it yet. The page helps the user to install them (`toolInstallHelp`, for the system in
 the browser's user agent: the tab runs on the same computer):
 
 - Tools, with no git: the command or installer for this system, the official

@@ -13,6 +13,7 @@ import {
   RequirementRefinementHandlersLive,
 } from "../../requirement/index.ts"
 import { SettingsHandlersLive } from "../../settings/index.ts"
+import { ComputerSetupHandlersLive } from "../../setup/index.ts"
 import { ProjectStateHandlersLive } from "../../state/index.ts"
 
 /**
@@ -35,4 +36,5 @@ export const DaemonHandlersForEveryTransport = Layer.mergeAll(
   FolderBrowserHandlersLive,
   PermissionHandlersLive,
   SetupFinishedHandlersLive,
+  ComputerSetupHandlersLive,
 )

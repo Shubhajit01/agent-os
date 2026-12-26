@@ -65,6 +65,7 @@ import {
   SetupDaemonServerWebSocket,
 } from "../rpc/index.ts"
 import { SettingsSqlite } from "../settings/index.ts"
+import { DockerDesktopLive, GitInstallerLive, SetupInstallerLive } from "../setup/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
 
@@ -109,6 +110,7 @@ export const PlatformLive = Layer.unwrap(
         Layer.provideMerge(RunLogFile),
       ),
       DesktopAlertsLive.pipe(Layer.provide(makeDesktopNotifierSystemCommand())),
+      SetupInstallerLive.pipe(Layer.provide([GitInstallerLive, DockerDesktopLive])),
     ).pipe(
       Layer.provideMerge(ChangeManagerLive),
       Layer.provideMerge(SettingsSqlite),

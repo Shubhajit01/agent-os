@@ -48,6 +48,23 @@ describe("ToolProbeLive", () => {
     })
   })
 
+  test("Apple's git counts only when the command line tools are installed, and never runs without them", async () => {
+    await script("tools-are-installed", "exit 0")
+    await script("tools-are-missing", "exit 2")
+    const findAppleGit = (xcodeSelect: string) =>
+      Effect.runPromise(
+        makeToolProbe({
+          path: dir,
+          appleGit: { path: join(dir, "fake-git"), xcodeSelect: join(dir, xcodeSelect) },
+        }).pipe(
+          Effect.flatMap((probe) => probe.find("fake-git")),
+          Effect.provide(BunServices.layer),
+        ),
+      )
+    expect((await findAppleGit("tools-are-installed")).version).toBe("2.43.0")
+    expect((await findAppleGit("tools-are-missing")).path).toBeUndefined()
+  })
+
   test("reads the version from stderr", async () => {
     expect((await find("to-stderr")).version).toBe("1.2.3-beta.1")
   })
