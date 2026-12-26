@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
@@ -14,6 +17,8 @@ import { forgeRepoName, ProjectsLive } from "./ProjectsLive.ts"
 const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null } = {}) => {
   const w = {
     root: "/work/my app",
+    /** A symbolic link to `root`, as a folder picker can list it; git gives `root`. */
+    linkToRoot: undefined as string | undefined,
     head: opts.head ?? true,
     branch: opts.branch === undefined ? "main" : opts.branch,
     remotes: new Map<string, string>(),
@@ -51,7 +56,12 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
         w.dirs.add(folder)
       }),
     isRepo: (p) => Effect.succeed(p.startsWith(w.root)),
-    repoRoot: (p) => Effect.succeed(p.startsWith(w.root) ? Option.some(w.root) : Option.none()),
+    repoRoot: (p) =>
+      Effect.succeed(
+        p.startsWith(w.root) || (w.linkToRoot !== undefined && p.startsWith(w.linkToRoot))
+          ? Option.some(w.root)
+          : Option.none(),
+      ),
     headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
     currentBranch: () => Effect.succeed(Option.fromNullishOr(w.branch)),
     remoteUrl: (_repo, name) => Effect.succeed(Option.fromNullishOr(w.remotes.get(name))),
@@ -236,6 +246,25 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
       repository: "/work/my app",
     })
     expect(wd.w.log).toEqual([])
+  })
+
+  test("a repository picked through a symbolic link is added at its real path", async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "agent-os-projects-link-")))
+    try {
+      await mkdir(join(parent, "real", "shop"), { recursive: true })
+      await symlink(join(parent, "real"), join(parent, "link"))
+      const wd = world()
+      wd.w.root = join(parent, "real", "shop")
+      wd.w.linkToRoot = join(parent, "link", "shop")
+      wd.w.dirs.add(wd.w.root)
+      const exit = await init(wd, {
+        path: join(parent, "link", "shop"),
+        makeRepositoryAndFirstCommitIfMissing: true,
+      })
+      expect(Exit.isSuccess(exit) ? exit.value.path : String(exit)).toBe(wd.w.root)
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
   })
 
   test("a repository with no commit from the GUI gets its first commit, then is added", async () => {
