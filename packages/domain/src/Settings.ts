@@ -9,6 +9,13 @@ export const DesktopAlertsChoice = Schema.Literals(["notChosen", "on", "off"])
 export type DesktopAlertsChoice = typeof DesktopAlertsChoice.Type
 
 /**
+ * How long the daemon keeps the lines of its log. The owner's choice (2026-12-26): 30 minutes times
+ * the Fibonacci numbers 1, 2, 3, 5, 8, 13 and 21.
+ */
+export const DaemonLogKeptForMinutes = Schema.Literals([30, 60, 90, 150, 240, 390, 630])
+export type DaemonLogKeptForMinutes = typeof DaemonLogKeptForMinutes.Type
+
+/**
  * Device settings (docs/execution.md, D6; docs/review.md). Each key has its own
  * schema; `agent-os settings set <key> <value>` decodes the value with it. A key that is not set
  * has its default.
@@ -26,6 +33,8 @@ export const DeviceSettings = Schema.Struct({
   "review.pollSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
   /** Desktop alerts for work that is blocked and needs the user. */
   "alerts.desktop": DesktopAlertsChoice,
+  /** How long a line stays in the daemon's log (`daemon.log`). */
+  "log.keptForMinutes": DaemonLogKeptForMinutes,
 })
 export type DeviceSettings = typeof DeviceSettings.Type
 
@@ -36,6 +45,7 @@ export const SettingKey = Schema.Literals([
   "review.merge",
   "review.pollSeconds",
   "alerts.desktop",
+  "log.keptForMinutes",
 ])
 export type SettingKey = typeof SettingKey.Type
 
@@ -46,4 +56,5 @@ export const DEFAULT_SETTINGS: DeviceSettings = {
   "review.merge": "auto",
   "review.pollSeconds": 30,
   "alerts.desktop": "notChosen",
+  "log.keptForMinutes": 30,
 }

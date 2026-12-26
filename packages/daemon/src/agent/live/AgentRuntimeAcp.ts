@@ -320,6 +320,10 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                   ),
               ),
             )
+          yield* Effect.logInfo(`Agent ${launch.command} started in ${cwd}`)
+          yield* Effect.addFinalizer(() =>
+            Effect.logInfo(`Agent ${launch.command} stopped in ${cwd}`),
+          )
           // A turn still open when the scope closes is cancelled first.
           yield* Effect.addFinalizer(() =>
             Ref.get(c.turn).pipe(

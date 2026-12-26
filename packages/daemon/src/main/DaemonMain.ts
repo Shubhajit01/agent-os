@@ -1,6 +1,6 @@
 import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Duration, Effect, Layer, Schedule } from "effect"
+import { Cause, Duration, Effect, Layer, Runtime, Schedule, Schema } from "effect"
 import {
   AgentAdaptersBun,
   AgentRuntimeAcp,
@@ -48,6 +48,13 @@ import {
   selfCommand,
   ToolProbeLive,
 } from "../lifecycle/index.ts"
+import {
+  DaemonLogFile,
+  DaemonLoggerToFile,
+  DaemonLoggerToStdout,
+  deleteOldLogEntriesEachMinute,
+  logProjectEventsWhileTheDaemonRuns,
+} from "../log/index.ts"
 import { PermissionsSqlite } from "../permission/index.ts"
 import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index.ts"
 import { ProjectLive } from "../project/index.ts"
@@ -130,6 +137,12 @@ const pruneOldRunLogsEachDay = Effect.flatMap(RunLog, (runLog) =>
   runLog.prune(Duration.days(RUN_LOG_KEPT_FOR_DAYS)).pipe(Effect.repeat(Schedule.spaced("1 day"))),
 )
 
+/** The daemon's log in the home folder, and the logger that writes to it. */
+const DaemonLogLive = DaemonLoggerToFile.pipe(
+  Layer.provideMerge(DaemonLogFile),
+  Layer.provide(DeviceGuardLive),
+)
+
 /**
  * The GUI server (on `127.0.0.1`, a free port) and the sign-in codes and sessions. Both
  * transports share them: the Unix socket makes sign-in links, the WebSocket checks them.
@@ -143,7 +156,7 @@ const GuiServicesLive = Layer.mergeAll(GuiSignInMemory, GuiOriginFromHttpServer)
  * one ended the run. Needs Home, the Bun services and the GUI services (`GuiServicesLive`), which
  * can outlive it.
  */
-const serveFullDaemonOnce = Effect.gen(function* () {
+const runServersUntilTheRunEnds = Effect.gen(function* () {
   const home = yield* Home
   const device = yield* DeviceIdentity
   const lifecycle = yield* Lifecycle
@@ -151,6 +164,8 @@ const serveFullDaemonOnce = Effect.gen(function* () {
   yield* Effect.logInfo(
     `agent-os daemon ${VERSION} on ${home.socketPath} (${device.name}, ${device.deviceId})`,
   )
+  yield* Effect.forkScoped(deleteOldLogEntriesEachMinute)
+  yield* Effect.forkScoped(logProjectEventsWhileTheDaemonRuns)
   // Start the managed forge container in the background: the daemon never waits for it.
   yield* Effect.forkScoped(forge.ensureOnStart)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
@@ -168,6 +183,9 @@ const serveFullDaemonOnce = Effect.gen(function* () {
     ),
   ),
 )
+
+/** The log is around every service, so what they log while they start and stop is in it too. */
+const serveFullDaemonOnce = runServersUntilTheRunEnds.pipe(Effect.provide(DaemonLogLive))
 
 /**
  * Runs the servers until `daemon.shutdown`, `daemon.restartInNewProcess`, SIGINT or SIGTERM, and
@@ -235,6 +253,17 @@ export const serveDaemonWithSetupMode = (options: { readonly setup: boolean }) =
 const STOPPED_IN_SETUP_MODE: DaemonRunEnding = { _tag: "StopAsked" }
 
 /**
+ * The log for what happens outside a run of the full daemon. The stdout of a process that ran the
+ * setup is the log in the temp folder, so with a home folder the log is always the one in it.
+ */
+const DaemonLogOutsideARun = Layer.unwrap(
+  homeFolderIsReady.pipe(
+    Effect.orElseSucceed(() => false),
+    Effect.map((isReady) => (isReady ? DaemonLogLive : DaemonLoggerToStdout)),
+  ),
+)
+
+/**
  * The end of `daemon.restartInNewProcess`: starts a new daemon process from the program at this
  * process's path, so an update installed since the start loads. It gets the GUI port and the
  * handover code. Called after the run let go of its lock, socket and GUI port.
@@ -249,9 +278,26 @@ const startTheNewDaemonProcess = (handover: GuiHandover) =>
     Effect.provide(
       makeDaemonProcessLive({ command: selfCommand(["daemon", "run"]) }).pipe(
         Layer.provide(Layer.mergeAll(DeviceGuardLive, SetupDaemonFolderLive)),
+        Layer.merge(DaemonLogOutsideARun),
       ),
     ),
   )
+
+/** The daemon stopped with an error that is in its log already, so `runMain` does not report it again. */
+class DaemonStoppedWithError extends Schema.TaggedError<DaemonStoppedWithError>()(
+  "DaemonStoppedWithError",
+  {},
+) {
+  override readonly [Runtime.errorReported] = false
+}
+
+const logWhyTheDaemonStopped = <E>(cause: Cause.Cause<E>) =>
+  Cause.hasInterruptsOnly(cause)
+    ? Effect.interrupt
+    : Effect.logError("agent-os daemon stopped with an error", cause).pipe(
+        Effect.provide(DaemonLogOutsideARun),
+        Effect.andThen(new DaemonStoppedWithError()),
+      )
 
 /**
  * `agent-os daemon run [--setup]`: Home from the environment, real platform. The handover of a
@@ -263,10 +309,12 @@ export const runDaemon = (options: { readonly setup: boolean }) =>
     const ending = yield* serveDaemonWithSetupMode(options)
     if (ending._tag === "RestartAsked") yield* startTheNewDaemonProcess(ending.handover)
   }).pipe(
+    Effect.catchCause(logWhyTheDaemonStopped),
     Effect.provide(
       Layer.mergeAll(
         HomeLive.pipe(Layer.provideMerge(BunServices.layer)),
         GuiHandoverFromProcessEnvironment,
+        DaemonLoggerToStdout,
       ),
     ),
   )

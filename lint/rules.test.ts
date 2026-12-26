@@ -355,6 +355,7 @@ const APPROVED: Record<string, ReadonlyArray<string>> = {
     "packages/daemon/src/gui/live/BrowserOpenerSystemCommand.ts",
     "packages/daemon/src/lifecycle/live/DaemonProcessLive.ts",
     "packages/daemon/src/lifecycle/live/LifecycleLive.ts",
+    "packages/daemon/src/log/live/DaemonLogFile.ts",
     "packages/daemon/src/secrets/live/SecretStoreFile.ts",
     "packages/daemon/src/setup/live/DockerDesktopLive.ts",
     "packages/daemon/src/state/live/StateDatabaseSqlite.ts",

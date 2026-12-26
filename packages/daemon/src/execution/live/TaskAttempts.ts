@@ -141,6 +141,12 @@ const endingOf = (task: Task, attempt: Exit.Exit<AttemptOutcome, unknown>): Atte
   return endingAfterError(task, Option.isSome(error) ? error.value : "the attempt stopped")
 }
 
+/** The full cause goes to the log; the change for the ending keeps only its text. */
+const logAttemptError = (task: Task, attempt: Exit.Exit<AttemptOutcome, unknown>) =>
+  Exit.isFailure(attempt) && !Exit.hasInterrupts(attempt)
+    ? Effect.logWarning(`Attempt ${task.attempts} of task ${task.id} stopped`, attempt.cause)
+    : Effect.void
+
 /**
  * One attempt of a claimed task, from start to the change for how it ended. It runs as a
  * background fiber. An interrupt (pause, daemon stop) stops only the attempt itself: the task is
@@ -152,6 +158,7 @@ export const runAttemptToItsEnd = (steps: AttemptSteps, task: Task): Effect.Effe
       const attempt = yield* Effect.exit(
         interruptible(steps.runAttempt(task).pipe(Effect.catchDefect(Effect.fail))),
       )
+      yield* logAttemptError(task, attempt)
       yield* applyEnding(steps, task, endingOf(task, attempt))
     }),
   )

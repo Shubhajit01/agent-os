@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
-import { mkdtemp, rm, stat } from "node:fs/promises"
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DaemonCoreRpcs, GuiSignInRpcs } from "@agent-os/protocol"
@@ -177,6 +177,20 @@ describe("DaemonProcessLive", () => {
     expect(error.logTail).toContain("boom")
     expect(error.exitCode).toBe(3)
   })
+
+  test("the log says why the daemon stopped at start, as one entry with the reason", async () => {
+    const exit = await run(
+      Effect.gen(function* () {
+        yield* setup
+        yield* Effect.promise(() => writeFile(join(root, "agent-os.sqlite"), "not a database"))
+        return yield* (yield* DaemonProcess).start
+      }),
+    )
+    expect(Exit.isFailure(exit)).toBe(true)
+    expect(await readFile(join(root, "daemon.log"), "utf8")).toMatch(
+      /^\S+Z ERROR {3}agent-os daemon stopped with an error\n {2}StateError: .+\n$/,
+    )
+  }, 20_000)
 
   test("with no home folder: a setup daemon answers in its own folder; the home folder stays empty", async () => {
     const setupSocket = join(tempFolder, `agent-os-setup-${process.getuid?.()}`, "daemon.sock")

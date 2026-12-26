@@ -5,6 +5,7 @@ import { SchedulerHandlersLive, TaskAttemptHandlersLive } from "../../execution/
 import { ForgeHandlersLive } from "../../forge/index.ts"
 import { GuiSignInHandlersLive } from "../../gui/index.ts"
 import { DaemonHandlersLive, SetupFinishedHandlersLive } from "../../lifecycle/index.ts"
+import { DaemonLogHandlersLive } from "../../log/index.ts"
 import { PermissionHandlersLive } from "../../permission/index.ts"
 import { PlanningHandlersLive } from "../../planning/index.ts"
 import { ProjectHandlersLive } from "../../project/index.ts"
@@ -22,6 +23,7 @@ import { ProjectStateHandlersLive } from "../../state/index.ts"
  */
 export const DaemonHandlersForEveryTransport = Layer.mergeAll(
   DaemonHandlersLive,
+  DaemonLogHandlersLive,
   ForgeHandlersLive,
   ProjectHandlersLive,
   AgentHandlersLive,
