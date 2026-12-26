@@ -23,7 +23,7 @@ export function AppLayout(props: ParentProps) {
       <AddProjectDialogOpeningContext value={addProjectDialog}>
         <div class="flex h-screen overflow-hidden">
           <AppSidebar />
-          <div ref={pageScrolling.setPageArea} class="flex min-w-0 grow overflow-y-auto">
+          <div ref={pageScrolling.setPageArea} class="flex min-w-0 grow flex-col overflow-y-auto">
             {props.children}
           </div>
         </div>

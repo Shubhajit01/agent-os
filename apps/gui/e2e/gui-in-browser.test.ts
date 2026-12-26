@@ -381,6 +381,25 @@ describe("the GUI in a browser", () => {
     await page.close()
   })
 
+  test("the page keeps its bottom space when scrolled to the end", async () => {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 480 } })
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    await page.getByRole("main").getByRole("region", { name: "Projects" }).waitFor()
+    const spaceUnderTheLastSection = await page.evaluate(() => {
+      const main = document.querySelector("main") as HTMLElement
+      const pageArea = main.parentElement as HTMLElement
+      const lastSection = main.lastElementChild as HTMLElement
+      pageArea.scrollTop = pageArea.scrollHeight
+      return pageArea.getBoundingClientRect().bottom - lastSection.getBoundingClientRect().bottom
+    })
+    expect(spaceUnderTheLastSection).toBeGreaterThanOrEqual(64)
+    await page.close()
+  })
+
   test("Settings shows this computer, changes how many agents run at once, and turns on desktop alerts", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
