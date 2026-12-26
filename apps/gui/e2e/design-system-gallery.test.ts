@@ -313,4 +313,27 @@ describe("the design system in a browser", () => {
     const spinner = page.getByRole("progressbar", { name: "Installing Claude Code" })
     expect(await spinner.getAttribute("aria-valuenow")).toBeNull()
   })
+
+  test("the writing dots jump one after the other; with reduced motion they fade in place", async () => {
+    const animationsOfTheDots = () =>
+      page
+        .locator(".writing-dot")
+        .evaluateAll((dots) =>
+          dots.map((dot) => [
+            getComputedStyle(dot).animationName,
+            getComputedStyle(dot).animationDelay,
+          ]),
+        )
+    expect(await animationsOfTheDots()).toEqual([
+      ["writing-dot-jump", "0s"],
+      ["writing-dot-jump", "0.1s"],
+      ["writing-dot-jump", "0.2s"],
+    ])
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    expect(await animationsOfTheDots()).toEqual([
+      ["writing-dot-fade", "0s"],
+      ["writing-dot-fade", "0.1s"],
+      ["writing-dot-fade", "0.2s"],
+    ])
+  })
 })

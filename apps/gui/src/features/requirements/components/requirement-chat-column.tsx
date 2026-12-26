@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
-import { StatusDot } from "@/ui/status-dot.tsx"
+import { WritingDots } from "@/ui/writing-dots.tsx"
 import type { RequirementChat } from "../stores/requirement-chat.ts"
 import { AgentSignInNotice } from "./agent-sign-in-notice.tsx"
 
@@ -78,8 +78,8 @@ export function RequirementChatColumn(props: {
               </Show>
               <Show when={turn().agentIsWriting}>
                 <div class="flex items-center gap-2 text-xs text-zinc-500">
-                  <StatusDot tone="brand" pulsing />
                   <span>{props.agentName} is writing</span>
+                  <WritingDots />
                 </div>
               </Show>
             </>
