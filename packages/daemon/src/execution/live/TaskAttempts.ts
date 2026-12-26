@@ -25,7 +25,7 @@ const AGENT_ERRORS = new Set(["AgentProtocolError", "AgentStartError"])
 const tagOf = (error: unknown): string =>
   typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : ""
 
-/** An attempt's error in words, for the task's note and the pause reason: its tag and text. */
+/** An attempt's error in words, for the task's note: its tag and text. */
 export const reasonOf = (error: unknown): string => {
   if (typeof error !== "object" || error === null || !("_tag" in error)) return String(error)
   const tag = String(error._tag)
@@ -34,7 +34,7 @@ export const reasonOf = (error: unknown): string => {
 }
 
 /** An error of the device as the pause reason: its tag as the code (`Defect` with none), and its text. */
-export const stoppedByErrorOf = (error: unknown): PauseReason => ({
+export const pausedByErrorOf = (error: unknown): PauseReason => ({
   _tag: "PausedByError",
   errorCode: tagOf(error) || "Defect",
   message:
@@ -99,7 +99,7 @@ export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
     return {
       change: releaseChange(task.id, note),
       startReadyTasksNow: false,
-      pauseReason: stoppedByErrorOf(error),
+      pauseReason: pausedByErrorOf(error),
     }
   }
   if (task.attempts >= MAX_ATTEMPTS) {

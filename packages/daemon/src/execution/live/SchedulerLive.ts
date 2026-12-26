@@ -22,9 +22,9 @@ import { type ForgeCheck, projectRunMachine, type RoundResult } from "./ProjectR
 import {
   type AttemptSteps,
   AttemptsInFlight,
+  pausedByErrorOf,
   reasonOf,
   runAttemptToItsEnd,
-  stoppedByErrorOf,
 } from "./TaskAttempts.ts"
 
 export { finalChange, MAX_ATTEMPTS, reasonOf } from "./TaskAttempts.ts"
@@ -191,7 +191,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           if (Option.isSome(error) && FORGE_ACCESS_ERRORS.has(error.value._tag)) {
             return {
               _tag: "AccessLost",
-              reason: stoppedByErrorOf(error.value),
+              reason: pausedByErrorOf(error.value),
             } satisfies ForgeCheck
           }
           yield* Effect.logWarning(`review of ${project}: ${reason}`)
