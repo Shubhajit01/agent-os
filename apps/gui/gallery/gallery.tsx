@@ -403,7 +403,7 @@ function NoticeExample() {
           queue.show({
             kind: "Problem",
             title: "shop-api is paused",
-            description: "An error stopped the work. No new task starts before you resume.",
+            description: "No new task starts before you resume.",
             link: { label: "See why", href: "#why" },
           })
         }

@@ -45,27 +45,32 @@ export function createDaemonNotices(): NoticeQueue {
     )
   }
 
-  const showNoticeOf = (subject: NoticeSubject) =>
+  const openPageShows = (subject: NoticeSubject) =>
+    pageShowsSubject(
+      untrack(() => location.pathname),
+      subject,
+    )
+
+  const showNoticeUnlessPageShowsIt = (subject: NoticeSubject) =>
     loadNamesInNotice(daemon, subject.project).pipe(
       Effect.flatMap((names) =>
-        Effect.sync(() => subjectsOnScreen.set(queue.show(noticeOf(subject, names)), subject)),
+        Effect.sync(() => {
+          if (openPageShows(subject)) return
+          subjectsOnScreen.set(queue.show(noticeOf(subject, names)), subject)
+        }),
       ),
       Effect.ignore,
     )
 
-  const noticeEvent = (event: DaemonEvent) =>
+  const newsInEvent = (event: DaemonEvent) =>
+    noticeSubjectOfEvent(event, "project" in event && pausedProjects.has(event.project))
+
+  const tellNewsOfEvent = (event: DaemonEvent) =>
     Effect.suspend(() => {
-      const projectWasPaused =
-        event._tag === "SchedulerStatusChanged" && pausedProjects.has(event.project)
-      const subject = noticeSubjectOfEvent(event, projectWasPaused)
+      const news = newsInEvent(event)
       followPauseOfProject(event)
-      return subject === undefined ||
-        pageShowsSubject(
-          untrack(() => location.pathname),
-          subject,
-        )
-        ? Effect.void
-        : showNoticeOf(subject)
+      if (news === undefined) return Effect.void
+      return showNoticeUnlessPageShowsIt(news)
     })
 
   createEffect(
@@ -73,7 +78,7 @@ export function createDaemonNotices(): NoticeQueue {
     (path) => closeNoticesThat((subject) => pageShowsSubject(path, subject)),
   )
   onSettled(() => {
-    const watching = Effect.runFork(Stream.runForEach(daemon["daemon.watch"](), noticeEvent))
+    const watching = Effect.runFork(Stream.runForEach(daemon["daemon.watch"](), tellNewsOfEvent))
     return () => {
       Effect.runFork(Fiber.interrupt(watching))
       queue.closeAll()

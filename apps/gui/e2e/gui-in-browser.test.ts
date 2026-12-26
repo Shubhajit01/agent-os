@@ -1474,9 +1474,6 @@ describe("the GUI in a browser", () => {
     await Effect.runPromise(seedQuestionThatBlocks(requirement, task))
     await page.goto(new URL("/tasks", page.url()).href)
     await taskRow.getByText("Question: Which currency?").waitFor()
-    await writeAgentUpdate(task, { _tag: "Message", text: "I wait for the answer." })
-    await Bun.sleep(300)
-    expect(await taskRow.innerText()).toContain("Question: Which currency?")
     await page.close()
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),

@@ -98,7 +98,7 @@ export const noticeOf = (subject: NoticeSubject, names: NamesInNotice): Notice =
       return {
         kind: "Problem",
         title: `${names.projectName} is paused`,
-        description: "An error stopped the work. No new task starts before you resume.",
+        description: "No new task starts before you resume.",
         link: { label: "See why", href },
       }
     case "TaskFailed":

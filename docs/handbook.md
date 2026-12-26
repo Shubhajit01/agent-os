@@ -342,7 +342,8 @@ stateDiagram-v2
   `review.pollSeconds` (30 by default).
 - **Paused:** no rounds. You paused it (`agent-os scheduler pause`), or a device problem happened,
   such as an agent that needs a login, or the forge token is gone. No new agent starts. After a device
-  problem, an agent that already works finishes its task; when you pause, it stops.
+  problem, an agent that already works finishes its task; when you pause, it stops. When a problem
+  pauses the project, the GUI shows a notice on any page, and "See why" opens the Tasks page.
 
 **Which tasks are ready?** A task is ready when all of these are true:
 
@@ -388,6 +389,8 @@ Each claim starts one **attempt** in the background, outside the machine.
 | Agent start or protocol error               | `task.released` | Tries again; fails at attempt 3        |
 | Device problem (no login, git, disk, forge) | `task.released` | The project pauses with the reason     |
 | You paused, or the daemon stopped           | `task.released` | Starts again later                     |
+
+A `task.failed` also gives a notice on any page of the GUI. "See why" opens the task.
 
 **Code:** `execution/live/ProjectRunMachine.ts` (the machine), `execution/live/SchedulerLive.ts`
 (starts machines, runs rounds and attempts), `execution/live/TaskRunnerLive.ts` (one attempt),
