@@ -5,16 +5,14 @@ import {
   type SetupPartState,
 } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
-import { dockerIsNeeded } from "./setup-choices.ts"
+import { neededPartsOf } from "./setup-choices.ts"
 import type { SetupLineStatus } from "./setup-lines.ts"
 
 const isReady = ({ state }: { readonly state: SetupPartState }) => state._tag === "Ready"
 
 /** The steps of the setup guide: each part that is needed, and one step for all coding agents. */
 export const countSetupSteps = (setup: ComputerSetup, forge: ForgeTarget | undefined) => {
-  const neededParts = setup.parts.filter(
-    ({ name }) => name !== "docker" || dockerIsNeeded(setup, forge),
-  )
+  const neededParts = neededPartsOf(setup, forge)
   const agentsStepIsReady = setup.agents.some(isReady)
   return {
     ready: neededParts.filter(isReady).length + (agentsStepIsReady ? 1 : 0),

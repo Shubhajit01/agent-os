@@ -587,6 +587,11 @@ describe("the GUI in a browser", () => {
       }),
     )
     await page.getByText("no network", { exact: false }).waitFor()
+    await page.getByRole("radio", { name: /My own Gitea/ }).click()
+    await line("Docker").getByText("Not needed").waitFor()
+    expect(await page.getByText("no network", { exact: false }).count()).toBe(0)
+    expect(await install.count()).toBe(1)
+    await page.getByRole("radio", { name: /Managed Gitea/ }).click()
     await page.getByRole("button", { name: "Try again" }).click()
     await waitUntil(() => computer.installs.length === 2)
 

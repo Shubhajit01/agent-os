@@ -54,7 +54,7 @@ const HEADING: Record<SetupPhase, { readonly title: string; readonly lead?: stri
   Finished: { title: "This computer is ready" },
 }
 
-const needsALook = (state: SetupPartState) =>
+const isRunningOrNeedsTheUser = (state: SetupPartState) =>
   state._tag === "InProgress" ||
   state._tag === "Failed" ||
   statusOfSetupLine(state).mark === "NeedsTheUser"
@@ -73,7 +73,7 @@ function ToolStep(props: {
           title={props.title}
           description={props.description}
           status={props.isNeeded ? statusOfSetupLine(state()) : NOT_NEEDED}
-          look={props.isNeeded && needsALook(state()) ? "Open" : "Quiet"}
+          look={props.isNeeded && isRunningOrNeedsTheUser(state()) ? "Open" : "Quiet"}
         >
           <SetupStateDetails title={props.title} state={state()} />
           <Show when={helpForTool(props.tool, state(), THIS_SYSTEM)}>
@@ -98,7 +98,7 @@ function ForgeStep(props: { setup: ComputerSetup; choice: ForgeChoice }) {
           title="Forge"
           description="Agents push their branches and pull requests here. Your repository gets only what you merge."
           status={connectsTheirOwn() ? WILL_BE_CONNECTED : statusOfSetupLine(state())}
-          look={question() !== "Nothing" || needsALook(state()) ? "Open" : "Quiet"}
+          look={question() !== "Nothing" || isRunningOrNeedsTheUser(state()) ? "Open" : "Quiet"}
         >
           <SetupStateDetails title="Forge" state={state()} />
           <Show when={helpForForge(state())}>{(help) => <ToolHelpBox help={help()} />}</Show>
@@ -241,7 +241,7 @@ function SetupActions(props: {
           <ButtonLink href={HOME_PATH} variant="quiet" size="large">
             Do the rest later
           </ButtonLink>
-          <Show when={installButtonLabel(props.setup, DOCKER_NAME)}>
+          <Show when={installButtonLabel(props.setup, props.forge, DOCKER_NAME)}>
             {(label) => (
               <Button
                 variant="primary"

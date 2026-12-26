@@ -51,6 +51,10 @@ export const dockerIsNeeded = (setup: ComputerSetup, forge: ForgeTarget | undefi
   return forgeQuestionOf(setup) !== "WhichForge" || forge?._tag === "Managed"
 }
 
+/** The parts that this computer needs with the chosen forge. */
+export const neededPartsOf = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
+  setup.parts.filter(({ name }) => name !== "docker" || dockerIsNeeded(setup, forge))
+
 const onlyTheUserCanDoIt = (state: SetupPartState) =>
   (state._tag === "Missing" && !state.canInstall) || (state._tag === "Stopped" && !state.canStart)
 
@@ -59,9 +63,7 @@ export const choicesToInstall = (
   setup: ComputerSetup,
   { forge, agents }: ChoicesOnThePage,
 ): SetupChoices | undefined => {
-  const neededParts = setup.parts.filter(
-    ({ name }) => name !== "docker" || dockerIsNeeded(setup, forge),
-  )
+  const neededParts = neededPartsOf(setup, forge)
   const hasAnAgent = agents.length > 0 || setup.agents.some(({ state }) => state._tag === "Ready")
   if (!hasAnAgent || neededParts.some(({ state }) => onlyTheUserCanDoIt(state))) return undefined
   if (forgeQuestionOf(setup) === "Nothing") return { agents }
@@ -77,11 +79,13 @@ const canBeStarted = (state: SetupPartState | undefined) =>
  */
 export const installButtonLabel = (
   setup: ComputerSetup,
+  forge: ForgeTarget | undefined,
   dockerName: string,
 ): string | undefined => {
-  const states = [...setup.parts, ...setup.agents].map(({ state }) => state._tag)
+  const neededParts = neededPartsOf(setup, forge)
+  const states = [...neededParts, ...setup.agents].map(({ state }) => state._tag)
   if (states.includes("Failed")) return "Try again"
-  const everyPartIsInstalled = setup.parts.every(({ state }) => state._tag !== "Missing")
+  const everyPartIsInstalled = neededParts.every(({ state }) => state._tag !== "Missing")
   const hasAnAgent = setup.agents.some(({ state }) => state._tag === "Ready")
   if (!everyPartIsInstalled || !hasAnAgent) return "Install"
   if (canBeStarted(stateOfPart(setup, "docker"))) return `Start ${dockerName}`

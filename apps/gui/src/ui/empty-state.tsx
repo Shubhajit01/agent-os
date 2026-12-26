@@ -41,7 +41,9 @@ export function EmptyState(
       when={props.size === "compact"}
       fallback={
         <ColorBands class={look()}>
-          <span class="text-zinc-600">{props.icon}</span>
+          <Show when={props.icon}>
+            <span class="text-zinc-600">{props.icon}</span>
+          </Show>
           {titleAndAction()}
         </ColorBands>
       }
