@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Layer, Option, Redacted } from "effect"
 import { Git } from "../Git.ts"
@@ -374,6 +374,39 @@ describe("GitCli: work trees for task attempts", () => {
     expect(sh(clone, "branch", "--list", "agent-os/tsk_3")).toBe("")
     expect(sh(clone, "for-each-ref", "refs/remotes/agent-os/")).toBe("")
     expect(sh(clone, "rev-parse", "HEAD")).toBe(base)
+  })
+
+  test("two tasks that start at the same moment both fetch the moved base branch", async () => {
+    const { bare, clone } = await setUp("same-moment")
+    const other = join(dir, "same-moment-other")
+    sh(dir, "clone", "-q", bare, other)
+    const fetchBase = (git: Git["Service"]) =>
+      git.fetch({ repo: clone, remote: bare, branch: "main", auth: undefined })
+    await withGit(fetchBase)
+    for (const file of ["m1", "m2", "m3"]) {
+      const merged = await commit(other, file)
+      sh(other, "push", "-q", "origin", "main")
+      const fetched = await withGit((git) =>
+        Effect.all(
+          Array.from({ length: 6 }, () => fetchBase(git)),
+          { concurrency: "unbounded" },
+        ),
+      )
+      expect(new Set(fetched)).toEqual(new Set([merged]))
+    }
+  })
+
+  test("a fetch waits for a ref that another git process holds", async () => {
+    const { base, bare, clone } = await setUp("held-ref")
+    const lock = join(clone, ".git", "refs", "remotes", "agent-os-fetch", "main.lock")
+    await mkdir(dirname(lock), { recursive: true })
+    await writeFile(lock, "")
+    const fetched = withGit((git) =>
+      git.fetch({ repo: clone, remote: bare, branch: "main", auth: undefined }),
+    )
+    await Bun.sleep(250)
+    await rm(lock)
+    expect(await fetched).toBe(base)
   })
 
   test("errors: a fetch of a missing branch is a GitError", async () => {

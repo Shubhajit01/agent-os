@@ -6,9 +6,21 @@ import {
   type ReviewStatus,
   type SchedulerStatus,
   type Task,
+  type TaskId,
   type TaskStatus,
 } from "@agent-os/domain"
-import { DateTime, Duration, Effect, Exit, FiberSet, Layer, Option, Scope, Semaphore } from "effect"
+import {
+  DateTime,
+  Duration,
+  Effect,
+  Exit,
+  FiberMap,
+  FiberSet,
+  Layer,
+  Option,
+  Scope,
+  Semaphore,
+} from "effect"
 import { type Actor, createActor, fromPromise } from "xstate"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
@@ -49,8 +61,8 @@ type ProjectRunActor = Actor<typeof projectRunMachine>
 
 interface ProjectRun {
   readonly actor: ProjectRunActor
-  /** The attempt fibers of the project: a pause interrupts them all. */
-  readonly attempts: FiberSet.FiberSet<void>
+  /** The attempt fibers of the project, by task: a pause by the user interrupts them all. */
+  readonly attempts: FiberMap.FiberMap<TaskId, void>
 }
 
 const reviewStatusOf = (actor: ProjectRunActor): ReviewStatus => {
@@ -143,7 +155,11 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             since: yield* DateTime.now,
           })
           yield* publishStatus(projectId)
-          yield* FiberSet.run(project.attempts, runAttemptToItsEnd(attemptStepsOf(projectId), task))
+          yield* FiberMap.run(
+            project.attempts,
+            task.id,
+            runAttemptToItsEnd(attemptStepsOf(projectId), task),
+          )
         })
 
       const claimThenStartAttempt = (project: ProjectRun, projectId: ProjectId, task: Task) =>
@@ -159,8 +175,9 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
 
       /**
        * `releaseTasksWithExpiredClaims`, then claims ready tasks (R1 to R5) and starts an attempt
-       * for each, while fewer than `execution.parallel` attempts run on this device. Gives the
-       * count of attempts it started.
+       * for each, while fewer than `execution.parallel` attempts run on this device. A task whose
+       * claim expired while its attempt still runs (the computer slept) waits until that attempt
+       * ends. Gives the count of attempts it started.
        */
       const claimAndStartReadyTasks = (projectId: ProjectId): Effect.Effect<number> =>
         Effect.gen(function* () {
@@ -171,6 +188,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           let startedCount = 0
           for (const task of yield* store.readyTasks(projectId)) {
             if (attemptsInFlight.count >= parallelAttempts) break
+            if (FiberMap.hasUnsafe(project.attempts, task.id)) continue
             if (yield* claimThenStartAttempt(project, projectId, task)) startedCount += 1
           }
           return startedCount
@@ -211,7 +229,25 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           return { forge, secondsToNextRound } satisfies RoundResult
         })
 
-      const machineOf = (project: ProjectId, attempts: FiberSet.FiberSet<void>) =>
+      const stopAttemptsWhoseAgentHasNotStarted = (
+        project: ProjectId,
+        attempts: ProjectRun["attempts"],
+      ) =>
+        Effect.gen(function* () {
+          const claimedTasks = (yield* store.tasks(project)).filter(
+            (task) => task.status === "claimed",
+          )
+          yield* Effect.forEach(claimedTasks, (task) => FiberMap.remove(attempts, task.id), {
+            concurrency: "unbounded",
+            discard: true,
+          })
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("scheduler: stopping attempts with no agent failed", error),
+          ),
+        )
+
+      const machineOf = (project: ProjectId, attempts: ProjectRun["attempts"]) =>
         projectRunMachine.provide({
           actors: {
             checkPullRequestsThenStartReadyTasks: fromPromise(({ signal }) =>
@@ -220,7 +256,10 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           },
           actions: {
             stopAttemptsOfProject: () => {
-              runInBackground(FiberSet.clear(attempts))
+              runInBackground(FiberMap.clear(attempts))
+            },
+            stopAttemptsWhoseAgentHasNotStarted: () => {
+              runInBackground(stopAttemptsWhoseAgentHasNotStarted(project, attempts))
             },
           },
         })
@@ -230,7 +269,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
           Effect.gen(function* () {
             const known = projectRuns.get(project)
             if (known !== undefined) return known
-            const attempts = yield* FiberSet.make<void>().pipe(Scope.provide(attemptsScope))
+            const attempts = yield* FiberMap.make<TaskId, void>().pipe(Scope.provide(attemptsScope))
             const actor = createActor(machineOf(project, attempts), {
               input: { secondsToNextRound: yield* secondsBetweenRounds },
             })

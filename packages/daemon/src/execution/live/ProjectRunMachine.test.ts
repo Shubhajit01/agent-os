@@ -7,6 +7,7 @@ const startMachine = () => {
   const clock = new SimulatedClock()
   const roundEnds: Array<(result: RoundResult) => void> = []
   let stoppedAttempts = 0
+  let stoppedAttemptsWithNoAgent = 0
   const machine = projectRunMachine.provide({
     actors: {
       checkPullRequestsThenStartReadyTasks: fromPromise<RoundResult>(
@@ -16,6 +17,9 @@ const startMachine = () => {
     actions: {
       stopAttemptsOfProject: () => {
         stoppedAttempts += 1
+      },
+      stopAttemptsWhoseAgentHasNotStarted: () => {
+        stoppedAttemptsWithNoAgent += 1
       },
     },
   })
@@ -31,6 +35,7 @@ const startMachine = () => {
     endRound,
     rounds: () => roundEnds.length,
     stoppedAttempts: () => stoppedAttempts,
+    stoppedAttemptsWithNoAgent: () => stoppedAttemptsWithNoAgent,
     state: () => JSON.stringify(actor.getSnapshot().value),
   }
 }
@@ -81,7 +86,7 @@ describe("project run machine", () => {
     expect(run.actor.getSnapshot().context.pauseReason).toEqual(noForgeToken)
   })
 
-  test("the user's pause stops the attempts; a device problem does not", () => {
+  test("the user's pause stops all attempts; a device problem only those with no agent yet", () => {
     const run = startMachine()
     run.actor.send({
       type: "DeviceProblem",
@@ -89,6 +94,7 @@ describe("project run machine", () => {
     })
     expect(run.state()).toBe('"Paused"')
     expect(run.stoppedAttempts()).toBe(0)
+    expect(run.stoppedAttemptsWithNoAgent()).toBe(1)
     run.actor.send({ type: "Pause" })
     expect(run.stoppedAttempts()).toBe(1)
     expect(run.actor.getSnapshot().context.pauseReason).toEqual({ _tag: "PausedByUser" })
