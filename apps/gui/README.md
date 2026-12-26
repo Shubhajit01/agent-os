@@ -74,6 +74,10 @@ Rules (lint checks the first three):
 - `ui/` knows nothing about Agent OS: no domain types, no daemon, no feature.
 - A new look is a new variant in the part, not classes from the caller. A `class` prop is only for the
   place of the part in the layout.
+- Work that the daemon answers shows no pending look at first: it most often ends in a few
+  milliseconds. `Button` takes `busy` for that, and other parts use `createDelayedPendingLook`
+  (`ui/spin-delay.ts`, after 300 ms, then at least 400 ms). A setting shows the value the user chose
+  while it is saved.
 - Before you make a part, look for it in UI SDK (`node_modules/@ui-sdk/solid/docs/README.md`).
 - A new part or variant goes on the gallery page, and its behavior in
   `e2e/design-system-gallery.test.ts`.
