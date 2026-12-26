@@ -456,6 +456,10 @@ describe("the GUI in a browser", () => {
 
   test("Settings shows this computer, changes how many agents run at once, and turns on desktop alerts", async () => {
     const page = await browser.newPage()
+    const daemonAnswers: Array<string> = []
+    page.on("websocket", (socket) =>
+      socket.on("framereceived", ({ payload }) => daemonAnswers.push(String(payload))),
+    )
     await page.goto(await newSignInLink())
     await page
       .getByRole("navigation", { name: "Main" })
@@ -482,7 +486,10 @@ describe("the GUI in a browser", () => {
       () =>
         document.querySelector<HTMLInputElement>('[aria-label="Agents at once"]')?.value === "3",
     )
-    await page.waitForTimeout(500)
+    const settingsReloadedWithThree = () =>
+      daemonAnswers.some((answer) => answer.includes('"execution.parallel":3'))
+    while (!settingsReloadedWithThree()) await page.waitForTimeout(20)
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)))
     expect(
       await page.evaluate(
         () => (window as unknown as { agentsAtOnceSeen: Array<string> }).agentsAtOnceSeen,

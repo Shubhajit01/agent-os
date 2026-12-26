@@ -36,12 +36,7 @@ export function createSettingsOverview(reloadCount: Accessor<number>): Accessor<
   const changeCount = useDaemonChangeCount()
   return createMemo(() => {
     changeCount()
-    const loadedAfterSavedChanges = reloadCount()
-    return askDaemon(
-      Effect.map(loadSettingsOverview(daemon), (loaded) => ({
-        ...loaded,
-        loadedAfterSavedChanges,
-      })),
-    )
+    reloadCount()
+    return askDaemon(loadSettingsOverview(daemon))
   })
 }
