@@ -499,20 +499,20 @@ pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
 
 ## Questions you may ask
 
-| Question                             | Answer                                                                                                            |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                     |
-| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                         |
-| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                       |
-| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                         |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                  |
-| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).                          |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                        |
-| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).   |
-| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                   |
-| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                |
-| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions. |
-| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                           |
+| Question                             | Answer                                                                                                                 |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                          |
+| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                              |
+| What does Agent OS write in my repo? | Nothing. Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                            |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                              |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                       |
+| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why, and which task met the error. Fix it, then resume (CLI or GUI). |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                             |
+| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).        |
+| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                        |
+| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                     |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions.      |
+| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                |
 
 ## Where to look in the code
 

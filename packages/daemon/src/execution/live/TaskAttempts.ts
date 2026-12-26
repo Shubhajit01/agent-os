@@ -34,13 +34,14 @@ export const reasonOf = (error: unknown): string => {
 }
 
 /** An error of the device as the pause reason: its tag as the code (`Defect` with none), and its text. */
-export const pausedByErrorOf = (error: unknown): PauseReason => ({
+export const pausedByErrorOf = (error: unknown, task?: TaskId): PauseReason => ({
   _tag: "PausedByError",
   errorCode: tagOf(error) || "Defect",
   message:
     typeof error === "object" && error !== null && "_tag" in error
       ? describeError(error as TaggedFailure, "named")
       : String(error),
+  ...(task === undefined ? {} : { task }),
 })
 
 /** The final change for an attempt that ran to its end. */
@@ -99,7 +100,7 @@ export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
     return {
       change: releaseChange(task.id, note),
       startReadyTasksNow: false,
-      pauseReason: pausedByErrorOf(error),
+      pauseReason: pausedByErrorOf(error, task.id),
     }
   }
   if (task.attempts >= MAX_ATTEMPTS) {

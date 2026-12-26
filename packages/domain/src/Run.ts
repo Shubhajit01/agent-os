@@ -35,9 +35,14 @@ export const PauseReason = Schema.Union([
   Schema.TaggedStruct("PausedByUser", {}),
   /**
    * An error of the device stopped it, such as no agent sign-in or no forge access: `errorCode`
-   * is the error's tag (`AgentAuthRequired`), `message` its text.
+   * is the error's tag (`AgentAuthRequired`), `message` its text. `task` is the task whose attempt
+   * met the error; none when the error came from the check of the PRs.
    */
-  Schema.TaggedStruct("PausedByError", { errorCode: Schema.String, message: Schema.String }),
+  Schema.TaggedStruct("PausedByError", {
+    errorCode: Schema.String,
+    message: Schema.String,
+    task: Schema.optionalKey(TaskId),
+  }),
 ])
 export type PauseReason = typeof PauseReason.Type
 

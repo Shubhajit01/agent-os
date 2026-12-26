@@ -130,20 +130,28 @@ The Tasks page loads `project.list`, then for each project `task.list`, `require
 `discussion.list` and `scheduler.status`. It loads again after each state change; a
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
-- when there is a task: how many agents work now (`inFlight` of every project), and one line for
-  each paused project with the reason in plain words (no error codes);
-- when there is a task: "Pause all" (`scheduler.pause` for each project), or "Resume all" when every project is paused;
-- project tabs, then the groups: waiting for you (`failed`, or an open question blocks it), running
-  (`claimed`, `running`, `verified`), in review, planned, merged (folded). Discarded tasks are not
-  shown. A planned task says which task it waits for. A row opens the task on its graph.
+- when there is a task: how many agents work now (`inFlight` of every project);
+- a notice for each paused project (`pausedProjects`): the reason in plain words with the task that met
+  the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",
+  "Sign in", "Add an agent") and "Resume" (`scheduler.resume`);
+- when there is a task: "Pause all" (`scheduler.pause` for each project), or "Resume all" when two or
+  more projects are all paused;
+- project tabs, then every task in one list, each with its status: first what waits for you, then
+  running, in review, planned and done. "Group by status" shows the groups: waiting for you
+  (`failed`, or an open question blocks it), running (`claimed`, `running`, `verified`), in review,
+  planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown.
+
+The line under a task says what it waits for, or why its last attempt stopped (`Task.note`, in plain
+words). Such a task has the status "Starts again", or "Stopped" while its project is paused. Only a task with a merged PR says "Merged"; one that needed no change says "Done". A row
+opens the task on its graph.
 
 ## Task graph
 
 `/tasks/<project>/<requirement>/<task>` shows the requirement's current tasks (no discarded ones)
 as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
 that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
-each. A task needed from another requirement draws no line. The header has the merged count and
-"Pause project" or "Resume project". The chosen task's panel says why it waits or runs, lists its
+each. A task needed from another requirement draws no line. The header has the count of
+done tasks and "Pause project". A paused project shows the same notice as on the Tasks page. The chosen task's panel says why it waits or runs, lists its
 acceptance criteria, follows the live log of its current attempt (`task.logs` with `attempt`;
 while the attempt runs and has no line yet, it asks again each second) and links its PR.
 
