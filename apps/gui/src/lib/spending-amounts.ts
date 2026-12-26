@@ -86,7 +86,8 @@ const runsInWords = (runs: number) => `${runs} agent ${runs === 1 ? "run" : "run
 export const spendingDetailsInWords = (total: SpendingTotal): string => {
   const tokensAndRuns = `${amountInWords(total.tokens, TOKENS)} in ${runsInWords(total.runs)}.`
   if (total.costs.length === 0) return `${tokensAndRuns} The agent gave no cost.`
-  const estimate = "The agent's own estimate at API prices, not your bill."
+  const estimate =
+    "The agent's own estimate at API prices. With a subscription, this is not what you pay."
   return total.runsWithoutCost === 0
     ? `${estimate} ${tokensAndRuns}`
     : `${estimate} ${tokensAndRuns} ${total.runsWithoutCost} of them gave no cost.`

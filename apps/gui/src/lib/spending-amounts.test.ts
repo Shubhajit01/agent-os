@@ -77,7 +77,7 @@ describe("the amount beside a requirement or a task", () => {
   test("is the cost, and its details say what the cost leaves out", () => {
     expect(spentInWords(claudeAndCodex)).toBe("$1.50")
     expect(spendingDetailsInWords(claudeAndCodex)).toBe(
-      "The agent's own estimate at API prices, not your bill. 5K tokens in 3 agent runs. 2 of them gave no cost.",
+      "The agent's own estimate at API prices. With a subscription, this is not what you pay. 5K tokens in 3 agent runs. 2 of them gave no cost.",
     )
   })
 

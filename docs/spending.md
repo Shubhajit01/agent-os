@@ -78,7 +78,8 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
 - It shows the cost, or tokens when no agent gave one. The tip beside "$3.25 spent" says that it is an
   estimate, and how many runs gave no cost. With no agent work yet, nothing shows.
 - The app layout holds one `AgentSpending` for all of them. It loads apart from the pages, so a page never
-  waits for an amount and never loads again for one.
+  waits for an amount and never loads again for one. When the amounts cannot be read, they do not show
+  and the pages still work.
 
 **The Spending page** (`features/spending`, `/spending`) shows one period: the last 7 days, 30 days (at the
 start) or 12 months.

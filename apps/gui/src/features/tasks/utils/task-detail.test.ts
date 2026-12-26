@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import type { Discussion, Task, TaskStatus } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import { mergedCountText, taskPositionText, whyTaskIsWhereItIs } from "./task-detail.ts"
+import {
+  doneCountText,
+  taskPositionText,
+  taskStatusWords,
+  whyTaskIsWhereItIs,
+} from "./task-detail.ts"
 import type { TaskRow } from "./task-groups.ts"
 
 const rowWith = (
@@ -19,6 +24,7 @@ const rowWith = (
   } as unknown as Task,
   blockingQuestion: question === undefined ? undefined : ({ question } as Discussion),
   unfinishedDependencyTitles,
+  projectIsPaused: false,
 })
 
 describe("whyTaskIsWhereItIs", () => {
@@ -42,10 +48,33 @@ describe("whyTaskIsWhereItIs", () => {
   })
 })
 
+describe("a task that ended or stopped", () => {
+  test("Merged only when a PR is merged; a failed task says Failed", () => {
+    const merged = rowWith("done")
+    const withPr = { ...merged, task: { ...merged.task, pr: { number: 4, url: "" } } }
+    expect(taskStatusWords(withPr)).toBe("Merged")
+    expect(taskStatusWords(merged)).toBe("Done")
+    expect(taskStatusWords(rowWith("failed"))).toBe("Failed")
+  })
+
+  test("a stopped task says why, and when it starts again", () => {
+    const planned = rowWith("planned")
+    const stopped = { ...planned, task: { ...planned.task, note: "GitError: fetch failed" } }
+    expect(whyTaskIsWhereItIs(stopped)).toBe(
+      "The last attempt stopped: fetch failed. It starts again on its own when an agent is free.",
+    )
+    expect(taskStatusWords(stopped)).toBe("Starts again")
+    expect(taskStatusWords({ ...stopped, projectIsPaused: true })).toBe("Stopped")
+    expect(whyTaskIsWhereItIs({ ...stopped, projectIsPaused: true })).toBe(
+      "The last attempt stopped: fetch failed. It starts when you resume the project.",
+    )
+  })
+})
+
 describe("the counts", () => {
-  test("place of the task, and merged tasks", () => {
+  test("place of the task, and done tasks", () => {
     const tasks = [rowWith("done").task, rowWith("planned").task]
     expect(taskPositionText(tasks[1] as Task, tasks)).toBe("Task 2 of 2")
-    expect(mergedCountText(tasks)).toBe("1 of 2 merged")
+    expect(doneCountText(tasks)).toBe("1 of 2 done")
   })
 })

@@ -184,8 +184,9 @@ sequenceDiagram
 | No agent, sign-in needed, git, forge or disk error      | `task.released`, the project pauses   | `scheduler status` shows the reason (D7) |
 
 The reason is a `PauseReason`: `PausedByUser` (`scheduler.pause`), or `PausedByError` with the
-error's tag as `errorCode` and its text as `message`. The CLI prints the code and the text; the GUI
-names the codes it knows in plain words (`pausedProjectNotes`) and shows the text of any other.
+error's tag as `errorCode`, its text as `message` and, when an attempt met the error, its `task`. The CLI prints the code and the text; the GUI
+names the task and the codes it knows in plain words (`pausedProjects`), and shows the text of any
+other.
 
 ### Diff check
 

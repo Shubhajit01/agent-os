@@ -14,6 +14,8 @@ export interface RequirementTaskGraph {
   readonly requirement: Requirement
   /** The current version's tasks, without discarded ones, in planning order. */
   readonly rows: ReadonlyArray<TaskRow>
+  /** The tasks of every requirement: an error or an agent at work can be on any of them. */
+  readonly projectRows: ReadonlyArray<TaskRow>
   readonly scheduler: ProjectScheduler
 }
 
@@ -44,6 +46,7 @@ const loadRequirementTaskGraph = (
       project,
       requirement,
       rows: rows.filter((row) => currentTaskIds.has(row.task.id)),
+      projectRows: rows,
       scheduler,
     }
   })
