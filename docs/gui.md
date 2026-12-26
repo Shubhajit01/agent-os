@@ -198,8 +198,8 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 event. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
-chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.install` with that agent and follows
-`computerSetup.watch`. If the sign-in fails, it also shows the terminal command (`signIn.command` of the
+chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.signIn`, which
+answers at the end. While the page is open, "Open the page again" calls it once more. If the sign-in fails, it also shows the terminal command (`signIn.command` of the
 agent's preset). After a failed turn the user's text is back in the reply box. On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the

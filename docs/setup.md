@@ -27,7 +27,8 @@ stateDiagram-v2
   Failed --> InProgress: install
   Ready --> Stopped: Docker quits
   Ready --> SignedOut: the agent lost its login
-  SignedOut --> InProgress: install
+  Ready --> InProgress: signIn
+  SignedOut --> InProgress: install or signIn
 ```
 
 `Missing` has `canInstall`, and `Stopped` has `canStart`. Both are false when only the user can do it:
@@ -42,6 +43,8 @@ on Linux, git and Docker need admin rights, which Agent OS never asks for.
   line (a failed Docker also ends the wait of the forge). A line that installs already goes on.
 - With no `forge` in the choices, the connected forge stays, and a managed one starts again. With the
   user's own forge, Docker is not installed.
+- `computerSetup.signIn` (`agent`) opens the agent's sign-in page and answers when the user is signed in.
+  A second call opens the page again; the first one then fails. A closed tab does not stop it.
 - `computerSetup.stopInstall` stops all installs. Finished lines stay.
 
 Nothing is stored: the state comes from the computer, and the progress is in daemon memory.
@@ -57,7 +60,10 @@ agent that has no `auth/status` counts as signed in. An agent that does not star
 method `signIn.acpMethodId` of the preset). It opens the agent's page in the browser, and the line
 shows `WaitingForUser` with `SignInInTheBrowser` for up to 10 minutes. The login goes from the
 browser to the agent; Agent OS never sees it. `SignedOut` with `canSignIn: false` is an agent with no
-preset: the user signs in with its own program. The requirement chat uses the same call.
+preset: the user signs in with its own program.
+
+The requirement chat calls `computerSetup.signIn`. The agent refused a message, and that counts more than
+its `auth/status`: this call opens the page also when the agent says `SignedIn` or `CannotTell`.
 
 ## Docker Desktop on macOS
 

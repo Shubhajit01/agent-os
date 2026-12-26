@@ -260,7 +260,7 @@ message (`requirement.add`, then `requirement.chatTurn`).
 6. It stops the agent.
 
 If the agent has no login, the turn stops with `AgentAuthRequired`. Your message stays in the chat.
-In the GUI, press "Sign in": the agent's own page opens in your browser. Then send your message again.
+In the GUI, press "Sign in" (`computerSetup.signIn`): the agent's own page opens in your browser. Then send your message again.
 In the CLI, sign in with the agent's own command (such as `claude auth login`).
 
 The daemon keeps no agent running between turns. The stored chat is the memory.

@@ -1,36 +1,23 @@
 import { expect, test } from "bun:test"
 import type { SetupPartState } from "@agent-os/domain"
-import { type AgentSignInState, signInStateAfterSetupChange } from "./agent-sign-in.ts"
+import { signInProgressOf } from "./agent-sign-in.ts"
 
 const READY: SetupPartState = { _tag: "Ready" }
-const SIGNED_OUT: SetupPartState = { _tag: "SignedOut", canSignIn: true }
-const FAILED: SetupPartState = { _tag: "Failed", reason: "the window was closed" }
-const CHECKING: SetupPartState = { _tag: "InProgress", work: { _tag: "Checking" } }
-const BROWSER_IS_OPEN: SetupPartState = {
+const PAGE_IS_OPEN: SetupPartState = {
   _tag: "InProgress",
   work: { _tag: "WaitingForUser", action: "SignInInTheBrowser" },
 }
 
-const afterThePress = (...setupChanges: ReadonlyArray<SetupPartState>) =>
-  setupChanges.reduce<AgentSignInState>(signInStateAfterSetupChange, { _tag: "AskingTheDaemon" })
-    ._tag
-
-test("a sign-in goes from the press to the browser, then ends", () => {
-  expect(afterThePress(CHECKING)).toBe("StartingTheSignIn")
-  expect(afterThePress(CHECKING, BROWSER_IS_OPEN)).toBe("WaitingForTheBrowser")
-  expect(afterThePress(CHECKING, BROWSER_IS_OPEN, READY)).toBe("SignedIn")
-  expect(afterThePress(CHECKING, BROWSER_IS_OPEN, FAILED)).toBe("Failed")
-  expect(afterThePress(CHECKING, BROWSER_IS_OPEN, SIGNED_OUT)).toBe("WaitingForThePress")
+test("a sign-in goes from the press to the open page, then ends with the daemon's answer", () => {
+  const waiting = { _tag: "WaitingForTheAnswer" } as const
+  expect(signInProgressOf({ _tag: "NothingAsked" }, PAGE_IS_OPEN)._tag).toBe("WaitingForThePress")
+  expect(signInProgressOf(waiting, undefined)._tag).toBe("OpeningThePage")
+  expect(signInProgressOf(waiting, PAGE_IS_OPEN)._tag).toBe("WaitingForTheBrowser")
+  expect(signInProgressOf({ _tag: "SignedIn" }, PAGE_IS_OPEN)._tag).toBe("SignedIn")
 })
 
-test("a login made in a terminal needs no browser", () => {
-  expect(afterThePress(CHECKING, READY)).toBe("SignedIn")
-})
-
-test("what an older look says does not end a sign-in that did not start", () => {
-  expect(afterThePress(READY)).toBe("AskingTheDaemon")
-  expect(afterThePress(FAILED)).toBe("AskingTheDaemon")
-  expect(signInStateAfterSetupChange({ _tag: "WaitingForThePress" }, READY)._tag).toBe(
-    "WaitingForThePress",
-  )
+test("an agent that says it is ready does not end the sign-in", () => {
+  expect(signInProgressOf({ _tag: "WaitingForTheAnswer" }, READY)._tag).toBe("OpeningThePage")
+  const failed = { _tag: "Failed", reason: "the window was closed" } as const
+  expect(signInProgressOf(failed, READY)).toEqual(failed)
 })

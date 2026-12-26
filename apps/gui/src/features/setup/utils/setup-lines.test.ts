@@ -35,4 +35,6 @@ test("userActionInWords names the window where the user must act", () => {
   const work = { _tag: "WaitingForUser", action: "FinishTheGitInstaller" } as const
   expect(userActionInWords({ _tag: "InProgress", work })).toContain("Apple")
   expect(userActionInWords({ _tag: "InProgress", work: { _tag: "Installing" } })).toBeUndefined()
+  expect(userActionInWords({ _tag: "SignedOut", canSignIn: true })).toBeUndefined()
+  expect(userActionInWords({ _tag: "SignedOut", canSignIn: false })).toContain("own program")
 })

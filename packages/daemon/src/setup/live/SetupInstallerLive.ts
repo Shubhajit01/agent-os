@@ -17,8 +17,10 @@ import {
   Effect,
   Equal,
   Exit,
+  Fiber,
   FiberMap,
   Layer,
+  Result,
   Semaphore,
   Stream,
   SubscriptionRef,
@@ -222,27 +224,33 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         setInstallState(line, { _tag: "InProgress", work })
 
       /**
-       * Runs the install of one line and keeps its state: `Failed` with the reason after a failure,
-       * nothing after a stop or a defect, and what the computer shows after a success. True after a success.
+       * Runs the work of one line and keeps its state: `Failed` with the reason after a failure,
+       * nothing after a stop or a defect, and what the computer shows after a success.
        */
-      const installLine = <E extends TaggedFailure>(
+      const runWorkOfLine = <E extends TaggedFailure>(
         line: SetupLine,
         install: (showWork: (work: SetupWork) => Effect.Effect<void>) => Effect.Effect<void, E>,
-      ): Effect.Effect<boolean> =>
+      ): Effect.Effect<Result.Result<void, E>> =>
         Effect.logInfo(`Setup of ${line} started`).pipe(
           Effect.andThen(install(showWorkOf(line))),
           Effect.andThen(Effect.logInfo(`Setup of ${line} is done`)),
           Effect.andThen(lookAtTheComputer),
           Effect.andThen(forgetInstallState(line)),
-          Effect.as(true),
+          Effect.as(Result.succeed(undefined)),
           Effect.catch((error) =>
             Effect.logWarning(`Setup of ${line} failed`, error).pipe(
               Effect.andThen(setInstallState(line, { _tag: "Failed", reason: reasonOf(error) })),
-              Effect.as(false),
+              Effect.as(Result.fail(error)),
             ),
           ),
           Effect.onError(() => forgetInstallState(line)),
         )
+
+      /** True after a success. */
+      const installLine = <E extends TaggedFailure>(
+        line: SetupLine,
+        install: (showWork: (work: SetupWork) => Effect.Effect<void>) => Effect.Effect<void, E>,
+      ) => Effect.map(runWorkOfLine(line, install), Result.isSuccess)
 
       const connectForge = (target: ForgeTarget) =>
         installLine("forge", (showWork) =>
@@ -270,8 +278,12 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           yield* installDockerThenManagedForge
         })
 
-      const signInToAgent = ({ name, launch }: Agent) =>
+      const signInToAgent = (
+        { name, launch }: Agent,
+        showWork: (work: SetupWork) => Effect.Effect<void>,
+      ) =>
         Effect.gen(function* () {
+          yield* showWork(SIGN_IN_IN_THE_BROWSER)
           const command = launchName(launch)
           const signIn = AGENT_PRESETS[name]?.signIn
           if (signIn === undefined) {
@@ -289,28 +301,64 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
                 ),
             }),
           )
+          yield* Cache.invalidate(signInStates, launch)
         })
 
       /** The adapter of an agent with its own launch is the user's: Agent OS does not install it. */
       const usesTheAdapterOfThePreset = (name: AgentName, added: Agent | undefined) =>
         added === undefined || Equal.equals(added.launch, AGENT_PRESETS[name]?.launch)
 
+      const installAdapterAndAddAgent = (
+        name: AgentName,
+        showWork: (work: SetupWork) => Effect.Effect<void>,
+      ) =>
+        Effect.gen(function* () {
+          const added = (yield* listAgents).find((agent) => agent.name === name)
+          if (usesTheAdapterOfThePreset(name, added) && (yield* adapters.needsInstall(name))) {
+            yield* showWork({ _tag: "Installing" })
+            yield* adapters.install(name)
+          }
+          yield* showWork({ _tag: "Checking" })
+          return added ?? (yield* addAgent({ name, launch: undefined }))
+        })
+
       const installAgent = (name: AgentName) =>
         installLine(lineOfAgent(name), (showWork) =>
           Effect.gen(function* () {
-            const added = (yield* listAgents).find((agent) => agent.name === name)
-            if (usesTheAdapterOfThePreset(name, added) && (yield* adapters.needsInstall(name))) {
-              yield* showWork({ _tag: "Installing" })
-              yield* adapters.install(name)
-            }
-            yield* showWork({ _tag: "Checking" })
-            const agent = added ?? (yield* addAgent({ name, launch: undefined }))
+            const agent = yield* installAdapterAndAddAgent(name, showWork)
             yield* Cache.invalidate(signInStates, agent.launch)
             if ((yield* Cache.get(signInStates, agent.launch)) !== "SignedOut") return
-            yield* showWork(SIGN_IN_IN_THE_BROWSER)
-            yield* signInToAgent(agent)
+            yield* signInToAgent(agent, showWork)
           }),
         )
+
+      const signInFailed = (name: AgentName, reason: string) =>
+        new AgentSignInFailed({ command: name, reason })
+
+      /** The old sign-in must end first: its end forgets the state of the line. */
+      const startSignInAgain = (name: AgentName) =>
+        Effect.gen(function* () {
+          const line = lineOfAgent(name)
+          yield* FiberMap.remove(runningInstalls, line)
+          return yield* FiberMap.run(
+            runningInstalls,
+            line,
+            runWorkOfLine(line, (showWork) =>
+              Effect.flatMap(installAdapterAndAddAgent(name, showWork), (agent) =>
+                signInToAgent(agent, showWork),
+              ),
+            ),
+          )
+        })
+
+      const signIn = (name: AgentName) =>
+        Effect.gen(function* () {
+          const ended = yield* Fiber.await(yield* startSignInAgain(name))
+          if (Exit.isFailure(ended)) return yield* signInFailed(name, "The sign-in was stopped.")
+          if (Result.isFailure(ended.value)) {
+            return yield* signInFailed(name, reasonOf(ended.value.failure))
+          }
+        })
 
       /** `onlyIfMissing`: an install that runs already goes on. */
       const installInBackground = (line: SetupLine, install: Effect.Effect<unknown>) =>
@@ -339,6 +387,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
               installInBackground(lineOfAgent(name), installAgent(name)),
             )
           }),
+        signIn,
         stopInstall: FiberMap.clear(runningInstalls),
       })
     }),

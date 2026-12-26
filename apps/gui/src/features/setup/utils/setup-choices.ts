@@ -72,15 +72,21 @@ export const choicesToInstall = (
   return forge === undefined ? undefined : { forge, agents }
 }
 
-/** Every needed part and an agent are there, though something may be stopped or signed out. */
+export const canBeSignedIn = (state: SetupPartState) =>
+  state._tag === "SignedOut" && state.canSignIn
+
+/**
+ * Every needed part and an agent are there, though something may be stopped or signed out. An agent
+ * that Agent OS cannot sign in to does not count.
+ */
 export const everythingIsInstalled = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
   neededPartsOf(setup, forge).every(({ state }) => state._tag !== "Missing") &&
-  setup.agents.some(({ state }) => state._tag === "Ready" || state._tag === "SignedOut")
+  setup.agents.some(({ state }) => state._tag === "Ready" || canBeSignedIn(state))
 
-/** Everything runs; only no agent has a login. */
+/** Everything runs; no agent has a login, and Agent OS can open the sign-in page of one. */
 export const onlyTheSignInIsLeft = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
   neededPartsOf(setup, forge).every(({ state }) => state._tag === "Ready") &&
-  setup.agents.some(({ state }) => state._tag === "SignedOut") &&
+  setup.agents.some(({ state }) => canBeSignedIn(state)) &&
   setup.agents.every(({ state }) => state._tag !== "Ready")
 
 const canBeStarted = (state: SetupPartState | undefined) =>

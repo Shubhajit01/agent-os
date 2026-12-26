@@ -25,6 +25,7 @@ import { type AgentChoice, createAgentChoice } from "../stores/agent-choice.ts"
 import { createForgeChoice, type ForgeChoice } from "../stores/forge-choice.ts"
 import { createSetupInstall, type SetupInstall } from "../stores/setup-install.ts"
 import {
+  canBeSignedIn,
   choicesToInstall,
   dockerIsNeeded,
   forgeQuestionOf,
@@ -124,7 +125,7 @@ function ForgeStep(props: { setup: ComputerSetup; choice: ForgeChoice }) {
 /** What one press does for an agent when another agent is ready already. */
 const labelOfAgentButton = (state: SetupPartState): string | undefined => {
   if (state._tag === "Failed") return "Try again"
-  return state._tag === "SignedOut" && state.canSignIn ? "Sign in" : undefined
+  return canBeSignedIn(state) ? "Sign in" : undefined
 }
 
 function AgentLine(props: {
@@ -139,7 +140,7 @@ function AgentLine(props: {
     props.phase === "Choosing" &&
     (props.agent.state._tag === "Missing" ||
       props.agent.state._tag === "Failed" ||
-      (props.agent.state._tag === "SignedOut" && props.agent.state.canSignIn))
+      canBeSignedIn(props.agent.state))
   const isChosen = () => props.choice.isChosen(props.agent.name)
   const status = () =>
     props.agent.state._tag === "Missing" && !isChosen()

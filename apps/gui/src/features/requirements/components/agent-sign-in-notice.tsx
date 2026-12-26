@@ -7,13 +7,11 @@ import { createAgentSignIn } from "../stores/agent-sign-in.ts"
 
 /** The agent refused the user's message because it has no login: one press signs in. */
 export function AgentSignInNotice(props: { agent: AgentName }) {
-  const { signInState, signIn } = createAgentSignIn(() => props.agent)
+  const { signInProgress, signIn } = createAgentSignIn(() => props.agent)
   const agentName = () => agentDisplayName(props.agent)
-  const isStarting = () =>
-    signInState()._tag === "AskingTheDaemon" || signInState()._tag === "StartingTheSignIn"
   const failure = () => {
-    const state = signInState()
-    return state._tag === "Failed" ? state.reason : undefined
+    const progress = signInProgress()
+    return progress._tag === "Failed" ? progress.reason : undefined
   }
   return (
     <div class="flex flex-col items-start gap-3">
@@ -21,7 +19,7 @@ export function AgentSignInNotice(props: { agent: AgentName }) {
         fallback={
           <>
             <AlertText>{agentName()} is not signed in.</AlertText>
-            <Button busy={isStarting()} onClick={signIn}>
+            <Button busy={signInProgress()._tag === "OpeningThePage"} onClick={signIn}>
               Sign in
             </Button>
           </>
@@ -43,12 +41,15 @@ export function AgentSignInNotice(props: { agent: AgentName }) {
             </>
           )}
         </Match>
-        <Match when={signInState()._tag === "WaitingForTheBrowser"}>
+        <Match when={signInProgress()._tag === "WaitingForTheBrowser"}>
           <span role="status" class="text-sm text-zinc-600">
             Sign in on the page that opened in your browser.
           </span>
+          <Button variant="quiet" onClick={signIn}>
+            Open the page again
+          </Button>
         </Match>
-        <Match when={signInState()._tag === "SignedIn"}>
+        <Match when={signInProgress()._tag === "SignedIn"}>
           <span role="status" class="text-sm text-zinc-600">
             {agentName()} is signed in. Send your message again.
           </span>

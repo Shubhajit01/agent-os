@@ -2,8 +2,9 @@
 // Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, auth-at-prompt, error-at-prompt, crash, silent, refine (answers a
 // refinement turn: a question first, then a reply with the structured form; and a planning
 // turn: two tasks, the second needs the first's contract).
-// Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad]. The
+// Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
+// `waits`: the sign-in ends when the test writes the login file.
 import { existsSync, writeFileSync } from "node:fs"
 import { Readable, Writable } from "node:stream"
 import { agent, ndJsonStream, RequestError, type SessionUpdate } from "@agentclientprotocol/sdk"
@@ -22,6 +23,9 @@ const signIn = () => {
   if (loginFile !== undefined && process.argv[4] !== "bad") writeFileSync(loginFile, "")
 }
 if (process.argv.includes("--sign-in")) {
+  if (process.argv[4] === "waits") {
+    while (isSignedOut()) await new Promise((resolve) => setTimeout(resolve, 20))
+  }
   signIn()
   process.exit(0)
 }

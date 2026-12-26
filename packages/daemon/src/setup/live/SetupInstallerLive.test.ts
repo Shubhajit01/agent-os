@@ -8,7 +8,7 @@ import {
   computerIsReady,
   type ForgeStatus,
 } from "@agent-os/domain"
-import { DateTime, Deferred, Effect, Layer, Redacted, Stream } from "effect"
+import { DateTime, Deferred, Effect, Fiber, Layer, Redacted, Stream } from "effect"
 import {
   AgentAdapters,
   AgentRuntime,
@@ -39,6 +39,8 @@ interface FakeComputer {
   readonly signedOut: Set<string>
   readonly signIns: Array<string>
   signInProblem?: string
+  /** The user is on the sign-in page until this is given. */
+  userSignsIn?: Deferred.Deferred<void>
   /** The adapters are gone: an added agent does not start until its adapter is installed. */
   adaptersAreGone?: boolean
   /** Docker's install waits here when it is given. */
@@ -136,13 +138,13 @@ const portsOf = (computer: FakeComputer) =>
           return Effect.succeed(computer.signedOut.has(command) ? "SignedOut" : "SignedIn")
         }),
       signIn: ({ launch, acpMethodId }) =>
-        Effect.suspend(() => {
+        Effect.gen(function* () {
           const command = commandOf(launch)
           computer.signIns.push(acpMethodId)
+          if (computer.userSignsIn) yield* Deferred.await(computer.userSignsIn)
           if (computer.signInProblem !== undefined)
-            return Effect.fail(new AgentSignInFailed({ command, reason: computer.signInProblem }))
+            return yield* new AgentSignInFailed({ command, reason: computer.signInProblem })
           computer.signedOut.delete(command)
-          return Effect.void
         }),
     }),
     Layer.succeed(Agents, {
@@ -182,6 +184,13 @@ const watchUntil = (
     Stream.takeUntil(wanted),
     Stream.runCollect,
     Effect.map((seen) => seen[seen.length - 1] as ComputerSetup),
+  )
+
+const waitForSignIns = (computer: FakeComputer, count: number): Effect.Effect<void> =>
+  Effect.suspend(() =>
+    computer.signIns.length >= count
+      ? Effect.void
+      : Effect.andThen(Effect.sleep("1 millis"), waitForSignIns(computer, count)),
   )
 
 const stateOf = (setup: ComputerSetup, name: string) =>
@@ -376,6 +385,62 @@ describe("SetupInstallerLive", () => {
         })
         computer.signedOut.clear()
         yield* watchUntil(installer, (setup) => stateOf(setup, "codex")?._tag === "Ready")
+      }),
+    )
+  })
+
+  test("signIn opens the page also when the agent says that it has a login, and gives the reason of a failure", async () => {
+    const computer = newComputer({ agents: [claude] })
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        const before = yield* watchUntil(installer, isSettled)
+        expect(stateOf(before, "claude")?._tag).toBe("Ready")
+        yield* installer.signIn(claude)
+        expect(computer.signIns).toEqual(["claude-ai-login"])
+        computer.signInProblem = "the window was closed"
+        const failure = yield* Effect.flip(installer.signIn(claude))
+        expect(failure.reason).toBe("the window was closed")
+      }),
+    )
+  })
+
+  test("a second signIn opens the page again and stops the first one", async () => {
+    const userSignsIn = Deferred.makeUnsafe<void>()
+    const computer = newComputer({
+      agents: [claude],
+      signedOut: new Set(["claude-agent-acp"]),
+      userSignsIn,
+    })
+    const thePageIsOpen = (setup: ComputerSetup) => stateOf(setup, "claude")?._tag === "InProgress"
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        const first = yield* Effect.forkChild(Effect.flip(installer.signIn(claude)))
+        yield* waitForSignIns(computer, 1)
+        const second = yield* Effect.forkChild(installer.signIn(claude))
+        expect((yield* Fiber.join(first)).reason).toBe("The sign-in was stopped.")
+        yield* waitForSignIns(computer, 2)
+        expect(thePageIsOpen(yield* watchUntil(installer, thePageIsOpen))).toBe(true)
+        yield* Deferred.succeed(userSignsIn, undefined)
+        yield* Fiber.join(second)
+        yield* watchUntil(installer, (setup) => stateOf(setup, "claude")?._tag === "Ready")
+      }),
+    )
+  })
+
+  test("a sign-in goes on when the tab that asked for it closes", async () => {
+    const userSignsIn = Deferred.makeUnsafe<void>()
+    const computer = newComputer({
+      agents: [claude],
+      signedOut: new Set(["claude-agent-acp"]),
+      userSignsIn,
+    })
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        const askedByTheTab = yield* Effect.forkChild(installer.signIn(claude))
+        yield* waitForSignIns(computer, 1)
+        yield* Fiber.interrupt(askedByTheTab)
+        yield* Deferred.succeed(userSignsIn, undefined)
+        yield* watchUntil(installer, (setup) => stateOf(setup, "claude")?._tag === "Ready")
       }),
     )
   })

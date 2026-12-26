@@ -109,6 +109,19 @@ describe("choicesToInstall", () => {
   })
 })
 
+test("a login that only the user can make is no 'Sign in' button: Agent OS installs an agent", () => {
+  const ownAgentIsSignedOut: ComputerSetup = {
+    ...setupOf({}),
+    agents: [
+      { name: AgentName.make("my-agent"), state: { _tag: "SignedOut", canSignIn: false } },
+      { name: claude, state: MISSING },
+    ],
+  }
+  const choices = { forge: MANAGED, agents: [claude] }
+  expect(installButtonLabel(ownAgentIsSignedOut, choices, "Docker Desktop")).toBe("Install")
+  expect(choicesToInstall(ownAgentIsSignedOut, choices)).toEqual({ agents: [claude] })
+})
+
 test("installButtonLabel names what the button does", () => {
   const labelOf = (
     setup: ComputerSetup,

@@ -76,6 +76,9 @@ test("what stopped only has to start; what Agent OS cannot do says why", () => {
   expect(titleFor({ claude: { _tag: "SignedOut", canSignIn: true } })).toBe(
     "Your agents use your own account",
   )
+  expect(titleFor({ claude: { _tag: "SignedOut", canSignIn: false } })).toBe(
+    "Your agents work on this computer",
+  )
   expect(titleFor({ docker: { _tag: "Missing", canInstall: false }, forge: MISSING })).toBe(
     "Agent OS never asks for admin rights",
   )

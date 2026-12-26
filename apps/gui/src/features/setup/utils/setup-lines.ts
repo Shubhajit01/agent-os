@@ -51,10 +51,12 @@ const USER_ACTION_IN_WORDS: Record<SetupUserAction, string> = {
   SignInInTheBrowser: "Sign in on the page that opened in your browser.",
 }
 
-export const userActionInWords = (state: SetupPartState): string | undefined =>
-  state._tag === "InProgress" && state.work._tag === "WaitingForUser"
+export const userActionInWords = (state: SetupPartState): string | undefined => {
+  if (state._tag === "SignedOut" && !state.canSignIn) return "Sign in with the agent's own program."
+  return state._tag === "InProgress" && state.work._tag === "WaitingForUser"
     ? USER_ACTION_IN_WORDS[state.work.action]
     : undefined
+}
 
 /** A download with a known size, for the progress bar. */
 export interface DownloadProgress {
