@@ -41,7 +41,7 @@ export const toSummary = (p: Project) => ({
 })
 
 /**
- * Handlers for `project.init`, `project.list`, `project.forget` and `project.setAppearance`. Transport-free: every
+ * Handlers for `project.init`, `project.folderUse`, `project.list`, `project.forget` and `project.setAppearance`. Transport-free: every
  * server Layer shares them. Each change of the list publishes `ProjectListChanged` on `daemon.watch`.
  */
 export const ProjectHandlersLive = ProjectRpcs.toLayer(
@@ -65,6 +65,8 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
             Effect.map(toSummary),
             Effect.mapError((e) => toRpcError(e)),
           ),
+      "project.folderUse": ({ path }) =>
+        projects.folderUse(path).pipe(Effect.mapError(toProjectApiError)),
       "project.list": () =>
         projects.list.pipe(
           Effect.map((all) => all.map(toSummary)),

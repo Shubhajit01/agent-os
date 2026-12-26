@@ -23,3 +23,10 @@ export const folderPathCrumbs = (path: string): ReadonlyArray<FolderPathCrumb> =
   const hiddenParent = crumbs[crumbs.length - SHOWN_CRUMB_COUNT - 1]
   return hiddenParent === undefined ? shown : [{ name: "…", path: hiddenParent.path }, ...shown]
 }
+
+/** The last folder of an absolute path, such as `code` for `/home/ana/code`; `/` for the top. */
+export const folderNameOf = (path: string): string =>
+  path
+    .split("/")
+    .filter((name) => name !== "")
+    .at(-1) ?? "/"

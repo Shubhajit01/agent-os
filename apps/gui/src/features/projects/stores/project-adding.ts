@@ -24,13 +24,10 @@ export interface ProjectAdding {
   readonly step: Accessor<AddProjectStep>
   /** The folder that step 1 shows; it starts at the home folder. */
   readonly browsedFolder: Accessor<string>
-  /** Shows the folders in `path`; the chosen folder is forgotten. */
+  /** Opens `path`: step 1 shows its folders. */
   readonly openFolder: (path: string) => void
-  /** The folder of step 1 that the user chose, until "Use this folder". */
-  readonly chosenFolder: Accessor<typeof FolderEntry.Type | undefined>
-  readonly chooseFolder: (folder: typeof FolderEntry.Type) => void
-  /** Goes to step 2 with the chosen folder's name as the project name. */
-  readonly useChosenFolder: () => void
+  /** "Use this folder" on the open folder: step 2, with its name as the project name. */
+  readonly useFolder: (folder: typeof FolderEntry.Type) => void
   readonly goBackToFolders: () => void
   readonly name: Accessor<string>
   readonly setName: (name: string) => void
@@ -53,7 +50,6 @@ export function createProjectAdding(onAdded: () => void): ProjectAdding {
   const daemon = useDaemonClient()
   const [step, setStep] = createSignal<AddProjectStep>({ _tag: "ChoosingFolder" })
   const [browsedFolder, setBrowsedFolder] = createSignal(HOME_FOLDER)
-  const [chosenFolder, setChosenFolder] = createSignal<typeof FolderEntry.Type>()
   const [name, setName] = createSignal("")
   const [appearance, setAppearance] = createSignal<ProjectAppearance>(DEFAULT_PROJECT_APPEARANCE)
   const [addingState, setAddingState] = createSignal<ProjectAddingState>({
@@ -93,15 +89,8 @@ export function createProjectAdding(onAdded: () => void): ProjectAdding {
   return {
     step,
     browsedFolder,
-    openFolder: (path) => {
-      setChosenFolder(undefined)
-      setBrowsedFolder(path)
-    },
-    chosenFolder,
-    chooseFolder: (folder) => setChosenFolder(folder),
-    useChosenFolder: () => {
-      const folder = chosenFolder()
-      if (folder === undefined) return
+    openFolder: (path) => setBrowsedFolder(path),
+    useFolder: (folder) => {
       setName(folder.name)
       setAddingState({ _tag: "WaitingForTheUser" })
       setStep({ _tag: "ChoosingLook", folder })

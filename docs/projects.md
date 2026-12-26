@@ -6,17 +6,18 @@ Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 
 ## What the user does
 
-| Command                             | RPC                     | What happens                                                                                                               |
-| ----------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `agent-os init`                     | `project.init`          | New forge repo named after the folder, remote `agent-os`, push current branch.                                             |
-| `agent-os init --name <name>`       | `project.init`          | Same, with another project and repo name.                                                                                  |
-| `agent-os init --forge-repo <name>` | `project.init`          | Use a forge repo that exists (owned by the token user). Push is never forced.                                              |
-| `agent-os init --yes`               | `project.init`          | For scripts: if the name is taken, take the suggested free name, no prompt.                                                |
-| `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.                                              |
-| `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).                                                          |
-| `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.                                               |
-| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the picked folder, plus `appearance` and `makeRepositoryAndFirstCommitIfMissing`. |
-| GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.                                                     |
+| Command                             | RPC                     | What happens                                                                                                                                                      |
+| ----------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-os init`                     | `project.init`          | New forge repo named after the folder, remote `agent-os`, push current branch.                                                                                    |
+| `agent-os init --name <name>`       | `project.init`          | Same, with another project and repo name.                                                                                                                         |
+| `agent-os init --forge-repo <name>` | `project.init`          | Use a forge repo that exists (owned by the token user). Push is never forced.                                                                                     |
+| `agent-os init --yes`               | `project.init`          | For scripts: if the name is taken, take the suggested free name, no prompt.                                                                                       |
+| `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.                                                                                     |
+| `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).                                                                                                 |
+| `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.                                                                                      |
+| GUI: the open folder of the picker  | `project.folderUse`     | What init would do with it: use the repository, make it one, or why not (inside a repository, already a project, holds repositories, too many files). Reads only. |
+| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the picked folder, plus `appearance` and `makeRepositoryAndFirstCommitIfMissing`.                                        |
+| GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.                                                                                            |
 
 `project.init`, `project.forget` and `project.setAppearance` each publish `ProjectListChanged` on
 `daemon.watch` when they succeed, so an open GUI tab loads the project list again.

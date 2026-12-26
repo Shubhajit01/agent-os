@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { folderPathCrumbs } from "./folder-path-crumbs.ts"
+import { folderNameOf, folderPathCrumbs } from "./folder-path-crumbs.ts"
 
 describe("folderPathCrumbs", () => {
   test("a short path names each folder from the top", () => {
@@ -21,5 +21,13 @@ describe("folderPathCrumbs", () => {
 
   test("the top of the file system is one crumb", () => {
     expect(folderPathCrumbs("/")).toEqual([{ name: "/", path: "/" }])
+  })
+})
+
+describe("folderNameOf", () => {
+  test("the last folder of the path, or / at the top", () => {
+    expect(folderNameOf("/home/ana/code")).toBe("code")
+    expect(folderNameOf("/home/ana/code/")).toBe("code")
+    expect(folderNameOf("/")).toBe("/")
   })
 })

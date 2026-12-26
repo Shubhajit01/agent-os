@@ -77,6 +77,14 @@ export class Git extends Context.Service<
      */
     readonly repoRoot: (path: string) => Effect.Effect<Option.Option<string>, GitError>
     /**
+     * The check that `makeRepositoryWithFirstCommit` runs before it writes: it lists the files
+     * that the first commit would hold, with a git folder in a temp folder, and writes nothing in
+     * `folder`. Fails when the folder holds repositories or more than `FIRST_COMMIT_FILE_LIMIT` files.
+     */
+    readonly checkFolderCanBecomeRepository: (
+      folder: string,
+    ) => Effect.Effect<void, GitError | FolderHoldsRepositories | FolderTooBigForFirstCommit>
+    /**
      * The GUI's "Add a project" with a plain folder: `git init` on branch `main`, then a first
      * commit of the folder's files. `.gitignore` is followed, and files that look like secrets
      * (`SECRET_FILE_PATTERNS`) stay out. With no git name and email set, the commit is by Agent OS;
