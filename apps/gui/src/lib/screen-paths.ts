@@ -9,3 +9,17 @@ export const taskGraphPath = (project: ProjectId, requirement: RequirementId, ta
   task === undefined
     ? `/tasks/${project}/${requirement}`
     : `/tasks/${project}/${requirement}/${task}`
+
+const isRequirementPanelPath = (path: string) => /^\/requirements\/./.test(path)
+
+/** A task's address is on the page of its requirement's graph. */
+const pathOfWholePage = (path: string) => path.replace(/^(\/tasks\/[^/]+\/[^/]+)\/.*$/, "$1")
+
+/**
+ * Whether the user goes to another page. A requirement's panel is not a page: it opens over Home as
+ * a dialog. A task on the graph that is open already is not one either.
+ */
+export const opensAnotherPage = (fromPath: string, toPath: string) =>
+  !isRequirementPanelPath(fromPath) &&
+  !isRequirementPanelPath(toPath) &&
+  pathOfWholePage(fromPath) !== pathOfWholePage(toPath)

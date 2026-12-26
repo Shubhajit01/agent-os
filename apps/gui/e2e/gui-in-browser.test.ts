@@ -383,6 +383,38 @@ describe("the GUI in a browser", () => {
     await page.close()
   })
 
+  test("another page fades in, also on Back; a requirement's panel opens with no page fade", async () => {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      const startViewTransition = document.startViewTransition.bind(document)
+      document.startViewTransition = (update) => {
+        const pageFade = startViewTransition(update)
+        pageFade.finished.then(() => {
+          document.documentElement.dataset.finishedPageFades = String(
+            Number(document.documentElement.dataset.finishedPageFades ?? 0) + 1,
+          )
+        })
+        return pageFade
+      }
+    })
+    const finishedPageFades = (count: number) =>
+      page.locator(`html[data-finished-page-fades="${count}"]`).waitFor()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Tasks" })
+      .click()
+    await page.getByRole("heading", { name: "Tasks", level: 1 }).waitFor()
+    await finishedPageFades(1)
+    await page.goBack()
+    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
+    await finishedPageFades(2)
+    await page.getByRole("link", { name: /Rate-limit the public API/ }).click()
+    await page.getByRole("dialog", { name: "Rate-limit the public API" }).waitFor()
+    await finishedPageFades(2)
+    await page.close()
+  }, 30_000)
+
   test("the page keeps its bottom space when scrolled to the end", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 480 } })
     await page.goto(await newSignInLink())

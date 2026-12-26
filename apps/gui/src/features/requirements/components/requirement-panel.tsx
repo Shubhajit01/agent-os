@@ -69,7 +69,7 @@ export function RequirementPanel(props: {
       closeOnOutsidePress={chat.draftText().trim() === ""}
       size="page"
     >
-      <Loading fallback={<p class="p-6 text-zinc-500">Loading</p>}>
+      <Loading fallback={<p class="late-appearance p-6 text-zinc-500">Loading</p>}>
         <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
           <ProjectIcon appearance={panelData().project?.appearance} />
           <span class="text-sm text-zinc-500">{panelData().project?.name}</span>

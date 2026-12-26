@@ -78,6 +78,33 @@ describe("the design system in a browser", () => {
     expect(browserProblems).toEqual([])
   })
 
+  test("a new skeleton takes its space at once, but shows only after 200 ms", async () => {
+    const newSkeleton = await part("Loading and empty").evaluate((region) => {
+      const shownSkeleton = region.querySelector(".animate-pulse")
+      if (shownSkeleton === null) throw new Error("The gallery shows no skeleton")
+      const skeleton = shownSkeleton.cloneNode() as Element
+      shownSkeleton.after(skeleton)
+      const visibilityAtFirst = getComputedStyle(skeleton).visibility
+      const stayHidden = skeleton
+        .getAnimations()
+        .find((motion) => motion instanceof CSSAnimation && motion.animationName === "stay-hidden")
+      const hiddenMilliseconds = stayHidden?.effect?.getComputedTiming().endTime
+      stayHidden?.finish()
+      return {
+        height: skeleton.getBoundingClientRect().height,
+        visibilityAtFirst,
+        hiddenMilliseconds,
+        visibilityAtTheEnd: getComputedStyle(skeleton).visibility,
+      }
+    })
+    expect(newSkeleton).toEqual({
+      height: 24,
+      visibilityAtFirst: "hidden",
+      hiddenMilliseconds: 200,
+      visibilityAtTheEnd: "visible",
+    })
+  })
+
   test("an info tip shows its text on hover and hides it on Escape", async () => {
     await part("Info tip").getByRole("button", { name: "About Agents at once" }).hover()
     const tip = page

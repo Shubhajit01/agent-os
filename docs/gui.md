@@ -318,6 +318,14 @@ projects and device line, the folders of Add a project, and the Settings and Set
 (`PageSectionsLoading`). Long device and project names end in an ellipsis, with the full name as
 a tooltip.
 
+The shapes keep their space from the start but show only after 200 ms (`late-appearance` in
+`app.css`). The daemon is on the same computer and mostly answers sooner, so the user sees no flash
+of gray shapes, only the content.
+
+A page change fades: the page area fades to the next page at once and does not wait for its data
+(`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over
+Home as a dialog, with no page fade.
+
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.
 

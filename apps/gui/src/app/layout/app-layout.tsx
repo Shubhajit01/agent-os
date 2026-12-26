@@ -6,6 +6,7 @@ import {
 } from "@/lib/add-project-dialog-opening.ts"
 import { createDaemonChangeCount, DaemonChangeCountContext } from "@/lib/daemon-changes.ts"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
+import { createFadeBetweenPages } from "@/lib/fade-between-pages.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { AppSidebar } from "./app-sidebar.tsx"
 
@@ -17,13 +18,17 @@ import { AppSidebar } from "./app-sidebar.tsx"
 export function AppLayout(props: ParentProps) {
   const changeCount = createDaemonChangeCount(useDaemonClient())
   const addProjectDialog = createAddProjectDialogOpening()
+  createFadeBetweenPages()
   const pageScrolling = createPageScrollingToTopOnNewPage()
   return (
     <DaemonChangeCountContext value={changeCount}>
       <AddProjectDialogOpeningContext value={addProjectDialog}>
         <div class="flex h-screen overflow-hidden">
           <AppSidebar />
-          <div ref={pageScrolling.setPageArea} class="flex min-w-0 grow flex-col overflow-y-auto">
+          <div
+            ref={pageScrolling.setPageArea}
+            class="flex min-w-0 grow flex-col overflow-y-auto [view-transition-name:page]"
+          >
             {props.children}
           </div>
         </div>

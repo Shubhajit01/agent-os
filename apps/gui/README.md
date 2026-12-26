@@ -116,15 +116,21 @@ screen moves only to answer a press, to show where something came from, or to so
 | A folding group                 | Height and fade in 200 ms, out in 150 ms                | `ui/collapsible-group` |
 | A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`       |
 | A finished setup step           | The check fades and grows in 250 ms                     | `setup-page-overview`  |
+| The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`   |
 
-- No motion for what the user does all day: page changes, tabs, list rows, keyboard moves. No motion
-  for data that the user reads: the task graph, the live log.
+- No motion for what the user does all day: tabs, list rows, keyboard moves. No motion for data that
+  the user reads: the task graph, the live log.
+- A page change is the exception (Shubhajit, 2026-12-26). The order is: fade to the next page at once,
+  keep its skeletons hidden for 200 ms (`late-appearance`), show the content when it arrives. The
+  daemon mostly answers during the fade, so the user sees no skeleton.
 - `arrival-motion` is only for content that comes while the user looks, not for a page that loads.
   The open setup step is the exception: it also comes in when Setup loads.
 - Under 300 ms, `ease-out` (our curve in `app.css`), and only `opacity`, `scale` and `translate`. The
   measured height of a folding group is the exception.
-- CSS transitions, not keyframes, so that a second press turns the motion around.
-- Pure CSS, no motion library and no script: `@starting-style` for content that comes in, and UI SDK's
+- CSS transitions, not keyframes, so that a second press turns the motion around. `late-appearance` is
+  the exception: `app.css` says why.
+- Pure CSS, no motion library and no script (a page change needs a few lines of script, because the
+  router does not start view transitions): `@starting-style` for content that comes in, and UI SDK's
   `data-starting-style` and `data-ending-style` for its parts. UI SDK keeps a closing part in the page
   until its transition ends, in every browser. The CSS that does the same alone (`overlay`,
   `interpolate-size`) works only in Chromium (checked 2026-12-26).
