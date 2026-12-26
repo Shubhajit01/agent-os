@@ -56,7 +56,9 @@ export const neededPartsOf = (setup: ComputerSetup, forge: ForgeTarget | undefin
   setup.parts.filter(({ name }) => name !== "docker" || dockerIsNeeded(setup, forge))
 
 export const onlyTheUserCanDoIt = (state: SetupPartState) =>
-  (state._tag === "Missing" && !state.canInstall) || (state._tag === "Stopped" && !state.canStart)
+  (state._tag === "Missing" && !state.canInstall) ||
+  (state._tag === "Stopped" && !state.canStart) ||
+  (state._tag === "SignedOut" && !state.canSignIn)
 
 /** What "Install" asks the daemon for, or `undefined` while something is missing for it. */
 export const choicesToInstall = (
@@ -70,26 +72,43 @@ export const choicesToInstall = (
   return forge === undefined ? undefined : { forge, agents }
 }
 
-/** Every needed part and an agent are there, though something may be stopped. */
+export const canBeSignedIn = (state: SetupPartState) =>
+  state._tag === "SignedOut" && state.canSignIn
+
+/**
+ * Every needed part and an agent are there, though something may be stopped or signed out. An agent
+ * that Agent OS cannot sign in to does not count.
+ */
 export const everythingIsInstalled = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
   neededPartsOf(setup, forge).every(({ state }) => state._tag !== "Missing") &&
-  setup.agents.some(({ state }) => state._tag === "Ready")
+  setup.agents.some(({ state }) => state._tag === "Ready" || canBeSignedIn(state))
+
+/** Everything runs; no agent has a login, and Agent OS can open the sign-in page of one. */
+export const onlyTheSignInIsLeft = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
+  neededPartsOf(setup, forge).every(({ state }) => state._tag === "Ready") &&
+  setup.agents.some(({ state }) => canBeSignedIn(state)) &&
+  setup.agents.every(({ state }) => state._tag !== "Ready")
 
 const canBeStarted = (state: SetupPartState | undefined) =>
   state?._tag === "Stopped" && state.canStart
 
 /**
- * The main button says what it does: install, start what is stopped, or try a failed part again.
+ * The main button says what it does: install, start what is stopped, sign in to an agent, or try a
+ * failed part again.
  * `undefined`: nothing is left that Agent OS can do, such as when the user's own Gitea is down.
  */
 export const installButtonLabel = (
   setup: ComputerSetup,
-  forge: ForgeTarget | undefined,
+  { forge, agents }: ChoicesOnThePage,
   dockerName: string,
 ): string | undefined => {
   const states = [...neededPartsOf(setup, forge), ...setup.agents].map(({ state }) => state._tag)
   if (states.includes("Failed")) return "Try again"
-  if (!everythingIsInstalled(setup, forge)) return "Install"
+  const aChosenAgentIsMissing = setup.agents.some(
+    ({ name, state }) => state._tag === "Missing" && agents.includes(name),
+  )
+  if (aChosenAgentIsMissing || !everythingIsInstalled(setup, forge)) return "Install"
   if (canBeStarted(stateOfPart(setup, "docker"))) return `Start ${dockerName}`
-  return canBeStarted(stateOfPart(setup, "forge")) ? "Start the forge" : undefined
+  if (canBeStarted(stateOfPart(setup, "forge"))) return "Start the forge"
+  return onlyTheSignInIsLeft(setup, forge) ? "Sign in" : undefined
 }

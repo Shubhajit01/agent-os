@@ -11,8 +11,10 @@ import {
 } from "./setup-choices.ts"
 
 const claude = AgentName.make("claude")
+const codex = AgentName.make("codex")
 const READY: SetupPartState = { _tag: "Ready" }
 const MISSING: SetupPartState = { _tag: "Missing", canInstall: true }
+const SIGNED_OUT: SetupPartState = { _tag: "SignedOut", canSignIn: true }
 const STOPPED: SetupPartState = { _tag: "Stopped", canStart: true }
 const MANAGED: ForgeTarget = { _tag: "Managed" }
 const OWN_GITEA: ForgeTarget = {
@@ -44,6 +46,7 @@ test("phaseOfSetup: choosing, then installing, then finished", () => {
   const installing: SetupPartState = { _tag: "InProgress", work: { _tag: "Installing" } }
   expect(phaseOfSetup(setupOf({ docker: installing }))).toBe("Installing")
   expect(phaseOfSetup(setupOf({}))).toBe("Finished")
+  expect(phaseOfSetup(setupOf({ claude: SIGNED_OUT }))).toBe("Choosing")
 })
 
 describe("forgeQuestionOf", () => {
@@ -106,9 +109,25 @@ describe("choicesToInstall", () => {
   })
 })
 
+test("a login that only the user can make is no 'Sign in' button: Agent OS installs an agent", () => {
+  const ownAgentIsSignedOut: ComputerSetup = {
+    ...setupOf({}),
+    agents: [
+      { name: AgentName.make("my-agent"), state: { _tag: "SignedOut", canSignIn: false } },
+      { name: claude, state: MISSING },
+    ],
+  }
+  const choices = { forge: MANAGED, agents: [claude] }
+  expect(installButtonLabel(ownAgentIsSignedOut, choices, "Docker Desktop")).toBe("Install")
+  expect(choicesToInstall(ownAgentIsSignedOut, choices)).toEqual({ agents: [claude] })
+})
+
 test("installButtonLabel names what the button does", () => {
-  const labelOf = (setup: ComputerSetup, forge: ForgeTarget = MANAGED) =>
-    installButtonLabel(setup, forge, "Docker Desktop")
+  const labelOf = (
+    setup: ComputerSetup,
+    forge: ForgeTarget = MANAGED,
+    agents: ReadonlyArray<AgentName> = [claude],
+  ) => installButtonLabel(setup, { forge, agents }, "Docker Desktop")
   expect(labelOf(newComputer)).toBe("Install")
   expect(labelOf(setupOf({ docker: STOPPED, forge: STOPPED }))).toBe("Start Docker Desktop")
   expect(labelOf(setupOf({ forge: STOPPED }))).toBe("Start the forge")
@@ -117,4 +136,12 @@ test("installButtonLabel names what the button does", () => {
   const dockerFailed = setupOf({ docker: { _tag: "Failed", reason: "no network" }, forge: MISSING })
   expect(labelOf(dockerFailed)).toBe("Try again")
   expect(labelOf(dockerFailed, OWN_GITEA)).toBe("Install")
+  const signedOut = setupOf({ claude: SIGNED_OUT })
+  expect(labelOf(signedOut)).toBe("Sign in")
+  const codexIsMissing = {
+    ...signedOut,
+    agents: [...signedOut.agents, { name: codex, state: MISSING }],
+  }
+  expect(labelOf(codexIsMissing, MANAGED, [claude, codex])).toBe("Install")
+  expect(labelOf(codexIsMissing, MANAGED, [claude])).toBe("Sign in")
 })

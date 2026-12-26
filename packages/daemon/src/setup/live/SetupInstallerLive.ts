@@ -1,15 +1,31 @@
 import {
   AGENT_PRESETS,
+  type Agent,
+  type AgentLaunch,
   AgentName,
   type ComputerSetup,
   type ForgeStatus,
+  launchName,
   type SetupPart,
   type SetupPartState,
   type SetupWork,
 } from "@agent-os/domain"
 import { type TaggedFailure, toApiError } from "@agent-os/protocol"
-import { type Duration, Effect, FiberMap, Layer, Semaphore, Stream, SubscriptionRef } from "effect"
-import { AgentAdapters, Agents } from "../../agent/index.ts"
+import {
+  Cache,
+  Duration,
+  Effect,
+  Equal,
+  Exit,
+  Fiber,
+  FiberMap,
+  Layer,
+  Result,
+  Semaphore,
+  Stream,
+  SubscriptionRef,
+} from "effect"
+import { AgentAdapters, AgentRuntime, AgentSignInFailed, Agents } from "../../agent/index.ts"
 import { ForgeConnector, type ForgeTarget } from "../../forge/index.ts"
 import { DockerDesktop } from "../DockerDesktop.ts"
 import { GitInstaller } from "../GitInstaller.ts"
@@ -18,6 +34,8 @@ import { SetupInstaller } from "../SetupInstaller.ts"
 export interface SetupInstallerOptions {
   /** How often a watching tab makes us look at the computer again. Default: 10 seconds. */
   readonly timeBetweenLooks?: Duration.Input
+  /** How long the user has to sign in to an agent in the browser. Default: 10 minutes. */
+  readonly timeToSignIn?: Duration.Input
 }
 
 /** One line of the setup: a part, or an agent by its name. */
@@ -32,6 +50,14 @@ interface SetupKnowledge {
 }
 
 const READY: SetupPartState = { _tag: "Ready" }
+
+const SIGN_IN_IN_THE_BROWSER: SetupWork = { _tag: "WaitingForUser", action: "SignInInTheBrowser" }
+
+/**
+ * A question to an agent starts its program, so a login that was there is asked again only after
+ * this time. An agent with no login is asked at each look: the user can sign in in a terminal.
+ */
+const TIME_TO_TRUST_A_LOGIN = Duration.minutes(5)
 
 const lineOfAgent = (agent: string): SetupLine => `agent ${agent}`
 
@@ -81,7 +107,19 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
       const forge = yield* ForgeConnector
       const adapters = yield* AgentAdapters
       const { add: addAgent, list: listAgents } = yield* Agents
+      const agentRuntime = yield* AgentRuntime
+      const signInStates = yield* Cache.makeWith(
+        (launch: AgentLaunch) => agentRuntime.signInState(launch),
+        {
+          capacity: 100,
+          timeToLive: (answer) =>
+            Exit.isSuccess(answer) && answer.value !== "SignedOut"
+              ? TIME_TO_TRUST_A_LOGIN
+              : Duration.zero,
+        },
+      )
       const runningInstalls = yield* FiberMap.make<string>()
+      const oneSignInStartAtATime = yield* Semaphore.make(1)
       const oneLookAtATime = yield* Semaphore.make(1)
       const knowledge = yield* SubscriptionRef.make<SetupKnowledge>({
         foundOnComputer: { parts: [], agents: [] },
@@ -107,12 +145,11 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         ),
       )
 
-      const namesOfAddedAgents = listAgents.pipe(
-        Effect.map((agents) => agents.map((agent) => agent.name)),
+      const addedAgents = listAgents.pipe(
         Effect.catch((error) =>
           Effect.as(
             Effect.logWarning(`setup could not read the agents: ${reasonOf(error)}`),
-            Array.of<AgentName>(),
+            Array.of<Agent>(),
           ),
         ),
       )
@@ -130,13 +167,33 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         return forgeNow.mode === "external" ? parts.filter(({ name }) => name !== "docker") : parts
       })
 
-      const findAgentsOnComputer = Effect.map(namesOfAddedAgents, (added) => {
-        const presets = Object.keys(AGENT_PRESETS).map((name) => AgentName.make(name))
-        const names = [...presets, ...added.filter((name) => !presets.includes(name))]
-        return names.map((name) => ({
-          name,
-          state: added.includes(name) ? READY : ({ _tag: "Missing", canInstall: true } as const),
-        }))
+      const stateOfAddedAgent = ({ name, launch }: Agent): Effect.Effect<SetupPartState> =>
+        Cache.get(signInStates, launch).pipe(
+          Effect.map((signIn) =>
+            signIn === "SignedOut"
+              ? { _tag: "SignedOut" as const, canSignIn: AGENT_PRESETS[name] !== undefined }
+              : READY,
+          ),
+          Effect.catch((error) =>
+            Effect.succeed({ _tag: "Failed" as const, reason: reasonOf(error) }),
+          ),
+        )
+
+      const findAgentsOnComputer = Effect.gen(function* () {
+        const added = yield* addedAgents
+        const missing = Object.keys(AGENT_PRESETS)
+          .map((name) => AgentName.make(name))
+          .filter((name) => !added.some((agent) => agent.name === name))
+          .map((name) => ({ name, state: { _tag: "Missing", canInstall: true } as const }))
+        const found = yield* Effect.forEach(
+          added,
+          (agent) => Effect.map(stateOfAddedAgent(agent), (state) => ({ name: agent.name, state })),
+          { concurrency: "unbounded" },
+        )
+        const presetsFirst = Object.keys(AGENT_PRESETS)
+        const placeOf = (name: string) =>
+          presetsFirst.includes(name) ? presetsFirst.indexOf(name) : presetsFirst.length
+        return [...found, ...missing].sort((a, b) => placeOf(a.name) - placeOf(b.name))
       })
 
       const lookAtTheComputer = Effect.all(
@@ -168,27 +225,33 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         setInstallState(line, { _tag: "InProgress", work })
 
       /**
-       * Runs the install of one line and keeps its state: `Failed` with the reason after a failure,
-       * nothing after a stop or a defect, and what the computer shows after a success. True after a success.
+       * Runs the work of one line and keeps its state: `Failed` with the reason after a failure,
+       * nothing after a stop or a defect, and what the computer shows after a success.
        */
-      const installLine = <E extends TaggedFailure>(
+      const runWorkOfLine = <E extends TaggedFailure>(
         line: SetupLine,
         install: (showWork: (work: SetupWork) => Effect.Effect<void>) => Effect.Effect<void, E>,
-      ): Effect.Effect<boolean> =>
+      ): Effect.Effect<Result.Result<void, E>> =>
         Effect.logInfo(`Setup of ${line} started`).pipe(
           Effect.andThen(install(showWorkOf(line))),
           Effect.andThen(Effect.logInfo(`Setup of ${line} is done`)),
           Effect.andThen(lookAtTheComputer),
           Effect.andThen(forgetInstallState(line)),
-          Effect.as(true),
+          Effect.as(Result.succeed(undefined)),
           Effect.catch((error) =>
             Effect.logWarning(`Setup of ${line} failed`, error).pipe(
               Effect.andThen(setInstallState(line, { _tag: "Failed", reason: reasonOf(error) })),
-              Effect.as(false),
+              Effect.as(Result.fail(error)),
             ),
           ),
           Effect.onError(() => forgetInstallState(line)),
         )
+
+      /** True after a success. */
+      const installLine = <E extends TaggedFailure>(
+        line: SetupLine,
+        install: (showWork: (work: SetupWork) => Effect.Effect<void>) => Effect.Effect<void, E>,
+      ) => Effect.map(runWorkOfLine(line, install), Result.isSuccess)
 
       const connectForge = (target: ForgeTarget) =>
         installLine("forge", (showWork) =>
@@ -216,18 +279,87 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           yield* installDockerThenManagedForge
         })
 
+      const signInToAgent = (
+        { name, launch }: Agent,
+        showWork: (work: SetupWork) => Effect.Effect<void>,
+      ) =>
+        Effect.gen(function* () {
+          yield* showWork(SIGN_IN_IN_THE_BROWSER)
+          const command = launchName(launch)
+          const signIn = AGENT_PRESETS[name]?.signIn
+          if (signIn === undefined) {
+            return yield* new AgentSignInFailed({
+              command,
+              reason: "Sign in with the agent's own program.",
+            })
+          }
+          yield* agentRuntime.signIn({ launch, acpMethodId: signIn.acpMethodId }).pipe(
+            Effect.timeoutOrElse({
+              duration: options.timeToSignIn ?? "10 minutes",
+              orElse: () =>
+                Effect.fail(
+                  new AgentSignInFailed({ command, reason: "The sign-in did not finish." }),
+                ),
+            }),
+          )
+          yield* Cache.invalidate(signInStates, launch)
+        })
+
+      /** The adapter of an agent with its own launch is the user's: Agent OS does not install it. */
+      const usesTheAdapterOfThePreset = (name: AgentName, added: Agent | undefined) =>
+        added === undefined || Equal.equals(added.launch, AGENT_PRESETS[name]?.launch)
+
+      const installAdapterAndAddAgent = (
+        name: AgentName,
+        showWork: (work: SetupWork) => Effect.Effect<void>,
+      ) =>
+        Effect.gen(function* () {
+          const added = (yield* listAgents).find((agent) => agent.name === name)
+          if (usesTheAdapterOfThePreset(name, added) && (yield* adapters.needsInstall(name))) {
+            yield* showWork({ _tag: "Installing" })
+            yield* adapters.install(name)
+          }
+          yield* showWork({ _tag: "Checking" })
+          return added ?? (yield* addAgent({ name, launch: undefined }))
+        })
+
       const installAgent = (name: AgentName) =>
         installLine(lineOfAgent(name), (showWork) =>
           Effect.gen(function* () {
-            if ((yield* listAgents).some((agent) => agent.name === name)) return
-            if (yield* adapters.needsInstall(name)) {
-              yield* showWork({ _tag: "Installing" })
-              yield* adapters.install(name)
-            }
-            yield* showWork({ _tag: "Checking" })
-            yield* addAgent({ name, launch: undefined })
+            const agent = yield* installAdapterAndAddAgent(name, showWork)
+            yield* Cache.invalidate(signInStates, agent.launch)
+            if ((yield* Cache.get(signInStates, agent.launch)) !== "SignedOut") return
+            yield* signInToAgent(agent, showWork)
           }),
         )
+
+      const signInFailed = (name: AgentName, reason: string) =>
+        new AgentSignInFailed({ command: name, reason })
+
+      /** The old sign-in must end first: its end forgets the state of the line. */
+      const startSignInAgain = (name: AgentName) =>
+        Effect.gen(function* () {
+          const line = lineOfAgent(name)
+          yield* FiberMap.remove(runningInstalls, line)
+          return yield* FiberMap.run(
+            runningInstalls,
+            line,
+            runWorkOfLine(line, (showWork) =>
+              Effect.flatMap(installAdapterAndAddAgent(name, showWork), (agent) =>
+                signInToAgent(agent, showWork),
+              ),
+            ),
+          )
+        }).pipe(Semaphore.withPermits(oneSignInStartAtATime, 1))
+
+      const signIn = (name: AgentName) =>
+        Effect.gen(function* () {
+          const ended = yield* Fiber.await(yield* startSignInAgain(name))
+          if (Exit.isFailure(ended)) return yield* signInFailed(name, "The sign-in was stopped.")
+          if (Result.isFailure(ended.value)) {
+            return yield* signInFailed(name, reasonOf(ended.value.failure))
+          }
+        })
 
       /** `onlyIfMissing`: an install that runs already goes on. */
       const installInBackground = (line: SetupLine, install: Effect.Effect<unknown>) =>
@@ -256,10 +388,14 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
               installInBackground(lineOfAgent(name), installAgent(name)),
             )
           }),
+        signIn,
         stopInstall: FiberMap.clear(runningInstalls),
       })
     }),
   )
 
-/** Needs `GitInstaller`, `DockerDesktop`, `ForgeConnector`, `AgentAdapters` and `Agents`. */
+/**
+ * Needs `GitInstaller`, `DockerDesktop`, `ForgeConnector`, `AgentAdapters`, `AgentRuntime` and
+ * `Agents`.
+ */
 export const SetupInstallerLive = makeSetupInstaller()

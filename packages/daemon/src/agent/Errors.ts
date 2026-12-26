@@ -29,9 +29,16 @@ export class AgentProtocolError extends Schema.TaggedError<AgentProtocolError>()
   { reason: Schema.String },
 ) {}
 
+/** The browser sign-in that Agent OS started did not end with a login. */
+export class AgentSignInFailed extends Schema.TaggedError<AgentSignInFailed>()(
+  "AgentSignInFailed",
+  { command: Schema.String, reason: Schema.String },
+) {}
+
 /**
- * The agent needs a login (ACP `auth_required`, or the SDK's own auth error). Agent OS never
- * logs in for the user: the CLI says to log in with the agent's own tool (such as `claude`).
+ * The agent needs a login (ACP `auth_required`, or the SDK's own auth error). Agent OS
+ * never sees the login: the agent's own sign-in opens the browser (`AgentRuntime.signIn`), or the
+ * user logs in with the agent's own tool (such as `claude`).
  * `command`: `launchName` of the launch. `methods`: ACP auth method ids; empty for an SDK.
  */
 export class AgentAuthRequired extends Schema.TaggedError<AgentAuthRequired>()(

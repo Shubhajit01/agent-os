@@ -1,10 +1,11 @@
-import type { RequirementMessage } from "@agent-os/domain"
+import type { Agent, RequirementMessage } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import type { RequirementChat } from "../stores/requirement-chat.ts"
+import { AgentSignInNotice } from "./agent-sign-in-notice.tsx"
 
 /** One message. `justArrived` moves it in; the chat that was there before does not move. */
 function ChatMessage(props: {
@@ -39,7 +40,7 @@ function ChatMessage(props: {
 export function RequirementChatColumn(props: {
   messages: ReadonlyArray<RequirementMessage>
   agentName: string
-  agentSignInCommand: string | undefined
+  agent: Agent | undefined
   chat: RequirementChat
   canChat: boolean
   /** In the place of the reply box when the user cannot chat: the box that changes a locked requirement. */
@@ -84,18 +85,8 @@ export function RequirementChatColumn(props: {
             </>
           )}
         </Show>
-        <Show when={props.chat.turnState()._tag === "AgentNotSignedIn"}>
-          <AlertText>
-            {props.agentName} is not signed in.{" "}
-            <Show when={props.agentSignInCommand} fallback="Sign in to it in a terminal">
-              {(command) => (
-                <>
-                  Run <code class="font-mono">{command()}</code> in a terminal
-                </>
-              )}
-            </Show>
-            , then send your message again.
-          </AlertText>
+        <Show when={props.chat.turnState()._tag === "AgentNotSignedIn" && props.agent}>
+          {(agent) => <AgentSignInNotice agent={agent().name} />}
         </Show>
         <Show when={props.chat.turnState()._tag === "TurnFailed"}>
           <AlertText>The agent did not answer. Send your message again to retry.</AlertText>

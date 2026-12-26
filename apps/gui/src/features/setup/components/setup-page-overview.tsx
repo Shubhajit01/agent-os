@@ -25,6 +25,7 @@ import { type AgentChoice, createAgentChoice } from "../stores/agent-choice.ts"
 import { createForgeChoice, type ForgeChoice } from "../stores/forge-choice.ts"
 import { createSetupInstall, type SetupInstall } from "../stores/setup-install.ts"
 import {
+  canBeSignedIn,
   choicesToInstall,
   dockerIsNeeded,
   forgeQuestionOf,
@@ -121,6 +122,12 @@ function ForgeStep(props: { setup: ComputerSetup; choice: ForgeChoice }) {
   )
 }
 
+/** What one press does for an agent when another agent is ready already. */
+const labelOfAgentButton = (state: SetupPartState): string | undefined => {
+  if (state._tag === "Failed") return "Try again"
+  return canBeSignedIn(state) ? "Sign in" : undefined
+}
+
 function AgentLine(props: {
   agent: SetupAgent
   phase: SetupPhase
@@ -131,7 +138,9 @@ function AgentLine(props: {
   const title = () => agentDisplayName(props.agent.name)
   const canBeChosen = () =>
     props.phase === "Choosing" &&
-    (props.agent.state._tag === "Missing" || props.agent.state._tag === "Failed")
+    (props.agent.state._tag === "Missing" ||
+      props.agent.state._tag === "Failed" ||
+      canBeSignedIn(props.agent.state))
   const isChosen = () => props.choice.isChosen(props.agent.name)
   const status = () =>
     props.agent.state._tag === "Missing" && !isChosen()
@@ -160,12 +169,14 @@ function AgentLine(props: {
         <SetupStatusWords status={status()} />
       </div>
       <SetupStateDetails title={title()} state={props.agent.state} />
-      <Show when={props.phase === "Finished" && props.agent.state._tag === "Failed"}>
-        <div>
-          <Button onClick={() => props.install.installAgentAgain(props.agent.name)}>
-            Try again
-          </Button>
-        </div>
+      <Show when={props.phase === "Finished" && labelOfAgentButton(props.agent.state)}>
+        {(label) => (
+          <div>
+            <Button onClick={() => props.install.makeAgentReady(props.agent.name)}>
+              {label()}
+            </Button>
+          </div>
+        )}
       </Show>
     </li>
   )
@@ -233,8 +244,8 @@ function SetupActions(props: {
   install: SetupInstall
 }) {
   const addProjectDialog = useAddProjectDialogOpening()
-  const choices = () =>
-    choicesToInstall(props.setup, { forge: props.forge, agents: props.agents.chosenAgents() })
+  const choicesOnThePage = () => ({ forge: props.forge, agents: props.agents.chosenAgents() })
+  const choices = () => choicesToInstall(props.setup, choicesOnThePage())
   const isAsking = () => props.install.requestState()._tag === "Asking"
   return (
     <div class="sticky bottom-0 flex items-center justify-end gap-2 bg-white py-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-white before:to-transparent">
@@ -243,7 +254,7 @@ function SetupActions(props: {
           <ButtonLink href={HOME_PATH} variant="quiet" size="large">
             Do the rest later
           </ButtonLink>
-          <Show when={installButtonLabel(props.setup, props.forge, DOCKER_NAME)}>
+          <Show when={installButtonLabel(props.setup, choicesOnThePage(), DOCKER_NAME)}>
             {(label) => (
               <Button
                 variant="primary"

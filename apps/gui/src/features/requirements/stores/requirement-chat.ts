@@ -70,6 +70,7 @@ export function createRequirementChat(project: ProjectId, id: RequirementId): Re
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           setTurnState(stateAfterFailedTurn(Cause.squash(cause)))
+          setDraftText((textWrittenMeanwhile) => textWrittenMeanwhile || userText)
         }),
       ),
     )

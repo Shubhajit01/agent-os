@@ -2,6 +2,10 @@
 // Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, auth-at-prompt, error-at-prompt, crash, silent, refine (answers a
 // refinement turn: a question first, then a reply with the structured form; and a planning
 // turn: two tasks, the second needs the first's contract).
+// Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
+// login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
+// `waits`: the sign-in ends when the test writes the login file.
+import { existsSync, writeFileSync } from "node:fs"
 import { Readable, Writable } from "node:stream"
 import { agent, ndJsonStream, RequestError, type SessionUpdate } from "@agentclientprotocol/sdk"
 
@@ -13,6 +17,25 @@ if (mode === "crash") {
   process.exit(3)
 }
 
+const loginFile = mode.startsWith("sign-in") ? process.argv[3] : undefined
+const isSignedOut = () => loginFile !== undefined && !existsSync(loginFile)
+const signIn = () => {
+  if (loginFile !== undefined && process.argv[4] !== "bad") writeFileSync(loginFile, "")
+}
+if (process.argv.includes("--sign-in")) {
+  if (process.argv[4] === "waits") {
+    while (isSignedOut()) await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  signIn()
+  process.exit(0)
+}
+const signInMethods =
+  mode === "sign-in-by-command"
+    ? [{ id: "claude-ai-login", name: "Log in", type: "terminal" as const, args: ["--sign-in"] }]
+    : [{ id: "chat-gpt", name: "Log in" }]
+
+const answersRefinement = mode === "refine" || loginFile !== undefined
+
 const cancelled = new Set<string>()
 const waiters = new Map<string, () => void>()
 
@@ -22,11 +45,22 @@ const app = agent()
       ? new Promise<never>(() => {})
       : {
           protocolVersion: mode === "v2" ? 2 : 1,
-          agentCapabilities: {},
-          authMethods: mode.startsWith("auth") ? [{ id: "fake-login", name: "Log in" }] : [],
+          agentCapabilities: loginFile === undefined ? {} : { auth: { status: {} } },
+          authMethods: mode.startsWith("auth")
+            ? [{ id: "fake-login", name: "Log in" }]
+            : loginFile === undefined
+              ? []
+              : signInMethods,
           agentInfo: { name: "fake-acp", version: "1.2.3" },
         },
   )
+  .onRequest("auth/status", () => ({
+    state: isSignedOut() ? ("unauthenticated" as const) : ("authenticated" as const),
+  }))
+  .onRequest("authenticate", () => {
+    signIn()
+    return {}
+  })
   .onRequest("session/new", ({ params }) => {
     if (mode === "auth") throw RequestError.authRequired()
     process.stderr.write(`session in ${params.cwd}\n`)
@@ -37,7 +71,7 @@ const app = agent()
     waiters.get(params.sessionId)?.()
   })
   .onRequest("session/prompt", async ({ params }) => {
-    if (mode === "auth-at-prompt") throw RequestError.authRequired()
+    if (mode === "auth-at-prompt" || isSignedOut()) throw RequestError.authRequired()
     if (mode === "error-at-prompt") throw new Error("the model is not available")
     const sessionId = params.sessionId
     cancelled.delete(sessionId)
@@ -114,9 +148,9 @@ const app = agent()
       ],
     }
     const final =
-      mode === "refine" && text.includes("You plan the work")
+      answersRefinement && text.includes("You plan the work")
         ? JSON.stringify(plan)
-        : mode === "refine"
+        : answersRefinement
           ? JSON.stringify(
               text.includes("User: Magic link")
                 ? {

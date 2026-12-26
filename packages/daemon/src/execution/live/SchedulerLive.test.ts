@@ -73,6 +73,22 @@ const makeRunner = Effect.gen(function* () {
   }
 })
 
+/** Under load a step can take long, so no test guesses its time. */
+const waitUntil = <E>(what: string, isTrue: Effect.Effect<boolean, E>) =>
+  Effect.gen(function* () {
+    for (let looks = 0; looks < 800; looks++) {
+      if (yield* isTrue) return
+      yield* Effect.sleep("5 millis")
+    }
+    return yield* Effect.die(`not true after 4 seconds: ${what}`)
+  })
+
+const waitForStarts = (started: ReadonlyArray<TaskId>, count: number) =>
+  waitUntil(
+    `${count} attempts started`,
+    Effect.sync(() => started.length >= count),
+  )
+
 const spec = (writes: string) => ({
   title: "t",
   instructions: "",
@@ -188,15 +204,16 @@ const run = <A, E>(
             daemonEvents: yield* DaemonEvents,
             // Settles the attempt, then waits until the scheduler has applied its end.
             finish: (task, result) =>
-              Effect.gen(function* () {
-                yield* runner.finish(task, result)
-                for (let i = 0; i < 200; i++) {
-                  const { inFlight } = yield* scheduler.status(P)
-                  if (!inFlight.some((a) => a.task === task)) return
-                  yield* Effect.sleep("5 millis")
-                }
-                return yield* Effect.die(`the attempt of ${task} did not end`)
-              }),
+              Effect.andThen(
+                runner.finish(task, result),
+                waitUntil(
+                  `the attempt of ${task} ended`,
+                  Effect.map(
+                    scheduler.status(P),
+                    ({ inFlight }) => !inFlight.some((a) => a.task === task),
+                  ),
+                ),
+              ),
             started: runner.started,
             removedLeftoverWorktrees,
           })
@@ -343,7 +360,10 @@ describe("SchedulerLive", () => {
       Effect.gen(function* () {
         yield* scheduler.claimAndStartReadyTasks(P)
         const status = yield* scheduler.pause(P)
-        yield* Effect.sleep("20 millis")
+        yield* waitUntil(
+          "the task is released",
+          Effect.map(statusOf(store, 1), (task) => task.status === "planned"),
+        )
         return {
           status,
           t1: yield* statusOf(store, 1),
@@ -363,7 +383,10 @@ describe("SchedulerLive", () => {
         yield* scheduler.claimAndStartReadyTasks(P)
         yield* scheduler.pause(P)
         yield* scheduler.resume(P)
-        yield* Effect.sleep("20 millis")
+        yield* waitUntil(
+          "the GUI saw the pause, then the resume",
+          Effect.sync(() => seen.some(({ paused }) => paused) && seen.at(-1)?.paused === false),
+        )
         return seen
       }),
     )
@@ -380,7 +403,10 @@ describe("SchedulerLive", () => {
         Effect.gen(function* () {
           const seen = yield* watchSchedulerStatuses(daemonEvents)
           yield* scheduler.wake(P)
-          yield* Effect.sleep("50 millis")
+          yield* waitUntil(
+            "the GUI saw the pause",
+            Effect.sync(() => seen.at(-1)?.paused === true),
+          )
           return seen
         }),
       {
@@ -397,13 +423,13 @@ describe("SchedulerLive", () => {
       ({ scheduler, finish, started }) =>
         Effect.gen(function* () {
           yield* scheduler.wake(P)
-          yield* Effect.sleep("50 millis")
+          yield* waitForStarts(started, 1)
           const first = [...started]
           yield* finish(
             T(1),
             Exit.succeed({ _tag: "Verified", branch: "b", head: "h", pullRequest: PULL_REQUEST }),
           )
-          yield* Effect.sleep("50 millis")
+          yield* waitForStarts(started, 2)
           return { first, next: [...started] }
         }),
       { parallel: 1, tasks: 2, claimsOnItsOwn: true },
@@ -447,7 +473,7 @@ describe("SchedulerLive", () => {
       ({ scheduler, finish, started }) =>
         Effect.gen(function* () {
           yield* scheduler.wake(P)
-          yield* Effect.sleep("50 millis")
+          yield* waitForStarts(started, 1)
           yield* finish(T(1), Exit.fail(new AgentProtocolError({ reason: "broken pipe" })))
           yield* Effect.sleep("50 millis")
           return [...started]
@@ -463,7 +489,7 @@ describe("SchedulerLive", () => {
       ({ scheduler, started }) =>
         Effect.gen(function* () {
           yield* scheduler.wake(P)
-          yield* Effect.sleep("50 millis")
+          yield* waitForStarts(started, 1)
           return { started: [...started], status: yield* scheduler.status(P) }
         }),
       {
@@ -492,7 +518,10 @@ describe("SchedulerLive", () => {
       ({ scheduler, started }) =>
         Effect.gen(function* () {
           yield* scheduler.wake(P)
-          yield* Effect.sleep("50 millis")
+          yield* waitUntil(
+            "the project is paused",
+            Effect.map(scheduler.status(P), ({ paused }) => paused),
+          )
           return { started: [...started], status: yield* scheduler.status(P) }
         }),
       {

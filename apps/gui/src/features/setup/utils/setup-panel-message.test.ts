@@ -39,6 +39,10 @@ test("a window that waits for the user comes before the rest of the install", ()
   expect(titleFor({ docker: { _tag: "InProgress", work: terms } })).toBe(
     "Look for the Docker window",
   )
+  const signIn = { _tag: "WaitingForUser", action: "SignInInTheBrowser" } as const
+  expect(titleFor({ claude: { _tag: "InProgress", work: signIn } })).toBe(
+    "Look for the sign-in page",
+  )
 })
 
 test("a failed part counts only when it is needed", () => {
@@ -69,6 +73,12 @@ test("their own Gitea that refuses its token: where to make a new one", () => {
 
 test("what stopped only has to start; what Agent OS cannot do says why", () => {
   expect(titleFor({ docker: STOPPED, forge: STOPPED })).toBe("Everything is installed")
+  expect(titleFor({ claude: { _tag: "SignedOut", canSignIn: true } })).toBe(
+    "Your agents use your own account",
+  )
+  expect(titleFor({ claude: { _tag: "SignedOut", canSignIn: false } })).toBe(
+    "Your agents work on this computer",
+  )
   expect(titleFor({ docker: { _tag: "Missing", canInstall: false }, forge: MISSING })).toBe(
     "Agent OS never asks for admin rights",
   )
