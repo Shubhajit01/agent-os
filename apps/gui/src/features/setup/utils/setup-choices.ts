@@ -70,6 +70,11 @@ export const choicesToInstall = (
   return forge === undefined ? undefined : { forge, agents }
 }
 
+/** Every needed part and an agent are there, though something may be stopped. */
+export const everythingIsInstalled = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
+  neededPartsOf(setup, forge).every(({ state }) => state._tag !== "Missing") &&
+  setup.agents.some(({ state }) => state._tag === "Ready")
+
 const canBeStarted = (state: SetupPartState | undefined) =>
   state?._tag === "Stopped" && state.canStart
 
@@ -82,12 +87,9 @@ export const installButtonLabel = (
   forge: ForgeTarget | undefined,
   dockerName: string,
 ): string | undefined => {
-  const neededParts = neededPartsOf(setup, forge)
-  const states = [...neededParts, ...setup.agents].map(({ state }) => state._tag)
+  const states = [...neededPartsOf(setup, forge), ...setup.agents].map(({ state }) => state._tag)
   if (states.includes("Failed")) return "Try again"
-  const everyPartIsInstalled = neededParts.every(({ state }) => state._tag !== "Missing")
-  const hasAnAgent = setup.agents.some(({ state }) => state._tag === "Ready")
-  if (!everyPartIsInstalled || !hasAnAgent) return "Install"
+  if (!everythingIsInstalled(setup, forge)) return "Install"
   if (canBeStarted(stateOfPart(setup, "docker"))) return `Start ${dockerName}`
   return canBeStarted(stateOfPart(setup, "forge")) ? "Start the forge" : undefined
 }

@@ -1,7 +1,13 @@
 import type { ComputerSetup, SetupUserAction } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import type { ColorPanelMessage } from "@/components/page-beside-color-panel.tsx"
-import { neededPartsOf, onlyTheUserCanDoIt, phaseOfSetup } from "./setup-choices.ts"
+import {
+  everythingIsInstalled,
+  forgeQuestionOf,
+  neededPartsOf,
+  onlyTheUserCanDoIt,
+  phaseOfSetup,
+} from "./setup-choices.ts"
 
 const WINDOW_TO_LOOK_FOR: Record<SetupUserAction, ColorPanelMessage> = {
   AcceptTheDockerTerms: {
@@ -34,9 +40,14 @@ const WHAT_TRY_AGAIN_DOES: ColorPanelMessage = {
   text: "The next try installs only what is missing.",
 }
 
-const WHY_THE_USER_DOES_A_STEP: ColorPanelMessage = {
-  title: "One step needs you",
-  text: "Agent OS never asks for admin rights, so you do that step yourself.",
+const WHY_THE_USER_DOES_IT: ColorPanelMessage = {
+  title: "Agent OS never asks for admin rights",
+  text: "What needs them, you do yourself.",
+}
+
+const WHERE_GITEA_MAKES_TOKENS: ColorPanelMessage = {
+  title: "Your Gitea makes the token",
+  text: "Open its Settings, then Applications.",
 }
 
 const WHY_THE_OWN_GITEA_MUST_RUN: ColorPanelMessage = {
@@ -65,15 +76,13 @@ export const panelMessageOfSetup = (
     }
     return WHAT_COMES_AFTER_THE_INSTALL
   }
+  if (forgeQuestionOf(setup) === "NewToken") return WHERE_GITEA_MAKES_TOKENS
   if ([...neededParts, ...setup.agents].some(({ state }) => state._tag === "Failed")) {
     return WHAT_TRY_AGAIN_DOES
   }
   const partForTheUser = neededParts.find(({ state }) => onlyTheUserCanDoIt(state))
   if (partForTheUser !== undefined) {
-    return partForTheUser.name === "forge" ? WHY_THE_OWN_GITEA_MUST_RUN : WHY_THE_USER_DOES_A_STEP
+    return partForTheUser.name === "forge" ? WHY_THE_OWN_GITEA_MUST_RUN : WHY_THE_USER_DOES_IT
   }
-  const everythingIsInstalled =
-    neededParts.every(({ state }) => state._tag !== "Missing") &&
-    setup.agents.some(({ state }) => state._tag === "Ready")
-  return everythingIsInstalled ? ONLY_THE_START_IS_LEFT : WHAT_AGENTS_NEED
+  return everythingIsInstalled(setup, forge) ? ONLY_THE_START_IS_LEFT : WHAT_AGENTS_NEED
 }

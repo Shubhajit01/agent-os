@@ -18,7 +18,7 @@ const WHAT_A_RESTART_DOES_TO_TASKS: ColorPanelMessage = {
 
 const AGENTS_STOPPED_TOO: ColorPanelMessage = {
   title: "Your agents stopped too",
-  text: "Tasks that did not finish start again when you open Agent OS.",
+  text: "No task runs until you open Agent OS again.",
 }
 
 function OpenAgentOsAgainPage(props: { title: string; message: ColorPanelMessage }) {

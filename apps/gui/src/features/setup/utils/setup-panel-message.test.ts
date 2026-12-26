@@ -56,10 +56,21 @@ test("a failed part counts only when it is needed", () => {
   expect(noAddressYet.title).toBe("Your agents work on this computer")
 })
 
+test("their own Gitea that refuses its token: where to make a new one", () => {
+  const tokenRefused: ComputerSetup = {
+    parts: [
+      { name: "git", state: READY },
+      { name: "forge", state: { _tag: "Failed", reason: "The forge refused the token" } },
+    ],
+    agents: [{ name: AgentName.make("claude"), state: READY }],
+  }
+  expect(panelMessageOfSetup(tokenRefused, undefined).title).toBe("Your Gitea makes the token")
+})
+
 test("what stopped only has to start; what Agent OS cannot do says why", () => {
   expect(titleFor({ docker: STOPPED, forge: STOPPED })).toBe("Everything is installed")
   expect(titleFor({ docker: { _tag: "Missing", canInstall: false }, forge: MISSING })).toBe(
-    "One step needs you",
+    "Agent OS never asks for admin rights",
   )
   expect(titleFor({ forge: { _tag: "Stopped", canStart: false } })).toBe(
     "Your agents need your Gitea",

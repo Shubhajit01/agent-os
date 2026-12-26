@@ -21,7 +21,7 @@ const HOME_FOLDER_CONTENTS: ReadonlyArray<{ icon: SolarIconName; words: string }
 
 const YOUR_CODE_STAYS: ColorPanelMessage = {
   title: "Your code stays where it is",
-  text: "This folder is only for the data of Agent OS.",
+  text: "Agents work on copies of it, in this folder.",
 }
 
 const WHERE_THE_FOLDER_COMES_FROM: ColorPanelMessage = {
@@ -88,7 +88,7 @@ export function SetupConsentPage(props: { home: string; onAccept: () => void }) 
           <FolderPath path={props.home}>
             <InfoTip
               label="this folder"
-              text="Secrets go to the system keychain. With no keychain, Agent OS asks before it keeps them in this folder. Your repositories do not change."
+              text="Secrets go to the system keychain. With no keychain, Agent OS asks before it keeps them in this folder."
             />
           </FolderPath>
           <AcceptButton label="Create the folder" onAccept={props.onAccept} />
