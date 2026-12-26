@@ -125,3 +125,21 @@ export function TimeLineDrawing() {
     </Drawing>
   )
 }
+
+/** "No agent worked": an empty chart, and the first coin. */
+export function CoinOverChartDrawing() {
+  return (
+    <Drawing>
+      <path d="M44 116h152" class="stroke-zinc-400" />
+      <path class="fill-zinc-100" d="M60 116V84a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v32" />
+      <path class="fill-white" d="M96 116V66a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v50" />
+      <path class="fill-zinc-100" d="M132 116V74a5 5 0 0 1 5-5h14a5 5 0 0 1 5 5v42" />
+      <path class="fill-white" d="M168 116V96a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v20" />
+      <circle class="fill-white stroke-brand stroke-2" cx="108" cy="32" r="16" />
+      <path
+        class="stroke-brand stroke-2"
+        d="M108 21v22M113 27.500c-1-2-3-2.500-5-2.500-3 0-5 1.300-5 3.500s2 3 5 3.500 5 1.300 5 3.500-2 3.500-5 3.500c-2 0-4-.5-5-2.500"
+      />
+    </Drawing>
+  )
+}

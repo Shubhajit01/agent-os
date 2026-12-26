@@ -11,6 +11,7 @@ const MAIN_PAGES: ReadonlyArray<{ path: string; label: string; icon: SolarIconNa
   { path: "/tasks", label: "Tasks", icon: "tasks" },
   { path: "/permissions", label: "Permissions", icon: "permissions" },
   { path: "/activity", label: "Activity", icon: "activity" },
+  { path: "/spending", label: "Spending", icon: "spending" },
 ]
 
 function SidebarLink(props: { path: string; label: string; icon: SolarIconName }) {

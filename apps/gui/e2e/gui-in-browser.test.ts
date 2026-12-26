@@ -15,6 +15,8 @@ import {
   ProjectRegistrySqlite,
   ProjectStateStore,
   ProjectStateStoreSqlite,
+  Spending,
+  SpendingSqlite,
   StateDatabaseSqlite,
   serveDaemon,
   serveDaemonWithSetupMode,
@@ -181,6 +183,27 @@ const seedLongShapedDraft = (draft = SHAPED_DRAFT) =>
       actor,
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+const CSV_EXPORT = "req_01JGQ5000000000000000000R1" as RequirementId
+
+/** A chat with an agent that gives its cost, and one with an agent that gives only tokens. */
+const seedAgentRuns = () =>
+  Effect.gen(function* () {
+    const spending = yield* Spending
+    const work = { _tag: "RequirementChat", requirement: CSV_EXPORT } as const
+    const recordClaude = yield* spending.recorderForNewRun({
+      project: SEEDED_PROJECT,
+      agent: AgentName.make("claude"),
+      work,
+    })
+    yield* recordClaude({ totalTokens: 40_000, cost: { amount: 1.25, currency: "USD" } })
+    const recordCodex = yield* spending.recorderForNewRun({
+      project: SEEDED_PROJECT,
+      agent: AgentName.make("codex"),
+      work,
+    })
+    yield* recordCodex({ totalTokens: 2_000_000 })
+  }).pipe(Effect.provide(SpendingSqlite.pipe(Layer.provideMerge(stateDatabaseForSeeding()))))
 
 const LOCKED_REQUIREMENT = "req_01JGQ5000000000000000000R5" as RequirementId
 
@@ -614,6 +637,34 @@ describe("the GUI in a browser", () => {
     await today.getByText("Needs you").first().waitFor()
     await today.getByRole("link", { name: /Add the login API was planned/ }).click()
     await page.getByRole("complementary", { name: "Task" }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("Spending shows the cost and the tokens of the agents, and opens a requirement", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Spending" })
+      .click()
+    const csvExport = page.getByRole("link", { name: /Export tasks as CSV/ })
+    await csvExport.getByText("$1.25").waitFor()
+    const codex = page
+      .getByRole("list", { name: "Agents" })
+      .getByRole("listitem")
+      .filter({ hasText: "Codex" })
+    await codex.getByText("No cost given").waitFor()
+    await page
+      .getByRole("figure", { name: "Each day" })
+      .getByRole("img", { name: /Requirement chats \$/ })
+      .waitFor()
+    await page.getByRole("radio", { name: "Tokens" }).click()
+    await codex.getByText("2M tokens").waitFor()
+    await page.getByRole("radio", { name: "12 months" }).click()
+    await page.getByRole("figure", { name: "Each month" }).waitFor()
+    await csvExport.click()
+    await page.getByRole("dialog").waitFor()
     await page.close()
   }, 30_000)
 

@@ -271,6 +271,33 @@ describe("the design system in a browser", () => {
     expect(await page.getByRole("checkbox", { name: "Disabled" }).isDisabled()).toBe(true)
   })
 
+  test("a chart shows what a bar is made of on hover, and the arrow keys move between bars", async () => {
+    const chart = part("Stacked bar chart")
+    const details = page.getByRole("tooltip")
+    await chart.getByRole("img", { name: "Monday: 7 kg, Apples 4 kg, Pears 1 kg" }).hover()
+    await details.filter({ hasText: "Monday" }).waitFor()
+    await chart.getByRole("img", { name: "Wednesday: 8 kg" }).focus()
+    await page.keyboard.press("ArrowLeft")
+    await details.filter({ hasText: "Tuesday" }).getByText("Not weighed").first().waitFor()
+    await page.keyboard.press("Home")
+    await details.filter({ hasText: "Monday" }).waitFor()
+    expect(browserProblems).toEqual([])
+  })
+
+  test("the parts of a bar fill it, also when they add up to less than one", async () => {
+    const thursday = part("Stacked bar chart").getByRole("img", { name: "Thursday" })
+    const { barHeight, partsHeight } = await thursday.evaluate((trigger) => {
+      const bar = trigger.firstElementChild as Element
+      const heights = [...bar.children].map((child) => child.getBoundingClientRect().height)
+      return {
+        barHeight: bar.getBoundingClientRect().height,
+        partsHeight: heights.reduce((sum, height) => sum + height, 0),
+      }
+    })
+    const gapBetweenTwoParts = 2
+    expect(partsHeight).toBeCloseTo(barHeight - gapBetweenTwoParts, 0)
+  })
+
   test("a list of 100,000 lines has only the lines in view in the page, and follows its end", async () => {
     const example = part("Line list")
     const list = example.getByRole("log", { name: "Example log" })

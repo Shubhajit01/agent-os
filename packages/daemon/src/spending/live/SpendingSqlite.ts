@@ -4,11 +4,9 @@ import {
   AgentUsage,
   AgentWork,
   intervalStartsOf,
-  MOST_TOP_REQUIREMENTS,
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
-  type SpendingOverview,
   spendingBy,
   spendingByWork,
   spendingIntervalsOf,
@@ -73,18 +71,20 @@ export const SpendingSqlite = Layer.effect(
         Effect.catchTag("RequirementNotFound", () => Effect.undefined),
       )
 
-    /** The requirements that cost the most. One whose project was forgotten has no name: left out. */
-    const topRequirementsOf = (runs: ReadonlyArray<AgentRun>) =>
+    /** The spending of each requirement that still has a name. */
+    const spendingByRequirement = (runs: ReadonlyArray<AgentRun>) =>
       Effect.gen(function* () {
         const projectOf = new Map(runs.map((run) => [run.work.requirement, run.project]))
-        const top: Array<SpendingOverview["topRequirements"][number]> = []
-        for (const { key: requirement, total } of spendingBy(runs, (run) => run.work.requirement)) {
-          if (top.length === MOST_TOP_REQUIREMENTS) break
-          const project = projectOf.get(requirement) as ProjectId
-          const name = yield* nameOfRequirement(project, requirement)
-          if (name !== undefined) top.push({ project, requirement, name, total })
-        }
-        return top
+        const named = yield* Effect.forEach(
+          spendingBy(runs, (run) => run.work.requirement),
+          ({ key: requirement, total }) => {
+            const project = projectOf.get(requirement) as ProjectId
+            return Effect.map(nameOfRequirement(project, requirement), (name) =>
+              name === undefined ? [] : [{ project, requirement, name, total }],
+            )
+          },
+        )
+        return named.flat()
       })
 
     return Spending.of({
@@ -120,7 +120,7 @@ export const SpendingSqlite = Layer.effect(
               const name = nameOf.get(key)
               return { project: key, ...(name === undefined ? {} : { name }), total }
             }),
-            topRequirements: yield* topRequirementsOf(runs),
+            byRequirement: yield* spendingByRequirement(runs),
           }
         }).pipe(Effect.mapError(stateError)),
 

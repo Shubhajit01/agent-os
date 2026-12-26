@@ -1,7 +1,7 @@
 import type { DaemonEvent } from "@agent-os/domain"
 import { Effect, Fiber, Stream } from "effect"
 import { type Accessor, createContext, createSignal, onSettled, useContext } from "solid-js"
-import type { DaemonClient } from "./daemon-client.ts"
+import { type DaemonClient, useDaemonClient } from "./daemon-client.ts"
 
 /**
  * How many times the daemon's state changed since the page connected. A screen that reads it in
@@ -16,21 +16,20 @@ export const DaemonChangeCountContext = createContext<DaemonChangeCount>()
 /** The change count. Only under the app layout, which provides it. */
 export const useDaemonChangeCount = (): DaemonChangeCount => useContext(DaemonChangeCountContext)
 
+/** One item for all the events that come close together. */
+const changesIn = <E, R>(events: Stream.Stream<DaemonEvent, E, R>) =>
+  Stream.debounce(events, "150 millis")
+
 /** One item each time a screen must load its state again. */
 export const stateChangesIn = <E, R>(events: Stream.Stream<DaemonEvent, E, R>) =>
-  events.pipe(
-    Stream.filter((event) => event._tag !== "SpendingChanged"),
-    Stream.debounce("150 millis"),
-  )
+  changesIn(Stream.filter(events, (event) => event._tag !== "SpendingChanged"))
 
-/** Watches `daemon.watch` while the caller's owner lives, and counts the changes. */
-export function createDaemonChangeCount(daemon: DaemonClient): DaemonChangeCount {
+/** Watches `changes` while the caller's owner lives, and counts them. */
+function createCountOf<E>(changes: Stream.Stream<DaemonEvent, E>): DaemonChangeCount {
   const [changeCount, setChangeCount] = createSignal(0)
   onSettled(() => {
     const watching = Effect.runFork(
-      stateChangesIn(daemon["daemon.watch"]()).pipe(
-        Stream.runForEach(() => Effect.sync(() => setChangeCount((count) => count + 1))),
-      ),
+      Stream.runForEach(changes, () => Effect.sync(() => setChangeCount((count) => count + 1))),
     )
     return () => {
       Effect.runFork(Fiber.interrupt(watching))
@@ -38,3 +37,10 @@ export function createDaemonChangeCount(daemon: DaemonClient): DaemonChangeCount
   })
   return changeCount
 }
+
+export const createDaemonChangeCount = (daemon: DaemonClient): DaemonChangeCount =>
+  createCountOf(stateChangesIn(daemon["daemon.watch"]()))
+
+/** Also counts `SpendingChanged`: only for a part that shows what the agents cost. */
+export const createSpendingChangeCount = (): DaemonChangeCount =>
+  createCountOf(changesIn(useDaemonClient()["daemon.watch"]()))
