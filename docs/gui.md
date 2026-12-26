@@ -102,14 +102,16 @@ its top (`createPageScrollingToTopOnNewPage`).
 ## Home
 
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
-`task.list`, and loads again after each state change. It shows:
+`task.list`, `requirement.planningProgress` and `scheduler.status`, and loads again after each state
+change. It shows:
 
 - the greeting, and with a project one line: how many requirements wait for the user, and how many
   are on track. With a project and no requirement yet, Home shows only the logo in soft gray and
   "Good afternoon. What do you want built?" in the middle, above the box;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
-- the requirements in groups: waiting for you (a question, `failed`, `blocked`), on track, done
-  (folded). Replaced, cancelled and discarded ones are not shown. A row links to the requirement
+- the requirements in groups: waiting for you (a question, `failed`, `blocked`, or locked with no
+  plan or a plan that failed), on track, done (folded). Each row says what happens now: the agent
+  plans the tasks, how many tasks are done, or that work is paused. Replaced, cancelled and discarded ones are not shown. A row links to the requirement
   panel. The three dots at its end open "Rename" and, for a draft, "Discard draft";
 - a box for a new requirement, always at the bottom of the page: a flat gray frame with the project
   on top (first one by default), then the text and the default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
@@ -118,7 +120,7 @@ Home loads `project.list`, then for each project `requirement.list`, `discussion
 ## Requirements
 
 The Requirements page uses the same data as Home. It shows every group, also when it is empty:
-waiting for you, on track (`planned`), draft, locked, done (folded). Replaced, cancelled and
+waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
 discarded ones are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
 opens the requirement panel, and has the same three dots as on Home. "New requirement" (only when there is a project) opens Home with the cursor in its box.
 
@@ -206,7 +208,8 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 ## Requirement panel
 
 `/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,
-`requirement.messages`, `project.list` and `agent.list`, and loads again after each state
+`requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
+`project.list` and `agent.list`, and loads again after each state
 change. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
@@ -215,8 +218,18 @@ answers at the end. While the page is open, "Open the page again" calls it once 
 agent's preset). After a failed turn the user's text is back in the reply box. On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
-checks only inform. A locked requirement with no plan (planning failed or never ran) gets "Plan",
-which calls `requirement.plan` alone.
+checks only inform.
+
+After the lock, the bottom of the form always says what happens now. The daemon knows it
+(`requirement.planningProgress`), so it is the same after the panel closes and opens again:
+
+| State                              | The panel shows                                                               | The user can     |
+| ---------------------------------- | ----------------------------------------------------------------------------- | ---------------- |
+| The agent plans                    | "Claude Code plans the tasks", the start time, and that the panel can close   | wait             |
+| Another requirement is planned now | "Waits for another plan" and the name of that requirement                     | wait             |
+| Planning failed                    | "Planning failed" and the reason; a sign-in or a link to Settings if it helps | "Plan again"     |
+| No plan ran, or it stopped         | "This requirement has no tasks yet"                                           | "Plan the tasks" |
+| The tasks are planned              | "2 tasks planned" and what happens with them now (also when work is paused)   | "See the tasks"  |
 
 A requirement that can still be replaced (`ReplaceableRequirementStatus`: locked, waiting for
 approval, planned, failed, blocked) never changes, so the reply box becomes "What should change":

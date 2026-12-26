@@ -20,6 +20,7 @@ import { createRequirementCancelling } from "../stores/requirement-cancelling.ts
 import { createRequirementChat } from "../stores/requirement-chat.ts"
 import { createRequirementRenaming } from "../stores/requirement-renaming.ts"
 import { createRequirementReplacement } from "../stores/requirement-replacement.ts"
+import type { RequirementPlanning } from "../utils/requirement-planning.ts"
 import { DiscardDraftDialog } from "./discard-draft-dialog.tsx"
 import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
 import { CancelRequirementControls, ChangeRequirementBox } from "./requirement-change-controls.tsx"
@@ -37,6 +38,12 @@ const STATUS_LABEL: Record<RequirementStatus, string> = {
   replaced: "Replaced",
   cancelled: "Cancelled",
   discarded: "Discarded",
+}
+
+const statusLabelOf = (status: RequirementStatus, planning: RequirementPlanning): string => {
+  if (status !== "locked") return STATUS_LABEL[status]
+  if (planning._tag === "AgentPlans") return "Planning"
+  return planning._tag === "PlanningFailed" ? "Planning failed" : STATUS_LABEL.locked
 }
 
 const canBeReplacedOrCancelled = Schema.is(ReplaceableRequirementStatus)
@@ -96,7 +103,7 @@ export function RequirementPanel(props: {
             <SolarIcon name="pen" size={16} />
           </IconButton>
           <span class="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 text-xs whitespace-nowrap text-zinc-600">
-            {STATUS_LABEL[requirement().status]}
+            {statusLabelOf(requirement().status, panelData().planning)}
           </span>
           <span class="grow" />
           <span class="shrink-0 text-xs whitespace-nowrap text-zinc-500">
@@ -120,6 +127,9 @@ export function RequirementPanel(props: {
           <StructuredFormAside
             project={props.project}
             detail={panelData().detail}
+            planning={panelData().planning}
+            projectIsPaused={panelData().projectIsPaused}
+            agent={panelData().agent}
             lock={lock}
             approval={approval}
             endRequirementControls={

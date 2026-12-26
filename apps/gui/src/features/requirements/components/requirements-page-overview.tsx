@@ -33,7 +33,7 @@ const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
   WaitingForYou: "Waiting for you",
   Building: "On track",
   Draft: "Draft",
-  Locked: "Locked",
+  BeingPlanned: "Planning",
   Done: "Done",
 }
 
@@ -41,7 +41,7 @@ const GROUP_PILL_TONE: Record<RequirementsPageGroupName, StatusPillTone> = {
   WaitingForYou: "orange",
   Building: "green",
   Draft: "gray",
-  Locked: "violet",
+  BeingPlanned: "violet",
   Done: "blue",
 }
 
@@ -49,7 +49,7 @@ const GROUP_DOT_TONE: Record<RequirementsPageGroupName, StatusDotTone> = {
   WaitingForYou: "amber",
   Building: "green",
   Draft: "gray",
-  Locked: "violet",
+  BeingPlanned: "violet",
   Done: "blue",
 }
 
