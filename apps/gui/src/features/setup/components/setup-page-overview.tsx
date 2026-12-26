@@ -1,7 +1,12 @@
-import { agentDisplayName, type ComputerSetup, type SetupAgent } from "@agent-os/domain"
+import {
+  agentDisplayName,
+  type ComputerSetup,
+  type SetupAgent,
+  type SetupPartState,
+} from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
+import type { JSX } from "@solidjs/web"
 import { type Accessor, For, Loading, Match, Show, Switch } from "solid-js"
-import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
 import { dockerNameOn, systemOfThisComputer } from "@/lib/computer-system.ts"
@@ -11,6 +16,8 @@ import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { Label } from "@/ui/label.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
+import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
+import { StepCount } from "@/ui/step-count.tsx"
 import { Switch as OnOffSwitch } from "@/ui/switch.tsx"
 import { createDesktopAlertsSwitch, type DesktopAlertsSwitch } from "../api/desktop-alerts.ts"
 import { type AgentChoice, createAgentChoice } from "../stores/agent-choice.ts"
@@ -25,10 +32,11 @@ import {
   type SetupPhase,
   stateOfPart,
 } from "../utils/setup-choices.ts"
-import { NOT_NEEDED } from "../utils/setup-lines.ts"
+import { NOT_NEEDED, statusOfSetupLine, WILL_BE_CONNECTED } from "../utils/setup-lines.ts"
+import { countSetupSteps, statusOfAgentsStep } from "../utils/setup-steps.ts"
 import { helpForForge, helpForTool, type ToolWithHelp } from "../utils/tool-help.ts"
 import { ForgeKindChoice, OwnGiteaFields } from "./forge-choice-form.tsx"
-import { SetupLineRow } from "./setup-line-row.tsx"
+import { SetupMark, SetupStateDetails, SetupStatusWords, SetupStep } from "./setup-step.tsx"
 import { ToolHelpBox } from "./tool-help-box.tsx"
 
 const THIS_SYSTEM = systemOfThisComputer()
@@ -46,7 +54,12 @@ const HEADING: Record<SetupPhase, { readonly title: string; readonly lead?: stri
   Finished: { title: "This computer is ready" },
 }
 
-function ToolRow(props: {
+const needsALook = (state: SetupPartState) =>
+  state._tag === "InProgress" ||
+  state._tag === "Failed" ||
+  statusOfSetupLine(state).mark === "NeedsTheUser"
+
+function ToolStep(props: {
   tool: ToolWithHelp
   title: string
   description: string
@@ -56,31 +69,38 @@ function ToolRow(props: {
   return (
     <Show when={stateOfPart(props.setup, props.tool)}>
       {(state) => (
-        <SetupLineRow
+        <SetupStep
           title={props.title}
           description={props.description}
-          state={state()}
-          status={props.isNeeded ? undefined : NOT_NEEDED}
+          status={props.isNeeded ? statusOfSetupLine(state()) : NOT_NEEDED}
+          look={props.isNeeded && needsALook(state()) ? "Open" : "Quiet"}
         >
-          <Show when={props.isNeeded && helpForTool(props.tool, state(), THIS_SYSTEM)}>
+          <SetupStateDetails title={props.title} state={state()} />
+          <Show when={helpForTool(props.tool, state(), THIS_SYSTEM)}>
             {(help) => <ToolHelpBox help={help()} />}
           </Show>
-        </SetupLineRow>
+        </SetupStep>
       )}
     </Show>
   )
 }
 
-function ForgeRow(props: { setup: ComputerSetup; choice: ForgeChoice }) {
+function ForgeStep(props: { setup: ComputerSetup; choice: ForgeChoice }) {
   const question = () => forgeQuestionOf(props.setup)
+  const connectsTheirOwn = () =>
+    question() === "WhichForge" &&
+    props.choice.kind() === "External" &&
+    stateOfPart(props.setup, "forge")?._tag === "Missing"
   return (
     <Show when={stateOfPart(props.setup, "forge")}>
       {(state) => (
-        <SetupLineRow
+        <SetupStep
           title="Forge"
           description="Agents push their branches and pull requests here. Your repository gets only what you merge."
-          state={state()}
+          status={connectsTheirOwn() ? WILL_BE_CONNECTED : statusOfSetupLine(state())}
+          look={question() !== "Nothing" || needsALook(state()) ? "Open" : "Quiet"}
         >
+          <SetupStateDetails title="Forge" state={state()} />
           <Show when={helpForForge(state())}>{(help) => <ToolHelpBox help={help()} />}</Show>
           <Show when={question() === "WhichForge"}>
             <ForgeKindChoice choice={props.choice} />
@@ -93,56 +113,99 @@ function ForgeRow(props: { setup: ComputerSetup; choice: ForgeChoice }) {
           >
             <OwnGiteaFields choice={props.choice} />
           </Show>
-        </SetupLineRow>
+        </SetupStep>
       )}
     </Show>
   )
 }
 
-function AgentRow(props: {
+function AgentLine(props: {
   agent: SetupAgent
   phase: SetupPhase
   choice: AgentChoice
   install: SetupInstall
 }) {
   const id = () => `setup-agent-${props.agent.name}`
+  const title = () => agentDisplayName(props.agent.name)
   const canBeChosen = () =>
     props.phase === "Choosing" &&
     (props.agent.state._tag === "Missing" || props.agent.state._tag === "Failed")
   const isChosen = () => props.choice.isChosen(props.agent.name)
+  const status = () =>
+    props.agent.state._tag === "Missing" && !isChosen()
+      ? { mark: "ToDo" as const, words: "" }
+      : statusOfSetupLine(props.agent.state)
   return (
-    <SetupLineRow
-      title={agentDisplayName(props.agent.name)}
-      state={props.agent.state}
-      status={
-        props.agent.state._tag === "Missing" && !isChosen()
-          ? { mark: "ToDo", words: "" }
-          : undefined
-      }
-      checkboxId={canBeChosen() ? id() : undefined}
-      checkbox={
-        <Checkbox
-          id={id()}
-          checked={isChosen()}
-          onCheckedChange={(chosen) => props.choice.choose(props.agent.name, chosen)}
-        />
-      }
-      action={
-        <Show when={props.phase === "Finished" && props.agent.state._tag === "Failed"}>
-          <div>
-            <Button onClick={() => props.install.installAgentAgain(props.agent.name)}>
-              Try again
-            </Button>
-          </div>
+    <li class="flex flex-col gap-2">
+      <div class="flex min-h-6 items-center gap-3">
+        <Show
+          when={canBeChosen()}
+          fallback={
+            <>
+              <SetupMark mark={status().mark} title={title()} />
+              <span class="font-medium">{title()}</span>
+            </>
+          }
+        >
+          <Checkbox
+            id={id()}
+            checked={isChosen()}
+            onCheckedChange={(chosen) => props.choice.choose(props.agent.name, chosen)}
+          />
+          <Label for={id()}>{title()}</Label>
         </Show>
-      }
-    />
+        <span class="grow" />
+        <SetupStatusWords status={status()} />
+      </div>
+      <SetupStateDetails title={title()} state={props.agent.state} />
+      <Show when={props.phase === "Finished" && props.agent.state._tag === "Failed"}>
+        <div>
+          <Button onClick={() => props.install.installAgentAgain(props.agent.name)}>
+            Try again
+          </Button>
+        </div>
+      </Show>
+    </li>
+  )
+}
+
+function CodingAgentsStep(props: {
+  setup: ComputerSetup
+  phase: SetupPhase
+  choice: AgentChoice
+  install: SetupInstall
+}) {
+  const shownAgents = () =>
+    props.phase === "Choosing"
+      ? props.setup.agents
+      : props.setup.agents.filter(({ state }) => state._tag !== "Missing")
+  const everyShownAgentIsReady = () => shownAgents().every(({ state }) => state._tag === "Ready")
+  return (
+    <SetupStep
+      title="Coding agents"
+      description="They do the tasks. One is enough."
+      status={statusOfAgentsStep(shownAgents())}
+      look={everyShownAgentIsReady() ? "Quiet" : "Open"}
+    >
+      <ul class="flex flex-col gap-3">
+        <For each={shownAgents()} keyed={(agent) => agent.name}>
+          {(agent: Accessor<SetupAgent>) => (
+            <AgentLine
+              agent={agent()}
+              phase={props.phase}
+              choice={props.choice}
+              install={props.install}
+            />
+          )}
+        </For>
+      </ul>
+    </SetupStep>
   )
 }
 
 function DesktopAlertsRow(props: { alerts: DesktopAlertsSwitch }) {
   return (
-    <li class="flex items-center justify-between gap-4 border-t border-zinc-100 py-4 pl-9">
+    <div class="flex items-center justify-between gap-4 rounded-3xl bg-zinc-100/70 px-6 py-4">
       <div class="flex flex-col gap-0.5">
         <Label for="setup-desktop-alerts" size="large">
           Desktop alerts
@@ -155,7 +218,7 @@ function DesktopAlertsRow(props: { alerts: DesktopAlertsSwitch }) {
         checked={props.alerts.isOn()}
         onCheckedChange={(isOn) => props.alerts.turn(isOn)}
       />
-    </li>
+    </div>
   )
 }
 
@@ -172,7 +235,7 @@ function SetupActions(props: {
     choicesToInstall(props.setup, { forge: props.forge, agents: props.agents.chosenAgents() })
   const isAsking = () => props.install.requestState()._tag === "Asking"
   return (
-    <div class="sticky bottom-0 flex items-center justify-end gap-2 border-t border-zinc-100 bg-white py-4">
+    <div class="sticky bottom-0 flex items-center justify-end gap-2 bg-white py-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-white before:to-transparent">
       <Switch>
         <Match when={props.phase === "Choosing"}>
           <ButtonLink href={HOME_PATH} variant="quiet" size="large">
@@ -221,6 +284,16 @@ function SetupActions(props: {
   )
 }
 
+/** The gray card that holds the steps, in `top` how far they are. */
+function SetupGuideCard(props: { top: JSX.Element; children: JSX.Element }) {
+  return (
+    <div class="flex flex-col gap-3 rounded-3xl bg-zinc-100/70 p-2 pt-5">
+      <div class="px-4">{props.top}</div>
+      {props.children}
+    </div>
+  )
+}
+
 function SetupWizard(props: { setup: ComputerSetup }) {
   const phase = () => phaseOfSetup(props.setup)
   const forge = createForgeChoice()
@@ -229,10 +302,7 @@ function SetupWizard(props: { setup: ComputerSetup }) {
   const install = createSetupInstall()
   const forgeTarget = () =>
     forgeQuestionOf(props.setup) === "NewToken" ? forge.ownGitea() : forge.target()
-  const shownAgents = () =>
-    phase() === "Choosing"
-      ? props.setup.agents
-      : props.setup.agents.filter(({ state }) => state._tag !== "Missing")
+  const steps = () => countSetupSteps(props.setup, forgeTarget())
   const refusal = () => {
     const state = install.requestState()
     return state._tag === "Refused" ? state.reason : undefined
@@ -240,31 +310,29 @@ function SetupWizard(props: { setup: ComputerSetup }) {
   return (
     <>
       <PageHeader title={HEADING[phase()].title} lead={HEADING[phase()].lead} />
-      <ul class="flex flex-col">
-        <ToolRow
-          tool="git"
-          title="Git"
-          description="Keeps the history of your code."
-          setup={props.setup}
-          isNeeded
-        />
-        <ToolRow
-          tool="docker"
-          title={DOCKER_NAME}
-          description="Runs the managed forge."
-          setup={props.setup}
-          isNeeded={dockerIsNeeded(props.setup, forgeTarget())}
-        />
-        <ForgeRow setup={props.setup} choice={forge} />
-        <For each={shownAgents()} keyed={(agent) => agent.name}>
-          {(agent: Accessor<SetupAgent>) => (
-            <AgentRow agent={agent()} phase={phase()} choice={agents} install={install} />
-          )}
-        </For>
-        <Show when={phase() === "Choosing"}>
-          <DesktopAlertsRow alerts={alerts} />
-        </Show>
-      </ul>
+      <SetupGuideCard top={<StepCount ready={steps().ready} total={steps().total} />}>
+        <ul class="flex flex-col gap-1">
+          <ToolStep
+            tool="git"
+            title="Git"
+            description="Keeps the history of your code."
+            setup={props.setup}
+            isNeeded
+          />
+          <ToolStep
+            tool="docker"
+            title={DOCKER_NAME}
+            description="Runs the managed forge."
+            setup={props.setup}
+            isNeeded={dockerIsNeeded(props.setup, forgeTarget())}
+          />
+          <ForgeStep setup={props.setup} choice={forge} />
+          <CodingAgentsStep setup={props.setup} phase={phase()} choice={agents} install={install} />
+        </ul>
+      </SetupGuideCard>
+      <Show when={phase() === "Choosing"}>
+        <DesktopAlertsRow alerts={alerts} />
+      </Show>
       <Show when={refusal()}>{(reason) => <AlertText>Not started: {reason()}</AlertText>}</Show>
       <SetupActions
         setup={props.setup}
@@ -282,7 +350,16 @@ function CheckingThisComputer() {
   return (
     <>
       <PageHeader title={HEADING.Choosing.title} lead="Checking what is ready on this computer." />
-      <PageSectionsLoading label="Checking this computer" sectionCount={2} />
+      <LoadingPlaceholder label="Checking this computer">
+        <SetupGuideCard top={<Skeleton class="h-5 w-24" />}>
+          <div class="flex flex-col gap-3 px-4 pb-3">
+            <Skeleton class="h-6 w-40" />
+            <Skeleton class="h-6 w-56" />
+            <Skeleton class="h-40" />
+            <Skeleton class="h-32" />
+          </div>
+        </SetupGuideCard>
+      </LoadingPlaceholder>
     </>
   )
 }

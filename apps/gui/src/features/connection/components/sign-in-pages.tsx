@@ -1,34 +1,37 @@
+import {
+  type ColorPanelMessage,
+  PageBesideColorPanel,
+  WHAT_AGENT_OS_DOES,
+  WORK_IS_SAVED,
+} from "@/components/page-beside-color-panel.tsx"
+import { CommandText } from "@/ui/command-text.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
 
-function OpenAgentOsAgainPage(props: { title: string }) {
+function OpenAgentOsAgainPage(props: { title: string; message: ColorPanelMessage }) {
   return (
-    <main class="mx-auto max-w-xl px-8 pt-30">
+    <PageBesideColorPanel message={props.message}>
       <PageHeader
         title={props.title}
-        lead={
-          <>
-            Run <code class="font-mono">agent-os open</code> in a terminal. It opens this page with
-            a new sign-in.
-          </>
-        }
+        lead="Run this command in a terminal. It opens this page with a new sign-in."
       />
-    </main>
+      <CommandText command="agent-os open" />
+    </PageBesideColorPanel>
   )
 }
 
 export function SignInNeededPage() {
-  return <OpenAgentOsAgainPage title="Connect to Agent OS" />
+  return <OpenAgentOsAgainPage title="Connect to Agent OS" message={WHAT_AGENT_OS_DOES} />
 }
 
 /** While the daemon restarts: the page connects again on its own. */
 export function RestartingPage() {
   return (
-    <main class="mx-auto max-w-xl px-8 pt-30" aria-busy="true">
-      <PageHeader title="Restarting Agent OS" />
-    </main>
+    <PageBesideColorPanel message={WORK_IS_SAVED} isBusy>
+      <PageHeader title="Restarting Agent OS" lead="This page comes back by itself." />
+    </PageBesideColorPanel>
   )
 }
 
 export function ConnectionLostPage() {
-  return <OpenAgentOsAgainPage title="Agent OS stopped" />
+  return <OpenAgentOsAgainPage title="Agent OS stopped" message={WORK_IS_SAVED} />
 }

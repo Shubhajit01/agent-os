@@ -88,6 +88,20 @@
   }
 }
 
+/* One band of `ColorBands`. It is taller than its place, so that each band shows another part. */
+@utility color-band {
+  background-image: linear-gradient(
+    in oklab,
+    #ffffff 8%,
+    #e3f1fd 26%,
+    #c3e1fa 44%,
+    #e6e6f5 60%,
+    #ffe2d4 76%,
+    #ffffff
+  );
+  background-size: 100% 130%;
+}
+
 /* New content comes in from a little below. Only for content that arrives while the user looks. */
 @utility arrival-motion {
   transition:

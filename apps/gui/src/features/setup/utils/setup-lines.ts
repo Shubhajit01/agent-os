@@ -19,6 +19,9 @@ const WORK_IN_WORDS: Record<SetupWork["_tag"], string> = {
 
 export const NOT_NEEDED: SetupLineStatus = { mark: "NotNeeded", words: "Not needed" }
 
+/** The user gives their own Gitea: Agent OS connects to it and installs nothing for it. */
+export const WILL_BE_CONNECTED: SetupLineStatus = { mark: "ToDo", words: "Will be connected" }
+
 export const statusOfSetupLine = (state: SetupPartState): SetupLineStatus => {
   switch (state._tag) {
     case "Ready":

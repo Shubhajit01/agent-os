@@ -536,10 +536,13 @@ describe("the GUI in a browser", () => {
     const line = (title: string) => page.getByRole("listitem").filter({ hasText: title })
     await line("Git").getByText("Ready", { exact: true }).waitFor()
     await line("Claude Code").getByText("Will be installed").waitFor()
+    await page.getByText("1 of 4 ready").waitFor()
     const install = page.getByRole("button", { name: "Install", exact: true })
 
     await page.getByRole("radio", { name: /My own Gitea/ }).click()
     expect(await install.isDisabled()).toBe(true)
+    await line("Forge").getByText("Will be connected").waitFor()
+    await page.getByText("1 of 3 ready").waitFor()
     await page.getByRole("radio", { name: /Managed Gitea/ }).click()
     await page.getByRole("checkbox", { name: "Codex" }).click()
     await install.click()
@@ -589,6 +592,7 @@ describe("the GUI in a browser", () => {
 
     computer.show(READY_COMPUTER)
     await page.getByRole("heading", { name: "This computer is ready" }).waitFor()
+    await page.getByText("4 of 4 ready").waitFor()
     await page.getByRole("button", { name: "Add a project" }).click()
     await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
     await page.close()
