@@ -10,7 +10,7 @@ import type {
   RequestedToolCall,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
+import { Deferred, Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
 import { AgentAdapters } from "../AgentAdapters.ts"
 import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
 import { agentJsonTurn } from "./AgentJsonTurn.ts"
@@ -138,9 +138,13 @@ describe.concurrent("AgentRuntimeAcp", () => {
   /** Every usage that one session records: it opens, sends `text`, reads it with `read`, closes. */
   const usageRecordedFor = async (
     text: string,
-    read: (updates: Stream.Stream<AgentUpdate, unknown>) => Effect.Effect<unknown, unknown>,
+    read: (
+      updates: Stream.Stream<AgentUpdate, unknown>,
+      firstUsageRecorded: Effect.Effect<void>,
+    ) => Effect.Effect<unknown, unknown>,
   ) => {
     const recorded: Array<AgentUsage> = []
+    const firstRecord = Deferred.makeUnsafe<void>()
     const exit = await run(
       Effect.scoped(
         Effect.gen(function* () {
@@ -149,9 +153,12 @@ describe.concurrent("AgentRuntimeAcp", () => {
             launch: fake("ok"),
             cwd: import.meta.dir,
             access: "read-only",
-            recordUsage: (usageSoFar) => Effect.sync(() => void recorded.push(usageSoFar)),
+            recordUsage: (usageSoFar) =>
+              Effect.sync(() => recorded.push(usageSoFar)).pipe(
+                Effect.andThen(Deferred.succeed(firstRecord, undefined)),
+              ),
           })
-          yield* read(session.prompt(text))
+          yield* read(session.prompt(text), Deferred.await(firstRecord))
         }),
       ),
     )
@@ -160,7 +167,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
   }
 
   test("usage: the agent's own running total and cost", async () => {
-    const recorded = await usageRecordedFor("hello", Stream.runDrain)
+    const recorded = await usageRecordedFor("hello", (updates) => Stream.runDrain(updates))
     expect(recorded.at(-1)).toEqual({
       totalTokens: 1200,
       inputTokens: 1000,
@@ -171,19 +178,21 @@ describe.concurrent("AgentRuntimeAcp", () => {
   })
 
   test("usage: an agent that gives no total and no cost has the sum of its calls", async () => {
-    const recorded = await usageRecordedFor("usage", Stream.runDrain)
+    const recorded = await usageRecordedFor("usage", (updates) => Stream.runDrain(updates))
     expect(recorded.at(-1)).toEqual({ totalTokens: 150, inputTokens: 135, outputTokens: 15 })
   })
 
   test("usage: a turn that is stopped still records what it cost", async () => {
-    const recorded = await usageRecordedFor("wait", (updates) =>
-      updates.pipe(Stream.runDrain, Effect.timeoutOption("150 millis")),
+    const recorded = await usageRecordedFor("wait", (updates, firstUsageRecorded) =>
+      Effect.raceFirst(Stream.runDrain(updates), firstUsageRecorded),
     )
     expect(recorded.at(-1)).toEqual({ totalTokens: 7, cost: { amount: 0.02, currency: "USD" } })
   })
 
   test("usage: an agent that reports nothing records a run with no usage", async () => {
-    expect(await usageRecordedFor("env", Stream.runDrain)).toEqual([{ totalTokens: 0 }])
+    expect(await usageRecordedFor("env", (updates) => Stream.runDrain(updates))).toEqual([
+      { totalTokens: 0 },
+    ])
   })
 
   test("open: the given answerer decides each tool call, and gets what the agent asks", async () => {

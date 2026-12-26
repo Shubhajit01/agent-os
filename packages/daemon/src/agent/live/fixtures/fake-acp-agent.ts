@@ -102,8 +102,9 @@ const app = agent()
       return { stopReason: "end_turn" as const }
     }
     if (text === "wait") {
+      const stopped = new Promise<void>((resolve) => waiters.set(sessionId, resolve))
       await update({ sessionUpdate: "token_usage", usage: { totalTokens: 7 } })
-      await new Promise<void>((resolve) => waiters.set(sessionId, resolve))
+      await stopped
       await update({
         sessionUpdate: "usage_update",
         used: 7,
