@@ -150,6 +150,6 @@ removes the font weights above 600, so `font-bold` and heavier do not exist.
 ## Docs for agents
 
 Solid 2, `@ui-sdk/solid` and Tailwind 4 are newer than most training data. Read the skills in
-[.claude/skills](../../.claude/skills) (`solid-2.0`, `solid-2.0-cheatsheet`, `ui-sdk`) before
+[.agents/skills](../../.agents/skills) (`solid-2.0`, `solid-2.0-cheatsheet`, `ui-sdk`) before
 you write a component. The design rules are in
 [docs/plans/local-gui.md](../../docs/plans/local-gui.md).
