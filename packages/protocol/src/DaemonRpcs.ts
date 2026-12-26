@@ -77,7 +77,7 @@ export class DaemonGuiServedRpcs extends DaemonServedRpcs.omit(...rpcsTheGuiNeve
  */
 export class SetupDaemonServedRpcs extends DaemonCoreRpcs.omit(
   "daemon.status",
-  "daemon.restart",
+  "daemon.restartInSameProcess",
 ).merge(GuiSignInRpcs, SetupRpcs) {}
 
 /** What a daemon in setup mode serves to the GUI: setup and the tool check. */

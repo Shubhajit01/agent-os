@@ -125,7 +125,7 @@ const GuiServicesLive = Layer.mergeAll(GuiSignInMemory, GuiOriginFromHttpServer)
 )
 
 /**
- * Runs the servers until `daemon.shutdown`, `daemon.restart`, SIGINT or SIGTERM, and says which
+ * Runs the servers until `daemon.shutdown`, `daemon.restartInSameProcess`, SIGINT or SIGTERM, and says which
  * one ended the run. Needs Home, the Bun services and the GUI services (`GuiServicesLive`), which
  * can outlive it.
  */
@@ -141,7 +141,7 @@ const serveFullDaemonOnce = Effect.gen(function* () {
   yield* Effect.forkScoped(forge.ensureOnStart)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
   yield* Effect.forkScoped((yield* DesktopAlerts).showAlertsWhileTheDaemonRuns)
-  const ending = yield* lifecycle.awaitShutdown
+  const ending = yield* lifecycle.awaitEndOfRun
   yield* Effect.logInfo(
     ending === "RestartAsked" ? "agent-os daemon restarting" : "agent-os daemon stopping",
   )
@@ -156,7 +156,7 @@ const serveFullDaemonOnce = Effect.gen(function* () {
 )
 
 /**
- * Runs the full daemon again after each `daemon.restart`, until a stop. The GUI services stay, so
+ * Runs the full daemon again after each `daemon.restartInSameProcess`, until a stop. The GUI services stay, so
  * a tab keeps its session across a restart.
  */
 const serveFullDaemon = Effect.gen(function* () {
@@ -197,7 +197,7 @@ const serveSetupDaemon = Effect.gen(function* () {
   const lifecycle = yield* Lifecycle
   const folder = yield* SetupDaemonFolder
   yield* Effect.logInfo(`agent-os daemon ${VERSION} in setup mode on ${folder.path}`)
-  yield* lifecycle.awaitShutdown
+  yield* lifecycle.awaitEndOfRun
   yield* Effect.logInfo("agent-os setup daemon stopping")
 }).pipe(Effect.scoped, Effect.provide(SetupDaemonLive))
 

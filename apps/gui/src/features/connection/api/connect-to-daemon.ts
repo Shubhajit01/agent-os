@@ -12,7 +12,7 @@ export type SetupStatusBeforeReady = Exclude<SetupStatus, { readonly _tag: "Read
 /** Where the page is in connecting to the daemon. */
 export type ConnectionState =
   | { readonly _tag: "Connecting" }
-  /** `restartDaemon` is `daemon.restart`: the page shows `Restarting`, then connects again. */
+  /** `restartDaemon` is `daemon.restartInSameProcess`: the page shows `Restarting`, then connects again. */
   | {
       readonly _tag: "Connected"
       readonly daemon: DaemonClient
@@ -227,7 +227,7 @@ const finishSetup = (
   }).pipe(Effect.catch(() => Effect.sync(() => reporter.report({ _tag: "ConnectionLost" }))))
 
 /**
- * `daemon.restart`, then the daemon's next run in the same process, on the same port, so the tab
+ * `daemon.restartInSameProcess`, then the daemon's next run in the same process, on the same port, so the tab
  * keeps its session token. The next run is the one with another start time. The client before
  * closes once the new one answers.
  */
@@ -242,7 +242,7 @@ const restartDaemon = (
   Effect.gen(function* () {
     const runBefore = yield* clientBefore.daemon["daemon.status"]()
     reporter.report({ _tag: "Restarting" })
-    yield* clientBefore.daemon["daemon.restart"]()
+    yield* clientBefore.daemon["daemon.restartInSameProcess"]()
     const nextRun = yield* connectToFullDaemonOnce(
       page,
       sessionToken,

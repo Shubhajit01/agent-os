@@ -64,7 +64,7 @@ export const DaemonHandlersLive = DaemonCoreRpcs.toLayer(
           home: home.root,
         }),
       "daemon.shutdown": () => stopAfterTheReply(lifecycle),
-      "daemon.restart": () => restartAfterTheReply(lifecycle),
+      "daemon.restartInSameProcess": () => restartAfterTheReply(lifecycle),
       "daemon.doctor": () => checkDoctorTools(probe),
     }
   }),

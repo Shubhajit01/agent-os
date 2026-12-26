@@ -175,7 +175,7 @@ describe("DaemonServerWebSocket", () => {
       )
       await Effect.runPromise(
         callOverWebSocket(signInLink, token, (client) =>
-          client["daemon.restart"]().pipe(Effect.timeout("2 seconds")),
+          client["daemon.restartInSameProcess"]().pipe(Effect.timeout("2 seconds")),
         ),
       )
       const startTimeOfTheRunNow = () =>

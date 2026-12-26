@@ -5,7 +5,7 @@ export class DaemonAlreadyRunning extends Schema.TaggedError<DaemonAlreadyRunnin
   { socketPath: Schema.String, pid: Schema.optionalKey(Schema.Int) },
 ) {}
 
-/** What ends one run of the daemon: a stop, or a restart in the same process (`daemon.restart`). */
+/** What ends one run of the daemon: a stop, or a restart in the same process (`daemon.restartInSameProcess`). */
 export type DaemonRunEnding = "StopAsked" | "RestartAsked"
 
 /**
@@ -18,7 +18,7 @@ export class Lifecycle extends Context.Service<
     /** Takes the single-instance lock for the life of the scope. */
     readonly acquire: Effect.Effect<void, DaemonAlreadyRunning>
     /** Completes when a stop (RPC or signal) or a restart is asked, with which one. */
-    readonly awaitShutdown: Effect.Effect<DaemonRunEnding>
+    readonly awaitEndOfRun: Effect.Effect<DaemonRunEnding>
     readonly requestShutdown: Effect.Effect<void>
     /** Ends this run as a stop does; then the process starts the full daemon again. */
     readonly requestRestart: Effect.Effect<void>

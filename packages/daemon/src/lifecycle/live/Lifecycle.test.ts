@@ -191,28 +191,40 @@ describe("LifecycleLive", () => {
     )
   })
 
-  test("requestShutdown completes awaitShutdown", async () => {
+  test("requestShutdown ends the run as a stop", async () => {
     await run(
       Effect.gen(function* () {
         const { scope, lifecycle } = yield* build
-        const waiter = yield* Effect.forkChild(lifecycle.awaitShutdown)
+        const waiter = yield* Effect.forkChild(lifecycle.awaitEndOfRun)
         yield* lifecycle.requestShutdown
         yield* lifecycle.requestShutdown
-        yield* Fiber.join(waiter)
-        yield* lifecycle.awaitShutdown
+        expect(yield* Fiber.join(waiter)).toBe("StopAsked")
+        expect(yield* lifecycle.awaitEndOfRun).toBe("StopAsked")
         yield* Scope.close(scope, Exit.void)
       }),
     )
   })
 
-  test("SIGTERM completes awaitShutdown, and the scope removes the handler", async () => {
+  test("requestRestart ends the run as a restart; the first ending asked stays", async () => {
+    await run(
+      Effect.gen(function* () {
+        const { scope, lifecycle } = yield* build
+        yield* lifecycle.requestRestart
+        yield* lifecycle.requestShutdown
+        expect(yield* lifecycle.awaitEndOfRun).toBe("RestartAsked")
+        yield* Scope.close(scope, Exit.void)
+      }),
+    )
+  })
+
+  test("SIGTERM completes awaitEndOfRun, and the scope removes the handler", async () => {
     const before = process.listenerCount("SIGTERM")
     await run(
       Effect.gen(function* () {
         const { scope, lifecycle } = yield* build
         expect(process.listenerCount("SIGTERM")).toBe(before + 1)
         process.emit("SIGTERM")
-        yield* lifecycle.awaitShutdown
+        yield* lifecycle.awaitEndOfRun
         yield* Scope.close(scope, Exit.void)
       }),
     )

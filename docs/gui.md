@@ -56,8 +56,9 @@ so the code is never on a command line. With no browser, the command prints the 
 5. When the daemon closes the socket (it stopped), an open tab shows "The daemon stopped
    answering".
 
-`GuiSignInMemory` keeps codes and tokens in daemon memory only, so a daemon restart ends every
-session. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
+`GuiSignInMemory` keeps codes and tokens in daemon memory only, so a new daemon process
+(`agent-os daemon restart`, or a stop and a start) ends every session. The GUI's restart
+(`daemon.restartInSameProcess`) keeps the process, so its sessions stay. Codes and tokens are 32 random bytes, `Redacted` in every type, and tokens are compared in
 constant time.
 
 ## Live updates
@@ -158,7 +159,7 @@ and Forget ask once more before they run. "Icon and color" opens the same picker
 under the project's row; "Save icon and color" calls `project.setAppearance`. "Restart Agent OS"
 and "Stop Agent OS" each have a button that asks once more ("Restart now", "Stop now"). Stop calls
 `daemon.shutdown`: the daemon stops after its reply, the socket closes, and the tab shows "Agent OS
-stopped". Restart calls `daemon.restart`: the daemon ends its run as a stop does (running attempts
+stopped". Restart calls `daemon.restartInSameProcess`: the daemon ends its run as a stop does (running attempts
 give their tasks back) and starts again in the same process, on the same GUI port with the same
 sessions. The tab shows "Restarting Agent OS" and tries the next run, the one with another start
 time, as it does after setup (`FULL_DAEMON_RETRY`). It does not load a new agent-os version: for

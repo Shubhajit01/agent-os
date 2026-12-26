@@ -58,7 +58,7 @@ const SIGNALS = ["SIGINT", "SIGTERM"] as const
  * - Else the socket and pid file are stale: `acquire` removes them and writes its own pid file.
  *   The pid file is created by an atomic hard link, so two starts cannot both take the lock.
  * The Layer's scope removes the pid file and socket when it closes, if `acquire` took the lock.
- * SIGINT and SIGTERM complete `awaitShutdown`, as `requestShutdown` does.
+ * SIGINT and SIGTERM complete `awaitEndOfRun`, as `requestShutdown` does.
  */
 export const LifecycleLive = Layer.effect(
   Lifecycle,
@@ -158,7 +158,7 @@ export const LifecycleLive = Layer.effect(
 
     return Lifecycle.of({
       acquire,
-      awaitShutdown: Deferred.await(shutdown),
+      awaitEndOfRun: Deferred.await(shutdown),
       requestShutdown,
       requestRestart,
       startedAt: new Date(),
