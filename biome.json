@@ -252,9 +252,10 @@
                       "!solid-js",
                       "!@solidjs/web",
                       "!@/assets/**",
-                      "!./**"
+                      "!./**",
+                      "!bun:test"
                     ],
-                    "message": "The design system (ui/) knows nothing about Agent OS: it uses only ui-sdk, class-variance-authority, Solid, @/assets/ and its own files."
+                    "message": "The design system (ui/) knows nothing about Agent OS: it uses only ui-sdk, class-variance-authority, Solid, @/assets/ and its own files (and bun:test in tests)."
                   }
                 ]
               }

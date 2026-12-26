@@ -1,9 +1,11 @@
 import type {
   AgentName,
   DesktopAlertsChoice,
+  DeviceSettings,
   MergeMode,
   ProjectAppearance,
   ProjectId,
+  SettingKey,
 } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
@@ -26,6 +28,14 @@ export interface SettingsChange {
   readonly changeState: Accessor<SettingsChangeState>
   /** Counts the saved changes: most do not send a `daemon.watch` event, so the page reloads on it. */
   readonly savedChangeCount: Accessor<number>
+  /**
+   * The value a setting shows: the one the user just chose while it is saved and until the page
+   * loads again, else `savedValue`. A failed save shows `savedValue` again.
+   */
+  readonly shownSetting: <Key extends SettingKey>(
+    key: Key,
+    savedValue: DeviceSettings[Key],
+  ) => DeviceSettings[Key]
   readonly setAgentsAtOnce: (count: number) => void
   readonly setMergeMode: (mode: MergeMode) => void
   readonly setDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
@@ -54,7 +64,8 @@ export function createSettingsChange(): SettingsChange {
   })
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
   const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
-  const save = (request: Effect.Effect<unknown, unknown>) => {
+  const [chosenSettings, setChosenSettings] = createSignal<Partial<DeviceSettings>>({})
+  const save = (request: Effect.Effect<unknown, unknown>, onFailure: () => void = () => {}) => {
     setChangeState({ _tag: "Saving" })
     void askDaemon(
       Effect.match(request, {
@@ -62,19 +73,26 @@ export function createSettingsChange(): SettingsChange {
           setChangeState({ _tag: "NothingToSave" })
           setSavedChangeCount((count) => count + 1)
         },
-        onFailure: (error) =>
-          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(error) }),
+        onFailure: (error) => {
+          onFailure()
+          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(error) })
+        },
       }),
+    )
+  }
+  const saveSetting = <Key extends SettingKey>(key: Key, value: DeviceSettings[Key]) => {
+    setChosenSettings((chosen) => ({ ...chosen, [key]: value }))
+    save(daemon["settings.set"]({ key, value: String(value) }), () =>
+      setChosenSettings(({ [key]: _failed, ...others }) => others),
     )
   }
   return {
     changeState,
     savedChangeCount,
-    setAgentsAtOnce: (count) =>
-      save(daemon["settings.set"]({ key: "execution.parallel", value: String(count) })),
-    setMergeMode: (mode) => save(daemon["settings.set"]({ key: "review.merge", value: mode })),
-    setDesktopAlerts: (choice) =>
-      save(daemon["settings.set"]({ key: "alerts.desktop", value: choice })),
+    shownSetting: (key, savedValue) => chosenSettings()[key] ?? savedValue,
+    setAgentsAtOnce: (count) => saveSetting("execution.parallel", count),
+    setMergeMode: (mode) => saveSetting("review.merge", mode),
+    setDesktopAlerts: (choice) => saveSetting("alerts.desktop", choice),
     addPresetAgent: (name) =>
       save(
         daemon["agent.add"]({ name }).pipe(

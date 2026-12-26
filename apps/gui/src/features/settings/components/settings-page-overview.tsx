@@ -1,4 +1,10 @@
-import { type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
+import {
+  agentDisplayName,
+  type ForgeStatus,
+  MergeMode,
+  type ProjectId,
+  type SettingKey,
+} from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
@@ -13,6 +19,7 @@ import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
@@ -83,7 +90,7 @@ function ConfirmedButton(props: {
   return (
     <Button
       variant={props.variant}
-      disabled={props.change.changeState()._tag === "Saving"}
+      busy={props.change.changeState()._tag === "Saving"}
       onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
     >
       <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} size={16} />}</Show>
@@ -174,7 +181,7 @@ function CodingAgents(props: {
         <For each={props.overview.agents}>
           {(agent) => (
             <SettingRow
-              name={agent.name}
+              name={agentDisplayName(agent.name)}
               value={
                 <Show when={agent.isDefault}>
                   <span>Default</span>
@@ -198,11 +205,11 @@ function CodingAgents(props: {
         <For each={presetsNotAdded(props.overview.agents)}>
           {(name) => (
             <Button
-              disabled={props.change.changeState()._tag === "Saving"}
+              busy={props.change.changeState()._tag === "Saving"}
               onClick={() => props.change.addPresetAgent(name)}
             >
               <span aria-hidden="true">+</span>
-              Add {name}
+              Add {agentDisplayName(name)}
             </Button>
           )}
         </For>
@@ -290,16 +297,17 @@ const MERGE_MODES = MergeMode.literals.map((mode) => ({
 }))
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
-  const agentsAtOnce = () => props.overview.settings["execution.parallel"]
-  const saving = () => props.change.changeState()._tag === "Saving"
+  const shown = <Key extends SettingKey>(key: Key) =>
+    props.change.shownSetting(key, props.overview.settings[key])
+  const showsSaving = createDelayedPendingLook(() => props.change.changeState()._tag === "Saving")
   return (
     <SettingsSection title="Running tasks">
       <SettingRow name="Agents at once" description="On this computer, over all projects.">
         <NumberStepper
           label="Agents at once"
-          value={agentsAtOnce()}
+          value={shown("execution.parallel")}
           min={1}
-          disabled={saving()}
+          disabled={showsSaving()}
           onValueCommit={(count) => props.change.setAgentsAtOnce(count)}
         />
       </SettingRow>
@@ -310,16 +318,16 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
         <SegmentedControl
           label="Who merges"
           items={MERGE_MODES}
-          value={props.overview.settings["review.merge"]}
-          disabled={saving()}
+          value={shown("review.merge")}
+          disabled={showsSaving()}
           onValueChange={(mode) => props.change.setMergeMode(mode)}
         />
       </SettingRow>
       <SettingRow name="Desktop alerts" description="Only when work is blocked and needs you.">
         <Switch
           label="Desktop alerts"
-          checked={props.overview.settings["alerts.desktop"] === "on"}
-          disabled={saving()}
+          checked={shown("alerts.desktop") === "on"}
+          disabled={showsSaving()}
           onCheckedChange={(isOn) => props.change.setDesktopAlerts(isOn ? "on" : "off")}
         />
       </SettingRow>
@@ -383,7 +391,7 @@ function Projects(props: {
                   />
                   <div class="flex gap-2">
                     <Button
-                      disabled={props.change.changeState()._tag === "Saving"}
+                      busy={props.change.changeState()._tag === "Saving"}
                       onClick={() => {
                         props.change.setProjectAppearance(project.id, draft().appearance)
                         props.lookEditing.stop()

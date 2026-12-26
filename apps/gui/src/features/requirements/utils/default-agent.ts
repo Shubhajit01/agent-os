@@ -1,5 +1,7 @@
-import type { Agent } from "@agent-os/domain"
+import { type Agent, agentDisplayName } from "@agent-os/domain"
 
-/** The name of the agent the chat uses. `undefined`: no agent yet. */
-export const defaultAgentName = (agents: ReadonlyArray<Agent>): string | undefined =>
-  agents.find((agent) => agent.isDefault)?.name
+/** The name people know the agent of the chat by, such as "Claude Code". `undefined`: no agent yet. */
+export const defaultAgentName = (agents: ReadonlyArray<Agent>): string | undefined => {
+  const agent = agents.find((candidate) => candidate.isDefault)
+  return agent === undefined ? undefined : agentDisplayName(agent.name)
+}
