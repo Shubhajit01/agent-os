@@ -1207,7 +1207,7 @@ describe("the GUI in a browser", () => {
     await Effect.runPromise(seedLongShapedDraft(waitingRequirement))
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page.getByRole("link", { name: /Cut silent parts/ }).click()
+    await page.locator(`a[href$="${waitingRequirement}"]`).click()
     const panel = page.getByRole("dialog", { name: "Cut silent parts of a recording" })
     const lockAndPlan = panel.getByRole("button", { name: "Lock and plan" })
     await lockAndPlan.waitFor()
