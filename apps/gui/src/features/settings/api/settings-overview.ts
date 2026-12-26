@@ -13,8 +13,6 @@ export interface SettingsOverview {
   readonly forge: ForgeStatus | undefined
   readonly settings: DeviceSettings
   readonly projects: ReadonlyArray<typeof ProjectSummary.Type>
-  /** How many of the page's own changes were saved when this was loaded (`reloadCount`). */
-  readonly loadedAfterSavedChanges: number
 }
 
 const loadSettingsOverview = (daemon: DaemonClient) =>

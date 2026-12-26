@@ -1,10 +1,4 @@
-import {
-  agentDisplayName,
-  type ForgeStatus,
-  MergeMode,
-  type ProjectId,
-  type SettingKey,
-} from "@agent-os/domain"
+import { agentDisplayName, type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
@@ -24,6 +18,7 @@ import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
+import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
 import {
   createProjectLookEditing,
   type ProjectLookDraft,
@@ -297,17 +292,17 @@ const MERGE_MODES = MergeMode.literals.map((mode) => ({
 }))
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
-  const shown = <Key extends SettingKey>(key: Key) => props.change.shownSetting(key, props.overview)
+  const editing = createDeviceSettingsEditing(() => props.overview.settings, props.change)
   const showsSaving = createDelayedPendingLook(() => props.change.changeState()._tag === "Saving")
   return (
     <SettingsSection title="Running tasks">
       <SettingRow name="Agents at once" description="On this computer, over all projects.">
         <NumberStepper
           label="Agents at once"
-          value={shown("execution.parallel")}
+          value={editing.shownSettings["execution.parallel"]}
           min={1}
           disabled={showsSaving()}
-          onValueCommit={(count) => props.change.setAgentsAtOnce(count)}
+          onValueCommit={(count) => editing.saveSetting("execution.parallel", count)}
         />
       </SettingRow>
       <SettingRow
@@ -317,17 +312,17 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
         <SegmentedControl
           label="Who merges"
           items={MERGE_MODES}
-          value={shown("review.merge")}
+          value={editing.shownSettings["review.merge"]}
           disabled={showsSaving()}
-          onValueChange={(mode) => props.change.setMergeMode(mode)}
+          onValueChange={(mode) => editing.saveSetting("review.merge", mode)}
         />
       </SettingRow>
       <SettingRow name="Desktop alerts" description="Only when work is blocked and needs you.">
         <Switch
           label="Desktop alerts"
-          checked={shown("alerts.desktop") === "on"}
+          checked={editing.shownSettings["alerts.desktop"] === "on"}
           disabled={showsSaving()}
-          onCheckedChange={(isOn) => props.change.setDesktopAlerts(isOn ? "on" : "off")}
+          onCheckedChange={(isOn) => editing.saveSetting("alerts.desktop", isOn ? "on" : "off")}
         />
       </SettingRow>
     </SettingsSection>
