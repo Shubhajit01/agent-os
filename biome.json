@@ -254,10 +254,38 @@
                       "!solid-js",
                       "!@solidjs/web",
                       "!@/assets/**",
+                      "!./**"
+                    ],
+                    "message": "The design system (ui/) knows nothing about Agent OS: it uses only ui-sdk, class-variance-authority, Solid, @/assets/ and its own files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/gui/src/ui/**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!@ui-sdk/**",
+                      "!class-variance-authority",
+                      "!solid-js",
+                      "!@solidjs/web",
+                      "!@/assets/**",
                       "!./**",
                       "!bun:test"
                     ],
-                    "message": "The design system (ui/) knows nothing about Agent OS: it uses only ui-sdk, class-variance-authority, Solid, @/assets/ and its own files (and bun:test in tests)."
+                    "message": "The design system (ui/) knows nothing about Agent OS: it uses only ui-sdk, class-variance-authority, Solid, @/assets/ and its own files."
                   }
                 ]
               }

@@ -18,6 +18,18 @@ import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 import { useDaemonRestart } from "@/lib/daemon-restart.ts"
 
+/** The settings as the page loaded them, and after how many of its own saved changes. */
+export interface SavedSettings {
+  readonly settings: DeviceSettings
+  readonly loadedAfterSavedChanges: number
+}
+
+/** A value the user chose: shown until the page loads after `savedAsChange` (Infinity: saving). */
+interface ChosenSetting {
+  readonly value: DeviceSettings[SettingKey]
+  readonly savedAsChange: number
+}
+
 /** Where the user's last change on the Settings page is. */
 export type SettingsChangeState =
   | { readonly _tag: "NothingToSave" }
@@ -30,11 +42,11 @@ export interface SettingsChange {
   readonly savedChangeCount: Accessor<number>
   /**
    * The value a setting shows: the one the user just chose while it is saved and until the page
-   * loads again, else `savedValue`. A failed save shows `savedValue` again.
+   * has loaded again after the save, else the loaded one. A failed save shows the loaded one again.
    */
   readonly shownSetting: <Key extends SettingKey>(
     key: Key,
-    savedValue: DeviceSettings[Key],
+    loaded: SavedSettings,
   ) => DeviceSettings[Key]
   readonly setAgentsAtOnce: (count: number) => void
   readonly setMergeMode: (mode: MergeMode) => void
@@ -64,32 +76,66 @@ export function createSettingsChange(): SettingsChange {
   })
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
   const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
-  const [chosenSettings, setChosenSettings] = createSignal<Partial<DeviceSettings>>({})
-  const save = (request: Effect.Effect<unknown, unknown>, onFailure: () => void = () => {}) => {
+  const [chosenSettings, setChosenSettings] = createSignal<ReadonlyMap<SettingKey, ChosenSetting>>(
+    new Map(),
+  )
+  let savesRunning = 0
+  const save = (
+    request: Effect.Effect<unknown, unknown>,
+    after: { onSaved?: (savedChangeCount: number) => void; onFailure?: () => void } = {},
+  ) => {
+    savesRunning += 1
     setChangeState({ _tag: "Saving" })
     void askDaemon(
       Effect.match(request, {
         onSuccess: () => {
-          setChangeState({ _tag: "NothingToSave" })
-          setSavedChangeCount((count) => count + 1)
+          savesRunning -= 1
+          const count = savedChangeCount() + 1
+          after.onSaved?.(count)
+          setSavedChangeCount(count)
+          if (savesRunning === 0) setChangeState({ _tag: "NothingToSave" })
         },
         onFailure: (error) => {
-          onFailure()
+          savesRunning -= 1
+          after.onFailure?.()
           setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(error) })
         },
       }),
     )
   }
+  const updateChosenSetting = (
+    key: SettingKey,
+    update: (chosen: ChosenSetting | undefined) => ChosenSetting | undefined,
+  ) =>
+    setChosenSettings((all) => {
+      const next = new Map(all)
+      const updated = update(all.get(key))
+      if (updated === undefined) next.delete(key)
+      else next.set(key, updated)
+      return next
+    })
   const saveSetting = <Key extends SettingKey>(key: Key, value: DeviceSettings[Key]) => {
-    setChosenSettings((chosen) => ({ ...chosen, [key]: value }))
-    save(daemon["settings.set"]({ key, value: String(value) }), () =>
-      setChosenSettings(({ [key]: _failed, ...others }) => others),
-    )
+    const thisSave: ChosenSetting = { value, savedAsChange: Number.POSITIVE_INFINITY }
+    updateChosenSetting(key, () => thisSave)
+    const isThisSave = (chosen: ChosenSetting | undefined) => chosen?.value === thisSave.value
+    save(daemon["settings.set"]({ key, value: String(value) }), {
+      onSaved: (count) =>
+        updateChosenSetting(key, (chosen) =>
+          isThisSave(chosen) ? { value, savedAsChange: count } : chosen,
+        ),
+      onFailure: () =>
+        updateChosenSetting(key, (chosen) => (isThisSave(chosen) ? undefined : chosen)),
+    })
   }
   return {
     changeState,
     savedChangeCount,
-    shownSetting: (key, savedValue) => chosenSettings()[key] ?? savedValue,
+    shownSetting: <Key extends SettingKey>(key: Key, loaded: SavedSettings) => {
+      const chosen = chosenSettings().get(key)
+      return chosen !== undefined && loaded.loadedAfterSavedChanges < chosen.savedAsChange
+        ? (chosen.value as DeviceSettings[Key])
+        : loaded.settings[key]
+    },
     setAgentsAtOnce: (count) => saveSetting("execution.parallel", count),
     setMergeMode: (mode) => saveSetting("review.merge", mode),
     setDesktopAlerts: (choice) => saveSetting("alerts.desktop", choice),

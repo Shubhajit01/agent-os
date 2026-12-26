@@ -13,6 +13,8 @@ export interface SettingsOverview {
   readonly forge: ForgeStatus | undefined
   readonly settings: DeviceSettings
   readonly projects: ReadonlyArray<typeof ProjectSummary.Type>
+  /** How many of the page's own changes were saved when this was loaded (`reloadCount`). */
+  readonly loadedAfterSavedChanges: number
 }
 
 const loadSettingsOverview = (daemon: DaemonClient) =>
@@ -36,7 +38,12 @@ export function createSettingsOverview(reloadCount: Accessor<number>): Accessor<
   const changeCount = useDaemonChangeCount()
   return createMemo(() => {
     changeCount()
-    reloadCount()
-    return askDaemon(loadSettingsOverview(daemon))
+    const loadedAfterSavedChanges = reloadCount()
+    return askDaemon(
+      Effect.map(loadSettingsOverview(daemon), (loaded) => ({
+        ...loaded,
+        loadedAfterSavedChanges,
+      })),
+    )
   })
 }

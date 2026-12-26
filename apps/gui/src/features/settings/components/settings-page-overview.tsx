@@ -297,8 +297,7 @@ const MERGE_MODES = MergeMode.literals.map((mode) => ({
 }))
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {
-  const shown = <Key extends SettingKey>(key: Key) =>
-    props.change.shownSetting(key, props.overview.settings[key])
+  const shown = <Key extends SettingKey>(key: Key) => props.change.shownSetting(key, props.overview)
   const showsSaving = createDelayedPendingLook(() => props.change.changeState()._tag === "Saving")
   return (
     <SettingsSection title="Running tasks">
