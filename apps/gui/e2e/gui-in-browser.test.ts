@@ -275,6 +275,24 @@ const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
+const seedQuestionThatBlocks = (requirement: RequirementId, task: TaskId) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "discussion.opened",
+        payload: {
+          discussion: "dsc_01JGQ5000000000000000000D8" as DiscussionId,
+          requirement,
+          question: "Which currency?",
+          blocks: [task],
+        },
+      },
+      { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
 /** One more line in the run log of the task's first attempt, as the daemon writes it. */
 const writeAgentUpdate = async (task: TaskId, update: AgentUpdate) => {
   const folder = join(root, "runs", SEEDED_PROJECT, task)
@@ -1411,6 +1429,9 @@ describe("the GUI in a browser", () => {
     })
     await steps.getByText("bun test").waitFor()
     expect(await steps.getByRole("listitem").first().innerText()).toContain("bun test")
+    await Effect.runPromise(seedQuestionThatBlocks(requirement, task))
+    await page.goto(new URL("/tasks", page.url()).href)
+    await taskRow.getByText("Question: Which currency?").waitFor()
     await page.close()
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),

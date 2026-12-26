@@ -37,6 +37,11 @@ const whenPlannedTaskStarts = (row: TaskRow): string => {
     : "It starts again on its own when an agent is free."
 }
 
+const whatFollowsTheAgent = (task: Task): string =>
+  task.pr === undefined
+    ? "When it finishes, the PR opens on its own."
+    : "Its PR needs changes. When the agent finishes, the PR is checked again."
+
 /** Why the task waits, runs or ended, in one sentence for the detail panel. */
 export const whyTaskIsWhereItIs = (row: TaskRow): string => {
   const { task } = row
@@ -49,9 +54,9 @@ export const whyTaskIsWhereItIs = (row: TaskRow): string => {
         ? whenPlannedTaskStarts(row)
         : `${lastAttemptProblemInWords(task.note)}. ${whenPlannedTaskStarts(row)}`
     case "claimed":
-      return "An agent starts on it now. When it finishes, the PR opens on its own."
+      return `An agent starts on it now. ${whatFollowsTheAgent(task)}`
     case "running":
-      return "An agent works on it now. When it finishes, the PR opens on its own."
+      return `An agent works on it now. ${whatFollowsTheAgent(task)}`
     case "verified":
       return "The agent finished. The PR opens in the next round."
     case "in_review":

@@ -45,16 +45,27 @@ describe("agentActivitiesOf", () => {
     expect(textsOf(toolCall("a", "completed", ""))).toEqual(["Reads a file"])
   })
 
-  test("the JSON result shows only its summary, also while the agent writes it", () => {
-    const result = '{ "outcome": "changed", "summary": "Added the login API.", "criteria": [] }'
-    expect(textsOf(message(`All tests pass.\n\`\`\`json\n${result}\n\`\`\``))).toEqual([
-      "All tests pass.\nAdded the login API.",
+  const result = '{ "outcome": "changed", "summary": "Added the login API.", "criteria": [] }'
+
+  test("the JSON result at the end shows only its summary, with any code fence", () => {
+    expect(textsOf(message(result))).toEqual(["Added the login API."])
+    for (const fence of ["```json", "```"]) {
+      expect(textsOf(message(`All tests pass.\n${fence}\n${result}\n\`\`\``))).toEqual([
+        "All tests pass.\nAdded the login API.",
+      ])
+    }
+    expect(textsOf(message(`It returns {"summary": "x"} now.\n${result}`))).toEqual([
+      'It returns {"summary": "x"} now.\nAdded the login API.',
     ])
-    expect(textsOf(message(result.slice(0, 30)))).toEqual(["Writes its result"])
+  })
+
+  test("a result that the agent still writes is not shown as JSON", () => {
+    expect(textsOf(message(`Done.\n${result.slice(0, 30)}`))).toEqual(["Done.\nWrites its result"])
   })
 
   test("other JSON in a message stays", () => {
-    expect(textsOf(message('Set {"strict": true} there.'))).toEqual(['Set {"strict": true} there.'])
+    const words = 'The API returns {"summary": "x"} now. Next I change the tests.'
+    expect(textsOf(message(words))).toEqual([words])
   })
 
   test("the end of a turn says how it ended", () => {

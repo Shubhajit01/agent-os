@@ -82,6 +82,19 @@ function TaskStatusCell(props: { row: TaskRow }) {
   )
 }
 
+/** The question that blocks the task comes first; then, while an agent works, its newest step. */
+function TaskRowNote(props: { row: TaskRow }) {
+  const attemptToFollow = () =>
+    props.row.blockingQuestion === undefined && agentWorksOnTask(props.row.task)
+      ? props.row.task.attempts
+      : undefined
+  return (
+    <Show when={attemptToFollow()} keyed fallback={taskNote(props.row)}>
+      <NewestAgentActivity row={props.row} textBeforeFirstActivity={taskNote(props.row)} />
+    </Show>
+  )
+}
+
 function TaskTableRow(props: { row: TaskRow }) {
   return (
     <ListRow
@@ -92,13 +105,7 @@ function TaskTableRow(props: { row: TaskRow }) {
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
         <span class="truncate text-xs text-zinc-500">
-          <Show
-            when={agentWorksOnTask(props.row.task) && props.row.task.attempts}
-            keyed
-            fallback={taskNote(props.row)}
-          >
-            <NewestAgentActivity row={props.row} textBeforeTheFirst={taskNote(props.row)} />
-          </Show>
+          <TaskRowNote row={props.row} />
         </span>
       </span>
       <span class="truncate text-sm text-zinc-600">{props.row.requirementName}</span>

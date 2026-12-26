@@ -48,6 +48,14 @@ describe("whyTaskIsWhereItIs", () => {
       "An agent works on it now. When it finishes, the PR opens on its own.",
     )
   })
+
+  test("a task that came back from review has a PR already", () => {
+    const running = rowWith("running")
+    const reworked = { ...running, task: { ...running.task, pr: { number: 41, url: "" } } }
+    expect(whyTaskIsWhereItIs(reworked)).toBe(
+      "An agent works on it now. Its PR needs changes. When the agent finishes, the PR is checked again.",
+    )
+  })
 })
 
 describe("a task that ended or stopped", () => {
