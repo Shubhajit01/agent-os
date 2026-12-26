@@ -12,6 +12,8 @@ export interface FakeMergedCode {
   status: MergedCodeStatus
   /** When set, `project.getMergedCode` fails with this message. */
   failure: string | undefined
+  /** While true, the forge hangs: `project.mergedCodeStatus` gets no answer. */
+  forgeHangs: boolean
 }
 
 /**
@@ -35,6 +37,7 @@ export const answerMergedCodeRequests = (page: Page, fake: FakeMergedCode) => {
       const parsed = JSON.parse(String(text))
       const messages: ReadonlyArray<RpcRequestMessage> = Array.isArray(parsed) ? parsed : [parsed]
       const forTheDaemon = messages.filter((message) => {
+        if (fake.forgeHangs && message.tag === "project.mergedCodeStatus") return false
         const exit = message._tag === "Request" ? exitOf(message) : undefined
         if (exit === undefined) return true
         tab.send(JSON.stringify([{ _tag: "Exit", requestId: message.id, exit }]))

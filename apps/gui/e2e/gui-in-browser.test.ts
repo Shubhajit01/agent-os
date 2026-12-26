@@ -450,6 +450,7 @@ describe("the GUI in a browser", () => {
         openBranch: "idea",
       },
       failure: undefined,
+      forgeHangs: false,
     }
     await answerMergedCodeRequests(page, mergedCode)
     await page.goto(await newSignInLink())
@@ -473,6 +474,14 @@ describe("the GUI in a browser", () => {
       .getByText(/The merged code is now in .*shop-web/)
       .waitFor()
     await getMergedCode.waitFor({ state: "detached" })
+
+    mergedCode.forgeHangs = true
+    await page.reload()
+    await page.getByText("shop-api is paused: no forge is connected").waitFor()
+    await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
+    await page.getByText("shop-api is paused by you").waitFor()
+    await callOverUnixSocket((client) => client["scheduler.resume"]({ project: SEEDED_PROJECT }))
+    await page.getByText("shop-api is paused: no forge is connected").waitFor()
     await page.close()
   }, 30_000)
 

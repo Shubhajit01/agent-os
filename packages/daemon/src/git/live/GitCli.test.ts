@@ -468,6 +468,27 @@ describe("GitCli: moveOpenBranchForward", () => {
     expect(sh(repo, "rev-parse", "HEAD")).toBe(before)
   })
 
+  test("a folder with files that git ignores in the way: names the folder", async () => {
+    const repo = await newRepo("folder-in-the-way")
+    await writeFile(join(repo, ".gitignore"), "build/\n")
+    sh(repo, "add", ".gitignore")
+    await commit(repo, "a.txt")
+    sh(repo, "switch", "-q", "-c", "merged")
+    const merged = await commit(repo, "build")
+    sh(repo, "switch", "-q", "main")
+    await mkdir(join(repo, "build"))
+    await writeFile(join(repo, "build", "mine.txt"), "my work")
+    const error = await withGit((git) => Effect.flip(git.moveOpenBranchForward(repo, merged)))
+    expect(error).toMatchObject({ _tag: "FilesInTheWay", files: ["build"] })
+  })
+
+  test("the branch moves also when the user's git config asks for squash merges", async () => {
+    const { repo, merged } = await setUpMergedCommit("squash-config")
+    sh(repo, "config", "branch.main.mergeOptions", "--squash")
+    await withGit((git) => git.moveOpenBranchForward(repo, merged))
+    expect(sh(repo, "rev-parse", "main")).toBe(merged)
+  })
+
   test("a branch with its own commits does not move", async () => {
     const { repo, merged } = await setUpMergedCommit("own-commits")
     const own = await commit(repo, "own.txt")

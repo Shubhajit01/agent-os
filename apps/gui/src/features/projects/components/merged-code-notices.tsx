@@ -1,23 +1,24 @@
-import { For, Loading, Show } from "solid-js"
+import { For, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
 import { GuideCard, GuideCardFocus } from "@/ui/guide-card.tsx"
-import {
-  createProjectsWithMergedCodeToGet,
-  type ProjectWithMergedCodeToGet,
-} from "../api/projects-with-merged-code-to-get.ts"
-import { createMergedCodeGetting, type MergedCodeGetting } from "../stores/merged-code-getting.ts"
+import type { ProjectWithMergedCodeToGet } from "../api/projects-with-merged-code-to-get.ts"
+import { createMergedCode, type MergedCode } from "../stores/merged-code.ts"
 import { missingMergedCodeText, stepBeforeMergedCodeOf } from "../utils/merged-code-words.ts"
 
 function MissingMergedCodeNotice(props: {
   entry: ProjectWithMergedCodeToGet
-  getting: MergedCodeGetting
+  mergedCode: MergedCode
 }) {
   const project = () => props.entry.project
   const failure = () => {
-    const state = props.getting.gettingState()
+    const state = props.mergedCode.gettingState()
     return state._tag === "Failed" && state.project === project().id ? state.reason : undefined
+  }
+  const projectBeingGot = () => {
+    const state = props.mergedCode.gettingState()
+    return state._tag === "Getting" ? state.project : undefined
   }
   return (
     <GuideCardFocus>
@@ -28,8 +29,9 @@ function MissingMergedCodeNotice(props: {
         </div>
         <Show when={props.entry.missing._tag === "ReadyToGet"}>
           <Button
-            busy={props.getting.gettingState()._tag === "Getting"}
-            onClick={() => props.getting.getMergedCode(project())}
+            busy={projectBeingGot() === project().id}
+            disabled={projectBeingGot() !== undefined}
+            onClick={() => props.mergedCode.getMergedCode(project())}
           >
             Get merged code
           </Button>
@@ -53,17 +55,18 @@ function MissingMergedCodeNotice(props: {
  * for each project that misses some; nothing when every folder has it all.
  */
 export function MergedCodeNotices() {
-  const getting = createMergedCodeGetting()
-  const projectsToGet = createProjectsWithMergedCodeToGet(getting.gotCodeCount)
+  const mergedCode = createMergedCode()
   /** Until the next merge: then its card is back. */
   const folderWithAllMergedCode = () => {
-    const state = getting.gettingState()
+    const state = mergedCode.gettingState()
     if (state._tag !== "InFolder") return undefined
-    const missesCodeAgain = projectsToGet().some((entry) => entry.project.path === state.folder)
+    const missesCodeAgain = mergedCode
+      .projectsToGet()
+      .some((entry) => entry.project.path === state.folder)
     return missesCodeAgain ? undefined : state.folder
   }
   return (
-    <Loading>
+    <>
       <Show when={folderWithAllMergedCode()}>
         {(folder) => (
           <p class="text-sm text-zinc-600" role="status">
@@ -71,13 +74,13 @@ export function MergedCodeNotices() {
           </p>
         )}
       </Show>
-      <Show when={projectsToGet().length > 0}>
+      <Show when={mergedCode.projectsToGet().length > 0}>
         <GuideCard>
-          <For each={projectsToGet()} keyed={(entry) => entry.project.id}>
-            {(entry) => <MissingMergedCodeNotice entry={entry()} getting={getting} />}
+          <For each={mergedCode.projectsToGet()} keyed={(entry) => entry.project.id}>
+            {(entry) => <MissingMergedCodeNotice entry={entry()} mergedCode={mergedCode} />}
           </For>
         </GuideCard>
       </Show>
-    </Loading>
+    </>
   )
 }

@@ -71,9 +71,9 @@ const nulList = (out: string): ReadonlyArray<string> => out.split("\0").filter((
  */
 const remoteName = (remote: string) => (/^[\w.-]+$/.test(remote) ? remote : "agent-os-fetch")
 
-/** The files that git lists, each after a tab, when a merge would overwrite them. */
+/** The files and folders that git lists, each after a tab, when a merge would overwrite them. */
 export const filesThatMergeWouldOverwrite = (stderr: string): ReadonlyArray<string> =>
-  /would be overwritten by merge/i.test(stderr)
+  /would be overwritten by merge|would lose untracked files/i.test(stderr)
     ? stderr.split("\n").flatMap((line) => (line.startsWith("\t") ? [line.slice(1)] : []))
     : []
 
@@ -385,7 +385,14 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           Effect.gen(function* () {
             const args = [
               ...["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false"],
-              ...["merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", "--quiet"],
+              ...[
+                "merge",
+                "--ff-only",
+                "--no-squash",
+                "--no-autostash",
+                "--no-overwrite-ignore",
+                "--quiet",
+              ],
               commit,
             ]
             const r = yield* run(repo, args)
