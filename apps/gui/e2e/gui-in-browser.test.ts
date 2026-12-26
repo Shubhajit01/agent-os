@@ -388,6 +388,53 @@ describe("the GUI in a browser", () => {
     await page.close()
   })
 
+  test("another page fades in, also on Back; a requirement's panel opens with no page fade", async () => {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      const startViewTransition = document.startViewTransition.bind(document)
+      document.startViewTransition = (update) => {
+        const startedPageFades = Number(document.documentElement.dataset.startedPageFades ?? 0) + 1
+        document.documentElement.dataset.startedPageFades = String(startedPageFades)
+        return startViewTransition(update)
+      }
+    })
+    const startedPageFades = () =>
+      page.evaluate(() => Number(document.documentElement.dataset.startedPageFades ?? 0))
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Tasks" })
+      .click()
+    await page.getByRole("heading", { name: "Tasks", level: 1 }).waitFor()
+    expect(await startedPageFades()).toBe(1)
+    await page.goBack()
+    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
+    expect(await startedPageFades()).toBe(2)
+    await page.getByRole("link", { name: /Rate-limit the public API/ }).click()
+    await page.getByRole("dialog", { name: "Rate-limit the public API" }).waitFor()
+    expect(await startedPageFades()).toBe(2)
+    await page.close()
+  }, 30_000)
+
+  test("Back opens the page before, also when the browser's frame comes at once", async () => {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      document.startViewTransition = ((update: () => Promise<void>) => {
+        const updateCallbackDone = Promise.resolve().then(update)
+        return { updateCallbackDone, ready: updateCallbackDone, finished: updateCallbackDone }
+      }) as typeof document.startViewTransition
+    })
+    await page.goto(await newSignInLink())
+    const sidebar = page.getByRole("navigation", { name: "Main" })
+    for (const name of ["Requirements", "Tasks"]) {
+      await sidebar.getByRole("link", { name }).click()
+      await page.getByRole("heading", { name, level: 1 }).waitFor()
+    }
+    await page.goBack()
+    await page.getByRole("heading", { name: "Requirements", level: 1 }).waitFor({ timeout: 2_000 })
+    await page.close()
+  }, 30_000)
+
   test("the page keeps its bottom space when scrolled to the end", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 480 } })
     await page.goto(await newSignInLink())

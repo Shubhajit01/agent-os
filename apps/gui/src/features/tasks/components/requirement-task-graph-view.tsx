@@ -20,7 +20,7 @@ export function RequirementTaskGraphView(props: {
   const chosenRow = () => graph().rows.find((row) => row.task.id === props.chosenTask)
   const requirementTasks = () => graph().rows.map((row) => row.task)
   return (
-    <Loading fallback={<p class="p-8 text-zinc-500">Loading</p>}>
+    <Loading fallback={<p class="late-appearance p-8 text-zinc-500">Loading</p>}>
       <header class="flex min-h-16 flex-wrap items-center gap-3 border-b border-line px-8">
         <a href="/tasks" class="text-sm text-zinc-500">
           Tasks

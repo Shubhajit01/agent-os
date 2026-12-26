@@ -1,4 +1,5 @@
 import { createRouter } from "@solidjs/router"
+import { browserHistoryWithPageFades } from "@/lib/fade-between-pages.ts"
 import { ActivityPage } from "./routes/activity-page.tsx"
 import { HomePage } from "./routes/home-page.tsx"
 import { PermissionsPage } from "./routes/permissions-page.tsx"
@@ -11,6 +12,9 @@ import { TasksPage } from "./routes/tasks-page.tsx"
 
 /** The screens, by address. Each one is a route in `routes/`. */
 export const Router = createRouter({
+  history: browserHistoryWithPageFades(),
+  // The router turns this off when it gets a `history`.
+  scrollRestoration: true,
   routes: [
     { path: "/", component: HomePage },
     { path: "/requirements", component: RequirementsPage },
