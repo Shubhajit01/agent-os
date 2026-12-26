@@ -93,7 +93,7 @@ bun run format  # Biome fixes
 ```
 
 - Workflow: domain first. Write the service interfaces and flows, get them accepted in review,
-  then one live Layer per PR. See `CLAUDE.md`.
+  then one live Layer per PR. See `AGENTS.md`.
 - Effect 4: services are `Context.Service`; prefer Effect platform services (FileSystem, Path,
   ChildProcessSpawner, HttpClient) over Node or Bun APIs.
 - Lint rules (no `node:*`/`Bun`/`process` in `src`, third-party libraries only in `live/`,

@@ -8,10 +8,12 @@
       "!**/node_modules",
       "!**/*.tsbuildinfo",
       "!packages/gitea-client/src/GiteaClient.ts",
-      "!.claude/skills/ui-sdk",
-      "!.claude/skills/solid-2.0",
-      "!.claude/skills/solid-2.0-cheatsheet",
-      "!.claude/skills/reactivity-diagnostics"
+      "!.claude",
+      "!CLAUDE.md",
+      "!.agents/skills/ui-sdk",
+      "!.agents/skills/solid-2.0",
+      "!.agents/skills/solid-2.0-cheatsheet",
+      "!.agents/skills/reactivity-diagnostics"
     ]
   },
   "formatter": {
