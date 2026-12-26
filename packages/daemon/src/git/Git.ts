@@ -22,6 +22,12 @@ export interface GitHttpAuth {
   readonly password: Redacted.Redacted<string>
 }
 
+/** Files with work that is not committed, which `Git.moveOpenBranchForward` would overwrite. */
+export class FilesInTheWay extends Schema.TaggedError<FilesInTheWay>()("FilesInTheWay", {
+  files: Schema.Array(Schema.String),
+  reason: Schema.String,
+}) {}
+
 /** One commit of `base..HEAD`. */
 export interface GitCommit {
   readonly sha: string
@@ -165,6 +171,21 @@ export class Git extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<string>, GitError>
     /** The best common ancestor of two commits (`git merge-base`). */
     readonly mergeBase: (repo: string, a: string, b: string) => Effect.Effect<string, GitError>
+    /** How many commits only `HEAD` has, and how many only `commit` has. */
+    readonly countCommitsApart: (
+      repo: string,
+      commit: string,
+    ) => Effect.Effect<{ readonly onlyInHead: number; readonly onlyInCommit: number }, GitError>
+    /**
+     * Moves the open branch and its files forward to `commit` (`git merge --ff-only`). Changes that
+     * are not committed stay. If `commit` writes a file that has such changes, or that git does not
+     * track or ignores, nothing changes and it fails with `FilesInTheWay`. Runs no git hook: the
+     * new code may have changed them.
+     */
+    readonly moveOpenBranchForward: (
+      repo: string,
+      commit: string,
+    ) => Effect.Effect<void, GitError | FilesInTheWay>
     /** The commits of `base..HEAD`, oldest first. */
     readonly log: (
       worktree: string,

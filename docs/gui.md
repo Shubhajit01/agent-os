@@ -128,6 +128,9 @@ The Tasks page loads `project.list`, then for each project `task.list`, `require
 `discussion.list` and `scheduler.status`. It loads again after each state change; a
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
+- when a project's folder misses merged code (`project.mergedCodeStatus`): how many changes, the folder,
+  and "Get merged code" (`project.getMergedCode`), or the git command to run first
+  ([projects.md](projects.md), "Get merged code");
 - when there is a task: how many agents work now (`inFlight` of every project), and one line for
   each paused project with the reason in plain words (no error codes);
 - when there is a task: "Pause all" (`scheduler.pause` for each project), or "Resume all" when every project is paused;

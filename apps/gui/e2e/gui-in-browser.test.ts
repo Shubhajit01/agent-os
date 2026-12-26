@@ -42,6 +42,8 @@ import {
   READY_COMPUTER,
 } from "./fake-computer-setup.ts"
 
+import { answerMergedCodeRequests, type FakeMergedCode } from "./fake-merged-code.ts"
+
 const guiFolder = join(import.meta.dir, "..")
 const fakeAcpAgent = join(
   guiFolder,
@@ -435,6 +437,42 @@ describe("the GUI in a browser", () => {
     await page.getByText("Add the login form").waitFor()
     await page.getByText("shop-api is paused: no forge is connected").waitFor()
     await page.getByRole("button", { name: "Resume all" }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("Tasks says that merged code is not in the folder yet; a press gets it, or says which file is in the way", async () => {
+    const page = await browser.newPage()
+    const mergedCode: FakeMergedCode = {
+      status: {
+        _tag: "AnotherBranchIsOpen",
+        missingCommitCount: 1,
+        baseBranch: "main",
+        openBranch: "idea",
+      },
+      failure: undefined,
+    }
+    await answerMergedCodeRequests(page, mergedCode)
+    await page.goto(await newSignInLink())
+    await page.goto(new URL("/tasks", page.url()).href)
+    await page.getByText("1 merged change of shop-api is not in your folder yet.").waitFor()
+    await page.getByText("git switch main").waitFor()
+    const getMergedCode = page.getByRole("button", { name: "Get merged code" })
+    expect(await getMergedCode.count()).toBe(0)
+
+    mergedCode.status = { _tag: "ReadyToGet", missingCommitCount: 2 }
+    mergedCode.failure = "Nothing changed. README.md is in the way."
+    await page.reload()
+    await page.getByText("2 merged changes of shop-api are not in your folder yet.").waitFor()
+    await getMergedCode.click()
+    await page.getByRole("alert").getByText("README.md is in the way").waitFor()
+
+    mergedCode.failure = undefined
+    await getMergedCode.click()
+    await page
+      .getByRole("status")
+      .getByText(/The merged code is now in .*shop-web/)
+      .waitFor()
+    await getMergedCode.waitFor({ state: "detached" })
     await page.close()
   }, 30_000)
 
