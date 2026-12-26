@@ -163,7 +163,9 @@ export const RequirementRefinementLive = Layer.effect(
     const draft = (project: ProjectId, id: RequirementId) =>
       Effect.gen(function* () {
         const requirement = yield* state.requirement(project, id)
-        if (requirement.status !== "draft") return yield* new RequirementLocked({ requirement: id })
+        if (requirement.status !== "draft") {
+          return yield* new RequirementLocked({ requirement: id, status: requirement.status })
+        }
         return requirement
       })
 

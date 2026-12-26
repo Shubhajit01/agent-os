@@ -25,7 +25,7 @@ export class RequirementNotFound extends Schema.TaggedError<RequirementNotFound>
 /** The requirement is not a draft: it was locked (a change is a new one) or discarded. */
 export class RequirementLocked extends Schema.TaggedError<RequirementLocked>()(
   "RequirementLocked",
-  { requirement: RequirementId },
+  { requirement: RequirementId, status: RequirementStatus },
 ) {}
 
 /** Lock needs a structured form: chat with the agent until it gives one. */
@@ -45,7 +45,7 @@ export class RequirementNotLocked extends Schema.TaggedError<RequirementNotLocke
 /**
  * Only a `locked`, `waiting_for_approval`, `planned`, `failed` or `blocked` requirement can be replaced (`req change`) or
  * cancelled (`req cancel`) (slice 8, C6). A draft: chat more. A done one: add a new requirement.
- * A replaced or cancelled one: change the newest one.
+ * A replaced or cancelled one: change the newest one. A discarded one: add a new requirement.
  */
 export class RequirementCannotBeReplaced extends Schema.TaggedError<RequirementCannotBeReplaced>()(
   "RequirementCannotBeReplaced",

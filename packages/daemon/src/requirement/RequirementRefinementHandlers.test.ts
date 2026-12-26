@@ -66,7 +66,7 @@ const withClient = <A, E>(
                     )
                   : id === NO_AGENT
                     ? Stream.fail(new AgentNotFound({ agent: "default" }))
-                    : Stream.fail(new RequirementLocked({ requirement: id })),
+                    : Stream.fail(new RequirementLocked({ requirement: id, status: "locked" })),
               messages: (_project, id) =>
                 id === R
                   ? Effect.succeed([message])
@@ -76,11 +76,11 @@ const withClient = <A, E>(
                   ? Effect.succeed(requirement)
                   : id === BARE
                     ? Effect.fail(new NotStructured({ requirement: id }))
-                    : Effect.fail(new RequirementLocked({ requirement: id })),
+                    : Effect.fail(new RequirementLocked({ requirement: id, status: "locked" })),
               discardDraft: (_project, id) =>
                 id === R
                   ? Effect.succeed({ ...requirement, status: "discarded" })
-                  : Effect.fail(new RequirementLocked({ requirement: id })),
+                  : Effect.fail(new RequirementLocked({ requirement: id, status: "locked" })),
             }),
           ),
         ),
