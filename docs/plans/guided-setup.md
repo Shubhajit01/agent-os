@@ -38,14 +38,18 @@ stops later, such as Docker after a reboot.
   version 4.89 Docker Desktop asks for no password at its first start.
 - **Agent OS never accepts Docker's terms for the user.** Docker Desktop shows them at its first start.
 - **Linux keeps the instructions** for git and Docker: both need admin rights, which Agent OS does not ask for.
-- **The run is in the daemon**, not in the tab, so that a reload does not stop a long download.
-- **No new table.** The state comes from the computer. The run is in memory.
+- **The install runs in the daemon**, not in the tab, so that a reload does not stop a long download.
+- **One agent is enough.** Each agent has its own state. A second one that fails does not hold the user
+  back from a project.
+- **A connected forge stays.** `computerSetup.install` with no forge keeps it, so nobody types the token
+  of their own Gitea again.
+- **Settings uses the same install** to add an agent, so it shows the same progress.
+- **No new table.** The state comes from the computer. The progress is in memory.
 
 ## Parts to build
 
-| Part                                                                  | Where                         |
-| --------------------------------------------------------------------- | ----------------------------- |
-| `ComputerSetup` (parts and their states), `ComputerSetupRpcs`         | `packages/domain`, `protocol` |
-| `GitInstaller`, `DockerDesktop`, `SetupInstaller`                     | `packages/daemon/src/setup`   |
-| The adapter install as a stream of steps, for the wizard and Settings | `packages/daemon/src/agent`   |
-| The wizard, and the gate before "Add a project"                       | `apps/gui/src/features/setup` |
+| Part                                                          | Where                         |
+| ------------------------------------------------------------- | ----------------------------- |
+| `ComputerSetup` (parts and their states), `ComputerSetupRpcs` | `packages/domain`, `protocol` |
+| `GitInstaller`, `DockerDesktop`, `SetupInstaller`             | `packages/daemon/src/setup`   |
+| The wizard, and the gate before "Add a project"               | `apps/gui/src/features/setup` |

@@ -2,7 +2,7 @@
 
 The guided setup: makes this computer ready for the first project after one yes.
 
-- `SetupInstaller`: one install run for git, Docker, the forge and the coding agents, with live progress.
+- `SetupInstaller`: installs git, Docker, the forge and the coding agents, with live progress.
 - `GitInstaller`: finds and installs git.
 - `DockerDesktop`: finds, installs and starts Docker Desktop.
 

@@ -1,4 +1,4 @@
-import type { SetupWork } from "@agent-os/domain"
+import type { SetupPartState, SetupWork } from "@agent-os/domain"
 import { Context, type Effect, Schema, type Stream } from "effect"
 
 /** Docker does not answer after the install or the start. `reason` is for the user. */
@@ -7,11 +7,14 @@ export class DockerNotReady extends Schema.TaggedError<DockerNotReady>()("Docker
 }) {}
 
 /**
- * - `NotInstalled`: no `docker` command and no Docker Desktop.
- * - `Stopped`: installed, but the engine does not answer.
- * - `Running`: an engine answers. It can also be another one, such as OrbStack or Colima.
+ * - `Ready`: an engine answers. It can also be another one, such as OrbStack or Colima.
+ * - `Stopped`: installed, but no engine answers. `canStart` is true for Docker Desktop on macOS, and
+ *   false on Linux, where the start needs admin rights.
+ * - `Missing`: nothing here that can run an engine. On macOS this is so when Docker Desktop is not in
+ *   Applications, also when a `docker` command is there: alone it has nothing to start.
+ *   `canInstall` is true on macOS, and false on Linux, where Docker Engine needs admin rights.
  */
-export type DockerState = "NotInstalled" | "Stopped" | "Running"
+export type DockerState = Extract<SetupPartState, { _tag: "Ready" | "Stopped" | "Missing" }>
 
 /**
  * Installs and starts Docker Desktop after the user's yes, as Docker's own guide does by hand:
@@ -22,15 +25,15 @@ export type DockerState = "NotInstalled" | "Stopped" | "Running"
  * Rules for every Layer:
  * - the download goes in the home folder (through DeviceGuard) and is deleted at the end;
  * - `Docker.app` is copied only when its code signature is valid and is from Docker Inc;
- * - an app that is in Applications already is never replaced, only started.
+ * - the copy gets its name `Docker.app` only when it is whole: it is made under another name, and
+ *   renamed last. A new install first deletes a copy that a stop or a crash left;
+ * - a `Docker.app` that is in Applications already is never replaced, only started.
  */
 export class DockerDesktop extends Context.Service<
   DockerDesktop,
   {
-    /** True on macOS. On Linux, Docker Engine needs admin rights: the user installs it. */
-    readonly canInstall: boolean
     readonly state: Effect.Effect<DockerState>
-    /** What it does now. Installs only when nothing is installed. Ends when the engine answers. */
+    /** What it does now. Installs only when it is `Missing`. Ends when the engine answers. */
     readonly installAndStart: Stream.Stream<SetupWork, DockerNotReady>
   }
 >()("@agent-os/daemon/setup/DockerDesktop") {}
