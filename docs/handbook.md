@@ -513,7 +513,7 @@ day or month, and which projects, agents and requirements used the most. Details
 | What does Agent OS write in my repo? | Nothing, until you press "Get merged code" (step 11). Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`. |
 | What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                |
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                                         |
-| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).                                                 |
+| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why, and which task met the error. Fix it, then resume (CLI or GUI).                   |
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                                               |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                          |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                                          |

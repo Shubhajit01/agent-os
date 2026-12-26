@@ -42,9 +42,9 @@ export const TASK_GROUP_LOOK: Record<TaskGroupName, TaskGroupLook> = {
     dotTone: "gray",
     textClass: "text-zinc-500",
   },
-  Merged: {
-    label: "Merged",
-    statusWords: "Merged",
+  Done: {
+    label: "Done",
+    statusWords: "Done",
     pillTone: "violet",
     dotTone: "violet",
     textClass: "text-violet-700",

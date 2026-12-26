@@ -4,13 +4,15 @@ import {
   requirementDisplayName,
   type TaskId,
 } from "@agent-os/domain"
-import { Loading, Show } from "solid-js"
+import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
 import { createSchedulerPausing } from "../stores/scheduler-pausing.ts"
-import { mergedCountText } from "../utils/task-detail.ts"
+import { pausedProjects } from "../utils/paused-project.ts"
+import { doneCountText } from "../utils/task-detail.ts"
+import { PausedProjectNotice } from "./paused-project-notice.tsx"
 import { TaskDetailAside } from "./task-detail-aside.tsx"
 import { TaskGraphCanvas } from "./task-graph-canvas.tsx"
 
@@ -38,20 +40,26 @@ export function RequirementTaskGraphView(props: {
           {requirementDisplayName(graph().requirement)}
         </h1>
         <span class="grow" />
-        <span class="text-sm text-zinc-600">{mergedCountText(requirementTasks())}</span>
-        <Button
-          disabled={
-            pausing.pausingState()._tag === "Pausing" || pausing.pausingState()._tag === "Resuming"
-          }
-          onClick={() =>
-            graph().scheduler.status.paused
-              ? pausing.resumeProjects([props.project])
-              : pausing.pauseProjects([props.project])
-          }
-        >
-          {graph().scheduler.status.paused ? "Resume project" : "Pause project"}
-        </Button>
+        <span class="text-sm text-zinc-600">{doneCountText(requirementTasks())}</span>
+        <Show when={!graph().scheduler.status.paused}>
+          <Button
+            busy={pausing.pausingState()._tag === "Pausing"}
+            onClick={() => pausing.pauseProjects([props.project])}
+          >
+            Pause project
+          </Button>
+        </Show>
       </header>
+      <For
+        each={pausedProjects([graph().scheduler], graph().projectRows)}
+        keyed={(paused) => paused.project}
+      >
+        {(paused) => (
+          <div class="border-b border-line p-4">
+            <PausedProjectNotice paused={paused()} pausing={pausing} />
+          </div>
+        )}
+      </For>
       <div class="flex min-h-0 grow">
         <TaskGraphCanvas
           rows={graph().rows}

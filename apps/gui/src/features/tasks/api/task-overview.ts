@@ -46,6 +46,7 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
             blockingQuestion: discussions.find(
               (discussion) => discussion.status === "open" && discussion.blocks.includes(task.id),
             ),
+            projectIsPaused: scheduler.paused,
             unfinishedDependencyTitles: unfinishedDependencyTitles(task, projectTasks),
           }),
         ),

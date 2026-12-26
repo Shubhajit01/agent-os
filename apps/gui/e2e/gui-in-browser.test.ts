@@ -520,7 +520,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Tasks lists the planned tasks and says why a project is paused", async () => {
+  test("Tasks lists the planned tasks and says why a project is paused; they group by status on request", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await page
@@ -530,8 +530,14 @@ describe("the GUI in a browser", () => {
     await page.getByText("Add the login API", { exact: true }).waitFor()
     await page.getByText("Starts after Add the login API").waitFor()
     await page.getByText("Add the login form").waitFor()
-    await page.getByText("shop-api is paused: no forge is connected").waitFor()
-    await page.getByRole("button", { name: "Resume all" }).waitFor()
+    const pausedNotice = page.getByRole("region", { name: "shop-api is paused" })
+    await pausedNotice.getByText("An error: no forge is connected").waitFor()
+    await pausedNotice.getByRole("link", { name: "Connect a forge" }).waitFor()
+    await pausedNotice.getByRole("button", { name: "Resume" }).waitFor()
+    const plannedGroup = page.getByRole("region", { name: "Planned" })
+    expect(await plannedGroup.count()).toBe(0)
+    await page.getByRole("switch", { name: "Group by status" }).click()
+    await plannedGroup.getByText("Add the login form").waitFor()
     await page.close()
   }, 30_000)
 
@@ -570,13 +576,14 @@ describe("the GUI in a browser", () => {
       .waitFor()
     await getMergedCode.waitFor({ state: "detached" })
 
+    const pausedNotice = page.getByRole("region", { name: "shop-api is paused" })
     mergedCode.forgeHangs = true
     await page.reload()
-    await page.getByText("shop-api is paused: no forge is connected").waitFor()
+    await pausedNotice.getByText(/no forge is connected/).waitFor()
     await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
-    await page.getByText("shop-api is paused by you").waitFor()
+    await pausedNotice.getByText("You paused it.").waitFor()
     await callOverUnixSocket((client) => client["scheduler.resume"]({ project: SEEDED_PROJECT }))
-    await page.getByText("shop-api is paused: no forge is connected").waitFor()
+    await pausedNotice.getByText(/no forge is connected/).waitFor()
     await page.close()
   }, 30_000)
 

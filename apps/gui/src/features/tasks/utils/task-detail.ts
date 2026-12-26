@@ -1,9 +1,16 @@
 import type { Task } from "@agent-os/domain"
+import { lastAttemptProblemInWords, taskFailureInWords } from "./problem-in-words.ts"
 import { TASK_GROUP_LOOK } from "./task-group-look.ts"
-import { groupOfTask, type TaskRow } from "./task-groups.ts"
+import { groupOfTask, type TaskRow, taskIsMerged } from "./task-groups.ts"
 
-/** The status word on a task card and in the detail: "Running", "Waits for you", … */
+const lastAttemptDidNotFinish = (row: TaskRow): boolean =>
+  row.task.status === "planned" && row.task.note !== undefined && row.blockingQuestion === undefined
+
+/** The status word of a task, the same on every screen: "Running", "Failed", "Merged", … */
 export const taskStatusWords = (row: TaskRow): string => {
+  if (row.task.status === "failed") return "Failed"
+  if (taskIsMerged(row.task)) return "Merged"
+  if (lastAttemptDidNotFinish(row)) return row.projectIsPaused ? "Stopped" : "Starts again"
   const group = groupOfTask(row)
   return group === undefined ? "Discarded" : TASK_GROUP_LOOK[group].statusWords
 }
@@ -17,20 +24,30 @@ export const taskPositionText = (task: Task, requirementTasks: ReadonlyArray<Tas
   return `Task ${position} of ${requirementTasks.length}`
 }
 
+const whenPlannedTaskStarts = (row: TaskRow): string => {
+  const [firstNeeded, ...otherNeeded] = row.unfinishedDependencyTitles
+  if (firstNeeded !== undefined) {
+    return otherNeeded.length === 0
+      ? `It waits for ${firstNeeded} to merge.`
+      : `It waits for ${firstNeeded} and ${otherNeeded.length} more to merge.`
+  }
+  if (row.projectIsPaused) return "It starts when you resume the project."
+  return row.task.note === undefined
+    ? "It needs nothing more. It starts when an agent is free."
+    : "It starts again on its own when an agent is free."
+}
+
 /** Why the task waits, runs or ended, in one sentence for the detail panel. */
 export const whyTaskIsWhereItIs = (row: TaskRow): string => {
   const { task } = row
   if (row.blockingQuestion !== undefined) {
     return `A question blocks it: ${row.blockingQuestion.question}`
   }
-  const [firstNeeded, ...otherNeeded] = row.unfinishedDependencyTitles
   switch (task.status) {
     case "planned":
-      if (firstNeeded === undefined)
-        return "It needs nothing more. It starts when an agent is free."
-      return otherNeeded.length === 0
-        ? `It waits for ${firstNeeded} to merge.`
-        : `It waits for ${firstNeeded} and ${otherNeeded.length} more to merge.`
+      return task.note === undefined
+        ? whenPlannedTaskStarts(row)
+        : `${lastAttemptProblemInWords(task.note)}. ${whenPlannedTaskStarts(row)}`
     case "claimed":
     case "running":
       return task.dependsOn.length === 0
@@ -41,16 +58,18 @@ export const whyTaskIsWhereItIs = (row: TaskRow): string => {
     case "in_review":
       return "Its PR waits for the checks and the merge."
     case "done":
-      return "Its PR is merged."
+      return taskIsMerged(task)
+        ? "Its PR is merged."
+        : `The agent found nothing to change${task.note === undefined ? "." : `: ${task.note}`}`
     case "failed":
-      return task.note ?? "The task failed."
+      return taskFailureInWords(task.note)
     case "discarded":
       return task.note ?? "The requirement changed, so this task is not needed."
   }
 }
 
-/** "4 of 6 merged" for the graph's header. */
-export const mergedCountText = (requirementTasks: ReadonlyArray<Task>): string => {
-  const merged = requirementTasks.filter((task) => task.status === "done").length
-  return `${merged} of ${requirementTasks.length} merged`
+/** "4 of 6 done" for the graph's header. */
+export const doneCountText = (requirementTasks: ReadonlyArray<Task>): string => {
+  const done = requirementTasks.filter((task) => task.status === "done").length
+  return `${done} of ${requirementTasks.length} done`
 }

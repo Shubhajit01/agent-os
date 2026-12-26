@@ -6,10 +6,10 @@ import {
   groupOfTask,
   groupTasks,
   type ProjectScheduler,
-  pausedProjectNotes,
-  pauseErrorInWords,
   type TaskRow,
+  taskIsMerged,
   taskNote,
+  tasksInOneList,
   workingAgentsText,
 } from "./task-groups.ts"
 
@@ -22,6 +22,7 @@ const rowWith = (
     project?: typeof ProjectSummary.Type
     question?: string
     unfinishedDependencyTitles?: ReadonlyArray<string>
+    projectIsPaused?: boolean
     task?: Partial<Task>
   } = {},
 ): TaskRow => ({
@@ -37,6 +38,7 @@ const rowWith = (
   blockingQuestion:
     options.question === undefined ? undefined : ({ question: options.question } as Discussion),
   unfinishedDependencyTitles: options.unfinishedDependencyTitles ?? [],
+  projectIsPaused: options.projectIsPaused ?? false,
 })
 
 const schedulerWith = (paused: boolean, inFlight: number): ProjectScheduler => ({
@@ -59,7 +61,7 @@ describe("groupOfTask", () => {
     expect(groupOfTask(rowWith("running"))).toBe("Running")
     expect(groupOfTask(rowWith("verified"))).toBe("Running")
     expect(groupOfTask(rowWith("in_review"))).toBe("InReview")
-    expect(groupOfTask(rowWith("done"))).toBe("Merged")
+    expect(groupOfTask(rowWith("done"))).toBe("Done")
     expect(groupOfTask(rowWith("failed"))).toBe("WaitingForYou")
     expect(groupOfTask(rowWith("discarded"))).toBeUndefined()
   })
@@ -78,6 +80,22 @@ describe("groupTasks", () => {
     const blogOnly = groupTasks(rows, { _tag: "OneProject", project: "prj_2" as ProjectId })
     expect(blogOnly.flatMap((group) => group.rows.map((row) => row.project.name))).toEqual(["blog"])
   })
+
+  test("in one list, what waits for the user is first and done tasks are last", () => {
+    const rows = [
+      rowWith("done"),
+      rowWith("discarded"),
+      rowWith("planned"),
+      rowWith("failed"),
+      rowWith("running"),
+    ]
+    expect(tasksInOneList(rows, { _tag: "AllProjects" }).map((row) => row.task.status)).toEqual([
+      "failed",
+      "running",
+      "planned",
+      "done",
+    ])
+  })
 })
 
 describe("taskNote", () => {
@@ -95,6 +113,27 @@ describe("taskNote", () => {
     )
     expect(taskNote(rowWith("failed", { task: { note: "Tests fail" } }))).toBe("Tests fail")
   })
+
+  test("a planned task says why its last attempt stopped, or that the project is paused", () => {
+    expect(taskNote(rowWith("planned", { task: { note: "GitError: fetch failed" } }))).toBe(
+      "The last attempt stopped: fetch failed",
+    )
+    expect(taskNote(rowWith("planned", { projectIsPaused: true }))).toBe(
+      "Starts when you resume the project",
+    )
+  })
+
+  test("a task that ended with no PR is not merged", () => {
+    const nothingToChange = rowWith("done")
+    expect(taskIsMerged(nothingToChange.task)).toBe(false)
+    expect(taskNote(nothingToChange)).toBe("The agent found nothing to change")
+  })
+
+  test("a task whose rework found nothing to change keeps its PR, but is not merged", () => {
+    const reworked = rowWith("done", { task: { pr: { number: 7, url: "" }, note: "all is done" } })
+    expect(taskIsMerged(reworked.task)).toBe(false)
+    expect(taskNote(reworked)).toBe("The agent found nothing to change")
+  })
 })
 
 describe("the header", () => {
@@ -109,25 +148,5 @@ describe("the header", () => {
     expect(everySchedulerIsPaused([schedulerWith(true, 0), schedulerWith(false, 0)])).toBe(false)
     expect(everySchedulerIsPaused([schedulerWith(true, 0)])).toBe(true)
     expect(everySchedulerIsPaused([])).toBe(false)
-  })
-
-  test("says which projects are paused and why", () => {
-    expect(pausedProjectNotes([schedulerWith(true, 0), schedulerWith(false, 0)])).toEqual([
-      "shop-api is paused: no forge is connected",
-    ])
-    const pausedByUser = {
-      ...schedulerWith(true, 0),
-      status: { paused: true, reason: { _tag: "PausedByUser" }, parallel: 2, inFlight: [] },
-    } as const
-    expect(pausedProjectNotes([pausedByUser])).toEqual(["shop-api is paused by you"])
-  })
-
-  test("a pause reason names a known error in words, and shows the text of any other", () => {
-    expect(pauseErrorInWords("AgentAuthRequired", "command claude")).toBe(
-      "the agent needs you to sign in again",
-    )
-    expect(pauseErrorInWords("GitError", "git fetch failed")).toBe("git fetch failed")
-    expect(pauseErrorInWords("SomeNewError", "")).toBe("an error stopped it")
-    expect(pauseErrorInWords("SomeNewError", "SomeNewError")).toBe("an error stopped it")
   })
 })

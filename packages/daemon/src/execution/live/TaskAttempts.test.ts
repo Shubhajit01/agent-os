@@ -63,12 +63,12 @@ describe("an attempt in the background", () => {
   test("a device error or a defect pauses the project first, then releases the task", async () => {
     const gitError = new GitError({ command: "git fetch", exitCode: 128, stderr: "no repo" })
     expect(await runToEnd(1, Effect.fail(gitError))).toEqual([
-      `pause: ${JSON.stringify({ _tag: "PausedByError", errorCode: "GitError", message: "no repo" })}`,
+      `pause: ${JSON.stringify({ _tag: "PausedByError", errorCode: "GitError", message: "no repo", task: TASK })}`,
       "apply task.released (GitError: no repo)",
       "forget",
     ])
     expect((await runToEnd(1, Effect.die("boom")))[0]).toBe(
-      `pause: ${JSON.stringify({ _tag: "PausedByError", errorCode: "Defect", message: "boom" })}`,
+      `pause: ${JSON.stringify({ _tag: "PausedByError", errorCode: "Defect", message: "boom", task: TASK })}`,
     )
   })
 
