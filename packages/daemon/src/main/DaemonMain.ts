@@ -33,7 +33,11 @@ import {
   TaskWorktreesLive,
 } from "../execution/index.ts"
 import { ForgeConnector, ForgeLive } from "../forge/index.ts"
-import { type GuiHandover, GuiSignInMemory } from "../gui/index.ts"
+import {
+  type GuiHandover,
+  GuiHandoverFromProcessEnvironment,
+  GuiSignInMemory,
+} from "../gui/index.ts"
 import { IdGeneratorLive } from "../ids/index.ts"
 import {
   DaemonProcess,
@@ -248,11 +252,19 @@ const startTheNewDaemonProcess = (handover: GuiHandover) =>
   )
 
 /**
- * `agent-os daemon run [--setup]`: Home from the environment, real platform. After a restart ask,
- * the new daemon process starts, then this one exits.
+ * `agent-os daemon run [--setup]`: Home from the environment, real platform. The handover of a
+ * restart leaves the process environment first. After a restart ask, the new daemon process starts,
+ * then this one exits.
  */
 export const runDaemon = (options: { readonly setup: boolean }) =>
   Effect.gen(function* () {
     const ending = yield* serveDaemonWithSetupMode(options)
     if (ending._tag === "RestartAsked") yield* startTheNewDaemonProcess(ending.handover)
-  }).pipe(Effect.provide(HomeLive.pipe(Layer.provideMerge(BunServices.layer))))
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        HomeLive.pipe(Layer.provideMerge(BunServices.layer)),
+        GuiHandoverFromProcessEnvironment,
+      ),
+    ),
+  )
