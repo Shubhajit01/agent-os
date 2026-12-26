@@ -9,7 +9,7 @@ import {
 import { DateTime, Deferred, Effect, Layer, Redacted, Stream } from "effect"
 import { AgentAdapters, Agents } from "../../agent/index.ts"
 import { ForgeConnector, ForgeNotConnected } from "../../forge/index.ts"
-import { DockerDesktop, DockerNotReady } from "../DockerDesktop.ts"
+import { DockerDesktop, DockerNotReady, type DockerState } from "../DockerDesktop.ts"
 import { GitInstaller } from "../GitInstaller.ts"
 import { SetupInstaller } from "../SetupInstaller.ts"
 import { makeSetupInstaller } from "./SetupInstallerLive.ts"
@@ -57,12 +57,13 @@ const agentNamed = (name: AgentName) => ({ name }) as Agent
 const portsOf = (computer: FakeComputer) =>
   Layer.mergeAll(
     Layer.succeed(GitInstaller, {
-      state: Effect.succeed({ _tag: "Ready" }),
+      state: Effect.succeed({ _tag: "Ready" } as const),
       install: () => Effect.void,
     }),
     Layer.succeed(DockerDesktop, {
-      state: Effect.sync(() =>
-        computer.dockerRuns ? { _tag: "Ready" } : { _tag: "Missing", canInstall: true },
+      state: Effect.sync(
+        (): DockerState =>
+          computer.dockerRuns ? { _tag: "Ready" } : { _tag: "Missing", canInstall: true },
       ),
       installAndStart: (showWork) =>
         Effect.gen(function* () {
