@@ -153,6 +153,11 @@ port, and the tab signs in again and loads on its own).
     waits for an answer (`DesktopAlerts`, see [gui.md](gui.md)). By default the user has not
     chosen yet, and nothing shows.
 
+The daemon writes what it does, and each error with its full cause, to `~/.agent-os/daemon.log`: the
+main events of each project, calls that failed, and when it starts and stops. It hides secrets. It
+deletes lines older than the setting `log.keptForMinutes` (30 minutes by default). See
+[daemon-log.md](daemon-log.md).
+
 On stop, the daemon first stops all running attempts and gives their tasks back, then exits.
 `daemon restart` is stop, then start.
 
@@ -164,7 +169,7 @@ So after an upgrade you run your next command as usual. There is no `agent-os up
 `cd apps/cli && bun run build`, which also builds the GUI and puts its files in the binary). The check works only when `VERSION` changes, so a release bumps it.
 
 **Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `commands/Open.ts`, `Root.ts`, `DaemonProcess`, `GuiLauncher`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
-(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`), `DesktopAlerts` (`alerts/`).
+(this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`), `DesktopAlerts` (`alerts/`), `DaemonLog` (`log/`).
 
 ### Step 4. Connect a forge
 
@@ -477,6 +482,7 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                  |
 | Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).                          |
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                        |
+| Something failed. Where do I look?   | `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)). `tail -F` shows new lines as they come.                |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                   |
 | Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions. |
@@ -488,6 +494,7 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | ------------------ | ---------------------------------------- | ---------------------------------------------- | --------------------------------------- |
 | Check tools, setup | `Doctor.ts`, `Setup.ts`                  | none (no daemon)                               | `lifecycle/`, `device/`                 |
 | Daemon             | `Daemon.ts`, `Status.ts`                 | `DaemonCoreRpcs`                               | `lifecycle/`, `main/`                   |
+| Daemon log         | none                                     | `DaemonLogRpcs`                                | `log/`                                  |
 | Forge              | `Forge.ts`                               | `ForgeRpcs`                                    | `forge/`, `secrets/`                    |
 | Project            | `Init.ts`, `Projects.ts`                 | `ProjectRpcs`                                  | `project/`, `git/`                      |
 | Agent              | `Agents.ts`                              | `AgentRpcs`                                    | `agent/`                                |

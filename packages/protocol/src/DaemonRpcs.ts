@@ -1,6 +1,7 @@
 import { AgentRpcs } from "./AgentRpcs.ts"
 import { ComputerSetupRpcs } from "./ComputerSetupRpcs.ts"
 import { DaemonCoreRpcs } from "./DaemonCoreRpcs.ts"
+import { DaemonLogRpcs } from "./DaemonLogRpcs.ts"
 import { DeviceRpcs } from "./DeviceRpcs.ts"
 import { ForgeRpcs } from "./ForgeRpcs.ts"
 import { GuiSignInRpcs } from "./GuiSignInRpcs.ts"
@@ -26,6 +27,7 @@ import { TaskRpcs } from "./TaskRpcs.ts"
  * their modules get Layers. Server and client both use this group.
  */
 export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
+  DaemonLogRpcs,
   ForgeRpcs,
   ProjectRpcs,
   AgentRpcs,
@@ -44,6 +46,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
+  DaemonLogRpcs,
   ForgeRpcs,
   ProjectRpcs,
   AgentRpcs,

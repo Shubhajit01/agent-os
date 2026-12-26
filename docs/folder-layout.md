@@ -26,6 +26,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `secrets`                                                                                            | `SecretStore` (backends: OS keychain, 0600 files)                               |
 | `sql`                                                                                                | Schema helpers that map domain models to SQLite rows                            |
 | `lifecycle`                                                                                          | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers     |
+| `log`                                                                                                | `DaemonLog` (`daemon.log`), the logger that writes to it, `daemon.logs`         |
 | `rpc`                                                                                                | `DaemonClient` and the transports (`...UnixSocket`, `...WebSocket`)             |
 | `main`                                                                                               | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                    |
 | `forge`                                                                                              | `ForgeConnector` and its ports, forge RPC handlers                              |

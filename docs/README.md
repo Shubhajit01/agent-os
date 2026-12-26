@@ -19,6 +19,7 @@ How Agent OS works today. Each page describes what the code does. Work that is n
 | [review.md](review.md)               | PRs open, are checked (M1 to M6) and merge: `PullRequestSync`                    |
 | [permissions.md](permissions.md)     | What agents may do: autonomy levels, rules, tool calls that wait for you         |
 | [gui.md](gui.md)                     | The local GUI server: where it listens, how a browser tab signs in               |
+| [daemon-log.md](daemon-log.md)       | The daemon's own log: what is in it, how long it is kept, how it is read         |
 | [plans/](plans/README.md)            | What is planned and not built                                                    |
 
 Rules for these pages:

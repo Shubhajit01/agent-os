@@ -175,12 +175,17 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         line: SetupLine,
         install: (showWork: (work: SetupWork) => Effect.Effect<void>) => Effect.Effect<void, E>,
       ): Effect.Effect<boolean> =>
-        install(showWorkOf(line)).pipe(
+        Effect.logInfo(`Setup of ${line} started`).pipe(
+          Effect.andThen(install(showWorkOf(line))),
+          Effect.andThen(Effect.logInfo(`Setup of ${line} is done`)),
           Effect.andThen(lookAtTheComputer),
           Effect.andThen(forgetInstallState(line)),
           Effect.as(true),
           Effect.catch((error) =>
-            Effect.as(setInstallState(line, { _tag: "Failed", reason: reasonOf(error) }), false),
+            Effect.logWarning(`Setup of ${line} failed`, error).pipe(
+              Effect.andThen(setInstallState(line, { _tag: "Failed", reason: reasonOf(error) })),
+              Effect.as(false),
+            ),
           ),
           Effect.onError(() => forgetInstallState(line)),
         )

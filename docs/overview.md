@@ -55,6 +55,7 @@ disk writes.
 | alerts      | `DesktopAlerts`, `DesktopNotifier`                       | use case; port (`osascript`, `notify-send`) |
 | ids         | `IdGenerator`                                            | infra                                       |
 | lifecycle   | `Lifecycle`, `DaemonProcess`, `GuiLauncher`, `ToolProbe` | infra                                       |
+| log         | `DaemonLog`                                              | infra (`daemon.log`)                        |
 | rpc         | `DaemonClient` and its transports                        | port (Unix socket; WebSocket later)         |
 | secrets     | `SecretStore`                                            | infra (device-only secrets)                 |
 | settings    | `Settings`                                               | infra (device settings)                     |

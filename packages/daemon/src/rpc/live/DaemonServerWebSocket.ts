@@ -12,6 +12,7 @@ import {
 } from "../../gui/index.ts"
 import { SetupDaemonHandlersLive } from "../../lifecycle/index.ts"
 import { DaemonHandlersForEveryTransport } from "./DaemonHandlersForEveryTransport.ts"
+import { LogFailedCalls, LogFailedCallsLive } from "./LogFailedCalls.ts"
 
 /**
  * The GUI server: Bun HTTP on `127.0.0.1` only, on a free port that the OS picks at start. A
@@ -179,10 +180,14 @@ const serveGuiWithRpcOverWebSocket = <E, R>(
  */
 export const DaemonServerWebSocket = Layer.unwrap(
   Effect.flatMap(
-    RpcServer.toHttpEffectWebsocket(DaemonGuiServedRpcs),
+    RpcServer.toHttpEffectWebsocket(DaemonGuiServedRpcs.middleware(LogFailedCalls)),
     serveGuiWithRpcOverWebSocket,
   ),
-).pipe(Layer.provide(DaemonHandlersForEveryTransport), Layer.provide(RpcSerialization.layerJson))
+).pipe(
+  Layer.provide(LogFailedCallsLive),
+  Layer.provide(DaemonHandlersForEveryTransport),
+  Layer.provide(RpcSerialization.layerJson),
+)
 
 /**
  * What a daemon in setup mode serves to the GUI over the same GUI server (D7): setup and the
@@ -190,10 +195,11 @@ export const DaemonServerWebSocket = Layer.unwrap(
  */
 export const SetupDaemonServerWebSocket = Layer.unwrap(
   Effect.flatMap(
-    RpcServer.toHttpEffectWebsocket(SetupDaemonGuiServedRpcs),
+    RpcServer.toHttpEffectWebsocket(SetupDaemonGuiServedRpcs.middleware(LogFailedCalls)),
     serveGuiWithRpcOverWebSocket,
   ),
 ).pipe(
+  Layer.provide(LogFailedCallsLive),
   Layer.provide(Layer.mergeAll(SetupDaemonHandlersLive, GuiSignInHandlersLive)),
   Layer.provide(RpcSerialization.layerJson),
 )

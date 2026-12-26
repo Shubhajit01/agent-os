@@ -1,20 +1,21 @@
 import { Database } from "bun:sqlite"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type {
   DiscussionAnswer,
   DiscussionId,
   ProjectId,
+  RequirementId,
   RequirementMessageText,
   RequirementText,
   TaskId,
 } from "@agent-os/domain"
-import { DaemonCoreRpcs } from "@agent-os/protocol"
+import { DaemonCoreRpcs, DaemonServedRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { Effect, Exit, Fiber, Layer, Schema, Stream } from "effect"
+import { Effect, Exit, Fiber, Layer, Option, Schema, Stream } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
 import { socketAnswers } from "../../lifecycle/index.ts"
@@ -97,6 +98,46 @@ describe("DaemonServerUnixSocket", () => {
     )
     expect(existsSync(socket())).toBe(false)
     expect(existsSync(join(root, "daemon.pid"))).toBe(false)
+  })
+
+  test("daemon.logs gives the log of the daemon, and a failed call is in it with its reason", async () => {
+    await setup(root)
+    const unknownRequirement = {
+      project: `prj_01JF${"0".repeat(21)}1` as ProjectId,
+      requirement: `req_01JF${"0".repeat(21)}1` as RequirementId,
+    }
+    const failedCall = await Effect.runPromise(
+      Effect.gen(function* () {
+        const fiber = yield* start
+        const entry = yield* Effect.flatMap(RpcClient.make(DaemonServedRpcs), (client) =>
+          Effect.gen(function* () {
+            yield* Effect.exit(client["requirement.get"](unknownRequirement))
+            return yield* client["daemon.logs"]().pipe(
+              Stream.flatMap(Stream.fromIterable),
+              Stream.filter((logged) => logged.message === "requirement.get failed"),
+              Stream.runHead,
+            )
+          }),
+        ).pipe(
+          Effect.scoped,
+          Effect.provide(
+            RpcClient.layerProtocolSocket({ retryTransientErrors: false }).pipe(
+              Layer.provide(RpcSerialization.layerNdjson),
+              Layer.provide(BunSocket.layerNet({ path: socket() })),
+              Layer.provide(BunServices.layer),
+            ),
+          ),
+        )
+        yield* withClient((c) => c["daemon.shutdown"]())
+        yield* Fiber.await(fiber)
+        return entry
+      }),
+    )
+    expect(Option.getOrThrow(failedCall)).toMatchObject({
+      level: "Warning",
+      details: expect.stringContaining("NotFound"),
+    })
+    expect(await readFile(join(root, "daemon.log"), "utf8")).toContain("agent-os daemon stopping")
   })
 
   test("refuses to start before setup (device guard)", async () => {

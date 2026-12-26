@@ -148,6 +148,8 @@ export const ForgeConnectorLive = Layer.effect(
         const status = yield* statusOf(saved.value)
         if (status.health.problem !== undefined) {
           yield* Effect.logWarning(`forge ${status.connection.url}: ${status.health.problem}`)
+        } else {
+          yield* Effect.logInfo(`The forge answers at ${status.connection.url}`)
         }
         return Option.some(status)
       }).pipe(

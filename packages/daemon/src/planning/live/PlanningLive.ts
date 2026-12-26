@@ -144,6 +144,7 @@ export const PlanningLive = Layer.effect(
               ),
             }
             const agent = yield* agents.default
+            yield* Effect.logInfo(`Agent ${agent.name} plans requirement ${id}`)
             const draft = yield* planner.askAgentForTasks({
               launch: agent.launch,
               repo: path,

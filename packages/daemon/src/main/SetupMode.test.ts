@@ -139,6 +139,7 @@ describe("setup mode", () => {
     expect(accepted).toEqual({ _tag: "Ready", home })
     expect(fullDaemonStatus.home).toBe(home)
     expect(fullDaemonSetupStatus).toEqual({ _tag: "Ready", home })
+    expect(await Bun.file(join(home, "daemon.log")).text()).toContain("agent-os daemon stopping")
   })
 
   test("a stop before consent ends the process and makes no home folder", async () => {
