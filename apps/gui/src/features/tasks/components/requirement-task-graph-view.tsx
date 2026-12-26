@@ -6,6 +6,7 @@ import {
 } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
@@ -38,6 +39,9 @@ export function RequirementTaskGraphView(props: {
           {requirementDisplayName(graph().requirement)}
         </h1>
         <span class="grow" />
+        <span class="text-sm text-zinc-600">
+          <SpentAmountWithDetails on={{ requirement: props.requirement }} />
+        </span>
         <span class="text-sm text-zinc-600">{mergedCountText(requirementTasks())}</span>
         <Button
           disabled={

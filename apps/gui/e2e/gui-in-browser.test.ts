@@ -200,7 +200,7 @@ const seedAgentRuns = () =>
     const recordCodex = yield* spending.recorderForNewRun({
       project: SEEDED_PROJECT,
       agent: AgentName.make("codex"),
-      work,
+      work: { _tag: "Planning", requirement: CSV_EXPORT },
     })
     yield* recordCodex({ totalTokens: 2_000_000 })
   }).pipe(Effect.provide(SpendingSqlite.pipe(Layer.provideMerge(stateDatabaseForSeeding()))))
@@ -664,7 +664,12 @@ describe("the GUI in a browser", () => {
     await page.getByRole("radio", { name: "12 months" }).click()
     await page.getByRole("figure", { name: "Each month" }).waitFor()
     await csvExport.click()
-    await page.getByRole("dialog").waitFor()
+    const panel = page.getByRole("dialog")
+    await panel.getByText("$1.25 spent").waitFor()
+    await panel.getByRole("button", { name: "About the amount" }).hover()
+    await page.getByText("2M tokens in 2 agent runs. 1 of them gave no cost.").waitFor()
+    await page.goto(new URL("/requirements", page.url()).href)
+    await page.getByRole("link", { name: /Export tasks as CSV.*\$1\.25/ }).waitFor()
     await page.close()
   }, 30_000)
 

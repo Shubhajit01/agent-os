@@ -502,7 +502,8 @@ many tokens it used and what it cost. A failed attempt counts too. The numbers c
 Claude Code gives an estimate in US dollars at API prices: with a subscription, that is not what you
 pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
 `spending.ofProject` from the `agent_runs` table. The GUI's Spending page shows it: the total, a chart by
-day or month, and which projects, agents and requirements used the most. Details: [spending.md](spending.md).
+day or month, and which projects, agents and requirements used the most. The GUI
+also shows the amount beside each requirement and task. Details: [spending.md](spending.md).
 
 ## Questions you may ask
 

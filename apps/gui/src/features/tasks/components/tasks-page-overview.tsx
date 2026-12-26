@@ -4,6 +4,7 @@ import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
+import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
@@ -28,7 +29,7 @@ import {
   workingAgentsText,
 } from "../utils/task-groups.ts"
 
-const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_200px_120px]"
+const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_200px_120px_100px]"
 
 function PauseAllButton(props: {
   schedulers: ReadonlyArray<ProjectScheduler>
@@ -75,6 +76,9 @@ function TaskTableRow(props: { row: TaskRow; dotTone: StatusDotTone }) {
         <ProjectIcon appearance={props.row.project.appearance} />
         {props.row.project.name}
       </span>
+      <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
+        <SpentAmount on={{ task: props.row.task.id }} />
+      </span>
     </ListRow>
   )
 }
@@ -96,6 +100,7 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
           <span>Task</span>
           <span>Requirement</span>
           <span>Project</span>
+          <span class="text-right">Spent</span>
         </div>
         <For each={props.group.rows} keyed={(row) => row.task.id}>
           {(row) => (
