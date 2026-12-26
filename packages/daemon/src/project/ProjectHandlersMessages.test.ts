@@ -37,6 +37,8 @@ const apiErrorOf = (error: InitError | ProjectNotFound) =>
                 list: Effect.succeed([]),
                 forget: () => Effect.void,
                 folderUse: () => Effect.die("unused"),
+                mergedCodeStatus: () => Effect.die("unused"),
+                getMergedCode: () => Effect.die("unused"),
                 setAppearance: () => Effect.void,
               }),
             ),

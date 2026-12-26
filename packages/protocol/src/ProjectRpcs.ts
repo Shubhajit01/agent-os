@@ -1,4 +1,4 @@
-import { FolderUse, ProjectAppearance, ProjectId } from "@agent-os/domain"
+import { FolderUse, MergedCodeStatus, ProjectAppearance, ProjectId } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -85,6 +85,22 @@ export const ProjectRpcs = RpcGroup.make(
   /** The GUI: sets the icon and the color that the sidebar shows for a project. */
   Rpc.make("project.setAppearance", {
     payload: { project: ProjectId, appearance: ProjectAppearance },
+    error: ApiError,
+  }),
+  /** The GUI: whether the user's folder has the code merged on the forge. Changes no file of the user. */
+  Rpc.make("project.mergedCodeStatus", {
+    payload: { project: ProjectId },
+    success: MergedCodeStatus,
+    error: ApiError,
+  }),
+  /**
+   * The GUI's "Get merged code": moves the open branch of the user's folder forward to the merged
+   * code, and gives the status after it. It never overwrites a file with changes that are not
+   * committed: then it changes nothing and fails with `FilesInTheWay`.
+   */
+  Rpc.make("project.getMergedCode", {
+    payload: { project: ProjectId },
+    success: MergedCodeStatus,
     error: ApiError,
   }),
 )

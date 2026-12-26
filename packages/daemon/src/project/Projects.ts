@@ -1,7 +1,14 @@
-import type { FolderUse, ProjectAppearance, ProjectId, ProjectNotFound } from "@agent-os/domain"
+import type {
+  FolderUse,
+  MergedCodeStatus,
+  ProjectAppearance,
+  ProjectId,
+  ProjectNotFound,
+} from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type {
+  FilesInTheWay,
   FolderHoldsRepositories,
   FolderTooBigForFirstCommit,
   GitError,
@@ -75,6 +82,8 @@ export type InitError =
   | PushRejected
   | StateError
 
+export type MergedCodeError = ProjectNotFound | ForgeAccessError | GitError | StateError
+
 /**
  * Projects on this device. Journey step 4 (`agent-os init`). Use case over `Git`,
  * `ForgeConnectionStore`, `ForgeApi`, `IdGenerator` and `ProjectRegistry`.
@@ -121,5 +130,17 @@ export class Projects extends Context.Service<
       id: ProjectId,
       appearance: ProjectAppearance,
     ) => Effect.Effect<void, ProjectNotFound | StateError>
+    /**
+     * Compares the user's folder with the base branch on the forge, after a fetch of it into
+     * `refs/remotes/agent-os/<branch>`. The user's branches and files are not touched.
+     */
+    readonly mergedCodeStatus: (id: ProjectId) => Effect.Effect<MergedCodeStatus, MergedCodeError>
+    /**
+     * Gets the merged code into the user's folder when the status is `ReadyToGet`
+     * (`Git.moveOpenBranchForward`); in any other status it changes nothing. Gives the status now.
+     */
+    readonly getMergedCode: (
+      id: ProjectId,
+    ) => Effect.Effect<MergedCodeStatus, MergedCodeError | FilesInTheWay>
   }
 >()("@agent-os/daemon/project/Projects") {}
