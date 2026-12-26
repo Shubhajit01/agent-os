@@ -1,4 +1,5 @@
 import type { FolderEntry, FolderListing } from "@agent-os/domain"
+import type { ProjectSummary } from "@agent-os/protocol"
 import { For, Loading, Match, Show, Switch } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
@@ -17,18 +18,12 @@ import {
   type ProjectAddingState,
 } from "../stores/project-adding.ts"
 import { foldersWithRepositoriesFirst } from "../utils/folder-order.ts"
-import { folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
+import { folderNameOf, folderPathCrumbs } from "../utils/folder-path-crumbs.ts"
 
 function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAdding }) {
-  const isChosen = () => props.adding.chosenFolder()?.path === props.folder.path
-  const openFolder = () => props.adding.openFolder(props.folder.path)
   return (
-    <li class="flex items-center gap-1">
-      <RowButton
-        aria-pressed={isChosen() ? "true" : "false"}
-        onClick={() => props.adding.chooseFolder(props.folder)}
-        onDblClick={() => (props.folder.isGitRepo ? props.adding.useChosenFolder() : openFolder())}
-      >
+    <li>
+      <RowButton onClick={() => props.adding.openFolder(props.folder.path)}>
         <span class={props.folder.isGitRepo ? "text-zinc-900" : "text-zinc-400"}>
           <SolarIcon name={props.folder.isGitRepo ? "folder-git" : "folder"} size={18} />
         </span>
@@ -36,15 +31,26 @@ function FolderRow(props: { folder: typeof FolderEntry.Type; adding: ProjectAddi
         <Show when={props.folder.isGitRepo}>
           <span class="text-xs text-zinc-500">Repository</span>
         </Show>
-        <Show when={isChosen()}>
-          <SolarIcon name="check" size={16} />
-        </Show>
-      </RowButton>
-      <Show when={!props.folder.isGitRepo} fallback={<span class="size-8 shrink-0" />}>
-        <IconButton label={`Open ${props.folder.name}`} onClick={openFolder}>
+        <span class="text-zinc-400">
           <SolarIcon name="chevron-right" size={16} />
-        </IconButton>
-      </Show>
+        </span>
+      </RowButton>
+    </li>
+  )
+}
+
+/** A folder that is already a project: in the list with the project's icon, but not to open or add. */
+function ProjectFolderRow(props: {
+  folder: typeof FolderEntry.Type
+  project: typeof ProjectSummary.Type
+}) {
+  return (
+    <li>
+      <RowButton disabled>
+        <ProjectIcon appearance={props.project.appearance} size={18} />
+        <span class="grow truncate text-zinc-500">{props.folder.name}</span>
+        <span class="text-xs text-zinc-500">Added as {props.project.name}</span>
+      </RowButton>
     </li>
   )
 }
@@ -94,82 +100,96 @@ function FolderLocation(props: { listing: FolderListing; adding: ProjectAdding }
 }
 
 /** For a plain folder: what "Use this folder" leads to, before the user goes on. */
-function PlainFolderNote(props: { adding: ProjectAdding }) {
+function PlainFolderNote(props: { listing: FolderListing }) {
   return (
-    <Show when={props.adding.chosenFolder()?.isGitRepo === false && props.adding.chosenFolder()}>
-      {(folder) => (
-        <p class="flex gap-2 text-sm text-zinc-600">
-          <span class="mt-0.5 shrink-0 text-zinc-400">
-            <SolarIcon name="info" size={16} />
-          </span>
-          <span>
-            {folder().name} is not a repository yet. When you add it, Agent OS makes it one and
-            commits its files, except secret files such as .env and keys.
-          </span>
-        </p>
-      )}
+    <Show when={!props.listing.isGitRepo}>
+      <p class="flex gap-2 text-sm text-zinc-600">
+        <span class="mt-0.5 shrink-0 text-zinc-400">
+          <SolarIcon name="info" size={16} />
+        </span>
+        <span>
+          {folderNameOf(props.listing.path)} is not a repository yet. When you add it, Agent OS
+          makes it one and commits its files, except secret files such as .env and keys.
+        </span>
+      </p>
     </Show>
   )
 }
 
+/** The open folder as a folder of the list, for "Use this folder". */
+const openFolderEntry = (listing: FolderListing): typeof FolderEntry.Type => ({
+  name: folderNameOf(listing.path),
+  path: listing.path,
+  isGitRepo: listing.isGitRepo,
+})
+
 const listedFolders = (result: FolderListingResult) =>
-  result._tag === "Listed" ? result.listing : undefined
+  result._tag === "Listed" ? result : undefined
 
 const notReadableReason = (result: FolderListingResult) =>
   result._tag === "NotReadable" ? result.reason : ""
 
+const FOLDER_FRAME = "flex flex-col overflow-hidden rounded-xl border border-zinc-200"
+
 function FolderStep(props: { adding: ProjectAdding }) {
   const listing = createFolderListing(props.adding.browsedFolder)
   return (
-    <div class="flex flex-col gap-6">
-      <div class="flex flex-col overflow-hidden rounded-xl border border-zinc-200">
-        <Loading
-          fallback={
-            <LoadingPlaceholder label="Loading folders" class="flex flex-col">
-              <div class="flex h-12 items-center border-b border-zinc-100 px-3">
-                <Skeleton class="h-5 w-1/2" />
-              </div>
-              <div class="flex h-72 flex-col gap-1 p-2">
-                <For each={[1, 2, 3, 4, 5, 6]}>{() => <Skeleton class="my-2 h-6" />}</For>
-              </div>
-            </LoadingPlaceholder>
-          }
-        >
-          <Show
-            when={listedFolders(listing())}
-            fallback={
-              <p class="h-84 p-4 text-sm text-red-700" role="alert">
-                {notReadableReason(listing())}
-              </p>
-            }
-          >
-            {(shown) => (
-              <>
-                <FolderLocation listing={shown()} adding={props.adding} />
-                <ul class="flex h-72 flex-col gap-0.5 overflow-y-auto p-2">
-                  <For
-                    each={foldersWithRepositoriesFirst(shown().folders)}
-                    fallback={<li class="px-3 py-2 text-sm text-zinc-500">No folders here.</li>}
-                  >
-                    {(folder) => <FolderRow folder={folder} adding={props.adding} />}
-                  </For>
-                </ul>
-              </>
-            )}
-          </Show>
-        </Loading>
-      </div>
-      <PlainFolderNote adding={props.adding} />
-      <div class="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={props.adding.chosenFolder() === undefined}
-          onClick={() => props.adding.useChosenFolder()}
-        >
-          Use this folder
-        </Button>
-      </div>
-    </div>
+    <Loading
+      fallback={
+        <LoadingPlaceholder label="Loading folders" class={FOLDER_FRAME}>
+          <div class="flex h-12 items-center border-b border-zinc-100 px-3">
+            <Skeleton class="h-5 w-1/2" />
+          </div>
+          <div class="flex h-72 flex-col gap-1 p-2">
+            <For each={[1, 2, 3, 4, 5, 6]}>{() => <Skeleton class="my-2 h-6" />}</For>
+          </div>
+        </LoadingPlaceholder>
+      }
+    >
+      <Show
+        when={listedFolders(listing())}
+        fallback={
+          <p class={`${FOLDER_FRAME} h-84 p-4 text-sm text-red-700`} role="alert">
+            {notReadableReason(listing())}
+          </p>
+        }
+      >
+        {(shown) => (
+          <div class="flex flex-col gap-6">
+            <div class={FOLDER_FRAME}>
+              <FolderLocation listing={shown().listing} adding={props.adding} />
+              <ul class="flex h-72 flex-col gap-0.5 overflow-y-auto p-2">
+                <For
+                  each={foldersWithRepositoriesFirst(shown().listing.folders)}
+                  fallback={<li class="px-3 py-2 text-sm text-zinc-500">No folders here.</li>}
+                >
+                  {(folder) => (
+                    <Show
+                      when={shown().projectsByPath.get(folder.path)}
+                      fallback={<FolderRow folder={folder} adding={props.adding} />}
+                    >
+                      {(project) => <ProjectFolderRow folder={folder} project={project()} />}
+                    </Show>
+                  )}
+                </For>
+              </ul>
+            </div>
+            <Show when={!shown().projectsByPath.has(shown().listing.path)}>
+              <PlainFolderNote listing={shown().listing} />
+            </Show>
+            <div class="flex justify-end">
+              <Button
+                variant="primary"
+                disabled={shown().projectsByPath.has(shown().listing.path)}
+                onClick={() => props.adding.useFolder(openFolderEntry(shown().listing))}
+              >
+                Use this folder
+              </Button>
+            </div>
+          </div>
+        )}
+      </Show>
+    </Loading>
   )
 }
 

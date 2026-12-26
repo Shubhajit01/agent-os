@@ -54,8 +54,9 @@ export const FolderBrowserLive = Layer.effect(
             })),
           )
           const parent = path.dirname(folder)
+          const listedFolder = { path: folder, isGitRepo: yield* isGitRepo(folder), folders }
           const listing: FolderListing =
-            parent === folder ? { path: folder, folders } : { path: folder, parent, folders }
+            parent === folder ? listedFolder : { ...listedFolder, parent }
           return listing
         }).pipe(Effect.mapError(() => new FolderNotReadable({ path: requested }))),
     })

@@ -77,7 +77,7 @@ const seedHomeRequirements = () =>
     const state = yield* ProjectStateStore
     yield* registry.save({
       id: SEEDED_PROJECT,
-      repo: root,
+      repo: join(userHome, "code", "shop-web"),
       name: "shop-api",
       createdAt: DateTime.makeUnsafe("2026-12-25T00:00:00Z"),
       forge: {
@@ -152,6 +152,7 @@ beforeAll(async () => {
   userHome = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-user-home-"))
   await mkdir(join(userHome, "code", "shop-api", ".git"), { recursive: true })
   await mkdir(join(userHome, "code", "notes"), { recursive: true })
+  await mkdir(join(userHome, "code", "shop-web", ".git"), { recursive: true })
   await Effect.runPromise(
     Effect.gen(function* () {
       const guard = yield* DeviceGuard
@@ -463,7 +464,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Add a project walks to a git repo, then its name and look; with no forge it says why; a plain folder says it becomes a repository", async () => {
+  test("Add a project goes into a git repo, then its name and look; with no forge it says why; a plain folder says it becomes a repository; a project folder is shown but cannot be added", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await page.getByRole("button", { name: "Add a project" }).click()
@@ -476,12 +477,18 @@ describe("the GUI in a browser", () => {
         .evaluate((opener) => opener === document.activeElement),
     ).toBe(true)
     await page.getByRole("button", { name: "Add a project" }).click()
-    await dialog.getByRole("button", { name: "Open code" }).click()
-    await dialog.getByRole("navigation", { name: "Folder path" }).getByText("code").waitFor()
-    expect(await dialog.getByRole("button", { name: "Use this folder" }).isDisabled()).toBe(true)
-    await dialog.getByRole("button", { name: /notes/ }).first().click()
+    const folderPath = dialog.getByRole("navigation", { name: "Folder path" })
+    await dialog.getByRole("button", { name: "code" }).click()
+    await folderPath.getByText("code", { exact: true }).waitFor()
+    const addedFolder = dialog.getByRole("button", { name: /shop-web/ })
+    await addedFolder.getByText("Added as shop-api").waitFor()
+    expect(await addedFolder.isDisabled()).toBe(true)
+    await dialog.getByRole("button", { name: "notes" }).click()
+    await folderPath.getByText("notes", { exact: true }).waitFor()
     await dialog.getByText("notes is not a repository yet").waitFor()
-    await dialog.getByRole("button", { name: /shop-api/ }).click()
+    await folderPath.getByRole("button", { name: "code" }).click()
+    await dialog.getByRole("button", { name: /^shop-api/ }).click()
+    await folderPath.getByText("shop-api", { exact: true }).waitFor()
     expect(await dialog.getByText("is not a repository yet").count()).toBe(0)
     await dialog.getByRole("button", { name: "Use this folder" }).click()
     const lookDialog = page.getByRole("dialog", { name: "Name, icon and color" })

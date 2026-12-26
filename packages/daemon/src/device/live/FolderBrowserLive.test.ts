@@ -35,12 +35,17 @@ describe("FolderBrowserLive", () => {
     const code = join(userHome, "code")
     expect(await listFolders(code)).toEqual({
       path: code,
+      isGitRepo: false,
       parent: userHome,
       folders: [
         { name: "notes", path: join(code, "notes"), isGitRepo: false },
         { name: "web-app", path: join(code, "web-app"), isGitRepo: true },
       ],
     })
+  })
+
+  test("a listed folder with .git says it is a git repo itself", async () => {
+    expect((await listFolders(join(userHome, "code", "web-app"))).isGitRepo).toBe(true)
   })
 
   test("~ and a relative path start at the user's home folder", async () => {
