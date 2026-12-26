@@ -7,7 +7,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { omit } from "solid-js"
 
 const buttonLook = cva(
-  "focus-ring inline-flex shrink-0 items-center justify-center gap-2 text-sm whitespace-nowrap data-disabled:opacity-50 data-pending:opacity-50",
+  "focus-ring press-feedback inline-flex shrink-0 items-center justify-center gap-2 text-sm whitespace-nowrap data-disabled:opacity-50 data-pending:opacity-50",
   {
     variants: {
       variant: {
@@ -76,7 +76,7 @@ export function RowButton(props: Omit<UnstyledButtonProps, "class">) {
 }
 
 export const iconButtonLook = cva(
-  "focus-ring inline-flex shrink-0 items-center justify-center text-zinc-500 hover:bg-zinc-100 data-disabled:opacity-50",
+  "focus-ring press-feedback inline-flex shrink-0 items-center justify-center text-zinc-500 hover:bg-zinc-100 data-disabled:opacity-50",
   {
     variants: {
       size: {

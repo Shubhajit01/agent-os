@@ -1,7 +1,7 @@
 import type { DesktopAlertsChoice } from "@agent-os/domain"
 import type { ToolCheck } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
-import { For, Loading, Match, Show, Switch } from "solid-js"
+import { For, Loading, Show } from "solid-js"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
@@ -21,32 +21,46 @@ import { type SetupStepState, setupStepStates } from "../utils/setup-steps.ts"
 import { computerSystemOfUserAgent, dockerStartHelp } from "../utils/tool-install-help.ts"
 import { ToolInstallHelpBox } from "./tool-install-help-box.tsx"
 
+const STEP_NUMBER_LOOK: Record<SetupStepState, string> = {
+  Done: "opacity-0",
+  DoNow: "bg-zinc-900 font-semibold text-white",
+  WaitsForEarlierStep: "border border-zinc-300 text-zinc-500",
+}
+
+/** The number of a step. The check stays in the page, so that it comes in when the step gets done. */
 function StepMark(props: { number: number; state: SetupStepState }) {
+  const isDone = () => props.state === "Done"
   return (
-    <Switch>
-      <Match when={props.state === "Done"}>
-        <span role="img" aria-label="Done" class="flex size-6 items-center justify-center">
-          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" class="text-running">
-            <path
-              fill="currentColor"
-              fill-rule="evenodd"
-              clip-rule="evenodd"
-              d="M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12ZM16.0303 8.96967C16.3232 9.26256 16.3232 9.73744 16.0303 10.0303L11.0303 15.0303C10.7374 15.3232 10.2626 15.3232 9.96967 15.0303L7.96967 13.0303C7.67678 12.7374 7.67678 12.2626 7.96967 11.9697C8.26256 11.6768 8.73744 11.6768 9.03033 11.9697L10.5 13.4393L14.9697 8.96967C15.2626 8.67678 15.7374 8.67678 16.0303 8.96967Z"
-            />
-          </svg>
-        </span>
-      </Match>
-      <Match when={props.state === "DoNow"}>
-        <span class="flex size-6 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-          {props.number}
-        </span>
-      </Match>
-      <Match when={props.state === "WaitsForEarlierStep"}>
-        <span class="flex size-6 items-center justify-center rounded-full border border-zinc-300 text-xs text-zinc-500">
-          {props.number}
-        </span>
-      </Match>
-    </Switch>
+    <span class="grid size-6 *:col-start-1 *:row-start-1">
+      <span
+        aria-hidden={isDone() ? "true" : "false"}
+        class={[
+          "flex size-6 items-center justify-center rounded-full text-xs transition-opacity duration-200 ease-out",
+          STEP_NUMBER_LOOK[props.state],
+        ]}
+      >
+        {props.number}
+      </span>
+      <svg
+        role="img"
+        aria-label="Done"
+        aria-hidden={isDone() ? "false" : "true"}
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        class={[
+          "text-running transition-[opacity,scale] duration-250 ease-out",
+          { "opacity-0 motion-safe:scale-90": !isDone() },
+        ]}
+      >
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          clip-rule="evenodd"
+          d="M22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12ZM16.0303 8.96967C16.3232 9.26256 16.3232 9.73744 16.0303 10.0303L11.0303 15.0303C10.7374 15.3232 10.2626 15.3232 9.96967 15.0303L7.96967 13.0303C7.67678 12.7374 7.67678 12.2626 7.96967 11.9697C8.26256 11.6768 8.73744 11.6768 9.03033 11.9697L10.5 13.4393L14.9697 8.96967C15.2626 8.67678 15.7374 8.67678 16.0303 8.96967Z"
+        />
+      </svg>
+    </span>
   )
 }
 
@@ -75,7 +89,9 @@ function SetupStep(props: {
             <span class="flex flex-wrap gap-x-3 text-sm text-zinc-500">{props.detail}</span>
           </Show>
         </div>
-        <Show when={props.state === "DoNow"}>{props.children}</Show>
+        <Show when={props.state === "DoNow"}>
+          <div class="arrival-motion">{props.children}</div>
+        </Show>
       </div>
     </li>
   )

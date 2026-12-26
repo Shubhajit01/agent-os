@@ -95,7 +95,7 @@ export function RadioSwatch(props: { value: string; label: string; colorClass: s
       value={props.value}
       aria-label={props.label}
       class={[
-        "size-6 cursor-pointer rounded-full ring-offset-2 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-4 data-checked:ring-2",
+        "size-6 cursor-pointer rounded-full ring-offset-2 transition-transform duration-150 ease-out motion-safe:hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-4 data-checked:ring-2",
         props.colorClass,
       ]}
     />

@@ -82,7 +82,7 @@ export function ComposerActions(props: { children: JSX.Element }) {
 }
 
 const sendButtonLook = cva(
-  "focus-ring ml-auto flex items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-50",
+  "focus-ring press-feedback ml-auto flex items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-50",
   {
     variants: { size: { default: "size-9", large: "size-10" } },
     defaultVariants: { size: "default" },

@@ -11,20 +11,24 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { iconButtonLook } from "./button.tsx"
 import { SolarIcon } from "./solar-icon.tsx"
 
-const dialogLook = cva("fixed m-auto rounded-2xl bg-white text-zinc-900 outline-none", {
-  variants: {
-    size: {
-      default:
-        "inset-0 flex h-fit max-h-[calc(100%-32px)] w-[min(520px,calc(100%-32px))] flex-col gap-8 overflow-y-auto p-8 shadow-2xl",
-      page: "inset-6 flex max-w-300 flex-col overflow-hidden border border-line shadow-xl",
+const dialogLook = cva(
+  "fixed m-auto rounded-2xl bg-white text-zinc-900 outline-none transition-[opacity,scale] duration-250 ease-out motion-reduce:duration-100 data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-150",
+  {
+    variants: {
+      size: {
+        default:
+          "inset-0 flex h-fit max-h-[calc(100%-32px)] w-[min(520px,calc(100%-32px))] flex-col gap-8 overflow-y-auto p-8 shadow-2xl motion-safe:data-starting-style:scale-96 motion-safe:data-ending-style:scale-96",
+        page: "inset-6 flex max-w-300 flex-col overflow-hidden border border-line shadow-xl motion-safe:data-starting-style:scale-98 motion-safe:data-ending-style:scale-98",
+      },
     },
+    defaultVariants: { size: "default" },
   },
-  defaultVariants: { size: "default" },
-})
+)
 
 /**
- * A task over the page. It shows while the caller renders it with `open`; Escape, a press outside
- * and the close button all run `onClose`. Size `page` covers most of the page.
+ * A task over the page. It shows while `open`; Escape, a press outside and the close button all run
+ * `onClose`. Keep it rendered with `open` false, so that it can fade out: its children are made
+ * anew each time it opens. Size `page` covers most of the page.
  */
 export function Dialog(
   props: VariantProps<typeof dialogLook> & {
@@ -43,7 +47,7 @@ export function Dialog(
         if (!open) props.onClose()
       }}
     >
-      <DialogBackdrop class="fixed inset-0 bg-zinc-900/25" />
+      <DialogBackdrop class="fixed inset-0 bg-zinc-900/25 transition-opacity duration-250 ease-out motion-reduce:duration-100 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150" />
       <DialogContent class={dialogLook({ size: props.size })}>{props.children}</DialogContent>
     </UnstyledDialog>
   )

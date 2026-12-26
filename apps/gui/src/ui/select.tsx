@@ -31,7 +31,7 @@ export function Select<Value extends string>(props: {
         <SelectValue />
         <SolarIcon name="chevron-down" size={14} />
       </SelectTrigger>
-      <SelectContent class="max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 text-sm text-zinc-900 shadow-lg outline-none">
+      <SelectContent class="popup-motion max-h-(--available-height) min-w-(--anchor-width) overflow-y-auto rounded-xl border border-zinc-200 bg-white p-1 text-sm text-zinc-900 shadow-lg outline-none">
         <For each={props.items} keyed={(item) => item.value}>
           {(item) => (
             <SelectItem

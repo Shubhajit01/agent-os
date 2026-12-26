@@ -1,4 +1,4 @@
-import { type ParentProps, Show } from "solid-js"
+import type { ParentProps } from "solid-js"
 import { AddProjectDialog } from "@/features/projects/components/add-project-dialog.tsx"
 import {
   AddProjectDialogOpeningContext,
@@ -27,12 +27,11 @@ export function AppLayout(props: ParentProps) {
             {props.children}
           </div>
         </div>
-        <Show when={addProjectDialog.isOpen()}>
-          <AddProjectDialog
-            onClose={() => addProjectDialog.hide()}
-            onAdded={() => addProjectDialog.hide()}
-          />
-        </Show>
+        <AddProjectDialog
+          open={addProjectDialog.isOpen()}
+          onClose={() => addProjectDialog.hide()}
+          onAdded={() => addProjectDialog.hide()}
+        />
       </AddProjectDialogOpeningContext>
     </DaemonChangeCountContext>
   )

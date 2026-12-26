@@ -1,6 +1,6 @@
 import { AGENT_PRESETS, type AgentName } from "@agent-os/domain"
 import { Cause, Effect } from "effect"
-import { type Accessor, createSignal } from "solid-js"
+import { type Accessor, createMemo, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 import { daemonErrorCodeIs } from "./daemon-error-code.ts"
@@ -30,6 +30,15 @@ export interface AdapterInstall {
 /** The adapter that the offer is about, while it is open. */
 export const adapterOfInstallState = (state: AdapterInstallState): AdapterToInstall | undefined =>
   state._tag === "NothingToInstall" ? undefined : state.adapter
+
+/** The last state with an open offer, so that the dialog keeps its words while it fades out. */
+export const createLastOpenOffer = (
+  installState: Accessor<AdapterInstallState>,
+): Accessor<AdapterInstallState> =>
+  createMemo<AdapterInstallState>((lastOpenOffer) => {
+    const state = installState()
+    return adapterOfInstallState(state) === undefined ? (lastOpenOffer ?? state) : state
+  })
 
 /** The daemon's answer to `agent.add` for a preset whose ACP adapter is not installed. */
 export const adapterIsNotInstalled = (error: unknown): boolean =>

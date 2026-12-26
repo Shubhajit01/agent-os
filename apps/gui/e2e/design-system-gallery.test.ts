@@ -50,6 +50,27 @@ beforeEach(async () => {
   await page.getByRole("heading", { name: "Agent OS design system" }).waitFor()
 })
 
+/** The CSS properties that start to move in the parts that match `selector`, from now on. */
+const watchMovingProperties = async (selector: string) => {
+  const movingProperties = new Set<string>()
+  const functionName = `reportMovingProperty${Math.random().toString(36).slice(2)}`
+  await page.exposeFunction(functionName, (property: string) => movingProperties.add(property))
+  await page.evaluate(
+    ([matching, report]) =>
+      document.addEventListener("transitionrun", (event) => {
+        if (event.target instanceof Element && event.target.matches(matching)) {
+          ;(window as unknown as Record<string, (property: string) => void>)[report]?.(
+            event.propertyName,
+          )
+        }
+      }),
+    [selector, functionName] as const,
+  )
+  return movingProperties
+}
+
+const DIALOG = '[data-slot="dialog-content"]'
+
 const part = (name: string) => page.getByRole("region", { name, exact: true })
 
 describe("the design system in a browser", () => {
@@ -172,6 +193,29 @@ describe("the design system in a browser", () => {
       await dialog.waitFor({ state: "detached" })
       expect(await opener.evaluate((element) => element === document.activeElement)).toBe(true)
     }
+  })
+
+  test("a dialog fades and grows in, and fades out when its own button closes it", async () => {
+    const whileOpening = await watchMovingProperties(DIALOG)
+    await page.getByRole("button", { name: "Open the dialog", exact: true }).click()
+    const cancel = page.getByRole("dialog").getByRole("button", { name: "Cancel" })
+    await cancel.waitFor()
+    expect([...whileOpening].sort()).toEqual(["opacity", "scale"])
+    const whileClosing = await watchMovingProperties(DIALOG)
+    await cancel.click()
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+    expect([...whileClosing].sort()).toEqual(["opacity", "scale"])
+  })
+
+  test("with reduced motion a dialog and a group only fade", async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    const moving = await watchMovingProperties(`${DIALOG}, [data-slot="collapsible-panel"]`)
+    await page.getByRole("button", { name: "Open the dialog", exact: true }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+    await page.getByRole("dialog").waitFor({ state: "detached" })
+    await page.getByRole("button", { name: /ON TRACK/ }).click()
+    await page.locator('[data-slot="collapsible-panel"]').waitFor({ state: "detached" })
+    expect([...moving]).toEqual(["opacity"])
   })
 
   test("a list row is a link only when it opens a page", async () => {

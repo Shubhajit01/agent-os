@@ -18,7 +18,7 @@ export function Switch(props: {
       disabled={props.disabled ?? false}
       class="focus-ring inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full bg-zinc-200 p-0.5 transition-colors data-checked:bg-zinc-900 data-disabled:opacity-50"
     >
-      <SwitchThumb class="size-4 rounded-full bg-white transition-transform data-checked:translate-x-4" />
+      <SwitchThumb class="size-4 rounded-full bg-white transition-transform duration-150 ease-out motion-reduce:transition-none data-checked:translate-x-4" />
     </UnstyledSwitch>
   )
 }
