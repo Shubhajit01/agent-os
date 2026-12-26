@@ -41,9 +41,15 @@ export interface ChoicesOnThePage {
   readonly agents: ReadonlyArray<AgentName>
 }
 
-/** With their own Gitea, nothing needs Docker. */
-export const dockerIsNeeded = (setup: ComputerSetup, forge: ForgeTarget | undefined) =>
-  forgeQuestionOf(setup) !== "WhichForge" || forge?._tag === "Managed"
+/** With their own Gitea, nothing needs Docker. The managed forge starts only after Docker is ready. */
+export const dockerIsNeeded = (setup: ComputerSetup, forge: ForgeTarget | undefined) => {
+  const forgeNow = stateOfPart(setup, "forge")
+  if (forgeNow?._tag === "InProgress") {
+    const dockerIsReady = stateOfPart(setup, "docker")?._tag === "Ready"
+    return forgeNow.work._tag === "WaitingForDocker" || dockerIsReady
+  }
+  return forgeQuestionOf(setup) !== "WhichForge" || forge?._tag === "Managed"
+}
 
 const onlyTheUserCanDoIt = (state: SetupPartState) =>
   (state._tag === "Missing" && !state.canInstall) || (state._tag === "Stopped" && !state.canStart)
@@ -62,14 +68,22 @@ export const choicesToInstall = (
   return forge === undefined ? undefined : { forge, agents }
 }
 
-/** The main button says what it does: install, start what is stopped, or try a failed part again. */
-export const installButtonLabel = (setup: ComputerSetup, dockerName: string): string => {
+const canBeStarted = (state: SetupPartState | undefined) =>
+  state?._tag === "Stopped" && state.canStart
+
+/**
+ * The main button says what it does: install, start what is stopped, or try a failed part again.
+ * `undefined`: nothing is left that Agent OS can do, such as when the user's own Gitea is down.
+ */
+export const installButtonLabel = (
+  setup: ComputerSetup,
+  dockerName: string,
+): string | undefined => {
   const states = [...setup.parts, ...setup.agents].map(({ state }) => state._tag)
   if (states.includes("Failed")) return "Try again"
   const everyPartIsInstalled = setup.parts.every(({ state }) => state._tag !== "Missing")
   const hasAnAgent = setup.agents.some(({ state }) => state._tag === "Ready")
   if (!everyPartIsInstalled || !hasAnAgent) return "Install"
-  return stateOfPart(setup, "docker")?._tag === "Stopped"
-    ? `Start ${dockerName}`
-    : "Start the forge"
+  if (canBeStarted(stateOfPart(setup, "docker"))) return `Start ${dockerName}`
+  return canBeStarted(stateOfPart(setup, "forge")) ? "Start the forge" : undefined
 }

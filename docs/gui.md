@@ -278,7 +278,8 @@ every "Add a project" see each change at once. `phaseOfSetup` gives the page's p
 - **Finished.** "Add a project" is the main button.
 
 A failed line shows the daemon's reason, and the button is "Try again". An own Gitea that refuses its token
-asks for the address and a new token.
+asks for the address and a new token. An own Gitea that is down has no button: only the user can start it, and
+the line says so.
 
 On Linux and Windows, Agent OS cannot install git or Docker (it never asks for admin rights). The line
 then shows the command or the official page (`helpForTool`), and "Install" is off until the tool is there. The

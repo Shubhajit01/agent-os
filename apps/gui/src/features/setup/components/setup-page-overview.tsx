@@ -26,7 +26,7 @@ import {
   stateOfPart,
 } from "../utils/setup-choices.ts"
 import { NOT_NEEDED } from "../utils/setup-lines.ts"
-import { helpForTool, type ToolWithHelp } from "../utils/tool-help.ts"
+import { helpForForge, helpForTool, type ToolWithHelp } from "../utils/tool-help.ts"
 import { ForgeKindChoice, OwnGiteaFields } from "./forge-choice-form.tsx"
 import { SetupLineRow } from "./setup-line-row.tsx"
 import { ToolHelpBox } from "./tool-help-box.tsx"
@@ -81,6 +81,7 @@ function ForgeRow(props: { setup: ComputerSetup; choice: ForgeChoice }) {
           description="Agents push their branches and pull requests here. Your repository gets only what you merge."
           state={state()}
         >
+          <Show when={helpForForge(state())}>{(help) => <ToolHelpBox help={help()} />}</Show>
           <Show when={question() === "WhichForge"}>
             <ForgeKindChoice choice={props.choice} />
           </Show>
@@ -177,18 +178,22 @@ function SetupActions(props: {
           <ButtonLink href={HOME_PATH} variant="quiet" size="large">
             Do the rest later
           </ButtonLink>
-          <Button
-            variant="primary"
-            size="large"
-            disabled={choices() === undefined}
-            busy={isAsking()}
-            onClick={() => {
-              const chosen = choices()
-              if (chosen !== undefined) props.install.install(chosen, props.alerts.isOn())
-            }}
-          >
-            {installButtonLabel(props.setup, DOCKER_NAME)}
-          </Button>
+          <Show when={installButtonLabel(props.setup, DOCKER_NAME)}>
+            {(label) => (
+              <Button
+                variant="primary"
+                size="large"
+                disabled={choices() === undefined}
+                busy={isAsking()}
+                onClick={() => {
+                  const chosen = choices()
+                  if (chosen !== undefined) props.install.install(chosen, props.alerts.isOn())
+                }}
+              >
+                {label()}
+              </Button>
+            )}
+          </Show>
         </Match>
         <Match when={props.phase === "Installing"}>
           <Button

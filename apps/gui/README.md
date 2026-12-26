@@ -91,7 +91,7 @@ Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-
 The owner's rules for every screen (2026-12-26, relaxed the same day). Reviewers check them.
 
 - A page has one main action (one `primary` button). With no project, that action is "Add a
-  project", and the page shows no other one. The sidebar's "Your projects show here" card uses an `outline`
+  project" ("Finish setup" while this computer is not ready), and the page shows no other one. The sidebar's "Your projects show here" card uses an `outline`
   button; the sidebar's + shows only when there is a project.
 - Delete all text the user can act without. Keep a subheading under a title (`lead`) or a short
   description under a setting, option or step when it adds information the user needs: what a

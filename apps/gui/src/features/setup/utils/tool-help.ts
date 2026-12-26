@@ -47,6 +47,12 @@ const DOCKER_START_HELP: Record<SystemWithoutInstall, ToolHelp> = {
   Linux: { steps: "Start Docker:", command: "sudo systemctl start docker" },
 }
 
+/** What the user does when their own Gitea is down, or `undefined` when Agent OS starts the forge. */
+export const helpForForge = (state: SetupPartState): ToolHelp | undefined =>
+  state._tag === "Stopped" && !state.canStart
+    ? { steps: "Your Gitea does not answer. Start it." }
+    : undefined
+
 /** What the user must do for a tool, or `undefined` when Agent OS does it. */
 export const helpForTool = (
   tool: ToolWithHelp,

@@ -58,6 +58,25 @@ describe("forgeQuestionOf", () => {
   })
 })
 
+describe("dockerIsNeeded", () => {
+  test("their own Gitea that connects does not need Docker, also after a reload of the page", () => {
+    const connecting = setupOf({
+      docker: MISSING,
+      forge: { _tag: "InProgress", work: { _tag: "Starting" } },
+    })
+    expect(dockerIsNeeded(connecting, OWN_GITEA)).toBe(false)
+    expect(dockerIsNeeded(connecting, MANAGED)).toBe(false)
+  })
+
+  test("a managed forge that waits for Docker needs it", () => {
+    const waiting = setupOf({
+      docker: MISSING,
+      forge: { _tag: "InProgress", work: { _tag: "WaitingForDocker" } },
+    })
+    expect(dockerIsNeeded(waiting, MANAGED)).toBe(true)
+  })
+})
+
 describe("choicesToInstall", () => {
   test("a new computer gets the forge and the chosen agents", () => {
     expect(choicesToInstall(newComputer, { forge: MANAGED, agents: [claude] })).toEqual({
@@ -92,5 +111,7 @@ test("installButtonLabel names what the button does", () => {
   expect(labelOf(newComputer)).toBe("Install")
   expect(labelOf(setupOf({ docker: STOPPED, forge: STOPPED }))).toBe("Start Docker Desktop")
   expect(labelOf(setupOf({ forge: STOPPED }))).toBe("Start the forge")
+  const down: SetupPartState = { _tag: "Stopped", canStart: false }
+  expect(labelOf(setupOf({ docker: "NotListed", forge: down }))).toBeUndefined()
   expect(labelOf(setupOf({ docker: { _tag: "Failed", reason: "no network" } }))).toBe("Try again")
 })

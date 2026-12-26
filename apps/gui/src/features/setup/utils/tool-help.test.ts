@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { helpForTool } from "./tool-help.ts"
+import { helpForForge, helpForTool } from "./tool-help.ts"
+
+test("only the user can start their own Gitea", () => {
+  expect(helpForForge({ _tag: "Stopped", canStart: false })?.steps).toContain("Start it")
+  expect(helpForForge({ _tag: "Stopped", canStart: true })).toBeUndefined()
+})
 
 describe("helpForTool", () => {
   test("a tool that Agent OS cannot install has an official https page", () => {

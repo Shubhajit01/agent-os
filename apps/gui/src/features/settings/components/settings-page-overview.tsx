@@ -7,6 +7,7 @@ import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/proj
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
+import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
@@ -233,7 +234,7 @@ function Forge(props: {
         when={props.overview.forge}
         fallback={
           <SettingRow name="No forge">
-            <ButtonLink href="/setup">Set up a forge</ButtonLink>
+            <ButtonLink href={SETUP_PATH}>Set up a forge</ButtonLink>
           </SettingRow>
         }
       >
