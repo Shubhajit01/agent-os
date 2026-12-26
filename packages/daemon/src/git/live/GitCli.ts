@@ -3,6 +3,7 @@ import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
   FIRST_COMMIT_FILE_LIMIT,
+  FilesInTheWay,
   FolderHoldsRepositories,
   FolderTooBigForFirstCommit,
   Git,
@@ -70,6 +71,24 @@ const nulList = (out: string): ReadonlyArray<string> => out.split("\0").filter((
  */
 const remoteName = (remote: string) => (/^[\w.-]+$/.test(remote) ? remote : "agent-os-fetch")
 
+/** The files and folders that git lists, each after a tab, when a merge would overwrite them. */
+export const filesThatMergeWouldOverwrite = (stderr: string): ReadonlyArray<string> =>
+  /would be overwritten by merge|would lose untracked files/i.test(stderr)
+    ? stderr.split("\n").flatMap((line) => (line.startsWith("\t") ? [line.slice(1)] : []))
+    : []
+
+const MOST_FILES_NAMED = 3
+
+const filesInTheWay = (files: ReadonlyArray<string>) => {
+  const named = files.slice(0, MOST_FILES_NAMED).join(", ")
+  const others =
+    files.length > MOST_FILES_NAMED ? ` and ${files.length - MOST_FILES_NAMED} more` : ""
+  return new FilesInTheWay({
+    files,
+    reason: `Nothing changed. The merged code would replace files that have changes you did not commit: ${named}${others}. Commit or move them, then try again.`,
+  })
+}
+
 /** `!` lines of `git push --porcelain`: `!\t<from>:<to>\t[rejected] (reason)`. */
 export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
   stdout
@@ -81,7 +100,8 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
  * (a new repo in a plain folder), `addRemote` (repo
- * config), `push` (the remote), `fetch` (remote-tracking refs), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
+ * config), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
+ * and its files, when the user asks), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
 export const makeGitCli = (options: GitCliOptions = {}) =>
@@ -351,6 +371,35 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           ),
 
         mergeBase: (repo, a, b) => must(repo, ["merge-base", a, b]),
+
+        countCommitsApart: (repo, commit) =>
+          Effect.map(
+            must(repo, ["rev-list", "--left-right", "--count", `HEAD...${commit}`, "--"]),
+            (out) => {
+              const [onlyInHead = 0, onlyInCommit = 0] = out.split("\t").map(Number)
+              return { onlyInHead, onlyInCommit }
+            },
+          ),
+
+        moveOpenBranchForward: (repo, commit) =>
+          Effect.gen(function* () {
+            const args = [
+              ...["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false"],
+              ...[
+                "merge",
+                "--ff-only",
+                "--no-squash",
+                "--no-autostash",
+                "--no-overwrite-ignore",
+                "--quiet",
+              ],
+              commit,
+            ]
+            const r = yield* run(repo, args)
+            if (r.code === 0) return
+            const files = filesThatMergeWouldOverwrite(r.stderr)
+            return yield* files.length > 0 ? filesInTheWay(files) : fail(args, r)
+          }),
 
         log: (worktree, base) =>
           Effect.map(

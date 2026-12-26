@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type ProjectId, ProjectNotFound } from "@agent-os/domain"
+import { type MergedCodeStatus, type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
 import fc from "fast-check"
@@ -31,6 +31,8 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     /** Repo folders that exist. */
     dirs: new Set<string>(["/work/my app"]),
     records: new Map<string, ProjectRecord>(),
+    /** How the user's folder differs from the merged code on the forge. */
+    commitsApart: { onlyInHead: 0, onlyInCommit: 0 },
     failAt: new Map<string, number>(),
     calls: new Map<string, number>(),
     log: [] as Array<string>,
@@ -87,13 +89,19 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
             w.log.push(`push ${remote} ${refspecs.join(" ")} as ${auth?.username}`)
             w.pushes.push(refspecs.join(" "))
           }),
-    fetch: () => Effect.die("unused"),
+    fetch: () => Effect.succeed("merged-commit"),
     addWorktree: () => Effect.die("unused"),
     removeWorktree: () => Effect.die("unused"),
     deleteLocalCopiesOfBranch: () => Effect.die("unused"),
     isClean: () => Effect.die("unused"),
     diffNames: () => Effect.die("unused"),
     mergeBase: () => Effect.die("unused"),
+    countCommitsApart: () => Effect.sync(() => w.commitsApart),
+    moveOpenBranchForward: (repo, commit) =>
+      Effect.sync(() => {
+        w.log.push(`moveOpenBranchForward ${repo} ${commit}`)
+        w.commitsApart = { onlyInHead: 0, onlyInCommit: 0 }
+      }),
     log: () => Effect.die("unused"),
     remoteHead: () => Effect.die("unused"),
   })
@@ -435,6 +443,62 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
 })
 
 describe("ProjectsLive: list, get, forget (flow 3c)", () => {
+  const projectWithFolder = async (
+    folder: Partial<Pick<World["w"], "branch" | "commitsApart">>,
+  ): Promise<{ wd: World; id: ProjectId }> => {
+    const wd = world()
+    const made = await init(wd)
+    if (!Exit.isSuccess(made)) throw new Error("init failed")
+    Object.assign(wd.w, folder, { log: [] })
+    return { wd, id: made.value.id }
+  }
+
+  const otherFolders: Array<[Parameters<typeof projectWithFolder>[0], MergedCodeStatus]> = [
+    [{ commitsApart: { onlyInHead: 1, onlyInCommit: 0 } }, { _tag: "InFolder" }],
+    [
+      { commitsApart: { onlyInHead: 1, onlyInCommit: 2 } },
+      {
+        _tag: "FolderHasItsOwnCommits",
+        missingCommitCount: 2,
+        mergedCodeBranch: "agent-os/main",
+      },
+    ],
+    [
+      { branch: "idea", commitsApart: { onlyInHead: 0, onlyInCommit: 2 } },
+      {
+        _tag: "AnotherBranchIsOpen",
+        missingCommitCount: 2,
+        baseBranch: "main",
+        openBranch: "idea",
+      },
+    ],
+    [
+      { branch: null, commitsApart: { onlyInHead: 0, onlyInCommit: 2 } },
+      { _tag: "AnotherBranchIsOpen", missingCommitCount: 2, baseBranch: "main" },
+    ],
+  ]
+
+  test("getMergedCode moves a folder that only misses commits; the status says so before", async () => {
+    const { wd, id } = await projectWithFolder({
+      commitsApart: { onlyInHead: 0, onlyInCommit: 2 },
+    })
+    const before = await run(wd, (projects) => projects.mergedCodeStatus(id))
+    expect(before).toEqual(Exit.succeed({ _tag: "ReadyToGet", missingCommitCount: 2 }))
+    expect(wd.w.log).toEqual([])
+    const after = await run(wd, (projects) => projects.getMergedCode(id))
+    expect(after).toEqual(Exit.succeed({ _tag: "InFolder" }))
+    expect(wd.w.log).toEqual(["moveOpenBranchForward /work/my app merged-commit"])
+  })
+
+  test.each(otherFolders)(
+    "getMergedCode leaves any other folder as it is (%j)",
+    async (folder, status) => {
+      const { wd, id } = await projectWithFolder(folder)
+      expect(await run(wd, (projects) => projects.getMergedCode(id))).toEqual(Exit.succeed(status))
+      expect(wd.w.log).toEqual([])
+    },
+  )
+
   test("list shows ok and missing projects; get and forget find by ID", async () => {
     const wd = world()
     const first = await init(wd)

@@ -130,6 +130,10 @@ The Tasks page loads `project.list`, then for each project `task.list`, `require
 `discussion.list` and `scheduler.status`. It loads again after each state change; a
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
+- when a project's folder misses merged code (`project.mergedCodeStatus`): how many changes, the folder,
+  and "Get merged code" (`project.getMergedCode`), or the git command to run first
+  ([projects.md](projects.md), "Get merged code"). It asks the forge when the page opens, when a task
+  is done and when the window gets the focus again; the rest of the page never waits for it;
 - when there is a task: how many agents work now (`inFlight` of every project);
 - a notice for each paused project (`pausedProjects`): the reason in plain words with the task that met
   the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",
@@ -142,8 +146,9 @@ scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It sh
   planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown.
 
 The line under a task says what it waits for, or why its last attempt stopped (`Task.note`, in plain
-words). Such a task has the status "Starts again", or "Stopped" while its project is paused. Only a task with a merged PR says "Merged"; one that needed no change says "Done". A row
-opens the task on its graph.
+words). Such a task has the status "Starts again", or "Stopped" while its project is paused. Only a
+task with a merged PR says "Merged"; one that needed no change says "Done". A row opens the task on
+its graph.
 
 ## Task graph
 

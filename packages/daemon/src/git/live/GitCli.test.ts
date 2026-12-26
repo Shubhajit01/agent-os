@@ -418,6 +418,90 @@ describe("GitCli: work trees for task attempts", () => {
   })
 })
 
+describe("GitCli: moveOpenBranchForward", () => {
+  /** The user's repo on `main`, and a merged commit that writes `a.txt`, `new.txt` and `.env`. */
+  const setUpMergedCommit = async (name: string) => {
+    const repo = await newRepo(name)
+    await writeFile(join(repo, ".gitignore"), ".env\n")
+    sh(repo, "add", ".gitignore")
+    await commit(repo, "a.txt")
+    await commit(repo, "mine.txt")
+    sh(repo, "switch", "-q", "-c", "merged")
+    await writeFile(join(repo, "a.txt"), "merged")
+    await writeFile(join(repo, "new.txt"), "merged")
+    await writeFile(join(repo, ".env"), "merged")
+    sh(repo, "add", "-f", "a.txt", "new.txt", ".env")
+    sh(repo, "commit", "-q", "-m", "feat: merged")
+    const merged = sh(repo, "rev-parse", "HEAD")
+    sh(repo, "switch", "-q", "main")
+    return { repo, merged }
+  }
+
+  test("the files arrive, work in other files stays, and no hook runs", async () => {
+    const { repo, merged } = await setUpMergedCommit("forward")
+    await writeFile(join(repo, "mine.txt"), "my work")
+    const hook = join(repo, ".git", "hooks", "post-merge")
+    await writeFile(hook, "#!/bin/sh\ntouch hook-ran\n")
+    await chmod(hook, 0o755)
+    expect(await withGit((git) => git.countCommitsApart(repo, merged))).toEqual({
+      onlyInHead: 0,
+      onlyInCommit: 1,
+    })
+    await withGit((git) => git.moveOpenBranchForward(repo, merged))
+    expect(sh(repo, "rev-parse", "main")).toBe(merged)
+    expect(await readFile(join(repo, "new.txt"), "utf8")).toBe("merged")
+    expect(await readFile(join(repo, "mine.txt"), "utf8")).toBe("my work")
+    expect(existsSync(join(repo, "hook-ran"))).toBe(false)
+  })
+
+  test.each([
+    ["a changed file", "a.txt"],
+    ["a file that git does not track", "new.txt"],
+    ["a file that git ignores", ".env"],
+  ])("%s in the way: nothing changes", async (_what, file) => {
+    const { repo, merged } = await setUpMergedCommit(`in-the-way-${file}`)
+    const before = sh(repo, "rev-parse", "HEAD")
+    await writeFile(join(repo, file), "my work")
+    const error = await withGit((git) => Effect.flip(git.moveOpenBranchForward(repo, merged)))
+    expect(error).toMatchObject({ _tag: "FilesInTheWay", files: [file] })
+    expect(await readFile(join(repo, file), "utf8")).toBe("my work")
+    expect(sh(repo, "rev-parse", "HEAD")).toBe(before)
+  })
+
+  test("a folder with files that git ignores in the way: names the folder", async () => {
+    const repo = await newRepo("folder-in-the-way")
+    await writeFile(join(repo, ".gitignore"), "build/\n")
+    sh(repo, "add", ".gitignore")
+    await commit(repo, "a.txt")
+    sh(repo, "switch", "-q", "-c", "merged")
+    const merged = await commit(repo, "build")
+    sh(repo, "switch", "-q", "main")
+    await mkdir(join(repo, "build"))
+    await writeFile(join(repo, "build", "mine.txt"), "my work")
+    const error = await withGit((git) => Effect.flip(git.moveOpenBranchForward(repo, merged)))
+    expect(error).toMatchObject({ _tag: "FilesInTheWay", files: ["build"] })
+  })
+
+  test("the branch moves also when the user's git config asks for squash merges", async () => {
+    const { repo, merged } = await setUpMergedCommit("squash-config")
+    sh(repo, "config", "branch.main.mergeOptions", "--squash")
+    await withGit((git) => git.moveOpenBranchForward(repo, merged))
+    expect(sh(repo, "rev-parse", "main")).toBe(merged)
+  })
+
+  test("a branch with its own commits does not move", async () => {
+    const { repo, merged } = await setUpMergedCommit("own-commits")
+    const own = await commit(repo, "own.txt")
+    expect(await withGit((git) => git.countCommitsApart(repo, merged))).toEqual({
+      onlyInHead: 1,
+      onlyInCommit: 1,
+    })
+    const error = await withGit((git) => Effect.flip(git.moveOpenBranchForward(repo, merged)))
+    expect(error._tag).toBe("GitError")
+    expect(sh(repo, "rev-parse", "HEAD")).toBe(own)
+  })
+})
+
 describe("rejectedRefs", () => {
   test("reads the ! lines of git push --porcelain", () => {
     const out =
