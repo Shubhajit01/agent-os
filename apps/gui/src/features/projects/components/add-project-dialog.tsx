@@ -159,28 +159,39 @@ function LookStep(props: { adding: ProjectAdding; repoPath: string }) {
 
 const chosenRepo = (step: AddProjectStep) => (step._tag === "ChoosingLook" ? step.repo : undefined)
 
-/**
- * The "Add a project" dialog: step 1 picks a git repo folder, step 2 its name, color and icon.
- * `onAdded` runs once the project is added; the caller closes the dialog.
- */
-export function AddProjectDialog(props: { onClose: () => void; onAdded: () => void }) {
+function AddProjectSteps(props: { onAdded: () => void }) {
   const adding = createProjectAdding(() => props.onAdded())
   return (
-    <Dialog open closeOnOutsidePress={false} onClose={() => props.onClose()}>
-      <Switch>
-        <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
-          <DialogHeader title="Choose a repository" />
-          <RepoFolderStep adding={adding} />
-        </Match>
-        <Match when={chosenRepo(adding.step())}>
-          {(repo) => (
-            <>
-              <DialogHeader title="Name, icon and color" />
-              <LookStep adding={adding} repoPath={repo().path} />
-            </>
-          )}
-        </Match>
-      </Switch>
+    <Switch>
+      <Match when={adding.step()._tag === "ChoosingRepoFolder"}>
+        <DialogHeader title="Choose a repository" />
+        <RepoFolderStep adding={adding} />
+      </Match>
+      <Match when={chosenRepo(adding.step())}>
+        {(repo) => (
+          <>
+            <DialogHeader title="Name, icon and color" />
+            <LookStep adding={adding} repoPath={repo().path} />
+          </>
+        )}
+      </Match>
+    </Switch>
+  )
+}
+
+/**
+ * The "Add a project" dialog: step 1 picks a git repo folder, step 2 its name, color and icon. It
+ * starts at step 1 each time it opens. `onAdded` runs once the project is added; the caller closes
+ * the dialog.
+ */
+export function AddProjectDialog(props: {
+  open: boolean
+  onClose: () => void
+  onAdded: () => void
+}) {
+  return (
+    <Dialog open={props.open} closeOnOutsidePress={false} onClose={() => props.onClose()}>
+      <AddProjectSteps onAdded={props.onAdded} />
     </Dialog>
   )
 }

@@ -30,6 +30,9 @@
   --font-weight-extrabold: initial;
   --font-weight-black: initial;
 
+  /* A stronger curve than the browser's: a fast start reads as a fast answer. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
   --color-brand: #f05a28;
   --color-line: #ededed;
   --color-running: #22c55e;
@@ -51,6 +54,53 @@
   &:focus-visible {
     outline: 2px solid var(--color-zinc-900);
     outline-offset: 2px;
+  }
+}
+
+/* A button gives way a little while it is pressed. */
+@utility press-feedback {
+  @variant motion-safe {
+    transition: scale 160ms var(--ease-out);
+    &:active:not([data-disabled], [data-pending]) {
+      scale: 0.97;
+    }
+  }
+}
+
+/* A small list or tip grows out of the control that opened it, and leaves faster than it came. */
+@utility popup-motion {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 150ms var(--ease-out),
+    scale 150ms var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    @variant motion-safe {
+      scale: 0.97;
+    }
+  }
+  &[data-ending-style] {
+    transition-duration: 100ms;
+  }
+  &[data-instant] {
+    transition-duration: 0ms;
+  }
+}
+
+/* New content comes in from a little below. Only for content that arrives while the user looks. */
+@utility arrival-motion {
+  transition:
+    opacity 200ms var(--ease-out),
+    translate 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    @variant motion-safe {
+      translate: 0 8px;
+    }
+  }
+  @variant motion-reduce {
+    transition-duration: 100ms;
   }
 }
 

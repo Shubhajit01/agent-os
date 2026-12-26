@@ -3,6 +3,7 @@ import {
   type AdapterInstall,
   type AdapterToInstall,
   adapterOfInstallState,
+  createLastOpenOffer,
 } from "@/lib/adapter-install.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
@@ -16,52 +17,58 @@ const agentTitle = (adapter: AdapterToInstall) =>
  * downloaded before "Install". Open while the offer is open.
  */
 export function AdapterInstallDialog(props: { adapterInstall: AdapterInstall }) {
-  const installing = () => props.adapterInstall.installState()._tag === "Installing"
+  const lastOpenOffer = createLastOpenOffer(props.adapterInstall.installState)
+  const installing = () => lastOpenOffer()._tag === "Installing"
   const failure = () => {
-    const state = props.adapterInstall.installState()
+    const state = lastOpenOffer()
     return state._tag === "InstallFailed" ? state.reason : undefined
   }
   return (
-    <Show when={adapterOfInstallState(props.adapterInstall.installState())}>
-      {(adapter) => (
-        <Dialog open onClose={() => props.adapterInstall.dropTheOffer()}>
-          <DialogHeader title={`Install the ${agentTitle(adapter())} adapter?`} />
-          <DialogDescription>
-            Agent OS needs this adapter to start {agentTitle(adapter())}. It downloads it into its
-            own folder.
-          </DialogDescription>
-          <Switch>
-            <Match when={installing()}>
-              <p class="text-sm text-zinc-600" role="status">
-                Installing
-              </p>
-            </Match>
-            <Match when={failure()}>
-              {(reason) => <AlertText>Not installed: {reason()}</AlertText>}
-            </Match>
-          </Switch>
-          <DialogActions>
-            <Button
-              variant="quiet"
-              disabled={installing()}
-              onClick={() => props.adapterInstall.dropTheOffer()}
-            >
-              Not now
-            </Button>
-            <Button
-              variant="primary"
-              disabled={installing()}
-              onClick={() => props.adapterInstall.installAdapterAndAddAgent()}
-            >
-              {installing()
-                ? "Installing"
-                : failure() === undefined
-                  ? "Install adapter"
-                  : "Try again"}
-            </Button>
-          </DialogActions>
-        </Dialog>
-      )}
-    </Show>
+    <Dialog
+      open={adapterOfInstallState(props.adapterInstall.installState()) !== undefined}
+      onClose={() => props.adapterInstall.dropTheOffer()}
+    >
+      <Show when={adapterOfInstallState(lastOpenOffer())}>
+        {(adapter) => (
+          <>
+            <DialogHeader title={`Install the ${agentTitle(adapter())} adapter?`} />
+            <DialogDescription>
+              Agent OS needs this adapter to start {agentTitle(adapter())}. It downloads it into its
+              own folder.
+            </DialogDescription>
+            <Switch>
+              <Match when={installing()}>
+                <p class="text-sm text-zinc-600" role="status">
+                  Installing
+                </p>
+              </Match>
+              <Match when={failure()}>
+                {(reason) => <AlertText>Not installed: {reason()}</AlertText>}
+              </Match>
+            </Switch>
+            <DialogActions>
+              <Button
+                variant="quiet"
+                disabled={installing()}
+                onClick={() => props.adapterInstall.dropTheOffer()}
+              >
+                Not now
+              </Button>
+              <Button
+                variant="primary"
+                disabled={installing()}
+                onClick={() => props.adapterInstall.installAdapterAndAddAgent()}
+              >
+                {installing()
+                  ? "Installing"
+                  : failure() === undefined
+                    ? "Install adapter"
+                    : "Try again"}
+              </Button>
+            </DialogActions>
+          </>
+        )}
+      </Show>
+    </Dialog>
   )
 }

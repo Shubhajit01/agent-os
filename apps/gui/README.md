@@ -102,6 +102,35 @@ The owner's rules for every screen (2026-12-26, relaxed the same day). Reviewers
 - Never join words with a separator (`a · b`, `a | b`, `a / b`). Put each fact in its own element
   and let the layout space them.
 
+## Motion
+
+The rules come from Emil Kowalski's
+[find-animation-opportunities and review-animations](https://github.com/emilkowalski/skills). A
+screen moves only to answer a press, to show where something came from, or to soften a sudden change.
+
+| What moves                      | How                                                     | Where                  |
+| ------------------------------- | ------------------------------------------------------- | ---------------------- |
+| A pressed button                | Scale to 0.97 in 160 ms                                 | `press-feedback`       |
+| A select list, an info tip      | Fade and grow from its control in 150 ms, out in 100 ms | `popup-motion`         |
+| A dialog and its backdrop       | Fade and grow in 250 ms, out in 150 ms                  | `ui/dialog.tsx`        |
+| A folding group                 | Height and fade in 200 ms, out in 150 ms                | `ui/collapsible-group` |
+| A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`       |
+| A finished setup step           | The check fades and grows in 250 ms                     | `setup-page-overview`  |
+
+- No motion for what the user does all day: page changes, tabs, list rows, keyboard moves. No motion
+  for data that the user reads: the task graph, the live log.
+- `arrival-motion` is only for content that comes while the user looks, not for a page that loads.
+  The open setup step is the exception: it also comes in when Setup loads.
+- Under 300 ms, `ease-out` (our curve in `app.css`), and only `opacity`, `scale` and `translate`. The
+  measured height of a folding group is the exception.
+- CSS transitions, not keyframes, so that a second press turns the motion around.
+- Pure CSS, no motion library and no script: `@starting-style` for content that comes in, and UI SDK's
+  `data-starting-style` and `data-ending-style` for its parts. UI SDK keeps a closing part in the page
+  until its transition ends, in every browser. The CSS that does the same alone (`overlay`,
+  `interpolate-size`) works only in Chromium (checked 2026-12-26).
+- With reduced motion, things still fade, but do not move or grow (`motion-safe:`).
+- The requirement panel closes at once: its address goes back to Home.
+
 ## Styles
 
 Tailwind classes in the components. `styles/app.css` keeps Tailwind's spacing, sizes and grid, and

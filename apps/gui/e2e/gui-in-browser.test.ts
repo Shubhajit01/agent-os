@@ -489,6 +489,8 @@ describe("the GUI in a browser", () => {
       .waitFor()
     await lookDialog.getByRole("button", { name: "Close" }).click()
     await lookDialog.waitFor({ state: "detached" })
+    await page.getByRole("button", { name: "Add a project" }).click()
+    await dialog.waitFor()
     await page.close()
   }, 30_000)
 

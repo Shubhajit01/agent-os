@@ -6,14 +6,20 @@ import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "
 import { StatusDot } from "@/ui/status-dot.tsx"
 import type { RequirementChat } from "../stores/requirement-chat.ts"
 
-function ChatMessage(props: { who: string; text: string; fromUser: boolean }) {
+/** One message. `justArrived` moves it in; the chat that was there before does not move. */
+function ChatMessage(props: {
+  who: string
+  text: string
+  fromUser: boolean
+  justArrived?: boolean
+}) {
   return (
     <div
-      class={
-        props.fromUser
-          ? "flex max-w-[78%] flex-col items-end gap-2 self-end"
-          : "flex max-w-[86%] flex-col gap-2"
-      }
+      class={[
+        "flex flex-col gap-2",
+        props.fromUser ? "max-w-[78%] items-end self-end" : "max-w-[86%]",
+        { "arrival-motion": props.justArrived ?? false },
+      ]}
     >
       <span class="text-xs text-zinc-500">{props.who}</span>
       <div
@@ -56,10 +62,17 @@ export function RequirementChatColumn(props: {
           {(turn) => (
             <>
               <Show when={turn().userText}>
-                {(userText) => <ChatMessage who="You" text={userText()} fromUser={true} />}
+                {(userText) => (
+                  <ChatMessage who="You" text={userText()} fromUser={true} justArrived />
+                )}
               </Show>
               <Show when={turn().replyText !== ""}>
-                <ChatMessage who={props.agentName} text={turn().replyText} fromUser={false} />
+                <ChatMessage
+                  who={props.agentName}
+                  text={turn().replyText}
+                  fromUser={false}
+                  justArrived
+                />
               </Show>
               <Show when={turn().agentIsWriting}>
                 <div class="flex items-center gap-2 text-xs text-zinc-500">
