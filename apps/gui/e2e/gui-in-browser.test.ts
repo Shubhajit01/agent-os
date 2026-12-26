@@ -152,6 +152,13 @@ beforeAll(async () => {
   userHome = await mkdtemp(join(tmpdir(), "agent-os-gui-e2e-user-home-"))
   await mkdir(join(userHome, "code", "shop-api", "src"), { recursive: true })
   await mkdir(join(userHome, "code", "notes"), { recursive: true })
+  await Promise.all(
+    Array.from({ length: 130 }, (_, index) =>
+      mkdir(join(userHome, "many", `folder-${String(index).padStart(3, "0")}`), {
+        recursive: true,
+      }),
+    ),
+  )
   await mkdir(join(userHome, "code", "shop-web"), { recursive: true })
   for (const repository of ["shop-api", "shop-web"]) {
     Bun.spawnSync(["git", "init", "--quiet"], { cwd: join(userHome, "code", repository) })
@@ -343,10 +350,8 @@ describe("the GUI in a browser", () => {
     await page.getByRole("radio", { name: /Hands-off/, checked: true }).waitFor()
     expect(await handsOff.isChecked()).toBe(true)
     await page.getByText("No rules yet.", { exact: false }).waitFor()
-    await page.getByRole("button", { name: "About Permissions" }).hover()
     await page
-      .getByRole("tooltip")
-      .getByText(/Chat and planning are read-only\./)
+      .getByText("At every level, they work only in their own copy of your code.", { exact: false })
       .waitFor()
     await page.close()
   }, 30_000)
@@ -551,6 +556,12 @@ describe("the GUI in a browser", () => {
     ).toBe(true)
     await page.getByRole("button", { name: "Add a project" }).click()
     const folderPath = dialog.getByRole("navigation", { name: "Folder path" })
+    await dialog.getByRole("button", { name: "many" }).click()
+    await folderPath.getByText("many", { exact: true }).waitFor()
+    await dialog.getByRole("button", { name: "folder-099" }).scrollIntoViewIfNeeded()
+    await dialog.getByRole("button", { name: "folder-129" }).scrollIntoViewIfNeeded()
+    await dialog.getByRole("button", { name: "Up one folder" }).click()
+    await dialog.getByRole("button", { name: "code" }).waitFor()
     await dialog.getByText(/has repositories in it/).waitFor()
     expect(await dialog.getByRole("button", { name: "Use this folder" }).isDisabled()).toBe(true)
     await dialog.getByRole("button", { name: "code" }).click()

@@ -1,7 +1,9 @@
-import type { FolderListing } from "@agent-os/domain"
+import { FOLDER_PAGE_SIZE, type FolderListing } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Path } from "effect"
 import { FolderBrowser, FolderNotReadable } from "../FolderBrowser.ts"
 import { Home } from "../Home.ts"
+
+const NAMES_LOOKED_AT_ONCE = 32
 
 /**
  * `FolderBrowser` on the Effect `FileSystem`. It only reads folder names and checks for a `.git`
@@ -31,31 +33,61 @@ export const FolderBrowserLive = Layer.effect(
     const isGitRepo = (folder: string) =>
       fileSystem.exists(path.join(folder, ".git")).pipe(Effect.orElseSucceed(() => false))
 
-    const visibleFolderNamesIn = (folder: string) =>
+    const visibleNamesAfter = (folder: string, after: string | undefined) =>
+      Effect.map(fileSystem.readDirectory(folder), (names) =>
+        names
+          .filter((name) => !name.startsWith("."))
+          .filter((name) => after === undefined || name.localeCompare(after) > 0)
+          .sort((a, b) => a.localeCompare(b)),
+      )
+
+    const entryOf = (folder: string, name: string) =>
+      Effect.map(isGitRepo(path.join(folder, name)), (gitRepo) => ({
+        name,
+        path: path.join(folder, name),
+        isGitRepo: gitRepo,
+      }))
+
+    /** Looks at the names in chunks, so it stops soon after the page is full. */
+    const firstPageOfFolders = (folder: string, names: ReadonlyArray<string>) =>
       Effect.gen(function* () {
-        const names = yield* fileSystem.readDirectory(folder)
-        const visibleNames = names.filter((name) => !name.startsWith("."))
-        const folderNames = yield* Effect.filter(visibleNames, (name) =>
-          isFolder(path.join(folder, name)),
-        )
-        return folderNames.sort((a, b) => a.localeCompare(b))
+        const folderNames: Array<string> = []
+        let looked = 0
+        while (folderNames.length < FOLDER_PAGE_SIZE && looked < names.length) {
+          const chunk = names.slice(looked, looked + NAMES_LOOKED_AT_ONCE)
+          looked += chunk.length
+          const chunkFolders = yield* Effect.filter(
+            chunk,
+            (name) => isFolder(path.join(folder, name)),
+            { concurrency: NAMES_LOOKED_AT_ONCE },
+          )
+          folderNames.push(...chunkFolders)
+        }
+        const pageNames = folderNames.slice(0, FOLDER_PAGE_SIZE)
+        const moreFollow = folderNames.length > FOLDER_PAGE_SIZE || looked < names.length
+        const lastName = pageNames.at(-1)
+        return {
+          pageNames,
+          nextPageAfter: moreFollow && lastName !== undefined ? lastName : undefined,
+        }
       })
 
     return FolderBrowser.of({
-      listFolders: (requested) =>
+      listFolders: (requested, after) =>
         Effect.gen(function* () {
           const folder = yield* absolutePathOf(requested)
-          const names = yield* visibleFolderNamesIn(folder)
-          const folders = yield* Effect.forEach(names, (name) =>
-            Effect.map(isGitRepo(path.join(folder, name)), (gitRepo) => ({
-              name,
-              path: path.join(folder, name),
-              isGitRepo: gitRepo,
-            })),
-          )
+          const names = yield* visibleNamesAfter(folder, after)
+          const { pageNames, nextPageAfter } = yield* firstPageOfFolders(folder, names)
+          const folders = yield* Effect.forEach(pageNames, (name) => entryOf(folder, name), {
+            concurrency: NAMES_LOOKED_AT_ONCE,
+          })
           const parent = path.dirname(folder)
-          const listing: FolderListing =
-            parent === folder ? { path: folder, folders } : { path: folder, parent, folders }
+          const listing: FolderListing = {
+            path: folder,
+            ...(parent === folder ? {} : { parent }),
+            folders,
+            ...(nextPageAfter === undefined ? {} : { nextPageAfter }),
+          }
           return listing
         }).pipe(Effect.mapError(() => new FolderNotReadable({ path: requested }))),
     })

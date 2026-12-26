@@ -6,45 +6,63 @@ import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /**
- * What the repo picker shows for a folder: its folders, the projects of this device by path (a
- * folder that is already a project cannot be opened), and what "Add a project" can do with the
- * folder itself; or why it cannot read them.
+ * What the repo picker shows for a folder: the first page of its folders and the projects of this
+ * device by path (a folder that is already a project cannot be opened); or why it cannot read them.
  */
 export type FolderListingResult =
   | {
       readonly _tag: "Listed"
       readonly listing: FolderListing
       readonly projectsByPath: ReadonlyMap<string, typeof ProjectSummary.Type>
-      readonly openFolderUse: FolderUse
     }
   | { readonly _tag: "NotReadable"; readonly reason: string }
 
-/** The folders in `folder` (`~` is the home folder), from `device.listFolders`. Read it under `Loading`. */
+/** The first page of the folders in `folder` (`~` is the home folder). Read it under `Loading`. */
 export function createFolderListing(folder: Accessor<string>): Accessor<FolderListingResult> {
   const daemon = useDaemonClient()
-  const listingWithProjectsAndUse = (requested: string) =>
-    Effect.gen(function* () {
-      const listing = yield* daemon["device.listFolders"]({ path: requested })
-      const { projects, openFolderUse } = yield* Effect.all(
-        {
-          projects: daemon["project.list"](),
-          openFolderUse: daemon["project.folderUse"]({ path: listing.path }),
-        },
-        { concurrency: "unbounded" },
-      )
-      return { listing, projects, openFolderUse }
-    })
   return createMemo(() =>
     askDaemon(
-      Effect.match(listingWithProjectsAndUse(folder()), {
-        onSuccess: ({ listing, projects, openFolderUse }): FolderListingResult => ({
-          _tag: "Listed",
-          listing,
-          openFolderUse,
-          projectsByPath: new Map(projects.map((project) => [project.path, project])),
-        }),
-        onFailure: (error): FolderListingResult => ({
-          _tag: "NotReadable",
+      Effect.match(
+        Effect.all(
+          {
+            listing: daemon["device.listFolders"]({ path: folder() }),
+            projects: daemon["project.list"](),
+          },
+          { concurrency: "unbounded" },
+        ),
+        {
+          onSuccess: ({ listing, projects }): FolderListingResult => ({
+            _tag: "Listed",
+            listing,
+            projectsByPath: new Map(projects.map((project) => [project.path, project])),
+          }),
+          onFailure: (error): FolderListingResult => ({
+            _tag: "NotReadable",
+            reason: daemonErrorMessage(error),
+          }),
+        },
+      ),
+    ),
+  )
+}
+
+/** What the open folder could become, from `project.folderUse`, or why it cannot tell. */
+export type OpenFolderUseResult =
+  | { readonly _tag: "Checked"; readonly use: FolderUse }
+  | { readonly _tag: "NotChecked"; readonly reason: string }
+
+/**
+ * What "Add a project" can do with the open folder (absolute `path`). Its own load, so a slow
+ * check of a big folder never holds the list. Read it under `Loading`.
+ */
+export function createOpenFolderUse(path: Accessor<string>): Accessor<OpenFolderUseResult> {
+  const daemon = useDaemonClient()
+  return createMemo(() =>
+    askDaemon(
+      Effect.match(daemon["project.folderUse"]({ path: path() }), {
+        onSuccess: (use): OpenFolderUseResult => ({ _tag: "Checked", use }),
+        onFailure: (error): OpenFolderUseResult => ({
+          _tag: "NotChecked",
           reason: daemonErrorMessage(error),
         }),
       }),
