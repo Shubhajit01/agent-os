@@ -72,13 +72,17 @@ export function RequirementPanel(props: {
       <Loading fallback={<p class="late-appearance p-6 text-zinc-500">Loading</p>}>
         <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
           <ProjectIcon appearance={panelData().project?.appearance} />
-          <span class="text-sm text-zinc-500">{panelData().project?.name}</span>
+          <span class="shrink-0 text-sm whitespace-nowrap text-zinc-500">
+            {panelData().project?.name}
+          </span>
           <DialogTitle size="small">{panelData().detail.requirement.text}</DialogTitle>
-          <span class="rounded-md bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">
+          <span class="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 text-xs whitespace-nowrap text-zinc-600">
             {STATUS_LABEL[panelData().detail.requirement.status]}
           </span>
           <span class="grow" />
-          <span class="text-xs text-zinc-500">{panelData().agentName ?? "No agent"}</span>
+          <span class="shrink-0 text-xs whitespace-nowrap text-zinc-500">
+            {panelData().agentName ?? "No agent"}
+          </span>
           <DialogCloseButton />
         </header>
         <div class="flex min-h-0 grow">

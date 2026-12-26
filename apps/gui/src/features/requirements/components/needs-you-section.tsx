@@ -16,7 +16,7 @@ function QuestionSource(props: { question: OpenQuestion }) {
         <ProjectIcon appearance={props.question.row.project.appearance} />
         {props.question.row.project.name}
       </span>
-      <span>{props.question.row.requirement.text}</span>
+      <span class="max-w-120 min-w-0 truncate">{props.question.row.requirement.text}</span>
       <Show when={waitingTasks() > 0}>
         <span class="ml-auto font-medium text-amber-700">
           {waitingTasks()} {waitingTasks() === 1 ? "task waits" : "tasks wait"}
@@ -63,7 +63,7 @@ function FoldedQuestionRow(props: { question: OpenQuestion; onExpand: () => void
         <span class="text-sm font-medium">{props.question.discussion.question}</span>
         <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
           <span>{props.question.row.project.name}</span>
-          <span>{props.question.row.requirement.text}</span>
+          <span class="max-w-120 min-w-0 truncate">{props.question.row.requirement.text}</span>
         </span>
       </span>
       <Button onClick={() => props.onExpand()}>Answer</Button>
