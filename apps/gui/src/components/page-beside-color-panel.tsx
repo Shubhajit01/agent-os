@@ -19,7 +19,7 @@ export const WORK_IS_SAVED: ColorPanelMessage = {
 }
 
 /**
- * A page without the sidebar: a panel with a warm glow with a short message on the left, the page on
+ * A page without the sidebar: a panel with an indigo glow and a short message on the left, the page on
  * the right. The panel stays in place while the page scrolls; a narrow window shows only the page.
  */
 export function PageBesideColorPanel(props: {

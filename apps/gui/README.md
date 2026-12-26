@@ -88,7 +88,7 @@ Rules (lint checks the first three):
 
 Color and empty space (Shubhajit, 2026-12-26):
 
-- A page without the sidebar uses `PageBesideColorPanel` (`components/`): a warm glow with one short message on
+- A page without the sidebar uses `PageBesideColorPanel` (`components/`): an indigo glow with one short message on
   the left, the page on the right. The message is a fact that helps on that page: no slogan, no quote.
 - A list with nothing in it uses `EmptyState`: plain, no color behind it, with a small drawing made for its message
   (`components/empty-state-drawings.tsx`): thin gray lines, and orange for one thing only.

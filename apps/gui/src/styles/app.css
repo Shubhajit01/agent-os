@@ -88,16 +88,26 @@
   }
 }
 
-/* The surface of `ColorGlow`. The center of the glow is under the bottom edge. */
+/* The surface of `ColorGlow`: a bright indigo core under the bottom edge, and its wide light. */
 @utility color-glow {
-  background-image: radial-gradient(
-    120% 75% at 50% 108% in oklab,
-    #ff9a6b,
-    #ffbe9b 26%,
-    #ffdfcd 50%,
-    #fff3ec 74%,
-    #fffaf7
-  );
+  background-image:
+    radial-gradient(
+      95% 56% at 50% 106% in oklab,
+      #4338ff,
+      #4c40ffcc 20%,
+      #5b4dff80 42%,
+      #6c5dff33 66%,
+      #7c6dff0d 84%,
+      #7c6dff00
+    ),
+    radial-gradient(
+      125% 78% at 50% 108% in oklab,
+      #7a6bff,
+      #a29bff 26%,
+      #cfcdff 48%,
+      #ecebff 72%,
+      #f9f9ff
+    );
 }
 
 /* New content comes in from a little below. Only for content that arrives while the user looks. */
