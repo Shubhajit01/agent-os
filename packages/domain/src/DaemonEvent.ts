@@ -39,6 +39,11 @@ export const ProjectListChanged = Schema.TaggedStruct("ProjectListChanged", {
   project: ProjectId,
 })
 
+/** An agent of the project used more tokens or money. It comes again and again while the agent works. */
+export const SpendingChanged = Schema.TaggedStruct("SpendingChanged", {
+  project: ProjectId,
+})
+
 /** The agent started to plan a requirement, or its plan ended: with tasks, or with an error. */
 export const PlanningProgressChanged = Schema.TaggedStruct("PlanningProgressChanged", {
   project: ProjectId,
@@ -52,6 +57,7 @@ export const DaemonEvent = Schema.Union([
   PermissionRequestsChanged,
   PermissionSettingsChanged,
   ProjectListChanged,
+  SpendingChanged,
   PlanningProgressChanged,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type

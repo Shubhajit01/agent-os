@@ -7,7 +7,12 @@
 // `waits`: the sign-in ends when the test writes the login file.
 import { existsSync, writeFileSync } from "node:fs"
 import { Readable, Writable } from "node:stream"
-import { agent, ndJsonStream, RequestError, type SessionUpdate } from "@agentclientprotocol/sdk"
+import {
+  agent,
+  ndJsonStream,
+  RequestError,
+  type SessionUpdate,
+} from "@agentclientprotocol/sdk/unstable"
 
 const mode = process.argv[2] ?? "ok"
 const answersSlowly = process.argv[3] === "slow"
@@ -85,8 +90,27 @@ const app = agent()
       })
       return { stopReason: "end_turn" as const }
     }
+    if (text === "usage") {
+      await update({
+        sessionUpdate: "token_usage",
+        usage: { totalTokens: 100, inputTokens: 90, outputTokens: 10 },
+      })
+      await update({
+        sessionUpdate: "token_usage",
+        usage: { totalTokens: 50, inputTokens: 45, outputTokens: 5 },
+      })
+      return { stopReason: "end_turn" as const }
+    }
     if (text === "wait") {
-      await new Promise<void>((resolve) => waiters.set(sessionId, resolve))
+      const stopped = new Promise<void>((resolve) => waiters.set(sessionId, resolve))
+      await update({ sessionUpdate: "token_usage", usage: { totalTokens: 7 } })
+      await stopped
+      await update({
+        sessionUpdate: "usage_update",
+        used: 7,
+        size: 200_000,
+        cost: { amount: 0.02, currency: "USD" },
+      })
       return { stopReason: "cancelled" as const }
     }
     await update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "hmm" } })
@@ -169,6 +193,18 @@ const app = agent()
             : "done"
     if (answersSlowly) await new Promise((resolve) => setTimeout(resolve, 1000))
     await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: final } })
+    await update({
+      sessionUpdate: "usage_update",
+      used: 1200,
+      size: 200_000,
+      cost: { amount: 0.25, currency: "USD" },
+      cumulativeUsage: {
+        totalTokens: 1200,
+        inputTokens: 1000,
+        outputTokens: 200,
+        cachedReadTokens: 600,
+      },
+    })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }
   })
 

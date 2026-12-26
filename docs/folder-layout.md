@@ -30,6 +30,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `rpc`                                                                                                | `DaemonClient` and the transports (`...UnixSocket`, `...WebSocket`)             |
 | `main`                                                                                               | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                    |
 | `forge`                                                                                              | `ForgeConnector` and its ports, forge RPC handlers                              |
+| `spending`                                                                                           | `Spending`: what each agent session used, and the totals                        |
 | `uninstall`                                                                                          | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)          |
 | `setup`                                                                                              | `SetupInstaller`: installs what the computer needs (git, Docker, forge, agents) |
 | `gui`                                                                                                | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                       |
