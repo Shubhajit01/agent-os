@@ -1,12 +1,16 @@
 import type { ProjectSummary } from "@agent-os/protocol"
-import { For, Loading, Show } from "solid-js"
+import { For, Loading, Match, Show, Switch } from "solid-js"
+import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { requirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
+import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
@@ -108,23 +112,37 @@ export function RequirementsPageOverview() {
     return [...seen.values()]
   }
   return (
-    <Loading fallback={<p class="text-zinc-500">Loading</p>}>
-      <ProjectTabs projects={projectsWithRequirements()} tabs={tabs}>
-        <div class="flex flex-col gap-4">
-          <For
-            each={groupRequirementsForPage(overview().rows, tabs.projectChoice())}
-            keyed={(group) => group.name}
-          >
-            {(group) => (
-              <RequirementsPageGroupSection
-                group={group()}
-                folded={folding.isFolded(group().name)}
-                toggleFolding={() => folding.toggleFolding(group().name)}
-              />
-            )}
-          </For>
-        </div>
-      </ProjectTabs>
+    <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>
+      <Switch>
+        <Match when={overview().readableProjectCount === 0}>
+          <NoProjectYetState text="A requirement belongs to a project, a git repo on this computer. Add one first." />
+        </Match>
+        <Match when={overview().rows.length === 0}>
+          <EmptyState
+            icon={<SolarIcon name="requirements" size={32} />}
+            title="No requirement yet"
+            text="A requirement is what you want built. Use New requirement and tell the agent about it in a chat."
+          />
+        </Match>
+        <Match when={overview().rows.length > 0}>
+          <ProjectTabs projects={projectsWithRequirements()} tabs={tabs}>
+            <div class="flex flex-col gap-4">
+              <For
+                each={groupRequirementsForPage(overview().rows, tabs.projectChoice())}
+                keyed={(group) => group.name}
+              >
+                {(group) => (
+                  <RequirementsPageGroupSection
+                    group={group()}
+                    folded={folding.isFolded(group().name)}
+                    toggleFolding={() => folding.toggleFolding(group().name)}
+                  />
+                )}
+              </For>
+            </div>
+          </ProjectTabs>
+        </Match>
+      </Switch>
     </Loading>
   )
 }

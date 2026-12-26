@@ -16,13 +16,16 @@ export interface OpenQuestion {
 export interface RequirementOverview {
   readonly rows: ReadonlyArray<RequirementRow>
   readonly openQuestions: ReadonlyArray<OpenQuestion>
+  /** How many projects Agent OS can read; 0 means the user has not added one yet. */
+  readonly readableProjectCount: number
 }
 
 const loadRequirementOverview = (daemon: DaemonClient) =>
   Effect.gen(function* () {
     const projects = yield* daemon["project.list"]()
+    const readableProjects = projects.filter((project) => project.status === "ok")
     const rowsOfEachProject = yield* Effect.forEach(
-      projects.filter((project) => project.status === "ok"),
+      readableProjects,
       (project) =>
         Effect.gen(function* () {
           const { requirements, discussions, projectTasks } = yield* Effect.all(
@@ -51,7 +54,7 @@ const loadRequirementOverview = (daemon: DaemonClient) =>
     const openQuestions = rows.flatMap((row) =>
       row.openQuestions.map((discussion) => ({ row, discussion })),
     )
-    return { rows, openQuestions }
+    return { rows, openQuestions, readableProjectCount: readableProjects.length }
   })
 
 /**

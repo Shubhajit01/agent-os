@@ -249,3 +249,17 @@ a label for screen readers), so the page does not jump when the content comes: t
 projects and device line, the folders of Add a project, and the Settings and Setup pages
 (`PageSectionsLoading`). Long device and project names end in an ellipsis, with the full name as
 a tooltip.
+
+Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
+`PageSectionsLoading`.
+
+A page with nothing to show says what comes there and how to start (`EmptyState`), and shows no
+empty groups or tabs:
+
+- **No project yet** (every page, `NoProjectYetState`): why the page needs a project, and "Add a
+  project". The sidebar card, the pages and the + button all open one dialog, which the app layout
+  holds (`useAddProjectDialogOpening`).
+- **No requirement yet** (Home, Requirements): say what you want built in Home's box.
+- **No task yet** (Tasks): tasks come from a requirement's plan; "Open requirements".
+- **Nothing happened yet** (Activity).
+- **No agent** (Home's box): "Add an agent first" opens Settings.
