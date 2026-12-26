@@ -9,7 +9,7 @@ import { ApiError } from "./ApiError.ts"
 export const SetupRpcs = RpcGroup.make(
   Rpc.make("setup.status", { success: SetupStatus, error: ApiError }),
   /**
-   * The user clicked "Make the folder" or "Use this folder": the same yes as the prompt of
+   * The user clicked "Create the folder" or "Use this folder": the same yes as the prompt of
    * `agent-os setup`. Makes the home folder, then the setup daemon hands over to the full daemon.
    */
   Rpc.make("setup.accept", { payload: SetupAnswer, success: SetupStatus, error: ApiError }),

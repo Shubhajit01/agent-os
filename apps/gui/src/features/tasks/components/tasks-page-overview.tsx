@@ -137,7 +137,7 @@ export function TasksPageOverview() {
           <NoProjectYetState />
         </Match>
         <Match when={overview().readableProjectCount > 0}>
-          <Show when={overview().rows.length > 0}>
+          <Show when={overview().rows.length > 0} fallback={<NoTaskYetState />}>
             <div class="flex flex-wrap items-center gap-3">
               <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
                 <StatusDot tone="green" />
@@ -153,8 +153,6 @@ export function TasksPageOverview() {
                 </p>
               )}
             </For>
-          </Show>
-          <Show when={overview().rows.length > 0} fallback={<NoTaskYetState />}>
             <ProjectTabs projects={projectsWithTasks()} tabs={tabs}>
               <div class="flex flex-col gap-4">
                 <For

@@ -7,6 +7,7 @@ import {
   groupTasks,
   type ProjectScheduler,
   pausedProjectNotes,
+  pauseReasonInWords,
   type TaskRow,
   taskNote,
   workingAgentsText,
@@ -110,12 +111,21 @@ describe("the header", () => {
 
   test("says which projects are paused and why", () => {
     expect(pausedProjectNotes([schedulerWith(true, 0), schedulerWith(false, 0)])).toEqual([
-      "shop-api paused: ForgeNotConnected",
+      "shop-api is paused: no forge is connected",
     ])
     const pausedByUser = {
       ...schedulerWith(true, 0),
       status: { paused: true, reason: "paused by the user", parallel: 2, inFlight: [] },
     }
     expect(pausedProjectNotes([pausedByUser])).toEqual(["shop-api: paused by the user"])
+  })
+
+  test("a pause reason shows no error tag", () => {
+    expect(pauseReasonInWords("ForgeNotConnected")).toBe("no forge is connected")
+    expect(pauseReasonInWords("ForgeUnreachable: the forge did not answer")).toBe(
+      "the forge did not answer",
+    )
+    expect(pauseReasonInWords("SomeNewError")).toBe("an error stopped it")
+    expect(pauseReasonInWords("the user")).toBe("the user")
   })
 })
