@@ -266,6 +266,8 @@ is not needed). A step that asks something, runs or failed is a white card; the 
 
 Setup, and each page that shows when the tab is not connected (consent, sign-in, restart, stopped), is a
 `PageBesideColorPanel`: a panel with an indigo glow and a short message on the left, the page on the right.
+The message fits what the page shows. On Setup it follows the state (`panelMessageOfSetup`), such as "Look for
+the Docker window" while Docker waits for the user.
 
 ```mermaid
 stateDiagram-v2

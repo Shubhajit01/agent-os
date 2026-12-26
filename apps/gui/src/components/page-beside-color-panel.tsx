@@ -2,20 +2,10 @@ import type { JSX } from "@solidjs/web"
 import { AgentOsMark } from "@/components/agent-os-mark.tsx"
 import { ColorGlow } from "@/ui/color-glow.tsx"
 
-/** What the color panel says: one fact that helps on this page. */
+/** What the color panel says: one fact that helps on this page, and that the page itself does not say. */
 export interface ColorPanelMessage {
   readonly title: string
   readonly text: string
-}
-
-export const WHAT_AGENT_OS_DOES: ColorPanelMessage = {
-  title: "Describe what you want to build",
-  text: "Agent OS makes a plan with tasks. Coding agents do the tasks on this computer.",
-}
-
-export const WORK_IS_SAVED: ColorPanelMessage = {
-  title: "Your work is saved on this computer",
-  text: "Tasks that did not finish start again when Agent OS runs.",
 }
 
 /**
