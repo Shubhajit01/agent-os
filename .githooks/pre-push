@@ -14,4 +14,9 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     bunx --bun commitlint --from "$base" --to "$local_sha" || exit 1
   fi
 done
-exec sh "$(git rev-parse --show-toplevel)/.githooks/ci-local.sh"
+cd "$(git rev-parse --show-toplevel)" || exit 1
+# In a linked worktree git gives a hook GIT_DIR. Without this, the git commands of the tests would
+# commit to this repository and change its config.
+# shellcheck disable=SC2046 # one name for each word
+unset $(git rev-parse --local-env-vars)
+exec sh .githooks/ci-local.sh
