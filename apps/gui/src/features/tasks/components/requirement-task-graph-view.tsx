@@ -29,7 +29,7 @@ export function RequirementTaskGraphView(props: {
           ›
         </span>
         <ProjectIcon appearance={graph().project.appearance} />
-        <h1 class="text-sm font-medium">{graph().requirement.text}</h1>
+        <h1 class="max-w-120 min-w-0 truncate text-sm font-medium">{graph().requirement.text}</h1>
         <span class="grow" />
         <span class="text-sm text-zinc-600">{mergedCountText(requirementTasks())}</span>
         <Button
