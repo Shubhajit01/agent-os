@@ -4,11 +4,11 @@ import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
 import { cva, type VariantProps } from "class-variance-authority"
 import { type Accessor, createContext, useContext } from "solid-js"
 
-const composerLook = cva("flex flex-col border border-zinc-200 px-4 pt-4", {
+const composerLook = cva("flex flex-col border border-zinc-200 px-4", {
   variants: {
     size: {
-      default: "gap-2 rounded-2xl pb-2",
-      large: "gap-3 rounded-[20px] bg-white pb-3",
+      default: "gap-2 rounded-2xl pt-4 pb-2",
+      large: "gap-1 rounded-[20px] bg-white pt-3 pb-2",
     },
   },
   defaultVariants: { size: "default" },
@@ -89,7 +89,7 @@ export function ComposerFrame(props: {
 }) {
   return (
     <div class={["flex flex-col rounded-3xl border border-zinc-200 bg-zinc-50 p-1", props.class]}>
-      <div class="flex flex-wrap items-center gap-1 px-2 py-1">{props.choicesAbove}</div>
+      <div class="flex flex-wrap items-center gap-1 px-1.5 py-0.5">{props.choicesAbove}</div>
       {props.children}
     </div>
   )
@@ -102,7 +102,7 @@ export function ComposerActions(props: { children: JSX.Element }) {
 const sendButtonLook = cva(
   "focus-ring press-feedback ml-auto flex items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-50",
   {
-    variants: { size: { default: "size-9", large: "size-10" } },
+    variants: { size: { default: "size-9", large: "size-8" } },
     defaultVariants: { size: "default" },
   },
 )

@@ -15,7 +15,7 @@ const triggerLook = cva("focus-ring flex items-center gap-2 text-sm", {
   variants: {
     look: {
       outline: "h-9 rounded-2xl border border-zinc-200 bg-white px-3 hover:bg-zinc-100",
-      quiet: "h-8 rounded-xl px-2 text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900",
+      quiet: "h-7 rounded-lg px-2 text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900",
     },
   },
   defaultVariants: { look: "outline" },
