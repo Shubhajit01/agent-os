@@ -415,6 +415,25 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Back opens the page before, also when the browser's frame comes at once", async () => {
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      document.startViewTransition = ((update: () => Promise<void>) => {
+        const updateCallbackDone = Promise.resolve().then(update)
+        return { updateCallbackDone, ready: updateCallbackDone, finished: updateCallbackDone }
+      }) as typeof document.startViewTransition
+    })
+    await page.goto(await newSignInLink())
+    const sidebar = page.getByRole("navigation", { name: "Main" })
+    for (const name of ["Requirements", "Tasks"]) {
+      await sidebar.getByRole("link", { name }).click()
+      await page.getByRole("heading", { name, level: 1 }).waitFor()
+    }
+    await page.goBack()
+    await page.getByRole("heading", { name: "Requirements", level: 1 }).waitFor({ timeout: 2_000 })
+    await page.close()
+  }, 30_000)
+
   test("the page keeps its bottom space when scrolled to the end", async () => {
     const page = await browser.newPage({ viewport: { width: 1200, height: 480 } })
     await page.goto(await newSignInLink())

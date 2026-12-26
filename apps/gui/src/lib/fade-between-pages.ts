@@ -1,38 +1,58 @@
-import { useBeforeLeave, useLocation } from "@solidjs/router"
-import { until } from "solid-js"
+import { browserHistory, type RouterHistory, useBeforeLeave } from "@solidjs/router"
+import { flush } from "solid-js"
 import { opensAnotherPage } from "./screen-paths.ts"
 
-/** The screen stands still until the next page is open, so a page that does not open must not hold it. */
-const LONGEST_STANDSTILL_IN_MS = 100
-
-/** On Back and Forward the router gives a number of steps; the browser is at the new address already. */
-const pathOfNextPage = (destination: string | number) =>
-  typeof destination === "number"
-    ? window.location.pathname
-    : new URL(destination, window.location.origin).pathname
-
 /**
- * Fades from the old page to the next one with a view transition of the browser; the CSS is in
- * `app.css`. The router has no view transitions, so this holds the page change until the browser has
- * its picture of the old page. The fade does not wait for the next page's data: that content shows
+ * Fades from the open page to the next one with a view transition of the browser; the CSS is in
+ * `app.css`. The router has no view transitions, so the next page opens only when the browser has
+ * its picture of the old one. The fade does not wait for the next page's data: that content shows
  * when it arrives, also during the fade.
  */
-export function createFadeBetweenPages() {
-  const location = useLocation()
-
-  const nextPageToOpen = (oldPath: string) =>
-    until(() => location.pathname !== oldPath, { timeout: LONGEST_STANDSTILL_IN_MS }).catch(
-      () => undefined,
-    )
-
-  useBeforeLeave((leaving) => {
-    if (document.startViewTransition === undefined || leaving.defaultPrevented) return
-    if (!opensAnotherPage(leaving.from.pathname, pathOfNextPage(leaving.to))) return
-    leaving.preventDefault()
-    document.startViewTransition(async () => {
-      const oldPath = location.pathname
-      leaving.retry(true)
-      await nextPageToOpen(oldPath)
-    })
+const fadeToNextPage = (openNextPage: () => void) => {
+  const fade = document.startViewTransition(() => {
+    openNextPage()
+    flush()
   })
+  // A newer page change ends this fade. The browser reports that as an error, but it is fine.
+  fade.ready.catch(() => undefined)
+}
+
+const canFadeBetween = (openPath: string, nextPath: string) =>
+  document.startViewTransition !== undefined && opensAnotherPage(openPath, nextPath)
+
+/** Fades to the page of a pressed link. `browserHistoryWithPageFades` does the same for Back and Forward. */
+export function createPageFadesOfLinks() {
+  useBeforeLeave((leaving) => {
+    if (typeof leaving.to === "number" || leaving.defaultPrevented) return
+    const nextPath = new URL(leaving.to, window.location.origin).pathname
+    if (!canFadeBetween(leaving.from.pathname, nextPath)) return
+    leaving.preventDefault()
+    fadeToNextPage(() => leaving.retry(true))
+  })
+}
+
+/**
+ * The browser's history for the router, with a fade on Back and Forward. `useBeforeLeave` cannot do
+ * this one: it holds Back with a step forward, and the browser can lose one of two steps that come
+ * close together.
+ */
+export function browserHistoryWithPageFades(): RouterHistory {
+  const history = browserHistory()
+  let openPath = window.location.pathname
+  return {
+    ...history,
+    set: (nextLocation) => {
+      history.set(nextLocation)
+      openPath = window.location.pathname
+    },
+    init: (tellRouter) =>
+      history.init?.(() => {
+        const openPageOfAddress = () => {
+          openPath = window.location.pathname
+          tellRouter()
+        }
+        if (canFadeBetween(openPath, window.location.pathname)) fadeToNextPage(openPageOfAddress)
+        else openPageOfAddress()
+      }) ?? (() => undefined),
+  }
 }
