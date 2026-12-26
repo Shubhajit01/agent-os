@@ -26,7 +26,7 @@ import {
   type SettingsChange,
   type SettingsChangeState,
 } from "../stores/settings-change.ts"
-import { agentDetail, startedAgo } from "../utils/settings-words.ts"
+import { startedAgo } from "../utils/settings-words.ts"
 
 function SettingsSection(props: { title: string; info?: string; children: JSX.Element }) {
   return (
@@ -101,7 +101,7 @@ function ThisComputer(props: { overview: SettingsOverview }) {
         }
       />
       <SettingRow
-        name="Folder"
+        name="Home folder"
         value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
       />
     </SettingsSection>
@@ -127,12 +127,9 @@ function CodingAgents(props: {
             <SettingRow
               name={agent.name}
               value={
-                <>
-                  <span>{agentDetail(agent)}</span>
-                  <Show when={agent.isDefault}>
-                    <span class="text-xs text-zinc-500">Default</span>
-                  </Show>
-                </>
+                <Show when={agent.isDefault}>
+                  <span>Default</span>
+                </Show>
               }
             >
               <ConfirmedDangerButton

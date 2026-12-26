@@ -54,7 +54,7 @@ export function SetupConsentPage(props: { home: string; onAccept: () => void }) 
         <span class="font-mono text-sm">{props.home}</span>
         <InfoTip
           label="this folder"
-          text={`${HOME_FOLDER_CONTENTS.join(" ")} Secrets go to the system keychain. Your repositories do not change.`}
+          text={`${HOME_FOLDER_CONTENTS.join(" ")} Secrets go to the system keychain. With no keychain, Agent OS asks before it keeps them in this folder. Your repositories do not change.`}
         />
       </div>
       <div>

@@ -24,7 +24,7 @@ export function DeviceStatusRow() {
         <span class="min-w-0 grow truncate" title={daemonStatus().deviceName}>
           {daemonStatus().deviceName}
         </span>
-        <StatusDot tone="green" label="Daemon running" />
+        <StatusDot tone="green" label="Agent OS running" />
       </p>
     </Loading>
   )

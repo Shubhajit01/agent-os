@@ -90,6 +90,6 @@ export const AUTONOMY_LEVEL_CHOICES: ReadonlyArray<{
 export const LIMITS_AT_EVERY_LEVEL: ReadonlyArray<string> = [
   "Agents write only in their own copy of the code, never in your folder.",
   "Chat and planning are read-only.",
-  "Agents never see the forge token.",
+  "The forge token goes out only through git, and only while the task runs.",
   "Locking a requirement is always yours.",
 ]

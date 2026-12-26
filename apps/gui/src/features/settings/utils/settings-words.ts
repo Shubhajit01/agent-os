@@ -1,4 +1,3 @@
-import { type Agent, launchName } from "@agent-os/domain"
 import { DateTime } from "effect"
 
 /** "Started 2 h ago", "Started 5 min ago", "Started just now". */
@@ -10,6 +9,3 @@ export const startedAgo = (startedAt: DateTime.Utc, now: Date): string => {
   if (hours < 48) return `Started ${hours} h ago`
   return `Started ${Math.floor(hours / 24)} days ago`
 }
-
-/** How Agent OS starts an agent, in a few words. */
-export const agentDetail = (agent: Agent): string => launchName(agent.launch)

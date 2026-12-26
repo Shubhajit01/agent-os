@@ -1,13 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { Agent } from "@agent-os/domain"
 import { DateTime } from "effect"
-import { agentDetail, startedAgo } from "./settings-words.ts"
-
-const claude = {
-  name: "claude",
-  launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
-  isDefault: true,
-} as unknown as Agent
+import { startedAgo } from "./settings-words.ts"
 
 describe("settings words", () => {
   test("startedAgo counts minutes, then hours, then days", () => {
@@ -17,9 +10,5 @@ describe("settings words", () => {
     expect(startedAgo(at("2026-12-25T11:55:00Z"), now)).toBe("Started 5 min ago")
     expect(startedAgo(at("2026-12-25T10:00:00Z"), now)).toBe("Started 2 h ago")
     expect(startedAgo(at("2026-12-20T12:00:00Z"), now)).toBe("Started 5 days ago")
-  })
-
-  test("the default agent says so", () => {
-    expect(agentDetail(claude)).toBe("claude-agent-acp")
   })
 })
