@@ -66,7 +66,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
 | Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                    |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
-| See a place that would be empty       | `ColorBands`                                             |
+| See color beside a page               | `ColorGlow`                                              |
 | Copy a command for a terminal         | `CommandText`                                            |
 | Know where they are                   | `PageHeader`, `SectionHeading`                           |
 | Read a secondary explanation          | `InfoTip`                                                |
@@ -88,12 +88,13 @@ Rules (lint checks the first three):
 
 Color and empty space (Shubhajit, 2026-12-26):
 
-- A page without the sidebar uses `PageBesideColorPanel` (`components/`): soft color with one short message on
+- A page without the sidebar uses `PageBesideColorPanel` (`components/`): a warm glow with one short message on
   the left, the page on the right. The message is a fact that helps on that page: no slogan, no quote.
-- A list with nothing in it uses `EmptyState`, on the same color.
+- A list with nothing in it uses `EmptyState`: plain, no color behind it, with a small drawing made for its message
+  (`components/empty-state-drawings.tsx`): thin gray lines, and orange for one thing only.
 - A guide with steps is one light gray card with the count at its top. Each step that needs the user or
   runs now is a white card on it; the others are one quiet line.
-- No color bands behind content that the user reads or edits, such as lists and forms.
+- No color behind content that the user reads or edits, such as lists and forms.
 
 Parts of UI SDK to add next: [gui-design-system.md](../../docs/plans/gui-design-system.md).
 

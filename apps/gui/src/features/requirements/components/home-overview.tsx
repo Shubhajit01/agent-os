@@ -1,10 +1,10 @@
 import type { JSX } from "@solidjs/web"
 import { Loading, Match, Show, Switch } from "solid-js"
+import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { Skeleton } from "@/ui/skeleton.tsx"
-import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import { greetingForHour, groupRequirements, homeSummary } from "../utils/requirement-groups.ts"
 import { NeedsYouSection } from "./needs-you-section.tsx"
@@ -43,10 +43,7 @@ export function HomeOverview(props: { toolCallsThatWait?: JSX.Element }) {
           <NoProjectYetState />
         </Match>
         <Match when={overview().rows.length === 0}>
-          <EmptyState
-            icon={<SolarIcon name="requirements" size={32} />}
-            title="No requirement yet"
-          />
+          <EmptyState drawing={<MessageToRequirementDrawing />} title="No requirement yet" />
         </Match>
         <Match when={overview().rows.length > 0}>
           <NeedsYouSection questions={overview().openQuestions} />

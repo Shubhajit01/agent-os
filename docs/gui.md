@@ -265,7 +265,7 @@ one agent is enough. Its top says how many steps are ready (`countSetupSteps`; D
 is not needed). A step that asks something, runs or failed is a white card; the others are one line.
 
 Setup, and each page that shows when the tab is not connected (consent, sign-in, restart, stopped), is a
-`PageBesideColorPanel`: a panel of soft color with a short message on the left, the page on the right.
+`PageBesideColorPanel`: a panel with a warm glow and a short message on the left, the page on the right.
 
 ```mermaid
 stateDiagram-v2
@@ -370,7 +370,7 @@ Home as a dialog, with no page fade.
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.
 
-A page with nothing to show has a title and at most one button (`EmptyState`), and shows no
+A page with nothing to show has a small drawing, a title and at most one button (`EmptyState`), and shows no
 empty groups or tabs:
 
 - **No project yet** (every page, `NoProjectYetState`): "Add a project", the page's only main

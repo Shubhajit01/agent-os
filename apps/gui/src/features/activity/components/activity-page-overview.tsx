@@ -1,5 +1,6 @@
 import type { AttentionLevel } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
+import { TimeLineDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
@@ -8,7 +9,6 @@ import { createProjectChoiceTabs, projectIsShown } from "@/lib/project-choice.ts
 import { Button } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
-import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { type ActivityRow, createActivityFeed } from "../api/activity-feed.ts"
 import { createEntriesPerProjectLimit } from "../stores/entries-per-project-limit.ts"
@@ -61,12 +61,7 @@ export function ActivityPageOverview() {
         <ProjectTabs projects={feed().map((loaded) => loaded.project)} tabs={tabs}>
           <Show
             when={shownRows().length > 0}
-            fallback={
-              <EmptyState
-                icon={<SolarIcon name="activity" size={32} />}
-                title="Nothing happened yet"
-              />
-            }
+            fallback={<EmptyState drawing={<TimeLineDrawing />} title="Nothing happened yet" />}
           >
             <div class="flex flex-col gap-6">
               <For each={groupRowsByDay(shownRows(), (row) => row.entry.at, new Date())}>
