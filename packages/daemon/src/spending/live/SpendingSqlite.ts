@@ -8,6 +8,7 @@ import {
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
+  type SpendingOverview,
   spendingBy,
   spendingByWork,
   spendingIntervalsOf,
@@ -76,12 +77,7 @@ export const SpendingSqlite = Layer.effect(
     const topRequirementsOf = (runs: ReadonlyArray<AgentRun>) =>
       Effect.gen(function* () {
         const projectOf = new Map(runs.map((run) => [run.work.requirement, run.project]))
-        const top: Array<{
-          project: ProjectId
-          requirement: RequirementId
-          name: string
-          total: ReturnType<typeof spendingTotalOf>
-        }> = []
+        const top: Array<SpendingOverview["topRequirements"][number]> = []
         for (const { key: requirement, total } of spendingBy(runs, (run) => run.work.requirement)) {
           if (top.length === MOST_TOP_REQUIREMENTS) break
           const project = projectOf.get(requirement) as ProjectId

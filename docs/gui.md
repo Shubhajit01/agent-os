@@ -78,9 +78,13 @@ applies the kept events. No change falls between the two.
   started to wait for the user, or a waiting one ended ([permissions.md](permissions.md)). It
   blocks work.
 - `PermissionSettingsChanged`: a rule was saved or revoked, or the autonomy level changed.
-- `SpendingChanged`: an agent of the project used more tokens or money. It comes often while an agent works.
+- `SpendingChanged`: an agent of the project used more tokens or money. It comes
+  often while an agent works, so no screen loads again for it.
 - `ProjectListChanged`: a project was added (`project.init`), forgotten, or got a new icon or
-  color. The sidebar's project list loads again on every event.
+  color. The sidebar's project list loads again on every state change.
+
+A **state change** is any event but `SpendingChanged`. Changes that come close together count once
+(`createDaemonChangeCount`).
 
 `DaemonEventsPubSub` keeps the last 1024 events for each slow watcher, then drops the oldest, so
 the daemon never waits for a tab. `project.history` gives the Activity screen one page of a
@@ -96,7 +100,7 @@ its top (`createPageScrollingToTopOnNewPage`).
 ## Home
 
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
-`task.list`, and loads again after each `daemon.watch` event (close events count once). It shows:
+`task.list`, and loads again after each state change. It shows:
 
 - the greeting, and with a project one line: how many requirements wait for the user, and how many
   are on track. With a project and no requirement yet, Home shows only the logo in soft gray and
@@ -119,7 +123,7 @@ opens the requirement panel, and has the same three dots as on Home. "New requir
 ## Tasks
 
 The Tasks page loads `project.list`, then for each project `task.list`, `requirement.list`,
-`discussion.list` and `scheduler.status`. It loads again after each `daemon.watch` event; a
+`discussion.list` and `scheduler.status`. It loads again after each state change; a
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
 
 - when there is a task: how many agents work now (`inFlight` of every project), and one line for
@@ -143,7 +147,7 @@ while the attempt runs and has no line yet, it asks again each second) and links
 
 The Activity page loads `project.list`, then for each project one `project.history` page (the
 newest 50 entries; "Show older" asks for 50 more, up to 500) with `requirement.list`, `task.list`
-and `discussion.list` for the names. It loads again after each `daemon.watch` event. Rows of every
+and `discussion.list` for the names. It loads again after each state change. Rows of every
 project on screen (the chosen tab) are merged newest first and stop where the first of them with
 older history stopped, so no gap shows (`mergeRowsWithNoGap`). Each row is one sentence for its change
 (`sentenceOfHistoryEntry`), its time, an attention dot and label (`attentionLevelOfChange`), and
@@ -166,7 +170,7 @@ after 1.5 s, and a scroll kept 60 frames in a second.
 ## Settings
 
 The Settings page loads `daemon.status`, `agent.list`, `forge.status` (none when no forge is
-connected), `settings.get` and `project.list`. It loads again after each `daemon.watch` event and
+connected), `settings.get` and `project.list`. It loads again after each state change and
 after each of its own changes, since most of them send no event. It shows this computer (device
 name, daemon version and start, home folder), how long the logs are kept (`settings.set log.keptForMinutes`), the agents by their known names (`agentDisplayName`) with Remove, and "Add Claude Code" or "Add Codex"
 for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
@@ -196,8 +200,8 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 ## Requirement panel
 
 `/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,
-`requirement.messages`, `project.list` and `agent.list`, and loads again after each `daemon.watch`
-event. On the left is the chat: the saved messages, then the turn in progress from
+`requirement.messages`, `project.list` and `agent.list`, and loads again after each state
+change. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
 chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.signIn`, which
