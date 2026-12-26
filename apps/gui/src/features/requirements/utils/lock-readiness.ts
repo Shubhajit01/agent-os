@@ -33,10 +33,6 @@ export const lockReadinessChecks = (detail: RequirementDetail): ReadonlyArray<Re
   ]
 }
 
-/** `requirement.plan` takes a locked requirement; a planned one has its tasks already. */
-export const canPlan = (detail: RequirementDetail): boolean =>
-  detail.requirement.status === "locked"
-
 /** `requirement.lock` takes a draft with a structured form. */
 export const canLock = (detail: RequirementDetail): boolean =>
   detail.requirement.status === "draft" && detail.requirement.structured !== undefined

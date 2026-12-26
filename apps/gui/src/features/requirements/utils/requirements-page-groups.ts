@@ -3,9 +3,10 @@ import { groupOfRequirement, type RequirementRow } from "./requirement-groups.ts
 
 /**
  * The groups of the Requirements page: what happens next, in the order the page shows them.
- * Home's `OnTrack` splits here into `Draft`, `Locked` and `Building` (planned, tasks at work).
+ * Home's `OnTrack` splits here into `Draft`, `BeingPlanned` (locked) and `Building` (planned, tasks at work).
  */
-export type RequirementsPageGroupName = "WaitingForYou" | "Building" | "Draft" | "Locked" | "Done"
+export type RequirementsPageGroupName =
+  "WaitingForYou" | "Building" | "Draft" | "BeingPlanned" | "Done"
 
 export interface RequirementsPageGroup {
   readonly name: RequirementsPageGroupName
@@ -16,7 +17,7 @@ const PAGE_GROUP_ORDER: ReadonlyArray<RequirementsPageGroupName> = [
   "WaitingForYou",
   "Building",
   "Draft",
-  "Locked",
+  "BeingPlanned",
   "Done",
 ]
 
@@ -30,7 +31,7 @@ export const pageGroupOfRequirement = (
     case "draft":
       return "Draft"
     case "locked":
-      return "Locked"
+      return "BeingPlanned"
     default:
       return "Building"
   }
