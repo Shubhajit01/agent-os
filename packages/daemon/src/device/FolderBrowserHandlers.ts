@@ -7,9 +7,9 @@ export const FolderBrowserHandlersLive = DeviceRpcs.toLayer(
   Effect.gen(function* () {
     const folderBrowser = yield* FolderBrowser
     return {
-      "device.listFolders": ({ path }) =>
+      "device.listFolders": ({ path, after }) =>
         folderBrowser
-          .listFolders(path)
+          .listFolders(path, after)
           .pipe(Effect.mapError((error) => toApiError(error, "named"))),
     }
   }),

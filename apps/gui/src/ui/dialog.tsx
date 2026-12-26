@@ -90,10 +90,10 @@ export function DialogCloseButton() {
   )
 }
 
-/** The top of a dialog: the title and the close button. */
+/** The top of a dialog: the title and the close button, closer to the content than other parts. */
 export function DialogHeader(props: { title: string }) {
   return (
-    <div class="flex items-start gap-4">
+    <div class="-mb-3 flex items-start gap-4">
       <div class="flex grow flex-col gap-1">
         <DialogTitle>{props.title}</DialogTitle>
       </div>
