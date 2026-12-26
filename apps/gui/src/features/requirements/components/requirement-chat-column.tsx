@@ -1,4 +1,5 @@
 import type { RequirementMessage } from "@agent-os/domain"
+import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
@@ -34,6 +35,8 @@ export function RequirementChatColumn(props: {
   agentName: string
   chat: RequirementChat
   canChat: boolean
+  /** In the place of the reply box when the user cannot chat: the box that changes a locked requirement. */
+  boxWhenChatIsOver?: JSX.Element
 }) {
   const turnNotLoadedYet = () => props.chat.turnNotLoadedYet(props.messages.length)
   const agentIsWriting = () => props.chat.turnState()._tag === "AgentWriting"
@@ -71,7 +74,7 @@ export function RequirementChatColumn(props: {
           <AlertText>The agent did not answer. Send your message again to retry.</AlertText>
         </Show>
       </div>
-      <Show when={props.canChat}>
+      <Show when={props.canChat} fallback={props.boxWhenChatIsOver}>
         <Composer
           canSend={!agentIsWriting() && props.chat.draftText().trim() !== ""}
           onSend={() => props.chat.sendMessage(props.messages.length)}

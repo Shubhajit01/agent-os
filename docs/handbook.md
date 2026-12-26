@@ -387,7 +387,8 @@ step. `PullRequestSync` only reads the facts and does the step.
 ### Step 12. Change or cancel a requirement
 
 **You:** `agent-os req change <id> "<what is different>"`, chat, then `agent-os req lock <new id>`.
-Or `agent-os req cancel <id>`.
+Or `agent-os req cancel <id>`. In the GUI, the requirement panel of a locked requirement has a
+"What should change" box in the place of the chat, and "Cancel requirement", which asks first.
 
 **System:**
 
