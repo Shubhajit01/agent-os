@@ -66,13 +66,13 @@ TurnEnded { stopReason, result? }   // result: the final answer; JSON text with 
 `AgentUpdate` is a tagged union. The last update of a turn is `TurnEnded`. Because the interface is
 the same for every driver, use cases do not know which driver runs.
 
-| Use case                      | Calls                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------- |
-| `agent add` (check the agent) | `handshake(launch)`                                                               |
-| Refine a requirement          | `open` with `read-only`; `prompt(text, { outputSchema })`; decode `result`        |
-| Plan a requirement            | The same, in the repo folder                                                      |
-| Stop a run                    | Interrupt the stream (cancel the turn); close the scope (stop the agent)          |
-| Not logged in                 | `AgentAuthRequired` from `open` or the first `prompt`; the CLI says how to log in |
+| Use case                      | Calls                                                                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `agent add` (check the agent) | `handshake(launch)`                                                                                                  |
+| Refine a requirement          | `open` with `read-only`; `prompt(text, { outputSchema })`; decode `result`                                           |
+| Plan a requirement            | The same, in the repo folder                                                                                         |
+| Stop a run                    | Interrupt the stream (cancel the turn); close the scope (stop the agent)                                             |
+| Not logged in                 | `AgentAuthRequired` from `open` or the first `prompt`; the CLI and the requirement chat in the GUI say how to log in |
 
 Access has two levels. `read-only` allows tool kinds `read`, `search` and `think`.
 `workspace-write` also allows `edit`, `delete`, `move` and `execute`. Anything else (`fetch`, for
@@ -92,7 +92,7 @@ package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP
 - Time limits: 30 s for `initialize` (a first `npx` run is slow), 30 s for `session/new`. A prompt turn has no limit here: the caller sets it.
 - ACP has no structured output. The driver asks for JSON only in the prompt, removes a code fence, and puts the text in `result`. The caller decodes it and fails on bad JSON.
 - Closing the scope of `open` sends `session/cancel` if a turn runs, then stops the process.
-- The handshake is `initialize` only. A missing login shows at first use as `AgentAuthRequired`, because `session/new` needs a folder and Agent OS writes nothing in a clone.
+- The handshake is `initialize` only. A missing login shows at first use as `AgentAuthRequired` (`claude-agent-acp` answers `auth_required` to `session/prompt`, not to `session/new`), because `session/new` needs a folder and Agent OS writes nothing in a clone.
 
 ## Flows
 

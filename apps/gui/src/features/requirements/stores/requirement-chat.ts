@@ -1,7 +1,8 @@
 import type { ProjectId, RequirementId, RequirementMessageText } from "@agent-os/domain"
-import { Effect, Fiber, Stream } from "effect"
+import { Cause, Effect, Fiber, Stream } from "effect"
 import { type Accessor, createSignal, onSettled } from "solid-js"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
+import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 
 /** Where the chat turn is. `messageCountBefore`: the saved messages when the user sent. */
 export type ChatTurnState =
@@ -19,7 +20,8 @@ export type ChatTurnState =
       readonly reply: string
       readonly messageCountBefore: number
     }
-  | { readonly _tag: "TurnFailed"; readonly reason: string }
+  | { readonly _tag: "AgentNotSignedIn" }
+  | { readonly _tag: "TurnFailed" }
 
 /** The part of the turn the saved chat does not hold yet. `userText`: `undefined` once saved. */
 export interface TurnNotLoadedYet {
@@ -37,6 +39,11 @@ export interface RequirementChat {
   /** The turn to show under the saved chat, while the saved chat does not hold it. */
   readonly turnNotLoadedYet: (savedMessageCount: number) => TurnNotLoadedYet | undefined
 }
+
+const stateAfterFailedTurn = (error: unknown): ChatTurnState =>
+  daemonErrorCodeIs(error, "AgentAuthRequired")
+    ? { _tag: "AgentNotSignedIn" }
+    : { _tag: "TurnFailed" }
 
 /** The chat of one draft requirement: the text the user writes, and the turn that streams. */
 export function createRequirementChat(project: ProjectId, id: RequirementId): RequirementChat {
@@ -62,7 +69,7 @@ export function createRequirementChat(project: ProjectId, id: RequirementId): Re
       ),
       Effect.catchCause((cause) =>
         Effect.sync(() => {
-          setTurnState({ _tag: "TurnFailed", reason: String(cause) })
+          setTurnState(stateAfterFailedTurn(Cause.squash(cause)))
         }),
       ),
     )

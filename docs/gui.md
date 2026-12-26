@@ -197,7 +197,8 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 `requirement.messages`, `project.list` and `agent.list`, and loads again after each `daemon.watch`
 event. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
-a draft with a default agent has a reply box. On the right is the structured form, the "Ready to
+a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
+chat shows the command that signs in (`signInCommand` of the agent's preset). On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
 checks only inform. A locked requirement with no plan (planning failed or never ran) gets "Plan",

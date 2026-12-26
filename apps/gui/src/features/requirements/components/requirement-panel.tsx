@@ -89,6 +89,7 @@ export function RequirementPanel(props: {
           <RequirementChatColumn
             messages={panelData().messages}
             agentName={panelData().agentName ?? "Agent"}
+            agentSignInCommand={panelData().agentSignInCommand}
             chat={chat}
             canChat={
               panelData().detail.requirement.status === "draft" &&

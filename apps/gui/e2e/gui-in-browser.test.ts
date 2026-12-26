@@ -239,6 +239,28 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("an agent that is not signed in: the chat shows the command that signs in", async () => {
+    const claude = AgentName.make("claude")
+    await callOverUnixSocket((client) =>
+      client["agent.add"]({
+        name: claude,
+        launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "auth-at-prompt"] },
+      }),
+    )
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("textbox", { name: "Say what you want built" }).fill("Add a dark theme")
+    await page.keyboard.press("Enter")
+    const panel = page.getByRole("dialog", { name: "Add a dark theme" })
+    const alert = panel.getByRole("alert")
+    await alert.waitFor()
+    expect(await alert.textContent()).toBe(
+      "Claude Code is not signed in. Run claude auth login in a terminal, then send your message again.",
+    )
+    await page.close()
+    await callOverUnixSocket((client) => client["agent.remove"]({ name: claude }))
+  }, 30_000)
+
   test("a new requirement opens its panel; the chat streams; Lock and plan plans it; at Careful the user approves the plan", async () => {
     await callOverUnixSocket((client) =>
       client["agent.add"]({

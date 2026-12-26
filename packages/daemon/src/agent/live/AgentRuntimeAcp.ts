@@ -65,6 +65,17 @@ const CLOSED = Symbol("closed")
 /** The JSON-RPC code of ACP `auth_required`. */
 const AUTH_REQUIRED = RequestError.authRequired().code
 
+/** An agent's error answer in words. ACP puts the cause of an "Internal error" in `data.details`. */
+const requestErrorInWords = (error: RequestError): string => {
+  const { data } = error
+  return typeof data === "object" &&
+    data !== null &&
+    "details" in data &&
+    typeof data.details === "string"
+    ? `${error.message}: ${data.details}`
+    : error.message
+}
+
 /** The npm package to install, when the command is the adapter of a known agent. */
 export const installHint = (command: string) => {
   const preset = Object.values(AGENT_PRESETS).find(
@@ -86,7 +97,7 @@ interface Connection {
 }
 
 interface Turn {
-  readonly queue: Queue.Queue<AgentUpdate, AgentProtocolError | Cause.Done>
+  readonly queue: Queue.Queue<AgentUpdate, AgentProtocolError | AgentAuthRequired | Cause.Done>
   /** The message text since the last tool call: the final answer when the turn ends. */
   answer: string
 }
@@ -270,7 +281,10 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           .pipe(
             Effect.catchIf(
               (e): e is RequestError => e instanceof RequestError,
-              (e) => Effect.fail(new AgentProtocolError({ reason: `initialize: ${e.message}` })),
+              (e) =>
+                Effect.fail(
+                  new AgentProtocolError({ reason: `initialize: ${requestErrorInWords(e)}` }),
+                ),
             ),
             Effect.filterOrFail(
               (r) => r.protocolVersion === PROTOCOL_VERSION,
@@ -303,6 +317,10 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const c = yield* connect(launch, access, input.env, input.answerToolCall)
           const init = yield* initialize(c)
           const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
+          const agentErrorOf = (what: string, e: RequestError) =>
+            e.code === AUTH_REQUIRED
+              ? new AgentAuthRequired({ command: launch.command, methods })
+              : new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
           const { sessionId } = yield* c
             .request(
               "session/new",
@@ -312,12 +330,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             .pipe(
               Effect.catchIf(
                 (e): e is RequestError => e instanceof RequestError,
-                (e) =>
-                  Effect.fail(
-                    e.code === AUTH_REQUIRED
-                      ? new AgentAuthRequired({ command: launch.command, methods })
-                      : new AgentProtocolError({ reason: `session/new: ${e.message}` }),
-                  ),
+                (e) => Effect.fail(agentErrorOf("session/new", e)),
               ),
             )
           yield* Effect.logInfo(`Agent ${launch.command} started in ${cwd}`)
@@ -340,12 +353,15 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const prompt = (
             text: string,
             options: PromptOptions = {},
-          ): Stream.Stream<AgentUpdate, AgentProtocolError> =>
+          ): Stream.Stream<AgentUpdate, AgentProtocolError | AgentAuthRequired> =>
             Stream.unwrap(
               Effect.gen(function* () {
                 if ((yield* Ref.get(c.turn)) !== undefined)
                   return yield* new AgentProtocolError({ reason: "a turn is already running" })
-                const queue = yield* Queue.unbounded<AgentUpdate, AgentProtocolError | Cause.Done>()
+                const queue = yield* Queue.unbounded<
+                  AgentUpdate,
+                  AgentProtocolError | AgentAuthRequired | Cause.Done
+                >()
                 const open: Turn = { queue, answer: "" }
                 yield* Effect.acquireRelease(Ref.set(c.turn, open), () =>
                   Ref.set(c.turn, undefined),
@@ -364,11 +380,10 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                     undefined,
                   )
                   .pipe(
-                    Effect.mapError(
-                      (e) =>
-                        new AgentProtocolError({
-                          reason: `session/prompt: ${e instanceof RequestError ? e.message : e.reason}`,
-                        }),
+                    Effect.mapError((e) =>
+                      e instanceof RequestError
+                        ? agentErrorOf("session/prompt", e)
+                        : new AgentProtocolError({ reason: `session/prompt: ${e.reason}` }),
                     ),
                     Effect.matchEffect({
                       onSuccess: (r) => {
