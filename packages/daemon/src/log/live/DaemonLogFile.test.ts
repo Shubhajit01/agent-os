@@ -152,6 +152,21 @@ describe("DaemonLogFile", () => {
     expect(seen.slice(1)).toEqual(["old", "kept", "after"])
   })
 
+  test("a crash after a quiet hour stays, also when the next run started", async () => {
+    const crash = "TypeError: boom\n      at run (main.ts:1:1)\n"
+    for (const textOfTheNextRun of ["", entryText("started again")]) {
+      await writeFile(logPath(), `${entryText("old", 60, "details")}${crash}${textOfTheNextRun}`)
+      await run((log) => log.deleteEntriesOlderThan(Duration.minutes(30)))
+      expect(await readFile(logPath(), "utf8")).toBe(`${crash}${textOfTheNextRun}`)
+    }
+  })
+
+  test("a crash goes when the next entry with a time is old", async () => {
+    await writeFile(logPath(), `TypeError: boom\n${entryText("old", 40)}${entryText("kept")}`)
+    await run((log) => log.deleteEntriesOlderThan(Duration.minutes(30)))
+    expect(await readFile(logPath(), "utf8")).toMatch(/^\S+ INFO {4}kept\n$/)
+  })
+
   test("a delete with no entry to keep leaves an empty log", async () => {
     await writeFile(logPath(), entryText("old", 40))
     await run((log) => log.deleteEntriesOlderThan(Duration.minutes(30)))

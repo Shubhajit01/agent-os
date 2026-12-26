@@ -1,5 +1,5 @@
 import { describeError, type TaggedFailure } from "@agent-os/protocol"
-import { Cause } from "effect"
+import { Cause, Formatter } from "effect"
 
 const isTaggedFailure = (failure: object): failure is TaggedFailure =>
   "_tag" in failure && typeof failure._tag === "string"
@@ -38,7 +38,7 @@ const linesOfFailure = (failure: unknown, nestedCauses: number): ReadonlyArray<s
   if (failure instanceof Error) {
     return [`${failure.name}: ${failure.message}`, ...stackLinesOf(failure), ...causeLines]
   }
-  return [JSON.stringify(failure)]
+  return [Formatter.format(failure)]
 }
 
 /**

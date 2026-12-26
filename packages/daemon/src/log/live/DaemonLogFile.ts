@@ -10,7 +10,7 @@ import {
   Stream,
 } from "effect"
 import { DeviceGuard, Home } from "../../device/index.ts"
-import { DaemonLog, DaemonLogNotReadable } from "../DaemonLog.ts"
+import { DaemonLog, DaemonLogFileError } from "../DaemonLog.ts"
 import { logEntriesOfText } from "../logText.ts"
 
 export interface DaemonLogFileOptions {
@@ -53,13 +53,25 @@ const lengthOfWholeEntries = (bytes: Uint8Array, isEndOfFile: boolean): number =
 
 const TIME_AT_LINE_START = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/gm
 
-/** Latin-1 gives one character for each byte, so a place in the text is a place in the file. */
+const LINE_BREAK_BEFORE_AN_ENTRY = /\n(?=\S)/g
+
+/**
+ * How many bytes at the start of the file hold entries older than `oldestKept`. The age of a line
+ * with no time (a crash) is not known: it stays until the next entry with a time is old. So the
+ * crash that ended the last run is there after a restart. Latin-1 gives one character for each byte,
+ * so a place in the text is a place in the file.
+ */
 const lengthOfEntriesBefore = (bytes: Uint8Array, oldestKept: string): number => {
   const text = new TextDecoder("latin1").decode(bytes)
+  let startOfLastOldEntry: number | undefined
   for (const time of text.matchAll(TIME_AT_LINE_START)) {
-    if (time[0] >= oldestKept) return time.index
+    if (time[0] >= oldestKept) break
+    startOfLastOldEntry = time.index
   }
-  return bytes.lastIndexOf(LINE_BREAK) + 1
+  if (startOfLastOldEntry === undefined) return 0
+  LINE_BREAK_BEFORE_AN_ENTRY.lastIndex = startOfLastOldEntry
+  const endOfLastOldEntry = LINE_BREAK_BEFORE_AN_ENTRY.exec(text)?.index ?? text.lastIndexOf("\n")
+  return endOfLastOldEntry + 1
 }
 
 /**
@@ -115,7 +127,7 @@ export const makeDaemonLogFile = (options: DaemonLogFileOptions = {}) =>
           }
         }).pipe(
           oneFileAccessAtATime.withPermits(1),
-          Effect.mapError((error) => new DaemonLogNotReadable({ reason: error.message })),
+          Effect.mapError((error) => new DaemonLogFileError({ reason: error.message })),
         )
 
       const waitForNextGroup = (position: ReadPosition) =>
@@ -141,7 +153,7 @@ export const makeDaemonLogFile = (options: DaemonLogFileOptions = {}) =>
             Effect.ignore,
           ),
 
-        follow: Stream.paginate<ReadPosition, ReadonlyArray<DaemonLogEntry>, DaemonLogNotReadable>(
+        follow: Stream.paginate<ReadPosition, ReadonlyArray<DaemonLogEntry>, DaemonLogFileError>(
           { bytesRead: 0, isFirstRead: true },
           waitForNextGroup,
         ),
@@ -162,7 +174,7 @@ export const makeDaemonLogFile = (options: DaemonLogFileOptions = {}) =>
           }).pipe(
             Effect.uninterruptible,
             oneFileAccessAtATime.withPermits(1),
-            Effect.mapError((error) => new DaemonLogNotReadable({ reason: error.message })),
+            Effect.mapError((error) => new DaemonLogFileError({ reason: error.message })),
           ),
       })
     }),

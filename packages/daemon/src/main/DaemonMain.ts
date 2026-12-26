@@ -1,6 +1,6 @@
 import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Duration, Effect, Layer, Schedule } from "effect"
+import { Cause, Duration, Effect, Layer, Runtime, Schedule, Schema } from "effect"
 import {
   AgentAdaptersBun,
   AgentRuntimeAcp,
@@ -271,6 +271,21 @@ const startTheNewDaemonProcess = (handover: GuiHandover) =>
     ),
   )
 
+/** The daemon stopped with an error that is in its log already, so `runMain` does not report it again. */
+class DaemonStoppedWithError extends Schema.TaggedError<DaemonStoppedWithError>()(
+  "DaemonStoppedWithError",
+  {},
+) {
+  override readonly [Runtime.errorReported] = false
+}
+
+const logWhyTheDaemonStopped = <E>(cause: Cause.Cause<E>) =>
+  Cause.hasInterruptsOnly(cause)
+    ? Effect.interrupt
+    : Effect.logError("agent-os daemon stopped with an error", cause).pipe(
+        Effect.andThen(new DaemonStoppedWithError()),
+      )
+
 /**
  * `agent-os daemon run [--setup]`: Home from the environment, real platform. The handover of a
  * restart leaves the process environment first. After a restart ask, the new daemon process starts,
@@ -285,7 +300,8 @@ export const runDaemon = (options: { readonly setup: boolean }) =>
       Layer.mergeAll(
         HomeLive.pipe(Layer.provideMerge(BunServices.layer)),
         GuiHandoverFromProcessEnvironment,
-        DaemonLoggerToStdout,
       ),
     ),
+    Effect.catchCause(logWhyTheDaemonStopped),
+    Effect.provide(DaemonLoggerToStdout),
   )

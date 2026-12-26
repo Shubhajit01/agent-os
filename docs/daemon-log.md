@@ -29,6 +29,7 @@ One entry is the time (UTC), the level and the message on one line, then its det
 | Each call of the CLI or the GUI that failed, with its reason     | `LogFailedCalls` (`rpc/`), on every server       |
 | Start and stop of the daemon and of each agent, each setup step  | the feature itself, with `Effect.log...`         |
 | An attempt that ended with an error, with the full cause         | `TaskAttempts` (`execution/`)                    |
+| The error that stopped the daemon, also at its start             | `runDaemon`                                      |
 | The last words of a crash (no time, no level)                    | the process itself: its stdout goes to this file |
 
 `textOfFailure` writes a failure in full: the tag, text and fields of our own errors, the stack of any
@@ -42,7 +43,8 @@ same process becomes the full daemon, it writes to the home folder.
 
 The setting `log.keptForMinutes`: 30 (default), 60, 90, 150, 240, 390 or 630. The daemon deletes older
 entries at its start and then each minute (`deleteOldLogEntriesEachMinute`). Entries of the daemon that
-ran before stay until they are that old.
+ran before stay until they are that old. The age of a crash is not known (no time), so it stays until
+the next entry with a time is that old.
 
 ## How it is read
 

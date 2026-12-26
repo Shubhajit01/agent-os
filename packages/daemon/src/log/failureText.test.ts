@@ -25,6 +25,12 @@ describe("textOfFailure", () => {
     error.cause = error
     expect(textOfFailure(error)).toContain("caused by Error: loop")
   })
+
+  test("an object that contains itself, or a value that JSON does not know, has a text", () => {
+    const failure: Record<string, unknown> = { size: 1n }
+    failure.self = failure
+    expect(textOfFailure(failure)).toContain("size")
+  })
 })
 
 test("textOfCause has every failure", () => {

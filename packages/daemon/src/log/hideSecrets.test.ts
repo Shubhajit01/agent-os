@@ -11,6 +11,9 @@ describe("hideSecrets", () => {
     `{"token":"${SECRET}"}`,
     `GITEA_TOKEN=${SECRET} docker run`,
     `api_key: '${SECRET}'`,
+    `docker exec forge gitea --admin-password ${SECRET} --name me`,
+    `{"password":"a\\"${SECRET}"}`,
+    `{"body":"{\\"token\\":\\"${SECRET}\\"}"}`,
     `http://127.0.0.1:1/#code=${SECRET}`,
     `ghp_${SECRET}`,
     `key sk-ant-${SECRET}`,
@@ -24,11 +27,18 @@ describe("hideSecrets", () => {
     })
   }
 
+  test("a long text with many places to look at does not hold the daemon", () => {
+    const startedAt = performance.now()
+    hideSecrets("a-".repeat(100_000))
+    expect(performance.now() - startedAt).toBeLessThan(500)
+  })
+
   test("keeps what helps to find a problem", () => {
     for (const text of [
       "ForgeUnreachable: http://127.0.0.1:3330 did not answer",
       'Task "Add login" (tsk_01JGQ5000000000000000000R1) failed',
       "The forge refuses the token",
+      "gitea --password-stdin <file",
       "commit 3f786850e387550fdab836ed7e6dc881de23001b",
       "git@github.com:me/app.git",
     ]) {

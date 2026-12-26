@@ -1,8 +1,9 @@
 import type { DaemonLogEntry } from "@agent-os/domain"
 import { Context, type Duration, type Effect, Schema, type Stream } from "effect"
 
-export class DaemonLogNotReadable extends Schema.TaggedError<DaemonLogNotReadable>()(
-  "DaemonLogNotReadable",
+/** The log file cannot be read or written, such as with a full disk. */
+export class DaemonLogFileError extends Schema.TaggedError<DaemonLogFileError>()(
+  "DaemonLogFileError",
   { reason: Schema.String },
 ) {}
 
@@ -19,10 +20,10 @@ export class DaemonLog extends Context.Service<
      * Every entry that the log still has, oldest first, in groups, then new entries as they are
      * written. The first group comes at once, also when it is empty.
      */
-    readonly follow: Stream.Stream<ReadonlyArray<DaemonLogEntry>, DaemonLogNotReadable>
+    readonly follow: Stream.Stream<ReadonlyArray<DaemonLogEntry>, DaemonLogFileError>
     /** Deletes the entries that are older than `age`. A follower loses and repeats nothing. */
     readonly deleteEntriesOlderThan: (
       age: Duration.Duration,
-    ) => Effect.Effect<void, DaemonLogNotReadable>
+    ) => Effect.Effect<void, DaemonLogFileError>
   }
 >()("@agent-os/daemon/log/DaemonLog") {}

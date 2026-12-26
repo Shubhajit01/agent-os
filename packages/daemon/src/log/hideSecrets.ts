@@ -4,12 +4,18 @@ const HIDDEN = "[hidden]"
 const SECRET_RULES: ReadonlyArray<readonly [pattern: RegExp, replacement: string]> = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, HIDDEN],
   // The user and password in an address: https://user:password@host
-  [/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, `$1${HIDDEN}@`],
+  [/(:\/\/)[^\s/@]+@/g, `$1${HIDDEN}@`],
   // The one-time code of a sign-in link
   [/(#code=)[^\s"']+/g, `$1${HIDDEN}`],
   [/\b(bearer|basic|token) +[\w.~+/=-]{16,}/gi, `$1 ${HIDDEN}`],
+  // A field: token=…, "password": "…", and the same in JSON inside JSON: \"token\":\"…\"
   [
-    /\b([\w-]*(?:token|password|passwd|secret|api[-_]?key|authorization)["']?\s*[:=]\s*)(?!["']?(?:bearer|basic|token) )("[^"]*"|'[^']*'|[^\s,;&)}]+)/gi,
+    /((?:token|password|passwd|secret|api[-_]?key|authorization)\\*["']?\s*[:=]\s*)(?!\\*["']?(?:bearer|basic|token) )(\\+"[^"\\]*|"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;&)}]+)/gi,
+    `$1${HIDDEN}`,
+  ],
+  // A flag of a command: --admin-password …
+  [
+    /(--[\w-]{0,40}?(?:token|password|passwd|secret|api[-_]?key)\s+)("[^"]*"|'[^']*'|\S+)/gi,
     `$1${HIDDEN}`,
   ],
   // Tokens that their maker marks with a prefix: GitHub, GitLab, OpenAI and Anthropic, AWS, Slack
