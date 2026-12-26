@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DaemonCoreRpcs, GuiSignInRpcs, TaskRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
-import { ConfigProvider, Effect, Fiber, Layer, Redacted, Schema } from "effect"
+import { ConfigProvider, DateTime, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 import { Consent, DeviceGuard, DeviceGuardLive, HomeAt } from "../../device/index.ts"
@@ -164,6 +164,40 @@ describe("DaemonServerWebSocket", () => {
         await Bun.sleep(20)
       }
       expect(await Effect.runPromise(socketAnswers(socket()))).toBe(false)
+    })
+  })
+
+  test("the GUI restarts the daemon in the same process, and its session still works", async () => {
+    await withRunningDaemon(async (signInLink) => {
+      const token = await signIn(signInLink)
+      const runBefore = await Effect.runPromise(
+        callOverUnixSocket((client) => client["daemon.status"]()),
+      )
+      await Effect.runPromise(
+        callOverWebSocket(signInLink, token, (client) =>
+          client["daemon.restart"]().pipe(Effect.timeout("2 seconds")),
+        ),
+      )
+      const startTimeOfTheRunNow = () =>
+        Effect.runPromise(
+          callOverUnixSocket((client) => client["daemon.status"]()).pipe(
+            Effect.map((status) => DateTime.toEpochMillis(status.startedAt)),
+            Effect.orElseSucceed(() => undefined),
+          ),
+        )
+      const startTimeBefore = DateTime.toEpochMillis(runBefore.startedAt)
+      let startTimeNow = await startTimeOfTheRunNow()
+      for (let i = 0; i < 200 && (startTimeNow ?? startTimeBefore) === startTimeBefore; i++) {
+        await Bun.sleep(20)
+        startTimeNow = await startTimeOfTheRunNow()
+      }
+      expect(startTimeNow).toBeGreaterThan(startTimeBefore)
+      const statusOverTheSameSession = await Effect.runPromise(
+        callOverWebSocket(signInLink, token, (client) =>
+          client["daemon.status"]().pipe(Effect.timeout("2 seconds")),
+        ),
+      )
+      expect(statusOverTheSameSession.pid).toBe(runBefore.pid)
     })
   })
 

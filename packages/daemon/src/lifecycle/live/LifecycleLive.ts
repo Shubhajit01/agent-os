@@ -1,7 +1,7 @@
 import { BunSocket } from "@effect/platform-bun"
 import { Deferred, Effect, FileSystem, Layer, Random, Ref, Scope } from "effect"
 import { Home } from "../../device/index.ts"
-import { DaemonAlreadyRunning, Lifecycle } from "../Lifecycle.ts"
+import { DaemonAlreadyRunning, type DaemonRunEnding, Lifecycle } from "../Lifecycle.ts"
 
 /** True when something accepts connections on the Unix socket (Effect socket from platform-bun). */
 export const socketAnswers = (socketPath: string): Effect.Effect<boolean> =>
@@ -96,10 +96,11 @@ export const LifecycleLive = Layer.effect(
     // biome-ignore-end lint/style/noRestrictedGlobals: end of pid file block
     // biome-ignore-end lint/plugin/fs-write-via-guard: end of pid file block
 
-    const shutdown = yield* Deferred.make<void>()
+    const shutdown = yield* Deferred.make<DaemonRunEnding>()
     const held = yield* Ref.make(false)
 
-    const requestShutdown = Deferred.succeed(shutdown, undefined).pipe(Effect.asVoid)
+    const requestShutdown = Deferred.succeed(shutdown, "StopAsked").pipe(Effect.asVoid)
+    const requestRestart = Deferred.succeed(shutdown, "RestartAsked").pipe(Effect.asVoid)
 
     // An OS signal handler is an edge: it starts the Effect, with the services of this Layer.
     // biome-ignore lint/plugin/no-effect-run: an OS signal handler is an edge; it must start the Effect
@@ -159,6 +160,7 @@ export const LifecycleLive = Layer.effect(
       acquire,
       awaitShutdown: Deferred.await(shutdown),
       requestShutdown,
+      requestRestart,
       startedAt: new Date(),
     })
   }),

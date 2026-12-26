@@ -155,10 +155,14 @@ adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` wit
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
 and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save icon and color" calls `project.setAppearance`. "Stop Agent OS" has
-a "Stop" button that asks once more ("Stop now"), then calls `daemon.shutdown`: the daemon stops
-after its reply, the socket closes, and the tab shows "Agent OS stopped". Not built yet: restarting
-the daemon, and a spend limit.
+under the project's row; "Save icon and color" calls `project.setAppearance`. "Restart Agent OS"
+and "Stop Agent OS" each have a button that asks once more ("Restart now", "Stop now"). Stop calls
+`daemon.shutdown`: the daemon stops after its reply, the socket closes, and the tab shows "Agent OS
+stopped". Restart calls `daemon.restart`: the daemon ends its run as a stop does (running attempts
+give their tasks back) and starts again in the same process, on the same GUI port with the same
+sessions. The tab shows "Restarting Agent OS" and tries the next run, the one with another start
+time, as it does after setup (`FULL_DAEMON_RETRY`). It does not load a new agent-os version: for
+that, `agent-os daemon restart`. Not built yet: a spend limit.
 
 ## Requirement panel
 
@@ -288,8 +292,8 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |
-| `daemon stop`                                               | Settings, Stop Agent OS                                                           |
-| `daemon start`, `restart`, `run`, `uninstall`               | No: the GUI runs on the daemon                                                    |
+| `daemon stop`, `restart`                                    | Settings, Stop Agent OS and Restart Agent OS (in the same process)                |
+| `daemon start`, `run`, `uninstall`                          | No: the GUI runs on the daemon                                                    |
 | `setup` secrets on Linux with no secret manager             | Not yet: the consent to keep secrets in files is only in `agent-os setup`         |
 | `git-credential`                                            | No: git calls it, with a token the GUI never gets                                 |
 

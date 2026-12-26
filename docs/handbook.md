@@ -116,8 +116,9 @@ it. "Use this folder" is the same yes as the adopt prompt of `agent-os setup`; i
 ### Step 3. Start the daemon
 
 **You:** `agent-os open` (or `agent-os` with no command) to start it and open the GUI, or
-`agent-os daemon start` for the daemon alone. Later `agent-os status`, `agent-os daemon stop` (or
-"Stop" under Settings in the GUI) and `agent-os daemon restart`.
+`agent-os daemon start` for the daemon alone. Later `agent-os status`, `agent-os daemon stop` and
+`agent-os daemon restart` (or "Stop" and "Restart" in the GUI's Settings; the GUI's restart keeps the
+same process and port, `daemon.restart`).
 
 **System:**
 

@@ -90,15 +90,15 @@ Rules:
 
 Every use case is one RPC in `DaemonRpcs`. A CLI command is one file in `apps/cli/src/commands`.
 
-| Area         | CLI                                                                  | RPC                                                               |
-| ------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Daemon       | `daemon start`, `daemon stop`, `daemon restart`, `status`, `doctor`  | `daemon.status`, `daemon.shutdown`, `daemon.doctor`               |
-| Forge        | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                 |
-| Projects     | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`                  |
-| Agents       | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                         |
-| Requirements | `req add`, `req chat`, `req log`, `req lock`, `req list`, `req show` | `requirement.add`, `.chat`, `.messages`, `.lock`, `.list`, `.get` |
-| Questions    | `discuss`, `discuss answer`                                          | `discussion.list`, `discussion.answer`                            |
-| Planning     | `req plan <id>`, `tasks`                                             | `requirement.plan`, `task.list`                                   |
+| Area         | CLI                                                                  | RPC                                                                   |
+| ------------ | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Daemon       | `daemon start`, `daemon stop`, `daemon restart`, `status`, `doctor`  | `daemon.status`, `daemon.shutdown`, `daemon.restart`, `daemon.doctor` |
+| Forge        | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                     |
+| Projects     | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`                      |
+| Agents       | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                             |
+| Requirements | `req add`, `req chat`, `req log`, `req lock`, `req list`, `req show` | `requirement.add`, `.chat`, `.messages`, `.lock`, `.list`, `.get`     |
+| Questions    | `discuss`, `discuss answer`                                          | `discussion.list`, `discussion.answer`                                |
+| Planning     | `req plan <id>`, `tasks`                                             | `requirement.plan`, `task.list`                                       |
 
 `doctor` and `setup` run without the daemon: they check tools and make the home folder.
 

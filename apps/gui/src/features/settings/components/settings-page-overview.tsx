@@ -1,6 +1,7 @@
 import { type ForgeStatus, MergeMode, type ProjectId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
+import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
@@ -65,21 +66,27 @@ function SettingRow(props: {
   )
 }
 
-/** A red action that asks once more before it runs. */
-function ConfirmedDangerButton(props: {
+/**
+ * An action that asks once more before it runs: the second press shows `askAgain`. `danger` (red)
+ * for what removes something, `outline` for a stop that the user can undo.
+ */
+function ConfirmedButton(props: {
   confirmation: Confirmation
   confirmationKey: string
   label: string
   askAgain: string
   onConfirmed: () => void
   change: SettingsChange
+  variant: "danger" | "outline"
+  icon?: SolarIconName
 }) {
   return (
     <Button
-      variant="danger"
+      variant={props.variant}
       disabled={props.change.changeState()._tag === "Saving"}
       onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
     >
+      <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} />}</Show>
       {props.confirmation.waitingForSecondPress() === props.confirmationKey
         ? props.askAgain
         : props.label}
@@ -109,16 +116,34 @@ function ThisComputer(props: {
         }
       />
       <SettingRow
-        name="Stop Agent OS"
-        description="Every agent stops its work. To start Agent OS again, run agent-os open."
+        name="Restart Agent OS"
+        description="Try this if agents or the forge stop responding. Running agents stop and start again later."
       >
-        <Button
-          disabled={props.change.changeState()._tag === "Saving"}
-          onClick={() => props.confirmation.press("stop-agent-os", props.change.stopAgentOs)}
-        >
-          <SolarIcon name="stop" />
-          {props.confirmation.waitingForSecondPress() === "stop-agent-os" ? "Stop now" : "Stop"}
-        </Button>
+        <ConfirmedButton
+          confirmation={props.confirmation}
+          confirmationKey="restart-agent-os"
+          label="Restart"
+          askAgain="Restart now"
+          onConfirmed={() => props.change.restartAgentOs()}
+          change={props.change}
+          variant="outline"
+          icon="restart"
+        />
+      </SettingRow>
+      <SettingRow
+        name="Stop Agent OS"
+        description="Every agent stops its work. To start Agent OS again, run “agent-os open” in a terminal."
+      >
+        <ConfirmedButton
+          confirmation={props.confirmation}
+          confirmationKey="stop-agent-os"
+          label="Stop"
+          askAgain="Stop now"
+          onConfirmed={() => props.change.stopAgentOs()}
+          change={props.change}
+          variant="outline"
+          icon="stop"
+        />
       </SettingRow>
       <SettingRow
         name="Home folder"
@@ -152,7 +177,8 @@ function CodingAgents(props: {
                 </Show>
               }
             >
-              <ConfirmedDangerButton
+              <ConfirmedButton
+                variant="danger"
                 confirmation={props.confirmation}
                 change={props.change}
                 confirmationKey={`agent:${agent.name}`}
@@ -233,7 +259,8 @@ function Forge(props: {
             <ButtonLink href={forge().connection.url} opensNewTab variant="quiet">
               Open
             </ButtonLink>
-            <ConfirmedDangerButton
+            <ConfirmedButton
+              variant="danger"
               confirmation={props.confirmation}
               change={props.change}
               confirmationKey="forge"
@@ -333,7 +360,8 @@ function Projects(props: {
               >
                 Icon and color
               </Button>
-              <ConfirmedDangerButton
+              <ConfirmedButton
+                variant="danger"
                 confirmation={props.confirmation}
                 change={props.change}
                 confirmationKey={`project:${project.id}`}

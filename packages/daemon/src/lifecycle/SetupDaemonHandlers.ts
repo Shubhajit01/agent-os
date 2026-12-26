@@ -6,7 +6,7 @@ import { Lifecycle } from "./Lifecycle.ts"
 import { ToolProbe } from "./ToolProbe.ts"
 
 /** `daemon.shutdown` and `daemon.doctor` of a daemon in setup mode: it has no `daemon.status`. */
-const SetupDaemonCoreHandlersLive = DaemonCoreRpcs.omit("daemon.status").toLayer(
+const SetupDaemonCoreHandlersLive = DaemonCoreRpcs.omit("daemon.status", "daemon.restart").toLayer(
   Effect.gen(function* () {
     const lifecycle = yield* Lifecycle
     const probe = yield* ToolProbe
