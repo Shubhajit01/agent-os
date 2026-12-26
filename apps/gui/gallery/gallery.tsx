@@ -418,6 +418,12 @@ function ColorAndCommands() {
       <Example part="Command">
         <CommandText command="agent-os open" />
       </Example>
+      <Example part="Centered page header and command on gray">
+        <div class="flex flex-col items-center gap-6 rounded-3xl bg-zinc-100/70 px-8 py-10">
+          <PageHeader title="A page in one card" lead="Its title is in the middle." isCentered />
+          <CommandText command="agent-os open" on="gray" />
+        </div>
+      </Example>
     </>
   )
 }

@@ -6,15 +6,15 @@ function Picture(props: { children: JSX.Element }) {
     <svg
       viewBox="0 0 440 208"
       aria-hidden="true"
-      class="h-52 w-110 max-w-full fill-none"
+      class="h-auto w-93 max-w-full fill-none"
       stroke-linecap="round"
       stroke-linejoin="round"
     >
       <defs>
         <linearGradient id="robot-head" x2="1" y2=".6">
-          <stop stop-color="#5557ab" />
-          <stop offset=".55" stop-color="#43227a" />
-          <stop offset="1" stop-color="#4b0f7a" />
+          <stop stop-color="#5f5da8" />
+          <stop offset=".5" stop-color="#4b3b84" />
+          <stop offset="1" stop-color="#472a76" />
         </linearGradient>
         <radialGradient id="robot-antenna" cx=".35" cy=".3" r=".75">
           <stop stop-color="#d9daf2" />
@@ -29,8 +29,8 @@ function Picture(props: { children: JSX.Element }) {
           <stop offset="1" stop-color="#3f3085" />
         </linearGradient>
         <radialGradient id="robot-shadow">
-          <stop stop-color="#4338ff" stop-opacity=".28" />
-          <stop offset="1" stop-color="#4338ff" stop-opacity="0" />
+          <stop stop-color="#5f5da8" stop-opacity=".24" />
+          <stop offset="1" stop-color="#5f5da8" stop-opacity="0" />
         </radialGradient>
       </defs>
       {props.children}
@@ -64,8 +64,8 @@ function Robot(props: { eyes: "Open" | "OneOpen" | "Closed" }) {
       <path
         d="M98 30c30 0 50 3 66 6 14 3 22 13 24 26 4 28 4 56 0 84-3 20-14 32-34 34-37 4-75 4-112 0-20-2-31-14-34-34-4-28-4-56 0-84 2-13 10-23 24-26 16-3 36-6 66-6z"
         fill="url(#robot-head)"
-        stroke="#8a86cc"
-        stroke-width="2.5"
+        stroke="#8883bd"
+        stroke-width="2"
       />
       <Show when={props.eyes !== "Closed"} fallback={<ClosedEye x={50} />}>
         <path d="M30 57q11-9 23-7" stroke="#8d83cc" stroke-width="5" />

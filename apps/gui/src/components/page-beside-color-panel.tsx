@@ -18,7 +18,7 @@ export function PageBesideColorPanel(props: {
   /** `top` for a page that grows and shrinks, so that its title does not move. */
   contentPlace?: "middle" | "top"
   isBusy?: boolean
-  /** The robot of the logo in a scene made for this page. It takes the place of the logo. */
+  /** The robot of the logo in a scene made for this page. The page is then one centered gray card, with no logo. */
   picture?: JSX.Element
   children: JSX.Element
 }) {
@@ -39,12 +39,22 @@ export function PageBesideColorPanel(props: {
         ]}
         aria-busy={props.isBusy ? "true" : undefined}
       >
-        <Show when={props.picture} fallback={<AgentOsMark size="large" />}>
+        <Show
+          when={props.picture}
+          fallback={
+            <>
+              <AgentOsMark size="large" />
+              {props.children}
+            </>
+          }
+        >
           {(picture) => (
-            <div class="flex justify-center rounded-3xl bg-zinc-100/70 py-6">{picture()}</div>
+            <div class="flex flex-col items-center gap-8 rounded-3xl bg-zinc-100/70 px-8 py-10 text-center">
+              {picture()}
+              {props.children}
+            </div>
           )}
         </Show>
-        {props.children}
       </main>
     </div>
   )

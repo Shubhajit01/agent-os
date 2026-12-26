@@ -95,7 +95,8 @@ Color and empty space (Shubhajit, 2026-12-26):
 - A list with nothing in it uses `EmptyState`: plain, no color behind it, with a small drawing made for its message
   (`components/empty-state-drawings.tsx`): thin gray lines, and orange for one thing only.
 - Connect, Restarting and Stopped show the robot of the logo in a scene made for that page
-  (`components/robot-pictures.tsx`). The scene takes the place of the logo.
+  (`components/robot-pictures.tsx`). The page is then one gray card with
+  everything centered in it, and no logo.
 - What belongs together sits in a `GuideCard` (light gray); what the user does now is white (`GuideCardFocus`).
 - A guide with steps is one `GuideCard` with the count at its top. Each step that needs the user or
   runs now is a white card on it; the others are one quiet line.
