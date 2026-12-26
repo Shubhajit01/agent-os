@@ -18,7 +18,7 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, Exit, Fiber, Layer, Redacted, Stream } from "effect"
+import { DateTime, Effect, Exit, Fiber, Layer, Redacted, Schedule, Stream } from "effect"
 import { AgentRuntime, Agents, RunLog } from "../../agent/index.ts"
 import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
@@ -434,8 +434,14 @@ describe("TaskRunnerLive", () => {
       (runner, store) =>
         Effect.gen(function* () {
           const fiber = yield* Effect.forkChild(runner.runAttempt(P, yield* store.task(P, T(1))))
-          yield* Effect.sleep("150 millis")
-          const running = (yield* store.task(P, T(1))).status
+          const running = yield* store.task(P, T(1)).pipe(
+            Effect.map((task) => task.status),
+            Effect.repeat({
+              until: (status) => status === "running",
+              schedule: Schedule.spaced("10 millis"),
+            }),
+            Effect.timeout("2 seconds"),
+          )
           yield* store.applyChange(
             P,
             { type: "task.released", payload: { task: T(1), note: "x" } },

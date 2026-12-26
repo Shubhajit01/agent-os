@@ -1,5 +1,10 @@
 import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 
+export const HOME_PATH = "/"
+
+/** The setup of this computer. It takes the whole window, without the sidebar. */
+export const SETUP_PATH = "/setup"
+
 /** The address of a requirement's panel. */
 export const requirementPanelPath = (project: ProjectId, requirement: RequirementId) =>
   `/requirements/${project}/${requirement}`

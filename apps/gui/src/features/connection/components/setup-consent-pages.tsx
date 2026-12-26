@@ -1,6 +1,7 @@
 import { RUN_LOG_KEPT_FOR_DAYS } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
+import { AgentOsMark } from "@/components/agent-os-mark.tsx"
 import { Button } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
@@ -12,31 +13,10 @@ const HOME_FOLDER_CONTENTS = [
   "It holds the forge data when Agent OS runs Gitea for you.",
 ]
 
-function AgentOsMark() {
-  return (
-    <span
-      class="flex size-8 items-center justify-center rounded-lg bg-brand"
-      role="img"
-      aria-label="Agent OS"
-    >
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        class="stroke-white stroke-[2.8]"
-        stroke-linecap="round"
-      >
-        <path d="M12 3v6M12 15v6M3 12h6M15 12h6" />
-      </svg>
-    </span>
-  )
-}
-
 function SetupPage(props: { title: string; lead?: string; children?: JSX.Element }) {
   return (
-    <main class="mx-auto flex max-w-140 flex-col gap-8 px-8 pt-24 pb-16">
-      <AgentOsMark />
+    <main class="mx-auto flex w-full max-w-160 flex-col gap-8 px-8 pt-20 pb-16">
+      <AgentOsMark size="large" />
       <PageHeader title={props.title} lead={props.lead} />
       {props.children}
     </main>

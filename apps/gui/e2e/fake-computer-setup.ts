@@ -1,0 +1,107 @@
+import { AgentName, type ComputerSetup, type SetupPartState } from "@agent-os/domain"
+import type { Page, WebSocketRoute } from "playwright"
+
+const READY: SetupPartState = { _tag: "Ready" }
+const NOT_INSTALLED: SetupPartState = { _tag: "Missing", canInstall: true }
+
+/** A setup with git ready; `claude` and `codex` are the only agents. */
+export const computerSetupWith = (states: {
+  readonly docker: SetupPartState
+  readonly forge: SetupPartState
+  readonly claude: SetupPartState
+  readonly codex?: SetupPartState
+}): ComputerSetup => ({
+  parts: [
+    { name: "git", state: READY },
+    { name: "docker", state: states.docker },
+    { name: "forge", state: states.forge },
+  ],
+  agents: [
+    { name: AgentName.make("claude"), state: states.claude },
+    { name: AgentName.make("codex"), state: states.codex ?? NOT_INSTALLED },
+  ],
+})
+
+export const READY_COMPUTER = computerSetupWith({ docker: READY, forge: READY, claude: READY })
+
+export const NEW_COMPUTER = computerSetupWith({
+  docker: NOT_INSTALLED,
+  forge: NOT_INSTALLED,
+  claude: NOT_INSTALLED,
+})
+
+/** A message of the RPC client, as JSON on the WebSocket. */
+interface RpcRequestMessage {
+  readonly _tag: string
+  readonly id: string
+  readonly tag: string
+  readonly payload: unknown
+}
+
+export interface FakeComputerSetup {
+  /** The computer changes: the page sees the new setup. */
+  readonly show: (setup: ComputerSetup) => void
+  /** What the page asked the installer for, in order. */
+  readonly installs: ReadonlyArray<unknown>
+  readonly stops: () => number
+}
+
+/**
+ * The page's `computerSetup` RPCs get these answers, so a test does not depend on the Docker, git
+ * and forge of the computer that runs it. Every other RPC goes to the real daemon. Call it before
+ * the page opens.
+ */
+export const fakeComputerSetup = async (
+  page: Page,
+  firstSetup: ComputerSetup,
+): Promise<FakeComputerSetup> => {
+  let setup = firstSetup
+  let stopCount = 0
+  const installs: Array<unknown> = []
+  const watchers: Array<(setup: ComputerSetup) => void> = []
+
+  const answerSetupRequest = (tab: WebSocketRoute, request: RpcRequestMessage): boolean => {
+    const answer = (message: object) =>
+      tab.send(JSON.stringify([{ requestId: request.id, ...message }]))
+    const succeed = () => answer({ _tag: "Exit", exit: { _tag: "Success", value: null } })
+    switch (request.tag) {
+      case "computerSetup.watch": {
+        const sendSetup = (now: ComputerSetup) => answer({ _tag: "Chunk", values: [now] })
+        watchers.push(sendSetup)
+        sendSetup(setup)
+        return true
+      }
+      case "computerSetup.install":
+        installs.push(request.payload)
+        succeed()
+        return true
+      case "computerSetup.stopInstall":
+        stopCount += 1
+        succeed()
+        return true
+      default:
+        return false
+    }
+  }
+
+  await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
+    const daemon = tab.connectToServer()
+    tab.onMessage((text) => {
+      const parsed = JSON.parse(String(text))
+      const messages: ReadonlyArray<RpcRequestMessage> = Array.isArray(parsed) ? parsed : [parsed]
+      const forTheDaemon = messages.filter(
+        (message) => message._tag !== "Request" || !answerSetupRequest(tab, message),
+      )
+      if (forTheDaemon.length > 0) daemon.send(JSON.stringify(forTheDaemon))
+    })
+  })
+
+  return {
+    show: (nextSetup) => {
+      setup = nextSetup
+      for (const sendSetup of watchers) sendSetup(nextSetup)
+    },
+    installs,
+    stops: () => stopCount,
+  }
+}

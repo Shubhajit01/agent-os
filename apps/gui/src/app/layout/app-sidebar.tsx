@@ -1,5 +1,6 @@
 import { For } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
+import { AgentOsMark } from "@/components/agent-os-mark.tsx"
 import { DeviceStatusRow } from "@/features/device/components/device-status-row.tsx"
 import { SidebarProjectList } from "@/features/projects/components/sidebar-project-list.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
@@ -24,35 +25,16 @@ function SidebarLink(props: { path: string; label: string; icon: SolarIconName }
   )
 }
 
-function AgentOsLogo() {
-  return (
-    <span
-      class="mx-3 mb-3 flex size-6 items-center justify-center rounded-lg bg-brand"
-      role="img"
-      aria-label="Agent OS"
-    >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        class="stroke-white stroke-[2.8]"
-        stroke-linecap="round"
-      >
-        <path d="M12 3v6M12 15v6M3 12h6M15 12h6" />
-      </svg>
-    </span>
-  )
-}
-
-/** The sidebar of every screen: logo, main pages, projects, settings, and this device. */
+/** The sidebar of every screen but Setup: logo, main pages, projects, settings, and this device. */
 export function AppSidebar() {
   return (
     <nav
       class="flex w-62 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-3 py-4"
       aria-label="Main"
     >
-      <AgentOsLogo />
+      <div class="mx-3 mb-3">
+        <AgentOsMark size="small" />
+      </div>
       <ul class="flex flex-col gap-0.5">
         <For each={MAIN_PAGES}>
           {(page) => (

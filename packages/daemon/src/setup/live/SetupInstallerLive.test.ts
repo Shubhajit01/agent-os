@@ -22,6 +22,7 @@ const now = DateTime.makeUnsafe("2026-12-26T10:00:00Z")
 interface FakeComputer {
   dockerRuns: boolean
   dockerProblem?: string
+  dockerInstallHasABug?: boolean
   forge?: "managed" | "external"
   forgeAnswers: boolean
   readonly agents: Array<AgentName>
@@ -69,6 +70,7 @@ const portsOf = (computer: FakeComputer) =>
         Effect.gen(function* () {
           yield* showWork({ _tag: "Downloading", receivedBytes: 1, totalBytes: 2 })
           if (computer.dockerCanFinish) yield* Deferred.await(computer.dockerCanFinish)
+          if (computer.dockerInstallHasABug) return yield* Effect.die("a bug in the install")
           if (computer.dockerProblem !== undefined)
             return yield* new DockerNotReady({ reason: computer.dockerProblem })
           computer.installed.push("docker")
@@ -222,6 +224,20 @@ describe("SetupInstallerLive", () => {
     )
     expect(ready.parts.map(({ name }) => name)).toEqual(["git", "forge"])
     expect(computer.installed).not.toContain("docker")
+  })
+
+  test("a bug in the Docker install does not leave the forge waiting for Docker", async () => {
+    const computer = newComputer({ dockerInstallHasABug: true })
+    const settled = await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        yield* installer.install({ forge: { _tag: "Managed" }, agents: [claude] })
+        return yield* watchUntil(
+          installer,
+          (setup) => isSettled(setup) && stateOf(setup, "claude")?._tag === "Ready",
+        )
+      }),
+    )
+    expect(stateOf(settled, "forge")).toEqual({ _tag: "Missing", canInstall: true })
   })
 
   test("the user's own forge that is down stays, and Docker is not installed for a managed one", async () => {

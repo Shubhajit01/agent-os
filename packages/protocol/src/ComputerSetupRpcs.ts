@@ -15,7 +15,7 @@ export const SetupChoices = Schema.Struct({
 })
 export type SetupChoices = typeof SetupChoices.Type
 
-// The guided setup of this computer (docs/plans/guided-setup.md).
+// The guided setup of this computer (docs/setup.md).
 export const ComputerSetupRpcs = RpcGroup.make(
   /**
    * What this computer needs and what the install does now: first the state now, then each change.

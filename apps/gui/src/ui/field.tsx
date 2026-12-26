@@ -13,7 +13,7 @@ export function Field(props: Omit<ComponentProps<typeof UnstyledField>, "class">
 }
 
 export function FieldLabel(props: Omit<ComponentProps<typeof UnstyledFieldLabel>, "class">) {
-  return <UnstyledFieldLabel {...props} class={labelLook} />
+  return <UnstyledFieldLabel {...props} class={labelLook()} />
 }
 
 /** Shows while its `Field` is `invalid`. */
