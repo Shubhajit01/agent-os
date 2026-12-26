@@ -66,6 +66,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Fold a group of a list                | `CollapsibleGroup`                                       |
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
 | Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                    |
+| Know that someone writes a message    | `WritingDots`, after the text that says who writes       |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
 | See color beside a page               | `ColorGlow`                                              |
 | See what belongs together, and act    | `GuideCard` with `GuideCardFocus`                        |
@@ -142,6 +143,7 @@ screen moves only to answer a press, to show where something came from, or to so
 | A new chat message, a next step | Fade and rise 8 px in 200 ms                            | `arrival-motion`         |
 | A finished setup step           | The check fades and grows in 250 ms                     | `setup-step`             |
 | Work that runs                  | A spinner turns; a progress bar grows in 300 ms         | `Spinner`, `ProgressBar` |
+| The agent writes a reply        | Three dots jump one after the other, 1.05 s a round     | `WritingDots`            |
 | Agent OS restarts               | A ring turns around the robot                           | `RobotWakingUpPicture`   |
 | The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`     |
 
@@ -154,8 +156,8 @@ screen moves only to answer a press, to show where something came from, or to so
   The open setup step is the exception: it also comes in when Setup loads.
 - Under 300 ms, `ease-out` (our curve in `app.css`), and only `opacity`, `scale` and `translate`. The
   measured height of a folding group is the exception.
-- CSS transitions, not keyframes, so that a second press turns the motion around. `late-appearance` is
-  the exception: `app.css` says why.
+- CSS transitions, not keyframes, so that a second press turns the motion around. `late-appearance` and
+  the `WritingDots` are the exceptions: `app.css` says why.
 - Pure CSS, no motion library and no script (a page change needs a few lines of script, because the
   router does not start view transitions): `@starting-style` for content that comes in, and UI SDK's
   `data-starting-style` and `data-ending-style` for its parts. UI SDK keeps a closing part in the page

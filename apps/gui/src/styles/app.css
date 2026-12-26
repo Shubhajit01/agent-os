@@ -146,6 +146,41 @@
   }
 }
 
+/*
+ * One dot of `WritingDots`: it jumps, then rests until its next turn. Keyframes, because it repeats
+ * while the agent writes. With reduced motion it fades and does not move.
+ */
+@utility writing-dot {
+  animation: writing-dot-fade 1.05s infinite;
+  @variant motion-safe {
+    animation-name: writing-dot-jump;
+  }
+}
+@keyframes writing-dot-jump {
+  0%,
+  57.14% {
+    animation-timing-function: cubic-bezier(0.33, 0.66, 0.66, 1);
+    transform: translateY(0);
+  }
+  28.57% {
+    animation-timing-function: cubic-bezier(0.33, 0, 0.66, 0.33);
+    transform: translateY(-6px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes writing-dot-fade {
+  0%,
+  57.14%,
+  100% {
+    opacity: 1;
+  }
+  28.57% {
+    opacity: 0.3;
+  }
+}
+
 /* Between pages only the page area fades. The sidebar stays, and can be pressed during the fade. */
 :root {
   view-transition-name: none;

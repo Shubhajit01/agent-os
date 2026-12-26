@@ -37,6 +37,7 @@ import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
 import { StepCount } from "@/ui/step-count.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
+import { WritingDots } from "@/ui/writing-dots.tsx"
 
 const PILL_TONES: ReadonlyArray<StatusPillTone> = [
   "orange",
@@ -269,6 +270,10 @@ function WorkInProgress() {
       <div class="w-80">
         <StepCount ready={2} total={4} />
       </div>
+      <div class="flex items-center gap-2 text-xs text-zinc-500">
+        <span>Claude Code is writing</span>
+        <WritingDots />
+      </div>
     </Example>
   )
 }
@@ -368,7 +373,6 @@ function StatusAndFeedback() {
       <Example part="Status">
         <For each={PILL_TONES}>{(tone) => <StatusPill tone={tone}>{tone}</StatusPill>}</For>
         <For each={DOT_TONES}>{(tone) => <StatusDot tone={tone} label={tone} />}</For>
-        <StatusDot tone="brand" pulsing />
         <AlertText>Not saved: the daemon did not answer.</AlertText>
         <AlertText tone="warning">agent-os/shop-api exists on the forge.</AlertText>
       </Example>
