@@ -500,6 +500,37 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("a long log line ends inside the Logs dialog; wider characters are there with a sideways scroll", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("button", { name: "Show logs" }).click()
+    const log = page.getByRole("dialog", { name: "Logs" }).getByRole("log", { name: "Logs" })
+    const widthOutsideTheLog = () =>
+      log.evaluate((element) => element.scrollWidth - element.clientWidth)
+    const addEntry = async (name: string, message: string) => {
+      await appendFile(
+        join(root, "daemon.log"),
+        `${new Date().toISOString()} ERROR   ${message}\n${new Date().toISOString()} INFO    after ${name}\n`,
+      )
+      await log.getByText(`after ${name}`, { exact: true }).waitFor()
+    }
+    await addEntry("plain text", "0123456789".repeat(60))
+    await addEntry("tabs", "a\tb".repeat(130))
+    expect(await widthOutsideTheLog()).toBe(0)
+    await addEntry("Japanese", "日".repeat(400))
+    expect(await widthOutsideTheLog()).toBeGreaterThan(0)
+    const lastCharacterIsReachable = await log.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+      const wideLine = [...element.querySelectorAll("span")].find((span) =>
+        span.textContent?.startsWith("日日"),
+      )
+      const lineEnd = wideLine?.getBoundingClientRect().right ?? Number.POSITIVE_INFINITY
+      return lineEnd <= element.getBoundingClientRect().left + element.clientWidth + 1
+    })
+    expect(lastCharacterIsReachable).toBe(true)
+    await page.close()
+  }, 30_000)
+
   test("Settings keeps logs for the time the user picks", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())

@@ -483,7 +483,7 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                  |
 | Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why. Fix it, then resume (CLI or GUI).                          |
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the task's live log in the GUI.                        |
-| Something failed. Where do I look?   | The GUI's terminal button beside the device name ([daemon-log.md](daemon-log.md)).                                |
+| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).   |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                   |
 | Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions. |

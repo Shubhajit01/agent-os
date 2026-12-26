@@ -20,6 +20,10 @@ describe("linesOfLogEntry", () => {
     ])
   })
 
+  test("a tab in the message is four spaces", () => {
+    expect(linesOfLogEntry({ message: "a\tb" }, 80).map(({ text }) => text)).toEqual(["a    b"])
+  })
+
   test("text of a crash has no time and no level", () => {
     expect(linesOfLogEntry({ message: "boom" }, 80)).toEqual([{ text: "boom", isDetail: false }])
   })

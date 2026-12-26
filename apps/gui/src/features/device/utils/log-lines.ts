@@ -9,7 +9,7 @@ export interface LogLine {
   readonly isDetail: boolean
 }
 
-const SPACES_OF_A_TAB = "    "
+const withSpacesForTabs = (text: string) => text.replaceAll("\t", "    ")
 
 /** Whole characters only: an emoji is not cut in two. */
 const textInPartsOf = (text: string, charactersPerLine: number): ReadonlyArray<string> => {
@@ -27,9 +27,11 @@ export const linesOfLogEntry = (
   entry: DaemonLogEntry,
   charactersPerLine: number,
 ): ReadonlyArray<LogLine> => {
-  const [firstPart = "", ...otherParts] = textInPartsOf(entry.message, charactersPerLine)
-  const details = (entry.details ?? "")
-    .replaceAll("\t", SPACES_OF_A_TAB)
+  const [firstPart = "", ...otherParts] = textInPartsOf(
+    withSpacesForTabs(entry.message),
+    charactersPerLine,
+  )
+  const details = withSpacesForTabs(entry.details ?? "")
     .split("\n")
     .filter((line) => line !== "")
     .flatMap((line) => textInPartsOf(line, charactersPerLine))
@@ -45,8 +47,5 @@ export const linesOfLogEntry = (
   ]
 }
 
-const twoDigits = (value: number) => String(value).padStart(2, "0")
-
 /** "18:25:33", in the time zone of this computer. */
-export const timeOfLogLine = (at: Date): string =>
-  [at.getHours(), at.getMinutes(), at.getSeconds()].map(twoDigits).join(":")
+export const timeOfLogLine = (at: Date): string => at.toLocaleTimeString("en-GB")

@@ -8,6 +8,9 @@ import { type LogLine, timeOfLogLine } from "../utils/log-lines.ts"
 /** The time and the level before the text, in characters, each with its space. */
 const CHARACTERS_BEFORE_TEXT = 20
 
+/** In a very narrow window the text still gets lines of this length, and the log scrolls sideways. */
+const FEWEST_CHARACTERS_OF_TEXT = 20
+
 const LEVEL_LOOK: Readonly<Record<DaemonLogLevel, string>> = {
   Info: "",
   Warning: "text-amber-400",
@@ -48,7 +51,7 @@ function DaemonLogLines() {
         goToEndLabel="Go to the newest"
         lineCount={log.lineCount()}
         onWidthChange={(charactersPerLine) =>
-          log.fitTo(Math.max(CHARACTERS_BEFORE_TEXT, charactersPerLine - CHARACTERS_BEFORE_TEXT))
+          log.fitTo(Math.max(FEWEST_CHARACTERS_OF_TEXT, charactersPerLine - CHARACTERS_BEFORE_TEXT))
         }
       >
         {(index) => <Show when={log.lineAt(index)}>{(line) => <LogLineRow line={line()} />}</Show>}

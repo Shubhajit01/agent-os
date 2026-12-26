@@ -53,7 +53,7 @@ function createLineWindow(lineCount: () => number) {
  * A long list of lines of text, such as a log, in a dark box that fills its place. Only the lines in
  * view are in the page, so a hundred thousand lines scroll as fast as ten. Every line has the same
  * height and one row: the caller cuts long text to `onWidthChange`, the count of characters that
- * fit. The list stays at its end while new lines come, until the user scrolls up.
+ * fit. A line that is wider all the same, such as Japanese text, scrolls sideways. The list stays at its end while new lines come, until the user scrolls up.
  */
 export function LineList(props: {
   label: string
@@ -68,7 +68,8 @@ export function LineList(props: {
   let ruler!: HTMLSpanElement
 
   const measureWidth = () => {
-    const characterWidth = ruler.getBoundingClientRect().width / MEASURED_CHARACTERS
+    // Not `getBoundingClientRect`: a dialog that still grows has a scale, which that includes.
+    const characterWidth = ruler.offsetWidth / MEASURED_CHARACTERS
     const { paddingLeft, paddingRight } = getComputedStyle(list)
     const textWidth =
       list.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight)
@@ -109,13 +110,16 @@ export function LineList(props: {
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll the list only when it can get focus
         tabindex="0"
         onScroll={() => lineWindow.readPlace()}
-        class="min-w-0 grow overflow-x-hidden overflow-y-scroll px-5 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-inset"
+        class="min-w-0 grow overflow-x-auto overflow-y-scroll px-5 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-inset"
       >
         <span ref={ruler} aria-hidden="true" class="invisible absolute">
           {"0".repeat(MEASURED_CHARACTERS)}
         </span>
         <div style={{ height: `${props.lineCount * LINE_HEIGHT_PX}px` }}>
-          <div style={{ transform: `translateY(${lineWindow.firstLine() * LINE_HEIGHT_PX}px)` }}>
+          <div
+            class="w-max"
+            style={{ transform: `translateY(${lineWindow.firstLine() * LINE_HEIGHT_PX}px)` }}
+          >
             <For each={lineWindow.visibleLines()}>
               {(index) => <div class="h-5 whitespace-pre">{props.children(index)}</div>}
             </For>
