@@ -15,17 +15,35 @@ export type SetupChangeState =
   | { readonly _tag: "WaitingForTheUser" }
   | { readonly _tag: "Saving" }
   | { readonly _tag: "SaveFailed"; readonly reason: string }
+  /** The managed forge did not start: Docker is installed, but its engine does not answer. */
+  | { readonly _tag: "WaitingForDockerToRun" }
 
 export interface SetupChange {
   readonly changeState: Accessor<SetupChangeState>
-  /** Counts the saved steps: `forge.setup`, `agent.add` and `settings.set` send no `daemon.watch` event. */
+  /**
+   * Counts the saved steps and each "Check again": `forge.setup`, `agent.add`, `settings.set` and a
+   * tool the user installed send no `daemon.watch` event.
+   */
   readonly savedChangeCount: Accessor<number>
+  /** Loads the page again, so that a tool the user just installed shows as found. */
+  readonly checkToolsAgain: () => void
   readonly connectForge: (target: ForgeTarget) => void
   /** Adds claude or codex; a missing ACP adapter opens the offer in `adapterInstall`. */
   readonly addPresetAgent: (name: AgentName) => void
   readonly adapterInstall: AdapterInstall
   readonly chooseDesktopAlerts: (choice: Exclude<DesktopAlertsChoice, "notChosen">) => void
 }
+
+const dockerDoesNotRun = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "_tag" in error &&
+  error._tag === "DockerUnavailable"
+
+const stateAfterFailedStep = (error: unknown): SetupChangeState =>
+  dockerDoesNotRun(error)
+    ? { _tag: "WaitingForDockerToRun" }
+    : { _tag: "SaveFailed", reason: daemonErrorMessage(error) }
 
 /** The steps the Setup page saves, one at a time. */
 export function createSetupChange(): SetupChange {
@@ -44,14 +62,17 @@ export function createSetupChange(): SetupChange {
           setChangeState({ _tag: "WaitingForTheUser" })
           setSavedChangeCount((count) => count + 1)
         },
-        onFailure: (cause) =>
-          setChangeState({ _tag: "SaveFailed", reason: daemonErrorMessage(Cause.squash(cause)) }),
+        onFailure: (cause) => setChangeState(stateAfterFailedStep(Cause.squash(cause))),
       }),
     )
   }
   return {
     changeState,
     savedChangeCount,
+    checkToolsAgain: () => {
+      setChangeState({ _tag: "WaitingForTheUser" })
+      setSavedChangeCount((count) => count + 1)
+    },
     connectForge: (target) => save(daemon["forge.setup"]({ provider: "gitea", target })),
     addPresetAgent: (name) =>
       save(
