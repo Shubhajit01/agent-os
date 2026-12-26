@@ -553,13 +553,14 @@ describe("the GUI in a browser", () => {
       .waitFor()
     await getMergedCode.waitFor({ state: "detached" })
 
+    const pausedNotice = page.getByRole("region", { name: "shop-api is paused" })
     mergedCode.forgeHangs = true
     await page.reload()
-    await page.getByText("shop-api is paused: no forge is connected").waitFor()
+    await pausedNotice.getByText(/no forge is connected/).waitFor()
     await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
-    await page.getByText("shop-api is paused by you").waitFor()
+    await pausedNotice.getByText("You paused it.").waitFor()
     await callOverUnixSocket((client) => client["scheduler.resume"]({ project: SEEDED_PROJECT }))
-    await page.getByText("shop-api is paused: no forge is connected").waitFor()
+    await pausedNotice.getByText(/no forge is connected/).waitFor()
     await page.close()
   }, 30_000)
 
