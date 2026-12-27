@@ -18,7 +18,12 @@ import {
 } from "../ForgeApi.ts"
 import { ForgeConnectionStore, savedConnection } from "../ForgeConnectionStore.ts"
 import { giteaClient, giteaFailure, readEndOfJobLog } from "./Gitea.ts"
-import { jobOfTargetUrl, lastLinesOfJobLog, MAX_JOB_LOG_BYTES } from "./giteaJobLog.ts"
+import {
+  jobOfTargetUrl,
+  type LinkedJob,
+  lastLinesOfJobLog,
+  MAX_JOB_LOG_BYTES,
+} from "./giteaJobLog.ts"
 
 /** Time limit for one HTTP call to the forge. */
 export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
@@ -326,36 +331,28 @@ export const GiteaForgeApiLive = Layer.effect(
         )
       })
 
-    /** `None` when the status is not from a Gitea Actions job, or the forge has no log of it. */
-    const readLogOfFailedStatus = (
-      gitea: Gitea.GiteaClient,
-      repo: RepoRef,
-      status: Gitea.CommitStatus,
-    ) =>
+    /** The end of the job's log, or `None` when the link does not name a job of this run. */
+    const readLogOfJob = (gitea: Gitea.GiteaClient, repo: RepoRef, { runId, jobId }: LinkedJob) =>
       Effect.gen(function* () {
-        const linked = jobOfTargetUrl(status.target_url ?? "")
-        if (linked === undefined) return Option.none<FailedCheckLog>()
         const job = yield* call(
           "readLogsOfFailedChecks",
-          noneWhenNotFound(gitea.getWorkflowJob(repo.owner, repo.name, linked.jobId, undefined)),
+          gitea.getWorkflowJob(repo.owner, repo.name, jobId, undefined),
         )
         // An older Gitea has positions in the link, not ids: they can name a job of another run.
-        if (Option.isNone(job) || String(job.value.run_id) !== linked.runId) return Option.none()
+        if (String(job.run_id) !== runId) return Option.none<string>()
         const { connection, token } = yield* saved
         const log = yield* call(
           "readLogsOfFailedChecks",
           readEndOfJobLog(http, connection.url, token, {
             ...repo,
-            jobId: linked.jobId,
+            jobId,
             maxBytes: MAX_JOB_LOG_BYTES,
           }),
-        ).pipe(Effect.option)
-        return Option.map(log, (text) => ({
-          check: status.context ?? "",
-          lastLines: lastLinesOfJobLog(text),
-        }))
+        )
+        return Option.liftPredicate(lastLinesOfJobLog(log), (lastLines) => lastLines !== "")
       })
 
+    /** A log that cannot be read is left out: the other logs still help. */
     const readLogsOfFailedChecks = (
       repo: RepoRef,
       { commit, checks }: { readonly commit: string; readonly checks: ReadonlyArray<string> },
@@ -366,12 +363,24 @@ export const GiteaForgeApiLive = Layer.effect(
           "readLogsOfFailedChecks",
           gitea.repoGetCombinedStatusByRef(repo.owner, repo.name, commit, undefined),
         )
-        const failedStatuses = failedStatusesOf(checks, combined.statuses ?? [])
+        const failedJobs = failedStatusesOf(checks, combined.statuses ?? []).flatMap((status) => {
+          const job = jobOfTargetUrl(status.target_url ?? "")
+          return job === undefined ? [] : [{ check: status.context ?? "", job }]
+        })
         const logs = yield* Effect.forEach(
-          failedStatuses.slice(0, MAX_LOGS_OF_FAILED_CHECKS),
-          (status) => readLogOfFailedStatus(gitea, repo, status),
+          failedJobs.slice(0, MAX_LOGS_OF_FAILED_CHECKS),
+          ({ check, job }) =>
+            readLogOfJob(gitea, repo, job).pipe(
+              Effect.catch((error) =>
+                Effect.as(
+                  Effect.logWarning(`CI log of ${check} not read`, error),
+                  Option.none<string>(),
+                ),
+              ),
+              Effect.map(Option.map((lastLines): FailedCheckLog => ({ check, lastLines }))),
+            ),
         )
-        return logs.flatMap(Option.toArray).filter((log) => log.lastLines !== "")
+        return logs.flatMap(Option.toArray)
       })
 
     const readPullRequest = (gitea: Gitea.GiteaClient, repo: RepoRef, number: number) =>

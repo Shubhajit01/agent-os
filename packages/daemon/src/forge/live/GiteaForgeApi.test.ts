@@ -84,9 +84,11 @@ const pullRequestAnswer = async (req: Request, path: string): Promise<Response |
     case `GET ${APP}/commits/head-3/status`:
       return Response.json({
         statuses: [
-          { context: "ci/test", status: "failure", target_url: jobLink(12, 34) },
+          { context: "ci/other-system-1", status: "failure", target_url: "https://ci.test/1" },
+          { context: "ci/other-system-2", status: "failure", target_url: "https://ci.test/2" },
           { context: "ci/link-with-positions", status: "failure", target_url: jobLink(2, 35) },
-          { context: "ci/other-system", status: "failure", target_url: "https://ci.test/1" },
+          { context: "ci/job-lookup-fails", status: "failure", target_url: jobLink(12, 38) },
+          { context: "ci/test", status: "failure", target_url: jobLink(12, 34) },
           { context: "ci/lint", status: "success", target_url: jobLink(12, 36) },
           { context: "not-required", status: "failure", target_url: jobLink(12, 37) },
         ],
@@ -94,6 +96,8 @@ const pullRequestAnswer = async (req: Request, path: string): Promise<Response |
     case `GET ${APP}/actions/jobs/34`:
     case `GET ${APP}/actions/jobs/35`:
       return Response.json({ id: Number(path.split("/").at(-1)), run_id: 12 })
+    case `GET ${APP}/actions/jobs/38`:
+      return new Response("boom", { status: 500 })
     case `GET ${APP}/actions/jobs/34/logs`:
       seenPullRequestCalls.push(`${route} ${req.headers.get("range")}`)
       return new Response(

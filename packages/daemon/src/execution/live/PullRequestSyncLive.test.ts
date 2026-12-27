@@ -587,6 +587,19 @@ describe("PullRequestSyncLive: a requirement cancelled during a round", () => {
     })
   })
 
+  test("while the CI log of a failed check is read: the task stays discarded", async () => {
+    const result = await run(({ syncPullRequests, store, forge, verify, statusOf }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* syncPullRequests
+        forge.setRequiredChecks(1, [{ name: "test", state: "failure" }])
+        forge.beforeNextCall("readLogsOfFailedChecks", cancelRequirement(store))
+        return { report: counts(yield* syncPullRequests), status: yield* statusOf(1) }
+      }),
+    )
+    expect(result).toEqual({ report: {}, status: "discarded" })
+  })
+
   test("while a PR merges: the task stays discarded; the next round only applies pr.closed", async () => {
     const result = await run(({ syncPullRequests, store, forge, verify }) =>
       Effect.gen(function* () {

@@ -236,6 +236,23 @@ export const PullRequestSyncLive = Layer.effect(
         )
     }
 
+    /** One transaction with a fresh read: the user can discard the task while the logs are read. */
+    const sendTaskBackUnlessItLeftReview = (
+      project: ProjectId,
+      task: Task,
+      request: ReworkRequest,
+    ) =>
+      store.transaction(
+        Effect.gen(function* () {
+          if ((yield* readTaskAgain(project, task)).status !== "in_review") return NO_COUNT
+          yield* apply(project, {
+            type: "task.rework.needed",
+            payload: { task: task.id, ...request },
+          })
+          return ["tasksSentBackToAgent"] as const
+        }),
+      )
+
     /** Sends the task back to the agent, or fails it after `MAX_REWORK_ROUNDS` (R7). */
     const sendTaskBackOrFailIt = (
       project: ProjectId,
@@ -252,16 +269,11 @@ export const PullRequestSyncLive = Layer.effect(
           )
         : Effect.gen(function* () {
             const failedCheckLogs = yield* readFailedCheckLogs(projectForge, facts)
-            yield* apply(project, {
-              type: "task.rework.needed",
-              payload: {
-                task: task.id,
-                reason: request.reason,
-                details: request.details,
-                ...(failedCheckLogs.length === 0 ? {} : { failedCheckLogs }),
-              },
+            return yield* sendTaskBackUnlessItLeftReview(project, task, {
+              reason: request.reason,
+              details: request.details,
+              ...(failedCheckLogs.length === 0 ? {} : { failedCheckLogs }),
             })
-            return ["tasksSentBackToAgent" as const]
           })
 
     /** Merges with the PR head that was checked, then reads the merge commit back. */
