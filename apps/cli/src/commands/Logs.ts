@@ -1,10 +1,10 @@
 import { DaemonClient } from "@agent-os/daemon"
-import { TaskId } from "@agent-os/domain"
 import type { RunLogLine } from "@agent-os/protocol"
-import { Console, DateTime, Effect, Option, Schema, Stream } from "effect"
+import { Console, DateTime, Effect, Option, Stream } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
+import { findTask } from "./FindByNumber.ts"
 
 /** One log line: the time, the kind of update, its text. */
 export const logLineText = (line: typeof RunLogLine.Type) =>
@@ -23,12 +23,12 @@ export const logs = Command.make(
   ({ task, attempt }) =>
     withExplain(
       Effect.gen(function* () {
-        if (!Schema.is(TaskId)(task)) return yield* userError(`Not a task ID: ${task}`)
         if (Option.isSome(attempt) && attempt.value < 1)
           return yield* userError("The attempt is 1 or more.")
         const project = yield* currentProject
+        const { id } = yield* findTask(project, task)
         let printedLineCount = 0
-        yield* (yield* DaemonClient).taskLogs(project, task, Option.getOrUndefined(attempt)).pipe(
+        yield* (yield* DaemonClient).taskLogs(project, id, Option.getOrUndefined(attempt)).pipe(
           Stream.runForEach((line) => {
             printedLineCount += 1
             return Console.log(logLineText(line))

@@ -37,7 +37,7 @@ describe("agent-os CLI: req refinement", () => {
 
       const added = await at("req", "add", "Add login with email")
       expect(added.code).toBe(0)
-      const id = /Added (req_\w+) \(draft\)\./.exec(added.text)?.[1] ?? ""
+      const id = /Added (REQ-\d+) \(draft\)\./.exec(added.text)?.[1] ?? ""
       expect(added.text).toContain("agent> Password or magic link?")
       expect(added.text).toContain(`Reply: agent-os req chat ${id}`)
 
@@ -58,7 +58,7 @@ describe("agent-os CLI: req refinement", () => {
       expect(locked.code).toBe(0)
       expect(locked.text).toContain(`Locked ${id}.`)
       const shown = await at("req", "show", id)
-      expect(shown.text).toContain(`${id} (locked, version 1)`)
+      expect(shown.text).toContain(`${id} (locked)`)
       expect(shown.text).toContain("Goal: Users log in with an email magic link")
       expect(shown.text).toContain("Out of scope:\n  - Passwords")
       const again = await at("req", "chat", id, "One more thing")
@@ -70,16 +70,26 @@ describe("agent-os CLI: req refinement", () => {
       const planned = await at("req", "plan", id)
       expect(planned.code).toBe(0)
       expect(planned.text).toContain(`Planned ${id}: 2 tasks.`)
-      const api = /(tsk_\w+) {2}planned {2}Add the login API/.exec(planned.text)?.[1] ?? "none"
+      const api = /(TASK-\d+) {2}planned {2}Add the login API/.exec(planned.text)?.[1] ?? "none"
       expect(planned.text).toMatch(
-        new RegExp(`tsk_\\w+  planned  Add the login form  \\(after ${api}\\)`),
+        new RegExp(`TASK-\\d+  planned  Add the login form  \\(after ${api}\\)`),
       )
+      const idOfTask = (number: string) => {
+        const database = new Database(join(home, "agent-os.sqlite"), { readonly: true })
+        const row = database
+          .query("SELECT id FROM tasks WHERE number = ?")
+          .get(Number(number.slice("TASK-".length))) as { id: string }
+        database.close()
+        return row.id
+      }
       // The scheduler starts the first task at once. This repo has no forge, so the attempt
       // ends with a device error: the task is released and the project pauses. Wait for it.
       const released = async () => {
         for (let i = 0; i < 100; i++) {
           const d = new Database(join(home, "agent-os.sqlite"), { readonly: true })
-          const row = d.query("SELECT note FROM tasks WHERE id = ?").get(api) as {
+          const row = d
+            .query("SELECT note FROM tasks WHERE number = ?")
+            .get(Number(api.slice("TASK-".length))) as {
             note: string | null
           } | null
           d.close()
@@ -92,7 +102,7 @@ describe("agent-os CLI: req refinement", () => {
       const listed = await at("tasks")
       expect(listed.text).toContain(`${id}:`)
       expect(listed.text).toContain(`  ${api}  planned  Add the login API`)
-      expect((await at("req", "show", id)).text).toContain(`${id} (planned, version 1)`)
+      expect((await at("req", "show", id)).text).toContain(`${id} (planned)`)
       const twice = await at("req", "plan", id)
       expect(twice.code).toBe(1)
       expect(twice.text).toContain("This requirement has tasks already")
@@ -109,7 +119,7 @@ describe("agent-os CLI: req refinement", () => {
       const noLog = await at("logs", api)
       expect(noLog.code).toBe(0)
       expect(noLog.text).toContain("No run log for this task yet.")
-      expect((await at("logs", "nope")).text).toContain("Not a task ID: nope")
+      expect((await at("logs", "nope")).text).toContain("Not a task number such as TASK-12: nope")
 
       expect((await cli("settings")).text).toContain("execution.parallel = 2")
       expect((await cli("settings", "set", "execution.parallel", "1")).text).toContain(
@@ -121,7 +131,13 @@ describe("agent-os CLI: req refinement", () => {
       expect((await at("scheduler", "status")).text).toContain("Limit: 1 attempt at a time")
 
       // The git helper of a work tree: no claim, no forge access. Store and erase do nothing.
-      const helper = ["git-credential", "--project", `prj_01JF${"0".repeat(21)}1`, "--task", api]
+      const helper = [
+        "git-credential",
+        "--project",
+        `prj_01JF${"0".repeat(21)}1`,
+        "--task",
+        idOfTask(api),
+      ]
       const refused = await cliWithInput("protocol=http\nhost=f\n\n", ...helper, "get")
       expect(refused.code).toBe(1)
       expect(refused.text).toContain("This device does not run this task now")
@@ -130,15 +146,13 @@ describe("agent-os CLI: req refinement", () => {
       // Slice 8: change the planned requirement, lock the change, then cancel it.
       const changed = await at("req", "change", id, "Magic link, 7 days")
       expect(changed.code).toBe(0)
-      const changeId = /Added (req_\w+) \(draft\)\./.exec(changed.text)?.[1] ?? ""
+      const changeId = /Added (REQ-\d+) \(draft\)\./.exec(changed.text)?.[1] ?? ""
       expect(changed.text).toContain(`It replaces ${id} when you lock it`)
       expect(changed.text).toContain("agent> Clear. I wrote the requirement.")
       const lockedChange = await at("req", "lock", changeId)
       expect(lockedChange.text).toContain(`It replaces ${id}: its unfinished tasks are discarded.`)
       const all = await at("req", "list")
-      expect(all.text).toContain(
-        `${id}  replaced  v1  Add login with email  (replaced by ${changeId})`,
-      )
+      expect(all.text).toContain(`${id}  replaced  Add login with email  (replaced by ${changeId})`)
       expect(all.text).toContain(`(replaces ${id})`)
       expect((await at("tasks")).text).toContain(`  ${api}  discarded  Add the login API`)
       const notAgain = await at("req", "change", id, "Other")

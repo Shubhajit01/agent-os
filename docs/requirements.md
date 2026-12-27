@@ -12,7 +12,7 @@ change is a new requirement. The daemon plans only locked requirements ([plannin
 | `agent-os req chat <id> "<text>"`       | `requirement.chatTurn`                       | One turn. Prints the agent's reply. Resumes a draft at any time                  |
 | `agent-os req log <id>`                 | `requirement.messages`                       | The chat so far                                                                  |
 | `agent-os req lock <id>`                | `requirement.lock`                           | Locks the draft. Refused if no structured form is stored yet                     |
-| `agent-os req list`                     | `requirement.list`                           | Table: ID, status, version, text                                                 |
+| `agent-os req list`                     | `requirement.list`                           | Table: number, status, name                                                      |
 | `agent-os req show <id>`                | `requirement.get`                            | Status, progress, structured form, open questions, tasks with PR links           |
 | `agent-os req change <id> "<change>"`   | `requirement.change`, `requirement.chatTurn` | A new `draft` that replaces `<id>` when it is locked. First turn as `req add`    |
 | `agent-os req cancel <id>`              | `requirement.cancel`                         | Discards the unfinished tasks; status `cancelled`                                |
@@ -22,6 +22,8 @@ change is a new requirement. The daemon plans only locked requirements ([plannin
 | (GUI only)                              | `requirement.discardDraft`                   | A `draft` becomes `discarded` and leaves the lists. Its chat is over             |
 | `agent-os discuss`                      | `discussion.list`                            | The open questions, with their requirement                                       |
 | `agent-os discuss answer <id> "<text>"` | `discussion.answer`                          | Resolves the question; the requirement leaves `blocked`                          |
+
+`<id>` of a requirement is its number, such as `REQ-3` ([state.md](state.md#numbers)). The long ID works too.
 
 Each command runs in the repo. The CLI finds the project with `project.list`: the project whose path
 holds the working folder. None: "This folder is not in a project. Run: agent-os init". The local GUI

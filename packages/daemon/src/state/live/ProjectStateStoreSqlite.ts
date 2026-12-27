@@ -17,6 +17,7 @@ import {
   type Requirement,
   type RequirementId,
   RequirementNotFound,
+  RequirementNumber,
   type RequirementStatus,
   type RequirementVersion,
   type Task,
@@ -24,6 +25,7 @@ import {
   type TaskId,
   TaskNotClaimable,
   TaskNotFound,
+  TaskNumber,
   type TaskStatus,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
@@ -396,6 +398,15 @@ const ProjectStateStoreOnly = Layer.effect(
             return yield* invalid(`requirement ${id} has ${unfinished?.n} unfinished tasks`)
           }
         })
+      /** One more than the highest number that `table` holds for the project. */
+      const nextNumber = (table: "requirements" | "tasks") =>
+        Effect.map(
+          run(
+            sql<{ next: number }>`SELECT coalesce(max(number), 0) + 1 AS next
+              FROM ${sql(table)} WHERE project_id = ${project}`,
+          ),
+          ([row]) => row?.next ?? 1,
+        )
       const endTask = (id: string, status: TaskStatus, note: string | null) =>
         run(sql`UPDATE tasks SET status = ${status}, note = ${note},
               claimed_by = NULL, lease_until = NULL
@@ -413,6 +424,7 @@ const ProjectStateStoreOnly = Layer.effect(
               insertRequirement({
                 projectId: project,
                 id: requirement,
+                number: RequirementNumber.make(yield* nextNumber("requirements")),
                 version: 1 as RequirementVersion,
                 text,
                 status: "draft",
@@ -596,6 +608,7 @@ const ProjectStateStoreOnly = Layer.effect(
               insertTask({
                 projectId: project,
                 id: task,
+                number: TaskNumber.make(yield* nextNumber("tasks")),
                 requirementId: requirement,
                 requirementVersion: version,
                 ...(parent === undefined ? {} : { parent }),
