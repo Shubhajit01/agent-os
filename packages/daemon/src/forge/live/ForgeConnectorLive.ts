@@ -1,5 +1,5 @@
 import type { ForgeConnection, ForgeHealth, ForgeStatus } from "@agent-os/domain"
-import { DateTime, Effect, Layer, Option, type Redacted } from "effect"
+import { DateTime, Effect, Layer, Option, type Redacted, Result } from "effect"
 import { ToolProbe } from "../../lifecycle/index.ts"
 import {
   DockerUnavailable,
@@ -113,23 +113,19 @@ export const ForgeConnectorLive = Layer.effect(
       })
 
     /** It also waits for a container that runs while its forge still starts. */
-    const reasonWhyContainerDidNotStart = container.start.pipe(
-      Effect.as(Option.none<string>()),
-      Effect.catch((e) =>
-        Effect.as(
-          Effect.logWarning(`forge container did not start: ${e.reason}`),
-          Option.some(e.reason),
-        ),
-      ),
+    const startContainer = container.start.pipe(
+      Effect.tapError((e) => Effect.logWarning(`forge container did not start: ${e.reason}`)),
+      Effect.result,
     )
 
-    const withReasonOfFailedStart = (
-      status: ForgeStatus,
-      reason: Option.Option<string>,
-    ): ForgeStatus =>
-      status.health.reachable || Option.isNone(reason)
-        ? status
-        : { ...status, health: { ...status.health, problem: reason.value } }
+    const startContainerThenGiveStatus = (saved: SavedConnection) =>
+      Effect.gen(function* () {
+        const started = yield* startContainer
+        const status = yield* statusOf(saved)
+        if (Result.isSuccess(started) || status.health.reachable) return status
+        const health = { ...status.health, problem: started.failure.reason }
+        return { ...status, health } satisfies ForgeStatus
+      })
 
     return ForgeConnector.of({
       connect: ({ target }) =>
@@ -153,11 +149,10 @@ export const ForgeConnectorLive = Layer.effect(
       startConnectedForge: Effect.gen(function* () {
         const saved = yield* store.get
         if (Option.isNone(saved)) return Option.none()
-        const reasonOfFailedStart =
+        const status =
           saved.value.connection.mode === "managed"
-            ? yield* reasonWhyContainerDidNotStart
-            : Option.none()
-        const status = withReasonOfFailedStart(yield* statusOf(saved.value), reasonOfFailedStart)
+            ? yield* startContainerThenGiveStatus(saved.value)
+            : yield* statusOf(saved.value)
         if (status.health.problem !== undefined) {
           yield* Effect.logWarning(`forge ${status.connection.url}: ${status.health.problem}`)
         } else {
