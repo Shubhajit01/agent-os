@@ -105,13 +105,15 @@ Rules:
    options. A check with a real sign-in of both adapters.
 3. `Agents.modelOffer` (opens a session in the Agent OS home folder, no prompt, as `add` uses
    `handshake`); RPCs `agent.changeModelSettings`, `agent.modelOffer`.
-4. The planner states `complexity`; refinement, planning and the task runner call `sessionModelRequestFor`. The
-   run log and the task detail show the model in use. Handbook and KB pages.
-5. GUI: two selects on the agent in Settings; the model on the task detail.
+4. The planner states `complexity`; refinement, planning and the task runner call `sessionModelRequestFor`.
+   The daemon log names the model, effort and tier of each session. Handbook and KB pages.
+5. GUI: two selects on the agent in Settings. The run log and the task detail show the model in use
+   (`AgentSession.modelInUse`).
 6. Later: `agent_runs.model`, and Spending by model.
 
 ## Risks
 
 - Not run with a real sign-in yet: PR 2 checks it.
 - With a subscription, a cheaper model saves plan limits, not money. The GUI says so.
-- The planner can judge a task too easy: a retry goes one tier up, and the run log shows the tier.
+- The planner can judge a task too easy: a retry goes one tier up, and the daemon log shows the tier (the run log and task detail
+  in step 5).

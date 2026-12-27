@@ -154,7 +154,9 @@ sequenceDiagram
   AM->>T: run(project, task)
   T->>W: prepare(project, task)
   W->>G: fetch; addWorktree agent-os/<task> (user's clone)
-  T->>A: open(launch, worktree, workspace-write, credential env)
+  T->>S: tasks(project): how many tasks need this task's contracts
+  T->>T: sessionModelRequestFor(agent.modelSettings, attempt facts)
+  T->>A: open(launch, worktree, workspace-write, credential env, model)
   T->>S: apply task.started {task, attempt}
   par heartbeat
     T->>S: heartbeat(task) (lost lease: ClaimLost)
@@ -169,6 +171,12 @@ sequenceDiagram
   T-->>AM: AttemptOutcome
   AM->>S: apply task.verified | task.done | task.failed
 ```
+
+The model of the attempt: with Auto, the tier comes from the task's `complexity`, at least
+`everyday` when the task `alters` a contract on `main` or 3 tasks need its contracts, and one tier
+up from the second attempt or the first rework round. The effort never goes above the agent's limit.
+The daemon log line "Agent ... started" names the model, effort and tier. Rules:
+[plans/model-routing.md](plans/model-routing.md).
 
 ### Outcomes
 
