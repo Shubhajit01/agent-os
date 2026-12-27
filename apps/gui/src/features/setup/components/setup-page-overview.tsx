@@ -3,6 +3,7 @@ import {
   type ComputerSetup,
   type SetupAgent,
   type SetupPartState,
+  stateOfPart,
 } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import { type Accessor, For, Loading, Match, Show, Switch } from "solid-js"
@@ -32,7 +33,6 @@ import {
   installButtonLabel,
   phaseOfSetup,
   type SetupPhase,
-  stateOfPart,
 } from "../utils/setup-choices.ts"
 import { NOT_NEEDED, statusOfSetupLine, WILL_BE_CONNECTED } from "../utils/setup-lines.ts"
 import { panelMessageOfSetup, WHAT_AGENTS_NEED } from "../utils/setup-panel-message.ts"

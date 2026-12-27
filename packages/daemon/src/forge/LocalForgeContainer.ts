@@ -17,7 +17,7 @@ export const FORGE_DATA_FOLDER = "forge"
  * - every method is safe to call again: it does only the steps not yet done.
  *
  * Lifecycle: the daemon owns the container. `forge setup` makes it, each `daemon start`
- * starts it if it is stopped (`ForgeConnector.ensureOnStart`), `daemon stop` leaves it
+ * starts it if it is stopped (`ForgeConnector.startConnectedForge`), `daemon stop` leaves it
  * running, and `forge disconnect` stops it.
  *
  * Phase 1 Layer (after approval): `GiteaLocalForgeContainerLive`. It runs the `docker` CLI

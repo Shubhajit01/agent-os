@@ -2,9 +2,9 @@ import {
   type AgentName,
   type ComputerSetup,
   computerIsReady,
-  type SetupPart,
   type SetupPartState,
   setupIsInProgress,
+  stateOfPart,
 } from "@agent-os/domain"
 import type { ForgeTarget, SetupChoices } from "@agent-os/protocol"
 
@@ -15,11 +15,6 @@ export const phaseOfSetup = (setup: ComputerSetup): SetupPhase => {
   if (setupIsInProgress(setup)) return "Installing"
   return computerIsReady(setup) ? "Finished" : "Choosing"
 }
-
-export const stateOfPart = (
-  setup: ComputerSetup,
-  name: SetupPart["name"],
-): SetupPartState | undefined => setup.parts.find((part) => part.name === name)?.state
 
 /** What the page asks about the forge. */
 export type ForgeQuestion =

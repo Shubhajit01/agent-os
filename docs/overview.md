@@ -139,7 +139,7 @@ On `daemon start`, the daemon:
 2. Opens `~/.agent-os/agent-os.sqlite`. If a migration is due, it first copies the file to `agent-os.sqlite.before-<version>`, then migrates. It refuses a file that a newer agent-os migrated (`DatabaseFromNewerAgentOs`).
 3. Gives back the tasks that a crashed daemon left, then starts the scheduler
    ([execution.md](execution.md#start-after-a-crash)).
-4. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.ensureOnStart`). A problem is logged and shown by `forge status`. The daemon keeps running.
+4. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.startConnectedForge`). A problem is logged and shown by `forge status`. The daemon keeps running.
 5. Serves RPC on `~/.agent-os/daemon.sock`.
 
 `daemon stop` calls `daemon.shutdown`. The daemon removes its pid file and socket and exits. A managed

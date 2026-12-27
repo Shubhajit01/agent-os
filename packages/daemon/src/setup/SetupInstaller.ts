@@ -15,7 +15,13 @@ import type { ForgeTarget } from "../forge/index.ts"
 export class SetupInstaller extends Context.Service<
   SetupInstaller,
   {
-    /** The state now, then each change, also one that did not come from the install. */
+    /**
+     * The state now, then each change, also one that did not come from the install. While someone
+     * watches, a connected managed forge that stopped starts again on its own, with Docker first
+     * when Docker stopped too. That never installs Docker and never connects another forge. After a
+     * failure it tries again later; after `stopInstall`, only when the user installs again or the
+     * forge was ready again.
+     */
     readonly watch: Stream.Stream<ComputerSetup>
     /**
      * Starts the install in the background: git, each agent, and Docker then the forge, at the

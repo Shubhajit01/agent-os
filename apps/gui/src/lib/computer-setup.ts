@@ -1,5 +1,5 @@
-import type { ComputerSetup } from "@agent-os/domain"
-import { agentDisplayName, computerIsReady, setupIsInProgress } from "@agent-os/domain"
+import type { ComputerSetup, SetupPartState } from "@agent-os/domain"
+import { agentDisplayName, computerIsReady, setupIsInProgress, stateOfPart } from "@agent-os/domain"
 import { Effect, Fiber, Stream } from "effect"
 import { type Accessor, createContext, createSignal, onSettled, useContext } from "solid-js"
 import { dockerNameOn, systemOfThisComputer } from "./computer-system.ts"
@@ -43,17 +43,37 @@ export function createComputerSetupWatch(daemon: DaemonClient): ComputerSetupWat
   return { setupNow, waitForSetup }
 }
 
+const isStarting = (state: SetupPartState | undefined) =>
+  state?._tag === "InProgress" &&
+  (state.work._tag === "Starting" ||
+    (state.work._tag === "WaitingForUser" && state.work.action === "AcceptTheDockerTerms"))
+
+const workInWords = (setup: ComputerSetup, dockerName: string): string => {
+  if (isStarting(stateOfPart(setup, "docker"))) return `Starting ${dockerName}`
+  if (isStarting(stateOfPart(setup, "forge"))) return "Starting the forge"
+  return "Setting up this computer"
+}
+
+/** True while Agent OS solves the problem and the user has nothing to do. */
+export const agentOsSolvesTheProblem = (setup: ComputerSetup): boolean =>
+  setupIsInProgress(setup) &&
+  ![...setup.parts, ...setup.agents].some(
+    ({ state }) => state._tag === "InProgress" && state.work._tag === "WaitingForUser",
+  )
+
 /** The one problem that the user reads first, for a computer that is not ready. */
 export const setupProblemInWords = (
   setup: ComputerSetup,
   dockerName = dockerNameOn(systemOfThisComputer()),
 ): string | undefined => {
-  if (setupIsInProgress(setup)) return "Setting up this computer"
+  if (setupIsInProgress(setup)) return workInWords(setup, dockerName)
   if (computerIsReady(setup)) return undefined
-  const isStopped = (name: string) =>
-    setup.parts.some((part) => part.name === name && part.state._tag === "Stopped")
-  if (isStopped("docker")) return `${dockerName} is not running`
-  if (isStopped("forge")) return "The forge does not answer"
+  const docker = stateOfPart(setup, "docker")
+  const forge = stateOfPart(setup, "forge")
+  if (docker?._tag === "Stopped") return `${dockerName} is not running`
+  if (docker?._tag === "Failed") return `${dockerName} is not ready`
+  if (forge?._tag === "Stopped") return "The forge does not answer"
+  if (forge?._tag === "Failed") return "The forge is not ready"
   const signedOutAgent = setup.agents.find(({ state }) => state._tag === "SignedOut")
   const noAgentIsReady = setup.agents.every(({ state }) => state._tag !== "Ready")
   if (signedOutAgent !== undefined && noAgentIsReady) {

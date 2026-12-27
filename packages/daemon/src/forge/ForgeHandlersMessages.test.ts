@@ -31,7 +31,7 @@ const apiErrorOf = (error: ForgeConnectError | ForgeNotConnected) =>
               connect: () => Effect.fail(error as ForgeConnectError),
               status: Effect.fail(new ForgeNotConnected()),
               disconnect: Effect.fail(new ForgeNotConnected()),
-              ensureOnStart: Effect.succeedNone,
+              startConnectedForge: Effect.succeedNone,
             }),
           ),
         ),

@@ -9,10 +9,12 @@ import {
   type SetupPart,
   type SetupPartState,
   type SetupWork,
+  stateOfPart,
 } from "@agent-os/domain"
 import { type TaggedFailure, toApiError } from "@agent-os/protocol"
 import {
   Cache,
+  Clock,
   Duration,
   Effect,
   Equal,
@@ -20,13 +22,15 @@ import {
   Fiber,
   FiberMap,
   Layer,
+  Option,
+  Ref,
   Result,
   Semaphore,
   Stream,
   SubscriptionRef,
 } from "effect"
 import { AgentAdapters, AgentRuntime, AgentSignInFailed, Agents } from "../../agent/index.ts"
-import { ForgeConnector, type ForgeTarget } from "../../forge/index.ts"
+import { ForgeConnector, type ForgeTarget, ForgeUnreachable } from "../../forge/index.ts"
 import { DockerDesktop } from "../DockerDesktop.ts"
 import { GitInstaller } from "../GitInstaller.ts"
 import { SetupInstaller } from "../SetupInstaller.ts"
@@ -36,7 +40,17 @@ export interface SetupInstallerOptions {
   readonly timeBetweenLooks?: Duration.Input
   /** How long the user has to sign in to an agent in the browser. Default: 10 minutes. */
   readonly timeToSignIn?: Duration.Input
+  /** How long a failed start of the forge rests before the automatic start tries. Default: 1 minute. */
+  readonly restAfterFailedStart?: Duration.Input
 }
+
+/** If a stopped forge may start without a press of the user. */
+type AutomaticStart =
+  | { readonly _tag: "Allowed" }
+  | { readonly _tag: "RestingAfterFailure"; readonly untilMillis: number }
+  | { readonly _tag: "StoppedByUser" }
+
+const ALLOWED: AutomaticStart = { _tag: "Allowed" }
 
 /** One line of the setup: a part, or an agent by its name. */
 type SetupLine = SetupPart["name"] | `agent ${string}`
@@ -95,6 +109,11 @@ const stateOfConnectedForge = ({ connection, health }: ForgeStatus): SetupPartSt
   return { _tag: "Failed", reason: health.problem ?? "The forge refused the token." }
 }
 
+type PartsOnComputer = ComputerSetup["parts"]
+
+const agentOsCanStart = (state: SetupPartState | undefined) =>
+  state?._tag === "Stopped" && state.canStart
+
 const reasonOf = (error: TaggedFailure) => toApiError(error, "values").message
 
 /** `SetupInstaller` over the ports of this feature, the forge and the agents. */
@@ -118,6 +137,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
               : Duration.zero,
         },
       )
+      const automaticStart = yield* Ref.make<AutomaticStart>(ALLOWED)
       const runningInstalls = yield* FiberMap.make<string>()
       const oneSignInStartAtATime = yield* Semaphore.make(1)
       const oneLookAtATime = yield* Semaphore.make(1)
@@ -196,17 +216,20 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         return [...found, ...missing].sort((a, b) => placeOf(a.name) - placeOf(b.name))
       })
 
-      const lookAtTheComputer = Effect.all(
-        { parts: findPartsOnComputer, agents: findAgentsOnComputer },
-        { concurrency: "unbounded" },
-      ).pipe(
-        Effect.flatMap((foundOnComputer) =>
-          SubscriptionRef.update(knowledge, (now) =>
-            forgetFailuresOfReadyLines({ ...now, foundOnComputer }),
+      const lookAtTheComputerWith = (findParts: Effect.Effect<PartsOnComputer>) =>
+        Effect.all(
+          { parts: findParts, agents: findAgentsOnComputer },
+          { concurrency: "unbounded" },
+        ).pipe(
+          Effect.flatMap((foundOnComputer) =>
+            SubscriptionRef.update(knowledge, (now) =>
+              forgetFailuresOfReadyLines({ ...now, foundOnComputer }),
+            ),
           ),
-        ),
-        Semaphore.withPermits(oneLookAtATime, 1),
-      )
+          Semaphore.withPermits(oneLookAtATime, 1),
+        )
+
+      const lookAtTheComputer = lookAtTheComputerWith(findPartsOnComputer)
 
       const setInstallState = (line: SetupLine, install: InstallState) =>
         SubscriptionRef.update(knowledge, (now) => ({
@@ -261,12 +284,55 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           }),
         )
 
-      const installDockerThenManagedForge = Effect.gen(function* () {
-        yield* showWorkOf("forge")({ _tag: "WaitingForDocker" })
-        const dockerRuns = yield* installLine("docker", docker.installAndStart)
-        if (dockerRuns) yield* connectForge({ _tag: "Managed" })
-        else yield* forgetInstallState("forge")
-      }).pipe(Effect.onError(() => forgetInstallState("forge")))
+      const rememberResultOfForgeStart = (forgeStarted: boolean) =>
+        Effect.gen(function* () {
+          const rest = Duration.toMillis(options.restAfterFailedStart ?? "1 minute")
+          const untilMillis = (yield* Clock.currentTimeMillis) + rest
+          yield* Ref.set(
+            automaticStart,
+            forgeStarted ? ALLOWED : { _tag: "RestingAfterFailure", untilMillis },
+          )
+        })
+
+      const makeDockerReadyThenStartForge = (
+        makeDockerReady: DockerDesktop["Service"]["installAndStart"],
+        startForge: Effect.Effect<boolean>,
+      ) =>
+        Effect.gen(function* () {
+          yield* showWorkOf("forge")({ _tag: "WaitingForDocker" })
+          const dockerRuns = yield* installLine("docker", makeDockerReady)
+          if (!dockerRuns) yield* forgetInstallState("forge")
+          yield* rememberResultOfForgeStart(dockerRuns && (yield* startForge))
+        }).pipe(Effect.onError(() => forgetInstallState("forge")))
+
+      const installDockerThenManagedForge = makeDockerReadyThenStartForge(
+        docker.installAndStart,
+        connectForge({ _tag: "Managed" }),
+      )
+
+      const startForgeAgain = installLine("forge", (showWork) =>
+        Effect.gen(function* () {
+          yield* showWork({ _tag: "Starting" })
+          const status = yield* forge.startConnectedForge
+          if (Option.isNone(status) || status.value.health.reachable) return
+          const { connection, health } = status.value
+          return yield* new ForgeUnreachable({
+            url: connection.url,
+            reason: health.problem ?? "The forge does not answer.",
+          })
+        }),
+      )
+
+      const startForgeAgainAsDockerRuns = Effect.flatMap(
+        startForgeAgain,
+        rememberResultOfForgeStart,
+      )
+
+      const startDockerThenForgeAgain = makeDockerReadyThenStartForge(
+        (showWork) =>
+          Effect.andThen(showWork({ _tag: "Starting" }), docker.startInstalled(showWork)),
+        startForgeAgain,
+      )
 
       const installForge = (chosen: ForgeTarget | undefined) =>
         Effect.gen(function* () {
@@ -365,9 +431,38 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
       const installInBackground = (line: SetupLine, install: Effect.Effect<unknown>) =>
         FiberMap.run(runningInstalls, line, install, { onlyIfMissing: true })
 
+      const automaticStartIsAllowed = Effect.gen(function* () {
+        const start = yield* Ref.get(automaticStart)
+        switch (start._tag) {
+          case "Allowed":
+            return true
+          case "RestingAfterFailure":
+            return (yield* Clock.currentTimeMillis) >= start.untilMillis
+          case "StoppedByUser":
+            return false
+        }
+      })
+
+      const startForgeIfItStopped = (parts: PartsOnComputer) =>
+        Effect.gen(function* () {
+          const forgeState = stateOfPart({ parts }, "forge")
+          const dockerState = stateOfPart({ parts }, "docker")
+          if (forgeState?._tag === "Ready") return yield* Ref.set(automaticStart, ALLOWED)
+          if (!agentOsCanStart(forgeState) || !(yield* automaticStartIsAllowed)) return
+          if (dockerState?._tag === "Ready") {
+            yield* installInBackground("forge", startForgeAgainAsDockerRuns)
+          } else if (agentOsCanStart(dockerState)) {
+            yield* installInBackground("forge", startDockerThenForgeAgain)
+          }
+        })
+
+      const lookAndStartStoppedForge = lookAtTheComputerWith(
+        Effect.tap(findPartsOnComputer, startForgeIfItStopped),
+      )
+
       const lookAgainWhileWatched = Stream.tick(options.timeBetweenLooks ?? "10 seconds").pipe(
         Stream.drop(1),
-        Stream.mapEffect(() => lookAtTheComputer),
+        Stream.mapEffect(() => lookAndStartStoppedForge),
         Stream.drain,
       )
 
@@ -378,7 +473,10 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
 
       return SetupInstaller.of({
         watch: Stream.unwrap(
-          Effect.as(lookAtTheComputer, Stream.merge(changesOfTheSetup, lookAgainWhileWatched)),
+          Effect.as(
+            lookAndStartStoppedForge,
+            Stream.merge(changesOfTheSetup, lookAgainWhileWatched),
+          ),
         ),
         install: ({ forge: chosenForge, agents }) =>
           Effect.gen(function* () {
@@ -389,7 +487,10 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
             )
           }),
         signIn,
-        stopInstall: FiberMap.clear(runningInstalls),
+        stopInstall: Effect.andThen(
+          Ref.set(automaticStart, { _tag: "StoppedByUser" }),
+          FiberMap.clear(runningInstalls),
+        ),
       })
     }),
   )
