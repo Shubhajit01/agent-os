@@ -4,6 +4,7 @@ import type {
   InvalidPlan,
   PlanDraft,
   Requirement,
+  SessionModelRequest,
   Task,
   UnfinishedTask,
 } from "@agent-os/domain"
@@ -58,6 +59,8 @@ export class Planner extends Context.Service<
     readonly askAgentForTasks: (input: {
       readonly launch: AgentLaunch
       readonly recordUsage: UsageRecorder
+      /** The model and effort for the planning session (`sessionModelRequestFor`). */
+      readonly model: SessionModelRequest
       /** Absolute path of the project's repo: the agent reads it to plan. */
       readonly repo: string
       /** A `locked` requirement, with its structured form. */

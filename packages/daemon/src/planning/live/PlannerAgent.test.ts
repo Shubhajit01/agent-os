@@ -111,6 +111,7 @@ const plan = (
       planner.askAgentForTasks({
         launch,
         recordUsage: () => Effect.void,
+        model: { model: { _tag: "AgentsOwnChoice" }, effortLimit: { _tag: "NoLimit" } },
         repo,
         requirement: R,
         openWork: options.openWork ?? noWork,

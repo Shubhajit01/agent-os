@@ -348,6 +348,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
           cwd: import.meta.dir,
           access: "read-only",
           recordUsage: recordNoUsage,
+          model: { model: { _tag: "AgentsOwnChoice" }, effortLimit: { _tag: "NoLimit" } },
           prompt: "hello",
           schema: Schema.Struct({ reply: Schema.String }),
           what: "a reply",

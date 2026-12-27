@@ -132,7 +132,7 @@ Errors: `RequirementNotLocked { requirement, status }`, `InvalidPlan { reason }`
 | `uses(t) ⊆ C`     | contracts on `main` that `t` uses                                      | not checked; only for conflicts |
 | `alters(t) ⊆ C`   | contracts on `main` that `t` changes, renames or deletes               | conflicts                       |
 | `writes(t) ⊆ P`   | paths that `t` creates, changes, renames (old and new path) or deletes | conflicts                       |
-| `complexity(t)`   | optional: `small`, `usual` or `hard`; for the model router (planned)   | not checked; absent is `usual`  |
+| `complexity(t)`   | optional: `small`, `usual` or `hard`; chooses the model tier in Auto   | not checked; absent is `usual`  |
 
 The facts are the `TaskSpec` JSON in `tasks.spec`. `history` records them with `task.planned`, and
 SQL reads them with `json_each(t.spec, '$.writes')`.

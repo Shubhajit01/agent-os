@@ -121,6 +121,17 @@ const wantedModelAndEffort = (
   }
 }
 
+/** For the daemon log: " with model sonnet, effort medium (everyday)", or nothing. */
+const modelInUseInWords = (modelInUse: ModelInUse): string => {
+  const parts = [
+    ...(modelInUse.model === undefined ? [] : [`model ${modelInUse.model}`]),
+    ...(modelInUse.effort === undefined ? [] : [`effort ${modelInUse.effort}`]),
+  ]
+  if (parts.length === 0) return ""
+  const tier = modelInUse.tier === undefined ? "" : ` (${modelInUse.tier})`
+  return ` with ${parts.join(", ")}${tier}`
+}
+
 const AGENTS_OWN_MODEL_WITH_NO_LIMIT: SessionModelRequest = {
   model: { _tag: "AgentsOwnChoice" },
   effortLimit: { _tag: "NoLimit" },
@@ -639,7 +650,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             request: input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,
             agentErrorOf,
           })
-          yield* Effect.logInfo(`Agent ${launch.command} started in ${cwd}`)
+          yield* Effect.logInfo(
+            `Agent ${launch.command} started in ${cwd}${modelInUseInWords(modelInUse)}`,
+          )
           yield* Effect.addFinalizer(() =>
             Effect.logInfo(`Agent ${launch.command} stopped in ${cwd}`),
           )

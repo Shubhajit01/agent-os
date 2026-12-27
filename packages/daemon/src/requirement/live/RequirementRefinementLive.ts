@@ -8,6 +8,7 @@ import {
   RequirementLocked,
   type RequirementMessage,
   type RequirementMessageText,
+  sessionModelRequestFor,
 } from "@agent-os/domain"
 import { Effect, Layer, Stream } from "effect"
 import {
@@ -190,6 +191,7 @@ export const RequirementRefinementLive = Layer.effect(
                 agent: agent.name,
                 work: { _tag: "RequirementChat", requirement: id },
               }),
+              model: sessionModelRequestFor(agent.modelSettings, { _tag: "RequirementChat" }),
               prompt,
               schema: RefinementTurn,
               what: "a refinement turn",
