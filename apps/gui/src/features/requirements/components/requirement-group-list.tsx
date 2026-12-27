@@ -1,9 +1,8 @@
 import { requirementDisplayName } from "@agent-os/domain"
 import { For } from "solid-js"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { homeRequirementPanelPath } from "@/lib/screen-paths.ts"
+import { projectHomeRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
@@ -32,17 +31,13 @@ const GROUP_TONE: Record<RequirementGroupName, StatusPillTone> = {
 function RequirementRowLink(props: { row: RequirementRow }) {
   return (
     <ListRow
-      href={homeRequirementPanelPath(props.row.project.id, props.row.requirement.id)}
-      class="grid-cols-[16px_minmax(0,1fr)_auto]"
+      href={projectHomeRequirementPanelPath(props.row.project.id, props.row.requirement.id)}
+      class="grid-cols-[minmax(0,1fr)_auto]"
       actions={<RequirementRowActions row={props.row} />}
     >
-      <ProjectIcon appearance={props.row.project.appearance} />
       <span class="flex min-w-0 flex-col gap-0.5">
         <span class="truncate text-sm">{requirementDisplayName(props.row.requirement)}</span>
-        <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
-          <span>{props.row.project.name}</span>
-          <span>{requirementNote(props.row)}</span>
-        </span>
+        <span class="text-xs text-zinc-500">{requirementNote(props.row)}</span>
       </span>
       <span class="flex flex-col items-end gap-0.5 text-xs whitespace-nowrap text-zinc-500">
         <span>{requirementProgress(props.row)}</span>
@@ -52,7 +47,7 @@ function RequirementRowLink(props: { row: RequirementRow }) {
   )
 }
 
-/** Home's requirements, grouped by what they wait for. A group folds on a click on its name. */
+/** A project's Home: its requirements, grouped by what they wait for. A group folds on a click on its name. */
 export function RequirementGroupList(props: { groups: ReadonlyArray<RequirementGroup> }) {
   const folding = createGroupFolding<RequirementGroupName>(["Done"])
   return (

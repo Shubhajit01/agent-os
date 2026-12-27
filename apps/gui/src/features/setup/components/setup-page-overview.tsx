@@ -10,7 +10,7 @@ import { PageBesideColorPanel } from "@/components/page-beside-color-panel.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
 import { dockerNameOn, systemOfThisComputer } from "@/lib/computer-system.ts"
-import { HOME_PATH } from "@/lib/screen-paths.ts"
+import { START_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
@@ -251,7 +251,7 @@ function SetupActions(props: {
     <div class="sticky bottom-0 flex items-center justify-end gap-2 bg-white py-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-6 before:bg-linear-to-t before:from-white before:to-transparent">
       <Switch>
         <Match when={props.phase === "Choosing"}>
-          <ButtonLink href={HOME_PATH} variant="quiet" size="large">
+          <ButtonLink href={START_PATH} variant="quiet" size="large">
             Do the rest later
           </ButtonLink>
           <Show when={installButtonLabel(props.setup, choicesOnThePage(), DOCKER_NAME)}>
@@ -280,12 +280,12 @@ function SetupActions(props: {
           >
             Stop the install
           </Button>
-          <ButtonLink href={HOME_PATH} size="large">
+          <ButtonLink href={START_PATH} size="large">
             Go to Home
           </ButtonLink>
         </Match>
         <Match when={props.phase === "Finished"}>
-          <ButtonLink href={HOME_PATH} variant="quiet" size="large">
+          <ButtonLink href={START_PATH} variant="quiet" size="large">
             Go to Home
           </ButtonLink>
           <Button variant="primary" size="large" onClick={() => addProjectDialog.show()}>

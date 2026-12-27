@@ -1,6 +1,6 @@
 import type { DaemonEvent, ProjectId, RequirementId, Task, TaskId } from "@agent-os/domain"
 import {
-  homeRequirementPanelPath,
+  projectHomeRequirementPanelPath,
   projectRequirementPanelPath,
   projectTabPath,
   taskGraphPath,
@@ -124,7 +124,7 @@ export const pageShowsSubject = (path: string, subject: NoticeSubject): boolean 
     case "PlanningFailed":
       return (
         isUnder(projectRequirementPanelPath(subject.project, subject.requirement)) ||
-        isUnder(homeRequirementPanelPath(subject.project, subject.requirement)) ||
+        isUnder(projectHomeRequirementPanelPath(subject.project, subject.requirement)) ||
         isUnder(taskGraphPath(subject.project, subject.requirement))
       )
     case "WorkPausedByError":

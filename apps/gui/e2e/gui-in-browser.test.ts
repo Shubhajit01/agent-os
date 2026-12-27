@@ -399,22 +399,29 @@ const mainNavigation = (page: Page) => page.getByRole("navigation", { name: "Mai
 const openProjectTabLink = (page: Page, tab: string) =>
   page.locator('nav[aria-label="Project"] a[data-active]', { hasText: tab })
 
+/** Opens one tab of the project whose page is open. */
+const openTabOfOpenProject = async (page: Page, tab: string) => {
+  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: tab }).click()
+  await openProjectTabLink(page, tab).waitFor()
+}
+
 /** Opens the seeded project's page from the sidebar, then one of its tabs. */
 const openProjectTab = async (page: Page, tab: string) => {
   await mainNavigation(page).getByRole("link", { name: "shop-api" }).click()
   await page.getByRole("heading", { name: "shop-api", level: 1 }).waitFor()
-  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: tab }).click()
-  await openProjectTabLink(page, tab).waitFor()
+  await openTabOfOpenProject(page, tab)
 }
 
 const projectTabUrl = (page: Page, tab: string) =>
   new URL(`/projects/${SEEDED_PROJECT}/${tab}`, page.url()).href
 
 describe("the GUI in a browser", () => {
-  test("a sign-in link opens the app, then the code leaves the address", async () => {
+  test("a sign-in link opens the first project's Home, then the code leaves the address", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await mainNavigation(page).getByRole("link", { name: "Home" }).waitFor()
+    await openProjectTabLink(page, "Home").waitFor()
+    expect(new URL(page.url()).pathname).toBe(`/projects/${SEEDED_PROJECT}/home`)
+    expect(await mainNavigation(page).getByRole("link", { name: "Home" }).count()).toBe(0)
     await page.getByRole("img", { name: "Agent OS running" }).waitFor()
     expect(new URL(page.url()).hash).toBe("")
     await openProjectTab(page, "Tasks")
@@ -423,7 +430,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Home shows the open question and the requirements; an answer clears the question", async () => {
+  test("a project's Home shows the open question and the requirements; an answer clears the question", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
@@ -849,15 +856,17 @@ describe("the GUI in a browser", () => {
     const startedPageFades = () =>
       page.evaluate(() => Number(document.documentElement.dataset.startedPageFades ?? 0))
     await page.goto(await newSignInLink())
-    await mainNavigation(page).getByRole("link", { name: "shop-api" }).click()
-    await page.getByRole("heading", { name: "shop-api", level: 1 }).waitFor()
-    expect(await startedPageFades()).toBe(1)
+    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
+    const fadesAtTheStart = await startedPageFades()
+    await mainNavigation(page).getByRole("link", { name: "Settings" }).click()
+    await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor()
+    expect(await startedPageFades()).toBe(fadesAtTheStart + 1)
     await page.goBack()
     await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
-    expect(await startedPageFades()).toBe(2)
+    expect(await startedPageFades()).toBe(fadesAtTheStart + 2)
     await page.getByRole("link", { name: /Rate-limit the public API/ }).click()
     await page.getByRole("dialog", { name: "Rate-limit the public API" }).waitFor()
-    expect(await startedPageFades()).toBe(2)
+    expect(await startedPageFades()).toBe(fadesAtTheStart + 2)
     await page.close()
   }, 30_000)
 
@@ -871,7 +880,7 @@ describe("the GUI in a browser", () => {
     })
     await page.goto(await newSignInLink())
     await openProjectTab(page, "Requirements")
-    await openProjectTab(page, "Tasks")
+    await openTabOfOpenProject(page, "Tasks")
     await page.goBack()
     await openProjectTabLink(page, "Requirements").waitFor({ timeout: 2_000 })
     await page.close()
@@ -1704,7 +1713,6 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       expect(new URL(page.url()).pathname).toBe("/setup")
       await page.getByRole("checkbox", { name: "Claude Code" }).waitFor()
       await page.getByRole("link", { name: "Do the rest later" }).click()
-      await page.getByRole("heading", { name: /^Good / }).waitFor()
       const main = page.getByRole("main")
       await main.getByRole("link", { name: "Finish setup" }).waitFor()
       await page.reload()

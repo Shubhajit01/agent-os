@@ -78,7 +78,7 @@ describe("pageShowsSubject", () => {
   test("no notice of a plan on its requirement's panel or graph", () => {
     const planned: NoticeSubject = { _tag: "TasksPlanned", project, requirement, taskCount: 2 }
     expect(pageShowsSubject("/projects/prj_1/requirements/req_1", planned)).toBe(true)
-    expect(pageShowsSubject("/requirements/prj_1/req_1", planned)).toBe(true)
+    expect(pageShowsSubject("/projects/prj_1/home/req_1", planned)).toBe(true)
     expect(pageShowsSubject("/projects/prj_1/tasks/req_1/tsk_1", planned)).toBe(true)
     expect(pageShowsSubject("/projects/prj_1/requirements/req_2", planned)).toBe(false)
     expect(pageShowsSubject("/", planned)).toBe(false)

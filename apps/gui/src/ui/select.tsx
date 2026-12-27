@@ -7,8 +7,7 @@ import {
   Select as UnstyledSelect,
 } from "@ui-sdk/solid/select"
 import { cva } from "class-variance-authority"
-import { For, Show } from "solid-js"
-import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
+import { For } from "solid-js"
 import { SolarIcon } from "./solar-icon.tsx"
 
 const triggerLook = cva("focus-ring flex items-center gap-2 text-sm", {
@@ -28,7 +27,6 @@ const triggerLook = cva("focus-ring flex items-center gap-2 text-sm", {
 export function Select<Value extends string>(props: {
   label: string
   look?: "outline" | "quiet"
-  icon?: SolarIconName
   items: ReadonlyArray<{ readonly value: Value; readonly label: string }>
   value: Value | undefined
   onValueChange: (value: Value) => void
@@ -42,7 +40,6 @@ export function Select<Value extends string>(props: {
       }}
     >
       <SelectTrigger aria-label={props.label} class={triggerLook({ look: props.look })}>
-        <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} size={16} />}</Show>
         <SelectValue />
         <SolarIcon name="chevron-down" size={14} />
       </SelectTrigger>

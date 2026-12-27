@@ -1,4 +1,4 @@
-import type { FolderEntry, FolderListing, FolderUse } from "@agent-os/domain"
+import type { FolderEntry, FolderListing, FolderUse, ProjectId } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Match, Show, Switch } from "solid-js"
@@ -398,8 +398,8 @@ function LookStep(props: { adding: ProjectAdding; folderPath: string }) {
 const folderOfTheLookStep = (step: AddProjectStep) =>
   step._tag === "ChoosingLook" ? step.folder : undefined
 
-function AddProjectSteps(props: { onAdded: () => void }) {
-  const adding = createProjectAdding(() => props.onAdded())
+function AddProjectSteps(props: { onAdded: (project: ProjectId) => void }) {
+  const adding = createProjectAdding((project) => props.onAdded(project))
   return (
     <Switch>
       <Match when={adding.step()._tag === "ChoosingFolder"}>
@@ -421,13 +421,13 @@ function AddProjectSteps(props: { onAdded: () => void }) {
 /**
  * The "Add a project" dialog: step 1 picks a folder (a git repository, or a plain folder that
  * Agent OS makes one when the project is added), step 2 its name, color and icon. It
- * starts at step 1 each time it opens. `onAdded` runs once the project is added; the caller closes
+ * starts at step 1 each time it opens. `onAdded` gets the new project once it is added; the caller closes
  * the dialog.
  */
 export function AddProjectDialog(props: {
   open: boolean
   onClose: () => void
-  onAdded: () => void
+  onAdded: (project: ProjectId) => void
 }) {
   return (
     <Dialog open={props.open} closeOnOutsidePress={false} onClose={() => props.onClose()}>

@@ -1,4 +1,4 @@
-import type { Discussion } from "@agent-os/domain"
+import type { Discussion, ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
@@ -13,18 +13,18 @@ export interface OpenQuestion {
   readonly discussion: Discussion
 }
 
-/** The requirements Home shows (not the ones with a final status), and their open questions. */
+/** The requirements of one project that its Home shows (not the ones with a final status), and their open questions. */
 export interface RequirementOverview {
   readonly rows: ReadonlyArray<RequirementRow>
   readonly openQuestions: ReadonlyArray<OpenQuestion>
-  /** How many projects Agent OS can read; 0 means the user has not added one yet. */
-  readonly readableProjectCount: number
 }
 
-const loadRequirementOverview = (daemon: DaemonClient) =>
+const loadRequirementOverview = (daemon: DaemonClient, shownProject: ProjectId) =>
   Effect.gen(function* () {
     const projects = yield* daemon["project.list"]()
-    const readableProjects = projects.filter((project) => project.status === "ok")
+    const readableProjects = projects.filter(
+      (project) => project.id === shownProject && project.status === "ok",
+    )
     const rowsOfEachProject = yield* Effect.forEach(
       readableProjects,
       (project) =>
@@ -59,18 +59,18 @@ const loadRequirementOverview = (daemon: DaemonClient) =>
     const openQuestions = rows.flatMap((row) =>
       row.openQuestions.map((discussion) => ({ row, discussion })),
     )
-    return { rows, openQuestions, readableProjectCount: readableProjects.length }
+    return { rows, openQuestions }
   })
 
 /**
- * Home's requirements and open questions, from the daemon. It loads again after each change the
- * daemon reports. Read it under `Loading`.
+ * The requirements and open questions of `project`, from the daemon. It loads again after each change
+ * the daemon reports. Read it under `Loading`.
  */
-export function createRequirementOverview(): Accessor<RequirementOverview> {
+export function createRequirementOverview(project: ProjectId): Accessor<RequirementOverview> {
   const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
   return createMemo(() => {
     changeCount()
-    return askDaemon(loadRequirementOverview(daemon))
+    return askDaemon(loadRequirementOverview(daemon, project))
   })
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 import {
   opensAnotherPage,
+  projectHomeRequirementPanelPath,
   projectRequirementPanelPath,
   projectTabPath,
   taskGraphPath,
@@ -12,12 +13,15 @@ const requirement = "req_1" as RequirementId
 const graph = taskGraphPath(project, requirement)
 const taskOnTheGraph = taskGraphPath(project, requirement, "tsk_1" as TaskId)
 const panel = projectRequirementPanelPath(project, requirement)
+const panelOverHome = projectHomeRequirementPanelPath(project, requirement)
+const homeTab = projectTabPath(project, "home")
 const requirementsTab = projectTabPath(project, "requirements")
 const tasksTab = projectTabPath(project, "tasks")
 
 describe("screen paths", () => {
   test("put a requirement's panel and a task's graph under their project's tabs", () => {
     expect(panel).toBe("/projects/prj_1/requirements/req_1")
+    expect(panelOverHome).toBe("/projects/prj_1/home/req_1")
     expect(taskOnTheGraph).toBe("/projects/prj_1/tasks/req_1/tsk_1")
   })
 })
@@ -36,7 +40,8 @@ describe("opensAnotherPage", () => {
   })
 
   test("is false to and from a requirement's panel, which has its own motion", () => {
-    expect(opensAnotherPage("/", panel)).toBe(false)
+    expect(opensAnotherPage(homeTab, panelOverHome)).toBe(false)
+    expect(opensAnotherPage(panelOverHome, homeTab)).toBe(false)
     expect(opensAnotherPage(requirementsTab, panel)).toBe(false)
     expect(opensAnotherPage(panel, requirementsTab)).toBe(false)
   })
