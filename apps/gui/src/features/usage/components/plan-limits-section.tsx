@@ -3,6 +3,7 @@ import { createUniqueId, For, Match, Show, Switch } from "solid-js"
 import { AgentIcon } from "@/components/icons/agent-icon.tsx"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
+import { EmptyState } from "@/ui/empty-state.tsx"
 import { LimitBar } from "@/ui/limit-bar.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import type { AgentPlanLimitsState, PlanLimitsOfAgents } from "../api/agent-plan-limits.ts"
@@ -118,11 +119,36 @@ function AgentWithItsLimits(props: { agent: AgentName; state: AgentPlanLimitsSta
 
 /** How much of the user's plan is left, for each agent. */
 export function PlanLimitsSection(props: { planLimits: PlanLimitsOfAgents }) {
+  const reasonListDidNotLoad = () => {
+    const list = props.planLimits.agentList()
+    return list._tag === "AgentListDidNotLoad" ? list.reason : undefined
+  }
   return (
-    <div class="flex flex-col gap-10">
-      <For each={props.planLimits.agents()}>
-        {(agent) => <AgentWithItsLimits agent={agent} state={props.planLimits.stateOf(agent)} />}
-      </For>
-    </div>
+    <Switch>
+      <Match when={reasonListDidNotLoad()}>
+        {(reason) => (
+          <p class="text-sm wrap-anywhere text-zinc-600">The limits did not load. {reason()}</p>
+        )}
+      </Match>
+      <Match
+        when={
+          props.planLimits.agentList()._tag === "Listed" && props.planLimits.agents().length === 0
+        }
+      >
+        <EmptyState
+          title="No agent yet"
+          action={<ButtonLink href={SETUP_PATH}>Set up an agent</ButtonLink>}
+        />
+      </Match>
+      <Match when={props.planLimits.agents().length > 0}>
+        <div class="flex flex-col gap-10">
+          <For each={props.planLimits.agents()}>
+            {(agent) => (
+              <AgentWithItsLimits agent={agent} state={props.planLimits.stateOf(agent)} />
+            )}
+          </For>
+        </div>
+      </Match>
+    </Switch>
   )
 }

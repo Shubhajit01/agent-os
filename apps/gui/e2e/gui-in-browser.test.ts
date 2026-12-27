@@ -632,6 +632,9 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Plan again" }).click()
     await panel.getByText("No agent is added.").waitFor()
     await panel.getByRole("link", { name: "Add an agent in Settings" }).waitFor()
+    await page.goto(new URL("/usage", page.url()).href)
+    await showUsageView(page, "Limits")
+    await page.getByText("No agent yet").waitFor()
     await page.close()
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement: LOCKED_REQUIREMENT }),

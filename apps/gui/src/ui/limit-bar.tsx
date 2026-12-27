@@ -7,8 +7,14 @@ const fillLook = cva("h-full rounded-lg", {
   defaultVariants: { tone: "normal" },
 })
 
+const trackLook = cva(
+  "h-14 overflow-hidden rounded-lg bg-[repeating-linear-gradient(135deg,var(--color-zinc-200)_0_1px,transparent_1px_6px)]",
+  { variants: { tone: { normal: "", near: "", reached: "bg-red-100" } } },
+)
+
 /**
- * A thick bar: how much of a limit is left, from 0 to 100. The hatched part is used. `mark` is a line
+ * A thick bar: how much of a limit is left, from 0 to 100. The hatched part is used, and red
+ * when the limit is reached, because then nothing is left to color. `mark` is a line
  * at a place to compare with, and `note` sits on the bar.
  */
 export function LimitBar(
@@ -23,7 +29,7 @@ export function LimitBar(
   return (
     <div class="relative w-full">
       <Progress aria-label={props.label} value={props.left} max={100} class="w-full">
-        <ProgressTrack class="h-14 overflow-hidden rounded-lg bg-[repeating-linear-gradient(135deg,var(--color-zinc-200)_0_1px,transparent_1px_6px)]">
+        <ProgressTrack class={trackLook({ tone: props.tone })}>
           <ProgressIndicator class={fillLook({ tone: props.tone })} />
         </ProgressTrack>
       </Progress>

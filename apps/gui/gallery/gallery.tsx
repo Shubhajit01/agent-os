@@ -320,6 +320,7 @@ function WorkInProgress() {
         <ProgressBar label="Download of Docker Desktop" value={312} max={640} />
         <LimitBar label="5-hour limit" left={58} mark={80} note="Resets in 3h 59m" />
         <LimitBar label="Weekly limit" left={14} tone="near" />
+        <LimitBar label="Monthly limit" left={0} tone="reached" note="Resets in 2d 4h" />
       </div>
       <div class="w-80">
         <StepCount ready={2} total={4} />
