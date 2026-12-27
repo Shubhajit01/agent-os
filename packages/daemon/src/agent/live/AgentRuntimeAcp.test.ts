@@ -2,12 +2,14 @@ import { describe, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type {
-  AgentAccess,
-  AgentLaunch,
-  AgentUpdate,
-  AgentUsage,
-  RequestedToolCall,
+import {
+  AGENT_PRESETS,
+  type AgentAccess,
+  type AgentLaunch,
+  type AgentUpdate,
+  type AgentUsage,
+  type RequestedToolCall,
+  type SessionModelRequest,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Deferred, Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
@@ -40,6 +42,35 @@ const run = <A, E>(effect: Effect.Effect<A, E, AgentRuntime>, runtime = layer) =
 const shortLimit = makeAgentRuntimeAcp({ timeout: Duration.millis(200) }).pipe(
   Layer.provide([BunServices.layer, NoInstalledAdapters]),
 )
+
+/** The fake adapter is not a preset: it gets the model tiers of Claude Code. */
+const withClaudeTiers = makeAgentRuntimeAcp({
+  timeout: Duration.seconds(2),
+  modelTiersOf: () => AGENT_PRESETS.claude?.modelTiers,
+}).pipe(Layer.provide([BunServices.layer, NoInstalledAdapters]))
+
+/** Opens a session with `model`, then asks the fake which model and effort run. */
+const openWithModel = (mode: string, model: SessionModelRequest) =>
+  run(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const runtime = yield* AgentRuntime
+        const session = yield* runtime.open({
+          launch: fake(mode),
+          cwd: import.meta.dir,
+          access: "read-only",
+          recordUsage: () => Effect.void,
+          model,
+        })
+        const updates = yield* Stream.runCollect(session.prompt("model"))
+        const said = Array.from(updates)
+          .map((u) => (u._tag === "Message" ? u.text : ""))
+          .join("")
+        return { modelOffer: session.modelOffer, modelInUse: session.modelInUse, said }
+      }),
+    ),
+    withClaudeTiers,
+  )
 
 const failure = <A, E>(exit: Exit.Exit<A, E>) => {
   if (Exit.isSuccess(exit)) throw new Error("expected a failure")
@@ -383,5 +414,71 @@ describe.concurrent("AgentRuntimeAcp", () => {
 
   test("signInState: an agent with no auth/status cannot tell", async () => {
     expect(await signInStateOf(fake("ok"))).toEqual(Exit.succeed("CannotTell"))
+  })
+
+  describe("model and effort of a session", () => {
+    test("auto: a light task gets the haiku model at low effort", async () => {
+      const exit = await openWithModel("models", {
+        model: { _tag: "Tier", tier: "light" },
+        effortLimit: { _tag: "NoLimit" },
+      })
+      expect(Exit.isSuccess(exit)).toBe(true)
+      if (!Exit.isSuccess(exit)) return
+      expect(exit.value.said).toBe("model: haiku, effort: low")
+      expect(exit.value.modelInUse).toEqual({ model: "haiku", effort: "low", tier: "light" })
+      expect(exit.value.modelOffer?.models.map((m) => m.value)).toEqual([
+        "default",
+        "opus",
+        "sonnet",
+        "haiku",
+      ])
+      expect(exit.value.modelOffer?.efforts.map((e) => e.value)).toEqual(["low", "medium"])
+    })
+
+    test("auto: the best tier never goes above the effort limit", async () => {
+      const exit = await openWithModel("models", {
+        model: { _tag: "Tier", tier: "best" },
+        effortLimit: { _tag: "UpTo", effort: "medium" },
+      })
+      expect(Exit.isSuccess(exit) && exit.value.said).toBe("model: opus, effort: medium")
+    })
+
+    test("the agent's own model keeps its model, and its effort comes down to the limit", async () => {
+      const exit = await openWithModel("models", {
+        model: { _tag: "AgentsOwnChoice" },
+        effortLimit: { _tag: "UpTo", effort: "medium" },
+      })
+      expect(Exit.isSuccess(exit) && exit.value.said).toBe("model: default, effort: medium")
+    })
+
+    test("a model that the agent does not offer leaves its own model", async () => {
+      const exit = await openWithModel("models", {
+        model: { _tag: "OneModel", model: "gpt-9" },
+        effortLimit: { _tag: "NoLimit" },
+      })
+      expect(Exit.isSuccess(exit) && exit.value.said).toBe("model: default, effort: high")
+    })
+
+    test("an effort that the agent refuses fails the session", async () => {
+      const e = failure(
+        await openWithModel("models-refuses-effort", {
+          model: { _tag: "AgentsOwnChoice" },
+          effortLimit: { _tag: "UpTo", effort: "low" },
+        }),
+      )
+      expect(e._tag).toBe("AgentProtocolError")
+      expect(e.reason).toContain("session/set_config_option")
+    })
+
+    test("an agent with no model option runs as it is", async () => {
+      const exit = await openWithModel("ok", {
+        model: { _tag: "Tier", tier: "best" },
+        effortLimit: { _tag: "UpTo", effort: "low" },
+      })
+      expect(Exit.isSuccess(exit)).toBe(true)
+      if (!Exit.isSuccess(exit)) return
+      expect(exit.value.modelInUse).toEqual({ tier: "best" })
+      expect(exit.value.modelOffer).toEqual({ models: [], efforts: [] })
+    })
   })
 })
