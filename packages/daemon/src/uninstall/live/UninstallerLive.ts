@@ -47,7 +47,9 @@ export const UninstallerLive = Layer.effect(
             Effect.andThen(git.deleteRefsOfAgentOs(project.repo)),
             Effect.andThen(Effect.sync(() => void cleanedRepos.push(project.repo))),
             Effect.catch(
-              noteProblem(`${project.repo}: delete the git refs under refs/agent-os/ by hand`),
+              noteProblem(
+                `${project.repo}: delete the git refs under refs/agent-os/ by hand, and the git remote "agent-os" if an older version added it`,
+              ),
             ),
           )
         }

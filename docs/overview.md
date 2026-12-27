@@ -138,10 +138,12 @@ On `daemon start`, the daemon:
 
 1. Takes the process lock and removes a stale socket and pid file (`Lifecycle.acquire`).
 2. Opens `~/.agent-os/agent-os.sqlite`. If a migration is due, it first copies the file to `agent-os.sqlite.before-<version>`, then migrates. It refuses a file that a newer agent-os migrated (`DatabaseFromNewerAgentOs`).
-3. Gives back the tasks that a crashed daemon left, then starts the scheduler
+3. Saves the project ID in the git refs of each project's repo, and removes the git remote `agent-os`
+   of an older version ([projects.md](projects.md#why-no-git-remote)).
+4. Gives back the tasks that a crashed daemon left, then starts the scheduler
    ([execution.md](execution.md#start-after-a-crash)).
-4. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.startConnectedForge`). A problem is logged and shown by `forge status`. The daemon keeps running.
-5. Serves RPC on `~/.agent-os/daemon.sock`.
+5. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.startConnectedForge`). A problem is logged and shown by `forge status`. The daemon keeps running.
+6. Serves RPC on `~/.agent-os/daemon.sock`.
 
 `daemon stop` calls `daemon.shutdown`. The daemon removes its pid file and socket and exits. A managed
 Gitea keeps running, so other tools can use it. `daemon restart` is stop, then start. A command that

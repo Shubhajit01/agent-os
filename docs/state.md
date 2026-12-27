@@ -27,7 +27,7 @@ Users see tasks and answer questions in Agent OS (CLI now, local GUI later), not
 | Who changed what, and when             | None                                         | `history` (append-only)                                |
 | Live agent output, ACP traces          | None                                         | Files in `~/.agent-os/runs/<project>/`                 |
 
-Nothing is in the repo clone. Each row has a `project_id`. One file gives one migration path.
+The repo clone holds only git refs (`refs/agent-os/`). Each row has a `project_id`. One file gives one migration path.
 
 ## Device records
 
@@ -193,7 +193,7 @@ reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`,
 
 ## Forgetting a project
 
-`agent-os init` writes nothing in the repo clone. The project record (ID, repo path, forge repo,
+`agent-os init` writes no file in the repo clone, only git refs under `refs/agent-os/`. The project record (ID, repo path, forge repo,
 clone URL) is a row of `projects`. A command run in a repo finds its project by repo path, then by
 the project ID in its git refs if the clone moved. `agent-os projects forget` calls
 `ProjectRegistry.forget`: one transaction deletes the record and all rows of the project, history
