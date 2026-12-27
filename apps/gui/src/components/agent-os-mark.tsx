@@ -6,7 +6,7 @@ export function AgentOsMark() {
 }
 
 /** The logo with the name beside it, close together, for the top of the sidebar. */
-export function AgentOsLogoWithName() {
+export function AgentOsMarkWithName() {
   return (
     <span class="flex items-center gap-2">
       <img src={logo} alt="" class="size-7" />

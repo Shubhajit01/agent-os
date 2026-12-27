@@ -1,8 +1,9 @@
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
-import { AgentOsLogoWithName } from "@/components/agent-os-mark.tsx"
+import { AgentOsMarkWithName } from "@/components/agent-os-mark.tsx"
 import { DeviceStatusRow } from "@/features/device/components/device-status-row.tsx"
 import { SidebarProjectList } from "@/features/projects/components/sidebar-project-list.tsx"
 import { HOME_PATH, SETTINGS_PATH, SPENDING_PATH } from "@/lib/screen-paths.ts"
+import { PAGE_TOP_ROW_HEIGHT } from "@/ui/page-header.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 
 function SidebarLink(props: { path: string; label: string; icon: SolarIconName }) {
@@ -28,8 +29,8 @@ export function AppSidebar() {
       class="flex w-62 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line px-3 pb-4"
       aria-label="Main"
     >
-      <div class="flex h-15 shrink-0 items-center px-3">
-        <AgentOsLogoWithName />
+      <div class={["flex shrink-0 items-center px-3", PAGE_TOP_ROW_HEIGHT]}>
+        <AgentOsMarkWithName />
       </div>
       <SidebarLink path={HOME_PATH} label="Home" icon="home" />
       <SidebarProjectList />

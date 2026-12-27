@@ -100,8 +100,8 @@ lost.
 The sidebar stays in place; only the page on its right scrolls (`AppLayout`). A new page starts at
 its top (`createPageScrollingToTopOnNewPage`).
 
-The sidebar starts with the logo and the name "Agent OS". The top of each page beside it (`PageTop`)
-is as high as that row, so the page title lines up with the logo. It goes from edge to edge, with a
+The sidebar starts with the logo and the name "Agent OS". The top of a project's page, Spending and Settings
+(`PageTop`) is as high as that row, so the page title lines up with the logo. It goes from edge to edge, with a
 thin line under it, and the page's content starts at the same left edge as the title.
 
 The sidebar has Home, then the projects, then what is about all projects and this computer: Spending,
