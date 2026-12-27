@@ -7,7 +7,7 @@ import { Button } from "@/ui/button.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import type { HomeOpening } from "./home-page.tsx"
 
-/** A project's Requirements tab: its requirements, grouped by what happens next. Made anew for each project. */
+/** A project's Requirements tab: its requirements in one list, or in groups for each status. Made anew for each project. */
 export function ProjectRequirementsTab() {
   const params = useParams<{ project: string }>()
   const navigate = useNavigate()

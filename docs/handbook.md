@@ -537,7 +537,7 @@ also shows the amount beside each requirement and task. Details: [spending.md](s
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.    |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                          |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                                          |
-| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI, grouped by what happens next.                                        |
+| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).         |
 | What do my agents cost?              | The GUI's Spending page: the agents' own estimate at API prices.                                                                         |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or on the project's Permissions tab.      |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                  |

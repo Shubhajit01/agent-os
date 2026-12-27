@@ -2,6 +2,7 @@ import { type ProjectId, requirementDisplayName } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
+import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
@@ -12,6 +13,7 @@ import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
+import { createRequirementListGrouping } from "../stores/requirement-list-grouping.ts"
 import {
   type RequirementRow,
   requirementNote,
@@ -21,6 +23,8 @@ import {
   groupRequirementsOfProject,
   type RequirementsTabGroup,
   type RequirementsTabGroupName,
+  requirementsInOneList,
+  tabGroupOfRequirement,
 } from "../utils/requirements-tab-groups.ts"
 import { RequirementRowActions } from "./requirement-row-actions.tsx"
 
@@ -72,6 +76,27 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
   )
 }
 
+function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
+  return (
+    <div class="flex flex-col">
+      <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
+        <span />
+        <span>Name</span>
+        <span>Tasks</span>
+        <span class="text-right">Spent</span>
+      </div>
+      <For each={props.rows} keyed={(row) => row.requirement.id}>
+        {(row) => (
+          <RequirementTableRow
+            row={row()}
+            dotTone={GROUP_DOT_TONE[tabGroupOfRequirement(row()) ?? "Building"]}
+          />
+        )}
+      </For>
+    </div>
+  )
+}
+
 function RequirementsTabGroupSection(props: {
   group: RequirementsTabGroup
   folded: boolean
@@ -88,22 +113,14 @@ function RequirementsTabGroupSection(props: {
       onOpenChange={() => props.toggleFolding()}
     >
       <Show when={props.group.rows.length > 0}>
-        <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
-          <span />
-          <span>Name</span>
-          <span>Tasks</span>
-          <span class="text-right">Spent</span>
-        </div>
-        <For each={props.group.rows} keyed={(row) => row.requirement.id}>
-          {(row) => <RequirementTableRow row={row()} dotTone={GROUP_DOT_TONE[props.group.name]} />}
-        </For>
+        <RequirementTable rows={props.group.rows} />
       </Show>
     </CollapsibleGroup>
   )
 }
 
 /**
- * A project's Requirements tab: its requirements, grouped by what happens next, and
+ * A project's Requirements tab: its requirements in one list, or in groups for each status, and
  * `newRequirementButton`, the tab's one main action.
  */
 export function ProjectRequirementsOverview(props: {
@@ -111,12 +128,20 @@ export function ProjectRequirementsOverview(props: {
   newRequirementButton: JSX.Element
 }) {
   const overview = createRequirementOverview()
+  const grouping = createRequirementListGrouping()
   const folding = createGroupFolding<RequirementsTabGroupName>(["Done"])
   const projectHasRequirements = () =>
     overview().rows.some((row) => row.project.id === props.project)
   return (
     <>
-      <div class="flex justify-end">{props.newRequirementButton}</div>
+      <div class="flex items-center justify-end gap-3">
+        <Loading>
+          <Show when={projectHasRequirements()}>
+            <GroupByStatusSwitch grouping={grouping} />
+          </Show>
+        </Loading>
+        {props.newRequirementButton}
+      </div>
       <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>
         <Show
           when={projectHasRequirements()}
@@ -124,20 +149,27 @@ export function ProjectRequirementsOverview(props: {
             <EmptyState drawing={<MessageToRequirementDrawing />} title="No requirement yet" />
           }
         >
-          <div class="flex flex-col gap-4">
-            <For
-              each={groupRequirementsOfProject(overview().rows, props.project)}
-              keyed={(group) => group.name}
-            >
-              {(group) => (
-                <RequirementsTabGroupSection
-                  group={group()}
-                  folded={folding.isFolded(group().name)}
-                  toggleFolding={() => folding.toggleFolding(group().name)}
-                />
-              )}
-            </For>
-          </div>
+          <Show
+            when={grouping.listGrouping() === "GroupedByStatus"}
+            fallback={
+              <RequirementTable rows={requirementsInOneList(overview().rows, props.project)} />
+            }
+          >
+            <div class="flex flex-col gap-4">
+              <For
+                each={groupRequirementsOfProject(overview().rows, props.project)}
+                keyed={(group) => group.name}
+              >
+                {(group) => (
+                  <RequirementsTabGroupSection
+                    group={group()}
+                    folded={folding.isFolded(group().name)}
+                    toggleFolding={() => folding.toggleFolding(group().name)}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
         </Show>
       </Loading>
     </>
