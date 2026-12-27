@@ -44,4 +44,9 @@ if [ ! -x "$BIN" ] || ! verify_sha "$BIN"; then
   mv "$TMP_BIN" "$BIN"
 fi
 
+if [ "$(id -u)" = 0 ]; then
+  echo "Skipping real Gitea binary test when running as root (id -u = 0)."
+  exec bun test packages/daemon/src/forge/live/GiteaBinaryForgeLive.test.ts
+fi
+
 AGENT_OS_GITEA_BIN="$BIN" exec bun test packages/daemon/src/forge/live/GiteaBinaryForgeLive.test.ts
