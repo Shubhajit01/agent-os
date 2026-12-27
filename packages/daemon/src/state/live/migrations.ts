@@ -1,4 +1,3 @@
-import { DEFAULT_AGENT_MODEL_SETTINGS } from "@agent-os/domain"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -226,6 +225,13 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   // The model and highest effort that the user wants for each agent (docs/plans/model-routing.md).
   "13_agent_model_settings": statements([
     `ALTER TABLE agents ADD COLUMN model_settings TEXT NOT NULL
-      DEFAULT '${JSON.stringify(DEFAULT_AGENT_MODEL_SETTINGS)}'`,
+      DEFAULT '{"modelChoice":{"_tag":"AgentsOwnChoice"},"effortLimit":{"_tag":"NoLimit"}}'`,
+  ]),
+  // The owner's default limit (2026-12-27): Medium, and High only when the user chooses it. The
+  // setting shipped the same day with no limit, so no user chose "No limit" yet.
+  "14_agent_effort_limit_medium": statements([
+    `UPDATE agents SET model_settings = json_set(model_settings, '$.effortLimit',
+      json('{"_tag":"UpTo","effort":"medium"}'))
+      WHERE json_extract(model_settings, '$.effortLimit._tag') = 'NoLimit'`,
   ]),
 }

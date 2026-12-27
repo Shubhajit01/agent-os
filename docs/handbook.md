@@ -244,7 +244,7 @@ starts the agent, sends no prompt, so it costs nothing); `agent.changeModelSetti
 choice. Each session (chat, planning, a task attempt) uses them. With Auto, planning and chat get the
 best model, and a task gets the model of how hard it is: light, everyday or best. A second
 attempt or a rework round goes one tier up. The effort never goes above your limit, also with the
-agent's own choice. The daemon log says which model and effort each session runs. Rules:
+agent's own choice. The limit starts at Medium: High only runs when you choose it. The daemon log says which model and effort each session runs. Rules:
 [plans/model-routing.md](plans/model-routing.md).
 
 **Code:** `commands/Agents.ts`, `Agents`, `AgentAdapters`, `AgentRuntime` (`agent/`). Full rules:

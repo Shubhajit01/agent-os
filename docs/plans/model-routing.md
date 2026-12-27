@@ -12,14 +12,17 @@ For each agent, in Settings (GUI) or with an RPC. Saved on the agent's row (`age
 | Setting                  | Values                                                           | Default        |
 | ------------------------ | ---------------------------------------------------------------- | -------------- |
 | Model                    | Auto, the agent's own choice, or one model that the agent offers | Agent's choice |
-| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | No limit       |
+| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | Medium         |
 
 - **The agent's own choice**: Agent OS sets no model, as before this plan.
 - **Auto**: Agent OS chooses a tier for each session (below).
 - **The effort limit** applies to every choice: Auto, one model, a retry, planning, chat, and also
   the agent's own choice. The effort is tied directly to the price.
-- Default: nothing changes until the user chooses. Auto becomes the default for new installs after a
-  check with a real Claude Code and Codex sign-in.
+- Default model: the agent's own choice. Auto becomes the default for new installs after a check
+  with a real Claude Code and Codex sign-in.
+- Default effort limit: Medium (owner, 2026-12-27). The best tier wants High, so it runs at Medium
+  until the user chooses High or No limit. Migration 14 gives Medium to every agent that had no
+  limit: the setting shipped the same day, so no user chose No limit yet.
 
 Domain: `AgentModelSettings` = `AgentModelChoice` (`AgentsOwnChoice` | `Auto` | `OneModel`) and
 `AgentEffortLimit` (`NoLimit` | `UpTo`), in `packages/domain/src/ModelRouting.ts`.

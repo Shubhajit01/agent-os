@@ -295,6 +295,45 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
     copy.close()
   })
 
+  test("migration 14 limits the effort of an agent with no limit to Medium, and keeps a chosen limit", async () => {
+    const throughMigration13 = Object.fromEntries(
+      Object.entries(MIGRATIONS).filter(([id]) => Number.parseInt(id, 10) <= 13),
+    )
+    await run((s) => s.requirements(P), throughMigration13)
+    const before = new Database(join(home, STATE_FILE))
+    const addAgent = (id: string, modelSettings?: string) =>
+      before.run(
+        `INSERT INTO agents (id, name, launch, added_at, is_default${modelSettings ? ", model_settings" : ""})
+         VALUES (?, ?, '{"_tag":"Acp","command":"x","args":[]}', '2026-12-27T00:00:00Z', 0${modelSettings ? ", ?" : ""})`,
+        modelSettings ? [id, id, modelSettings] : [id, id],
+      )
+    addAgent("agent_with_no_limit")
+    addAgent(
+      "agent_up_to_high",
+      '{"modelChoice":{"_tag":"Auto"},"effortLimit":{"_tag":"UpTo","effort":"high"}}',
+    )
+    before.close()
+    await run((s) => s.requirements(P))
+    const after = new Database(join(home, STATE_FILE), { readonly: true })
+    const settings = after
+      .query("SELECT id, json(model_settings) AS settings FROM agents ORDER BY id")
+      .all() as Array<{ id: string; settings: string }>
+    after.close()
+    expect(settings.map(({ id, settings }) => ({ id, settings: JSON.parse(settings) }))).toEqual([
+      {
+        id: "agent_up_to_high",
+        settings: { modelChoice: { _tag: "Auto" }, effortLimit: { _tag: "UpTo", effort: "high" } },
+      },
+      {
+        id: "agent_with_no_limit",
+        settings: {
+          modelChoice: { _tag: "AgentsOwnChoice" },
+          effortLimit: { _tag: "UpTo", effort: "medium" },
+        },
+      },
+    ])
+  })
+
   test("a database that a newer agent-os migrated: DatabaseFromNewerAgentOs, and nothing changes", async () => {
     await run((s) =>
       apply(s, {
