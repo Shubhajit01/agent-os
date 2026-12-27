@@ -20,7 +20,7 @@ connected forge is the user's own.
 stateDiagram-v2
   direction LR
   Missing --> InProgress: install
-  Stopped --> InProgress: install
+  Stopped --> InProgress: install, or on its own while a tab watches
   InProgress --> Ready
   InProgress --> Failed
   InProgress --> Missing: stopInstall
@@ -33,6 +33,21 @@ stateDiagram-v2
 
 `Missing` has `canInstall`, and `Stopped` has `canStart`. Both are false when only the user can do it:
 on Linux, git and Docker need admin rights, which Agent OS never asks for.
+
+## A stopped Docker or forge starts again on its own
+
+Docker or the managed forge can stop while the GUI is open. While a tab watches, each look
+(every 10 seconds) also starts what stopped (`startForgeIfItStopped`): Docker first, when it is
+installed and stopped, then the managed forge. The user presses nothing.
+
+- It needs a connected managed forge. It never installs Docker, and never connects another forge.
+- Docker Desktop opens behind the other windows. macOS ignores an `open` of an app that is still
+  closing, so Agent OS opens it again every 30 seconds until the engine answers.
+- After a failure, the line is `Failed` with the reason, and the next try comes after 1 minute.
+- "Stop the install" also stops this. It starts again after the next install, or after the forge was
+  ready again.
+- Agent OS cannot start Docker Engine on Linux (admin rights), another engine such as OrbStack, or the
+  user's own Gitea. It sees when they answer again, and then the forge starts.
 
 ## The RPCs
 

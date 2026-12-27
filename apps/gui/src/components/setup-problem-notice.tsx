@@ -1,5 +1,9 @@
 import { Show } from "solid-js"
-import { setupProblemInWords, useComputerSetup } from "@/lib/computer-setup.ts"
+import {
+  agentOsSolvesTheProblem,
+  setupProblemInWords,
+  useComputerSetup,
+} from "@/lib/computer-setup.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
@@ -11,6 +15,10 @@ export function SetupProblemNotice() {
     const setup = setupNow()
     return setup === undefined ? undefined : setupProblemInWords(setup)
   }
+  const userCanHelp = () => {
+    const setup = setupNow()
+    return setup !== undefined && !agentOsSolvesTheProblem(setup)
+  }
   return (
     <Show when={problem()}>
       {(words) => (
@@ -19,9 +27,11 @@ export function SetupProblemNotice() {
             size="compact"
             title={words()}
             action={
-              <ButtonLink variant="outline" href={SETUP_PATH}>
-                Open setup
-              </ButtonLink>
+              <Show when={userCanHelp()}>
+                <ButtonLink variant="outline" href={SETUP_PATH}>
+                  Open setup
+                </ButtonLink>
+              </Show>
             }
           />
         </div>

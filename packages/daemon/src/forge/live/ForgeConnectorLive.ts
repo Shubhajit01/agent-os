@@ -1,5 +1,5 @@
 import type { ForgeConnection, ForgeHealth, ForgeStatus } from "@agent-os/domain"
-import { DateTime, Effect, Layer, Option, type Redacted } from "effect"
+import { DateTime, Effect, Layer, Option, type Redacted, Result } from "effect"
 import { ToolProbe } from "../../lifecycle/index.ts"
 import {
   DockerUnavailable,
@@ -23,7 +23,7 @@ import { LocalForgeContainer } from "../LocalForgeContainer.ts"
  * - One forge per device: another target while connected is `ForgeAlreadyConnected`.
  *   The same external URL again replaces the token (token rotation).
  * - Managed: the saved token is reused while Gitea still accepts it; else a new one is made.
- * - `status` and `ensureOnStart` never fail on forge problems: they show them in `health`.
+ * - `status` and `startConnectedForge` never fail on forge problems: they show them in `health`.
  */
 export const ForgeConnectorLive = Layer.effect(
   ForgeConnector,
@@ -112,6 +112,21 @@ export const ForgeConnectorLive = Layer.effect(
         } satisfies ForgeStatus
       })
 
+    /** It also waits for a container that runs while its forge still starts. */
+    const startContainer = container.start.pipe(
+      Effect.tapError((e) => Effect.logWarning(`forge container did not start: ${e.reason}`)),
+      Effect.result,
+    )
+
+    const startContainerThenGiveStatus = (saved: SavedConnection) =>
+      Effect.gen(function* () {
+        const started = yield* startContainer
+        const status = yield* statusOf(saved)
+        if (Result.isSuccess(started) || status.health.reachable) return status
+        const health = { ...status.health, problem: started.failure.reason }
+        return { ...status, health } satisfies ForgeStatus
+      })
+
     return ForgeConnector.of({
       connect: ({ target }) =>
         Effect.gen(function* () {
@@ -131,21 +146,13 @@ export const ForgeConnectorLive = Layer.effect(
 
       status: Effect.flatMap(savedConnection(store), statusOf),
 
-      ensureOnStart: Effect.gen(function* () {
+      startConnectedForge: Effect.gen(function* () {
         const saved = yield* store.get
         if (Option.isNone(saved)) return Option.none()
-        if (saved.value.connection.mode === "managed") {
-          const state = yield* containerState
-          if (Option.isNone(state) || state.value !== "running") {
-            yield* container.start.pipe(
-              Effect.tapError((e) =>
-                Effect.logWarning(`forge container did not start: ${e.reason}`),
-              ),
-              Effect.ignore,
-            )
-          }
-        }
-        const status = yield* statusOf(saved.value)
+        const status =
+          saved.value.connection.mode === "managed"
+            ? yield* startContainerThenGiveStatus(saved.value)
+            : yield* statusOf(saved.value)
         if (status.health.problem !== undefined) {
           yield* Effect.logWarning(`forge ${status.connection.url}: ${status.health.problem}`)
         } else {
@@ -156,7 +163,7 @@ export const ForgeConnectorLive = Layer.effect(
         Effect.catch((e) =>
           Effect.as(Effect.logWarning(`forge check on start failed: ${e.reason}`), Option.none()),
         ),
-        Effect.withSpan("ForgeConnector.ensureOnStart"),
+        Effect.withSpan("ForgeConnector.startConnectedForge"),
       ),
 
       disconnect: Effect.gen(function* () {

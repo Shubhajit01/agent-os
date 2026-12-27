@@ -191,8 +191,30 @@ describe("DockerDesktopLive", () => {
       { _tag: "Starting" },
       { _tag: "WaitingForUser", action: "AcceptTheDockerTerms" },
     ])
-    expect(reason).toBe("Docker Desktop did not start. Open it, then try again.")
+    expect(reason).toBe("Docker Desktop did not start. Look for a question in its window.")
     expect((await commandsThatRan()).some((line) => line.startsWith("hdiutil"))).toBe(false)
+  })
+
+  test("startInstalled opens an installed Docker behind the other windows, again when the first open did nothing", async () => {
+    await mkdir(join(applications, "Docker.app"))
+    await command(
+      "open",
+      `[ -f "${parent}/opened-once" ] && touch "${parent}/engine-runs"; touch "${parent}/opened-once"`,
+    )
+    await withDockerDesktop((docker) => docker.startInstalled(() => Effect.void), {
+      longestStartTime: "5 seconds",
+    })
+    const opens = (await commandsThatRan()).filter((line) => line.startsWith("open"))
+    expect(opens.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(opens)).toEqual(new Set([`open -g -a ${join(applications, "Docker.app")}`]))
+  })
+
+  test("startInstalled never installs Docker", async () => {
+    const { reason } = await withDockerDesktop((docker) =>
+      Effect.flip(docker.startInstalled(() => Effect.void)),
+    )
+    expect(reason).toBe("Docker is not installed.")
+    expect(await readdir(applications)).toEqual([])
   })
 
   test("on Linux the user installs and starts Docker", async () => {

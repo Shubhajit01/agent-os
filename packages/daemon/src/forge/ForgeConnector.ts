@@ -58,17 +58,19 @@ export class ForgeConnector extends Context.Service<
      */
     readonly status: Effect.Effect<ForgeStatus, ForgeNotConnected | ForgeConnectionStoreError>
     /**
-     * Daemon start calls this once, after the platform is ready. The daemon owns the managed
-     * Gitea, so the user never runs a separate "forge start" (for example after a reboot).
+     * Starts the forge of the saved connection. Daemon start calls this, and so does the setup when
+     * the forge stopped while a tab watches. It never saves a connection, so a forge that the user
+     * disconnects during the start stays disconnected. The daemon owns the managed Gitea, so the user never runs a separate "forge start" (for example after a reboot).
      * - No forge saved: does nothing.
-     * - Managed: LocalForgeContainer.state, then LocalForgeContainer.start if stopped or absent (data is kept),
-     *   then ForgeHealthCheck.check.
+     * - Managed: LocalForgeContainer.start, which makes or starts the container only when it does not
+     *   run (data is kept) and waits until the forge answers, then ForgeHealthCheck.check. When the
+     *   start failed, its reason is the `problem` of the returned check.
      * - External: ForgeHealthCheck.check only.
      * Never fails and never blocks the daemon: a problem (Docker down, token refused) is in the
      * returned check, is logged, and `forge status` shows it.
      * Daemon stop does not stop Gitea, so other tools can still use it.
      */
-    readonly ensureOnStart: Effect.Effect<Option.Option<ForgeStatus>>
+    readonly startConnectedForge: Effect.Effect<Option.Option<ForgeStatus>>
     /**
      * ForgeConnectionStore.remove (token too). In managed mode, also LocalForgeContainer.stop.
      * Never deletes the Gitea data or the container.

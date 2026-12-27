@@ -1234,6 +1234,15 @@ describe("the GUI in a browser", () => {
     await page.goto(await newSignInLink())
     const sidebar = page.getByRole("navigation", { name: "Main" })
     await sidebar.getByText(/^Docker.* is not running$/).waitFor()
+    const starting = { _tag: "InProgress", work: { _tag: "Starting" } } as const
+    const waitsForDocker = { _tag: "InProgress", work: { _tag: "WaitingForDocker" } } as const
+    computer.show(
+      computerSetupWith({ docker: starting, forge: waitsForDocker, claude: { _tag: "Ready" } }),
+    )
+    await sidebar.getByText(/^Starting Docker/).waitFor()
+    expect(await sidebar.getByRole("link", { name: "Open setup" }).count()).toBe(0)
+    computer.show(computerSetupWith({ docker: stopped, forge: stopped, claude: { _tag: "Ready" } }))
+    await sidebar.getByRole("link", { name: "Open setup" }).waitFor()
     await sidebar.getByRole("button", { name: "Add a project" }).click()
     await page.waitForURL("**/setup")
     await page.getByRole("button", { name: /^Start Docker/ }).click()
