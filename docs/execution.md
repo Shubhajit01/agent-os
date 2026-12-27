@@ -8,17 +8,17 @@ provider is `done` (merged).
 
 ## What the user does
 
-| Command                                    | RPC                                   | What happens                                                     |
-| ------------------------------------------ | ------------------------------------- | ---------------------------------------------------------------- |
-| none                                       |                                       | Ready tasks start on their own after `req plan`                  |
-| `agent-os scheduler` or `scheduler status` | `scheduler.status`                    | Paused or not and why, the limit, the attempts in flight, review |
+| Command                                    | RPC                                   | What happens                                                                                                 |
+| ------------------------------------------ | ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| none                                       |                                       | Ready tasks start on their own after `req plan`                                                              |
+| `agent-os scheduler` or `scheduler status` | `scheduler.status`                    | Paused or not and why, the limit, the attempts in flight, review                                             |
 | `agent-os scheduler pause`, `resume`       | `scheduler.pause`, `scheduler.resume` | A safety stop: no new claims; attempts in flight are released. `resume` also ends the wait for a usage limit |
-| `agent-os settings`                        | `settings.get`                        | The settings of this device                                      |
-| `agent-os settings set <key> <value>`      | `settings.set`                        | Change a setting, such as `execution.parallel`                   |
-| `agent-os tasks`                           | `task.list`                           | Each task with its attempt number and its last note              |
-| `agent-os tasks retry <task>`              | `task.retry`                          | Plans a failed task again                                        |
-| `agent-os logs <task> [-a <n>]`            | `task.logs`                           | Past lines of an attempt (the last by default), then live lines  |
-| `agent-os git-credential` (git only)       | `task.gitCredential`                  | The credential helper of a task's work tree                      |
+| `agent-os settings`                        | `settings.get`                        | The settings of this device                                                                                  |
+| `agent-os settings set <key> <value>`      | `settings.set`                        | Change a setting, such as `execution.parallel`                                                               |
+| `agent-os tasks`                           | `task.list`                           | Each task with its attempt number and its last note                                                          |
+| `agent-os tasks retry <task>`              | `task.retry`                          | Plans a failed task again                                                                                    |
+| `agent-os logs <task> [-a <n>]`            | `task.logs`                           | Past lines of an attempt (the last by default), then live lines                                              |
+| `agent-os git-credential` (git only)       | `task.gitCredential`                  | The credential helper of a task's work tree                                                                  |
 
 The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/protocol`).
 
