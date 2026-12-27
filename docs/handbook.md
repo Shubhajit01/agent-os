@@ -239,7 +239,7 @@ it from npm into `~/.agent-os/tools` with its own Bun, and adds the agent. No ad
 In the GUI, the Setup page adds the agents you pick (see step 4), and Settings adds one later.
 
 Each agent also keeps which model you want (Auto, the agent's own choice, or one model) and the
-highest reasoning effort. `agent.modelOffer` asks the agent which models and efforts it has (it
+highest reasoning effort. You choose them under the agent in Settings. `agent.modelOffer` asks the agent which models and efforts it has (it
 starts the agent, sends no prompt, so it costs nothing); `agent.changeModelSettings` saves your
 choice. Each session (chat, planning, a task attempt) uses them. With Auto, planning and chat get the
 best model, and a task gets the model of how hard it is: light, everyday or best. A second

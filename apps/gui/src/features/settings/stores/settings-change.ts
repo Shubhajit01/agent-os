@@ -1,4 +1,5 @@
 import type {
+  AgentModelSettings,
   AgentName,
   DeviceSettings,
   ProjectAppearance,
@@ -40,6 +41,8 @@ export interface SettingsChange {
   readonly addPresetAgent: (name: AgentName) => void
   readonly adapterInstall: AdapterInstall
   readonly removeAgent: (name: AgentName) => void
+  /** `agent.changeModelSettings`: which model and highest effort the agent uses. */
+  readonly saveModelSettings: (name: AgentName, modelSettings: AgentModelSettings) => void
   readonly disconnectForge: () => void
   readonly forgetProject: (project: ProjectId) => void
   readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
@@ -116,6 +119,8 @@ export function createSettingsChange(): SettingsChange {
       ),
     adapterInstall,
     removeAgent: (name) => save(daemon["agent.remove"]({ name })),
+    saveModelSettings: (name, modelSettings) =>
+      save(daemon["agent.changeModelSettings"]({ name, modelSettings })),
     disconnectForge: () => save(daemon["forge.disconnect"]()),
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
     setProjectAppearance: (project, appearance) =>

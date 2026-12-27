@@ -931,6 +931,49 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Settings lists the models of an agent, and saves Auto and the highest effort", async () => {
+    const modelled = AgentName.make("modelled")
+    await callOverUnixSocket((client) =>
+      client["agent.add"]({
+        name: modelled,
+        launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "models"] },
+      }),
+    )
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Settings" })
+      .click()
+    const model = page.getByRole("combobox", { name: "Model of modelled" })
+    await model.click()
+    await page.getByRole("option", { name: "Haiku" }).waitFor()
+    expect(await page.getByRole("option").allTextContents()).toEqual([
+      "Auto",
+      "Same as in modelled",
+      "Default (recommended)",
+      "Opus",
+      "Sonnet",
+      "Haiku",
+    ])
+    await page.getByRole("option", { name: "Auto" }).click()
+    await model.getByText("Auto").waitFor()
+    const effort = page.getByRole("combobox", { name: "Highest reasoning effort of modelled" })
+    await effort.click()
+    await page.getByRole("option", { name: "medium" }).click()
+    await effort.getByText("medium").waitFor()
+    const savedSettings = async () =>
+      (await callOverUnixSocket((client) => client["agent.list"]())).find(
+        (agent) => agent.name === modelled,
+      )?.modelSettings
+    expect(await savedSettings()).toEqual({
+      modelChoice: { _tag: "Auto" },
+      effortLimit: { _tag: "UpTo", effort: "medium" },
+    })
+    await page.close()
+    await callOverUnixSocket((client) => client["agent.remove"]({ name: modelled }))
+  }, 30_000)
+
   test("Settings shows this computer, changes how many agents run at once, and turns on desktop alerts", async () => {
     const page = await browser.newPage()
     const daemonAnswers: Array<string> = []
