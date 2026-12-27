@@ -34,7 +34,7 @@ export const AgentRpcs = RpcGroup.make(
     success: AgentModelOffer,
     error: ApiError,
   }),
-  /** How much of the user's plan is used now (it starts the agent; no prompt). Empty: no known limit. */
+  /** How much of the user's plan is used now (it starts the agent; no prompt). Empty: the agent gave none. */
   Rpc.make("agent.planLimits", {
     payload: { name: AgentName },
     success: PlanLimits,

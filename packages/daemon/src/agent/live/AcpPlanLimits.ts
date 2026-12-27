@@ -2,6 +2,7 @@ import type {
   PlanLimit,
   PlanLimitAmount,
   PlanLimitGroup,
+  PlanLimitGroupStatus,
   PlanLimitStatus,
   PlanLimits,
 } from "@agent-os/domain"
@@ -35,10 +36,24 @@ const planLimitOf = (meter: QuotaMeter): PlanLimit => {
   }
 }
 
-/** The pools of ACP `quota/status`. A pool with no meter, such as extra usage that is off, is left out. */
+/** ACP: a client treats a state that it does not know as `unavailable`. No state: the agent does not know. */
+const canBeUsedNowOrLater = ({ state }: QuotaPool): boolean =>
+  state == null || state === "available" || state === "exhausted"
+
+const groupStatusOf = (
+  { state }: QuotaPool,
+  limits: ReadonlyArray<PlanLimit>,
+): PlanLimitGroupStatus => {
+  if (state === "exhausted") return "UsedUp"
+  if (state === "available") return "Available"
+  return limits.some(({ status }) => status === "LimitReached") ? "UsedUp" : "Available"
+}
+
+/** The pools of ACP `quota/status`, without the ones that are off or say nothing. */
 export const planLimitsOfQuotaPools = (pools: ReadonlyArray<QuotaPool>): PlanLimits =>
-  pools.flatMap(({ label, meters }): ReadonlyArray<PlanLimitGroup> => {
-    const [first, ...others] = meters.map(planLimitOf)
-    if (first === undefined) return []
-    return [{ ...(label ? { name: label } : {}), limits: [first, ...others] }]
+  pools.filter(canBeUsedNowOrLater).flatMap((pool): ReadonlyArray<PlanLimitGroup> => {
+    const limits = pool.meters.map(planLimitOf)
+    const status = groupStatusOf(pool, limits)
+    if (limits.length === 0 && status === "Available") return []
+    return [{ ...(pool.label ? { name: pool.label } : {}), status, limits }]
   })

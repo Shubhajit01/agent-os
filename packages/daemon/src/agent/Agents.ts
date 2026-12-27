@@ -70,7 +70,7 @@ export class Agents extends Context.Service<
     >
     /**
      * How much of the user's plan is used now, from the agent, in the same way as `modelOffer`.
-     * Empty: the agent knows no limit (an API key) or cannot tell.
+     * Empty: the agent has no limit (an API key), or cannot tell now.
      */
     readonly planLimits: (
       name: AgentName,

@@ -127,6 +127,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
       Exit.succeed([
         {
           name: "Plan usage",
+          status: "Available",
           limits: [
             {
               name: "5-hour limit",

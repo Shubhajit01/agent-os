@@ -19,7 +19,7 @@ import { AgentsSqlite } from "./AgentsSqlite.ts"
 const name = (n: string) => AgentName.make(n)
 
 const PLAN_LIMITS: PlanLimits = [
-  { limits: [{ name: "Weekly limit", usedPercent: 86, status: "NearLimit" }] },
+  { status: "Available", limits: [{ name: "Weekly limit", usedPercent: 86, status: "NearLimit" }] },
 ]
 
 /**

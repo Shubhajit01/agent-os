@@ -32,17 +32,24 @@ export const PlanLimit = Schema.Struct({
 })
 export type PlanLimit = typeof PlanLimit.Type
 
+/** `UsedUp`: the agent refuses work that needs this allowance, also when no single limit is reached. */
+export const PlanLimitGroupStatus = Schema.Literals(["Available", "UsedUp"])
+export type PlanLimitGroupStatus = typeof PlanLimitGroupStatus.Type
+
 /** The limits of one allowance: the plan, one model, or paid extra usage. */
 export const PlanLimitGroup = Schema.Struct({
   /** In the agent's words. */
   name: Schema.optionalKey(Schema.NonEmptyString),
-  limits: Schema.NonEmptyArray(PlanLimit),
+  status: PlanLimitGroupStatus,
+  /** Empty when the agent says only that the allowance is used up. */
+  limits: Schema.Array(PlanLimit),
 })
 export type PlanLimitGroup = typeof PlanLimitGroup.Type
 
 /**
  * The limits of the account that an agent is signed in with, in the agent's order. Work outside
- * Agent OS counts too. Empty: the agent knows no limit, as with an API key.
+ * Agent OS counts too. Empty: the agent gave no limit. It has none (an API key), or it could not
+ * read them now.
  */
 export const PlanLimits = Schema.Array(PlanLimitGroup)
 export type PlanLimits = typeof PlanLimits.Type
