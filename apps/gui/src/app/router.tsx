@@ -1,5 +1,17 @@
-import { createRouter } from "@solidjs/router"
+import { createRouter, intentPreload } from "@solidjs/router"
 import { browserHistoryWithPageFades } from "@/lib/fade-between-pages.ts"
+import {
+  preloadActivity,
+  preloadPermissions,
+  preloadProjectHome,
+  preloadProjectSettings,
+  preloadRequirementPanel,
+  preloadRequirements,
+  preloadSettings,
+  preloadSpending,
+  preloadTaskGraph,
+  preloadTasks,
+} from "./preloads.ts"
 import { ProjectActivityTab } from "./routes/project-activity-tab.tsx"
 import { ProjectHomeTab } from "./routes/project-home-tab.tsx"
 import { ProjectPage } from "./routes/project-page.tsx"
@@ -22,26 +34,36 @@ export const Router = createRouter({
   history: browserHistoryWithPageFades(),
   // The router turns this off when it gets a `history`.
   scrollRestoration: true,
+  // A link asks for its page's data while the pointer or the focus is on it.
+  preloadLinks: intentPreload(),
   routes: [
     { path: "/", component: StartPage },
     {
       path: "/projects/:project",
       component: ProjectPage,
       children: [
-        { path: "/", component: ProjectHomeTab },
-        { path: "/home", component: ProjectHomeTab },
-        { path: "/home/:requirement", component: ProjectHomeRequirementPanelPage },
-        { path: "/requirements", component: ProjectRequirementsTab },
-        { path: "/requirements/:requirement", component: ProjectRequirementPanelPage },
-        { path: "/tasks", component: ProjectTasksTab },
-        { path: "/tasks/:requirement/:task?", component: TaskGraphPage },
-        { path: "/activity", component: ProjectActivityTab },
-        { path: "/permissions", component: ProjectPermissionsTab },
-        { path: "/settings", component: ProjectSettingsTab },
+        { path: "/", component: ProjectHomeTab, preload: preloadProjectHome },
+        { path: "/home", component: ProjectHomeTab, preload: preloadProjectHome },
+        {
+          path: "/home/:requirement",
+          component: ProjectHomeRequirementPanelPage,
+          preload: preloadRequirementPanel,
+        },
+        { path: "/requirements", component: ProjectRequirementsTab, preload: preloadRequirements },
+        {
+          path: "/requirements/:requirement",
+          component: ProjectRequirementPanelPage,
+          preload: preloadRequirementPanel,
+        },
+        { path: "/tasks", component: ProjectTasksTab, preload: preloadTasks },
+        { path: "/tasks/:requirement/:task?", component: TaskGraphPage, preload: preloadTaskGraph },
+        { path: "/activity", component: ProjectActivityTab, preload: preloadActivity },
+        { path: "/permissions", component: ProjectPermissionsTab, preload: preloadPermissions },
+        { path: "/settings", component: ProjectSettingsTab, preload: preloadProjectSettings },
       ],
     },
-    { path: "/spending", component: SpendingPage },
-    { path: "/settings", component: SettingsPage },
+    { path: "/spending", component: SpendingPage, preload: preloadSpending },
+    { path: "/settings", component: SettingsPage, preload: preloadSettings },
     { path: "/setup", component: SetupPage },
   ],
 })

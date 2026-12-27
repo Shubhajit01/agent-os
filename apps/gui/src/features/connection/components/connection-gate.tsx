@@ -1,10 +1,16 @@
 import { Match, type ParentProps, Switch } from "solid-js"
-import { DaemonClientContext } from "@/lib/daemon-client.ts"
+import { DaemonClientContext, useDaemonClient } from "@/lib/daemon-client.ts"
 import { DaemonRestartContext } from "@/lib/daemon-restart.ts"
+import { createKeptAnswers, KeptAnswersContext } from "@/lib/kept-answers.ts"
 import { thisBrowserPage } from "../api/this-browser-page.ts"
 import { createConnectionStore } from "../stores/connection-store.ts"
 import { FinishingSetupPage, SetupNeededPage } from "./setup-consent-pages.tsx"
 import { ConnectionLostPage, RestartingPage, SignInNeededPage } from "./sign-in-pages.tsx"
+
+function WithKeptAnswers(props: ParentProps) {
+  const keptAnswers = createKeptAnswers(useDaemonClient())
+  return <KeptAnswersContext value={keptAnswers}>{props.children}</KeptAnswersContext>
+}
 
 /** Shows its children with the daemon client once connected; else what the user must do. */
 export function ConnectionGate(props: ParentProps) {
@@ -22,9 +28,11 @@ export function ConnectionGate(props: ParentProps) {
       <Match when={connected()}>
         {(state) => (
           <DaemonClientContext value={state().daemon}>
-            <DaemonRestartContext value={state().restartDaemon}>
-              {props.children}
-            </DaemonRestartContext>
+            <WithKeptAnswers>
+              <DaemonRestartContext value={state().restartDaemon}>
+                {props.children}
+              </DaemonRestartContext>
+            </WithKeptAnswers>
           </DaemonClientContext>
         )}
       </Match>

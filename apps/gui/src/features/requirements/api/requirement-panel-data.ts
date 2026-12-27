@@ -7,9 +7,10 @@ import type {
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
-import { type Accessor, createMemo } from "solid-js"
+import type { Accessor } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
-import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import type { DaemonClient } from "@/lib/daemon-client.ts"
+import { createAnswerOnScreen, type DaemonQuestion } from "@/lib/kept-answers.ts"
 import { type WorkNumberLinks, workNumberLinksOf } from "@/lib/work-number-links.ts"
 import { planningOfRequirement, type RequirementPlanning } from "../utils/requirement-planning.ts"
 
@@ -62,6 +63,14 @@ const loadRequirementPanelData = (daemon: DaemonClient, project: ProjectId, id: 
     ),
   )
 
+export const requirementPanelQuestion = (
+  project: ProjectId,
+  id: RequirementId,
+): DaemonQuestion<RequirementPanelData> => ({
+  key: `panel of ${project} ${id}`,
+  ask: (daemon) => loadRequirementPanelData(daemon, project, id),
+})
+
 /**
  * One requirement with its chat, from the daemon. It loads again after each change the daemon
  * reports, so a saved chat turn shows up. Read it under `Loading`.
@@ -70,10 +79,9 @@ export function createRequirementPanelData(
   project: ProjectId,
   id: RequirementId,
 ): Accessor<RequirementPanelData> {
-  const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
-  return createMemo(() => {
+  return createAnswerOnScreen(() => {
     changeCount()
-    return askDaemon(loadRequirementPanelData(daemon, project, id))
+    return requirementPanelQuestion(project, id)
   })
 }

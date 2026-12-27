@@ -1,8 +1,9 @@
 import type { ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
-import { type Accessor, createMemo } from "solid-js"
+import type { Accessor } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
-import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import type { DaemonClient } from "@/lib/daemon-client.ts"
+import { createAnswerOnScreen, type DaemonQuestion } from "@/lib/kept-answers.ts"
 import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
 import { groupOfRequirement, type RequirementRow } from "../utils/requirement-groups.ts"
 import { planningOfRequirement } from "../utils/requirement-planning.ts"
@@ -52,15 +53,21 @@ const loadRequirementOverview = (daemon: DaemonClient, shownProject: ProjectId) 
     return { rows }
   })
 
+export const requirementOverviewQuestion = (
+  project: ProjectId,
+): DaemonQuestion<RequirementOverview> => ({
+  key: `requirements of ${project}`,
+  ask: (daemon) => loadRequirementOverview(daemon, project),
+})
+
 /**
  * The requirements of `project`, from the daemon. It loads again after each change
  * the daemon reports. Read it under `Loading`.
  */
 export function createRequirementOverview(project: ProjectId): Accessor<RequirementOverview> {
-  const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
-  return createMemo(() => {
+  return createAnswerOnScreen(() => {
     changeCount()
-    return askDaemon(loadRequirementOverview(daemon, project))
+    return requirementOverviewQuestion(project)
   })
 }

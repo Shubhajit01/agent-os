@@ -1,0 +1,106 @@
+import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
+import type { DaemonClient } from "./daemon-client.ts"
+import { createKeptAnswers, type DaemonQuestion } from "./kept-answers.ts"
+
+const noDaemon = {} as DaemonClient
+
+/** A question whose answers the test gives, in the order that they were asked. */
+const questionAnsweredByTheTest = (rules: Partial<DaemonQuestion<string>> = {}) => {
+  const askedTimes: Array<ReturnType<typeof Promise.withResolvers<string>>> = []
+  const question: DaemonQuestion<string> = {
+    key: "requirements",
+    ask: () => {
+      const asked = Promise.withResolvers<string>()
+      askedTimes.push(asked)
+      return Effect.promise(() => asked.promise)
+    },
+    ...rules,
+  }
+  const answer = (time: number, text: string) => askedTimes[time]?.resolve(text)
+  return { question, askedTimes, answer }
+}
+
+describe("createKeptAnswers", () => {
+  test("keeps an old answer until the new one comes", async () => {
+    const { question, answer } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    expect(keptAnswers.keptAnswerTo(question)).toBeUndefined()
+    const first = keptAnswers.askUnlessNew(question)
+    answer(0, "old")
+    await first
+    const second = keptAnswers.askUnlessNew(question)
+    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "old" })
+    answer(1, "new")
+    await second
+    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
+  })
+
+  test("an earlier question that answers late does not replace the newer answer", async () => {
+    const { question, answer } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    const first = keptAnswers.askUnlessNew(question)
+    const second = keptAnswers.askUnlessNew(question)
+    answer(1, "new")
+    await second
+    answer(0, "old")
+    await first
+    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
+  })
+
+  test("preloads share one running question", () => {
+    const { question, askedTimes } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.preload(question)
+    keptAnswers.preload(question)
+    expect(askedTimes).toHaveLength(1)
+  })
+
+  test("a slow question is asked again only when its answer is not new any more", async () => {
+    const { question, askedTimes, answer } = questionAnsweredByTheTest({
+      answerIsNewForMillis: 60_000,
+    })
+    let now = 0
+    const keptAnswers = createKeptAnswers(noDaemon, () => now)
+    keptAnswers.preload(question)
+    const sameAnswer = keptAnswers.askUnlessNew(question)
+    answer(0, "models")
+    expect(await sameAnswer).toBe("models")
+    now = 59_999
+    void keptAnswers.askUnlessNew(question)
+    expect(askedTimes).toHaveLength(1)
+    now = 60_000
+    void keptAnswers.askUnlessNew(question)
+    expect(askedTimes).toHaveLength(2)
+  })
+
+  test("an answer that is not worth keeping is asked again at once", async () => {
+    const { question, askedTimes, answer } = questionAnsweredByTheTest({
+      answerIsNewForMillis: 60_000,
+      isWorthKeeping: (text) => text !== "not signed in",
+    })
+    const keptAnswers = createKeptAnswers(noDaemon)
+    const first = keptAnswers.askUnlessNew(question)
+    answer(0, "not signed in")
+    await first
+    expect(keptAnswers.keptAnswerTo(question)).toBeUndefined()
+    void keptAnswers.askUnlessNew(question)
+    expect(askedTimes).toHaveLength(2)
+  })
+
+  test("a failed preload is forgotten, and the screen asks again", async () => {
+    let timesAsked = 0
+    const question: DaemonQuestion<string> = {
+      key: "requirements",
+      answerIsNewForMillis: 60_000,
+      ask: () => {
+        timesAsked += 1
+        return timesAsked === 1 ? Effect.fail("no connection") : Effect.succeed("requirements")
+      },
+    }
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.preload(question)
+    await Bun.sleep(1)
+    expect(await keptAnswers.askUnlessNew(question)).toBe("requirements")
+  })
+})

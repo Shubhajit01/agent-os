@@ -7,9 +7,10 @@ import {
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
-import { type Accessor, createMemo } from "solid-js"
+import type { Accessor } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
-import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import type { DaemonClient } from "@/lib/daemon-client.ts"
+import { createAnswerOnScreen, type DaemonQuestion } from "@/lib/kept-answers.ts"
 import { workNumberLinksOf } from "@/lib/work-number-links.ts"
 import type { ProjectScheduler, TaskRow } from "../utils/task-groups.ts"
 
@@ -101,15 +102,19 @@ const loadTaskOverview = (daemon: DaemonClient) =>
     }
   })
 
+export const taskOverviewQuestion: DaemonQuestion<TaskOverview> = {
+  key: "tasks of every project",
+  ask: loadTaskOverview,
+}
+
 /**
  * The data of a project's Tasks tab. It loads again after each event of `daemon.watch`, which also reports a
  * scheduler that pauses or resumes. Read it under `Loading`.
  */
 export function createTaskOverview(): Accessor<TaskOverview> {
-  const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
-  return createMemo(() => {
+  return createAnswerOnScreen(() => {
     changeCount()
-    return askDaemon(loadTaskOverview(daemon))
+    return taskOverviewQuestion
   })
 }

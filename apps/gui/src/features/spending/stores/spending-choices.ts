@@ -2,6 +2,8 @@ import type { SpendingPeriod, SpendingTotal } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
 import { measuresOf, type SpendingMeasure, TOKENS } from "@/lib/spending-amounts.ts"
 
+export const PERIOD_AT_FIRST: SpendingPeriod = "Last30Days"
+
 export interface SpendingPeriodChoice {
   readonly period: Accessor<SpendingPeriod>
   readonly showPeriod: (period: SpendingPeriod) => void
@@ -9,7 +11,7 @@ export interface SpendingPeriodChoice {
 
 /** The period that the whole Spending page shows. */
 export function createSpendingPeriodChoice(): SpendingPeriodChoice {
-  const [period, setPeriod] = createSignal<SpendingPeriod>("Last30Days")
+  const [period, setPeriod] = createSignal<SpendingPeriod>(PERIOD_AT_FIRST)
   return { period, showPeriod: (next) => setPeriod(next) }
 }
 

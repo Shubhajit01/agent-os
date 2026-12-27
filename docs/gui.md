@@ -250,7 +250,7 @@ connected), `settings.get` and `project.list`. It loads again after each state c
 after each of its own changes, since most of them send no event. It shows this computer (device
 name, daemon version and start, home folder), how long the logs are kept (`settings.set log.keptForMinutes`), the agents by their known names (`agentDisplayName`) with Remove, and "Add Claude Code" or "Add Codex"
 for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens "Install the Claude
-adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`). Under each agent, "Model" (Auto, "Same as in <agent>", or one of its models) and "Highest reasoning effort" (No limit, or one of its efforts; Medium at first) save with `agent.changeModelSettings`. Their lists come from `agent.modelOffer`, which starts the agent: it loads once for each agent row, apart from the page (`createAgentModelOffer`), and the row is keyed by name so a reload of the page does not ask again. When the agent cannot answer (for example, it is not signed in), the row says why and keeps Auto, the agent's own choice and the saved values. Then the forge with Open and Disconnect
+adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`). Under each agent, "Model" (Auto, "Same as in <agent>", or one of its models) and "Highest reasoning effort" (No limit, or one of its efforts; Medium at first) save with `agent.changeModelSettings`. Their lists come from `agent.modelOffer`, which starts the agent, so the app asks for them when it opens ([Preload](#preload-and-kept-answers)). They load apart from the page (`createAgentModelOffer`), and the row is keyed by name so a reload of the page does not ask again. When the agent cannot answer (for example, it is not signed in), the row says why and keeps Auto, the agent's own choice and the saved values. Then the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
 `off`; off while not chosen). Remove and Disconnect ask once more before they run. Settings has
@@ -503,6 +503,34 @@ a tooltip.
 The shapes keep their space from the start but show only after 200 ms (`late-appearance` in
 `app.css`). The daemon is on the same computer and mostly answers sooner, so the user sees no flash
 of gray shapes, only the content.
+
+### Preload and kept answers
+
+The app asks the daemon before the user needs the answer, and shows the last answer while it asks
+again (stale-while-revalidate). `lib/kept-answers.ts` keeps the newest answer to each question in
+memory, for as long as the tab is connected.
+
+```mermaid
+flowchart LR
+  start[App opens] -->|settings, models of each agent| ask[Ask the daemon]
+  link[Pointer or focus on a link] -->|data of its page| ask
+  ask --> kept[(Kept answers)]
+  open[Page opens] --> has{Kept answer?}
+  kept --> has
+  has -->|yes| old[Show it at once] --> again[Ask again, show the new answer]
+  has -->|no| wait[Skeleton] --> again
+```
+
+- `app/preloads.ts` says what each route and the start of the app ask. The router runs a route's
+  `preload` when the pointer rests on a link to it for 20 ms or the link gets the focus
+  (`intentPreload`).
+- A page reads its data with `createAnswerOnScreen`. Solid's `from` shows the kept answer with no
+  loading state. A reload of an open page (a state change, a saved setting) keeps the old content
+  until the new answer comes.
+- The models of an agent start that agent, so one answer counts as new for a minute. A reason why an
+  agent cannot answer, such as "not signed in", is not kept.
+- The project list is always asked, never kept: the start page and the project page decide from it
+  where the user goes. The folders of "Add a project" are not read before the dialog opens.
 
 A page change fades: the page area fades to the next page at once and does not wait for its data
 (`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over

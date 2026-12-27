@@ -1,0 +1,88 @@
+import type { ProjectId, RequirementId } from "@agent-os/domain"
+import type { RoutePreloadFunc } from "@solidjs/router"
+import { onSettled } from "solid-js"
+import { activityFeedQuestion } from "@/features/activity/api/activity-feed.ts"
+import { ENTRIES_EACH_STEP } from "@/features/activity/stores/entries-per-project-limit.ts"
+import { projectPermissionsQuestion } from "@/features/permissions/api/permission-overviews.ts"
+import { requirementOverviewQuestion } from "@/features/requirements/api/requirement-overview.ts"
+import { requirementPanelQuestion } from "@/features/requirements/api/requirement-panel-data.ts"
+import { projectOfSettingsQuestion } from "@/features/settings/api/project-of-settings.ts"
+import { settingsOverviewQuestion } from "@/features/settings/api/settings-overview.ts"
+import { spendingOverviewQuestion } from "@/features/spending/api/spending-overview.ts"
+import { PERIOD_AT_FIRST } from "@/features/spending/stores/spending-choices.ts"
+import { requirementTaskGraphQuestion } from "@/features/tasks/api/requirement-task-graph.ts"
+import { taskOverviewQuestion } from "@/features/tasks/api/task-overview.ts"
+import { agentListQuestion } from "@/lib/agent-list.ts"
+import { agentModelOfferQuestion } from "@/lib/agent-model-offer.ts"
+import { type DaemonQuestion, type KeptAnswers, useKeptAnswers } from "@/lib/kept-answers.ts"
+
+interface AddressParams {
+  readonly project?: string
+  readonly requirement?: string
+}
+
+/**
+ * Asks what a page shows while the pointer or the focus is on a link to it. The open page asks for
+ * itself, so a page change asks nothing here.
+ */
+const preloadOnLinkIntent =
+  (questionsOf: (params: AddressParams) => ReadonlyArray<DaemonQuestion<unknown>>) =>
+  ({ params, intent }: Parameters<RoutePreloadFunc>[0]): void => {
+    if (intent !== "preload") return
+    const keptAnswers = useKeptAnswers()
+    for (const question of questionsOf(params)) keptAnswers.preload(question)
+  }
+
+const projectIn = (params: AddressParams) => params.project as ProjectId
+const requirementIn = (params: AddressParams) => params.requirement as RequirementId
+
+export const preloadProjectHome = preloadOnLinkIntent((params) => [
+  requirementOverviewQuestion(projectIn(params)),
+  projectPermissionsQuestion,
+  agentListQuestion,
+])
+
+export const preloadRequirements = preloadOnLinkIntent((params) => [
+  requirementOverviewQuestion(projectIn(params)),
+])
+
+export const preloadRequirementPanel = preloadOnLinkIntent((params) => [
+  requirementPanelQuestion(projectIn(params), requirementIn(params)),
+])
+
+export const preloadTasks = preloadOnLinkIntent(() => [taskOverviewQuestion])
+
+export const preloadTaskGraph = preloadOnLinkIntent((params) => [
+  requirementTaskGraphQuestion(projectIn(params), requirementIn(params)),
+])
+
+export const preloadActivity = preloadOnLinkIntent(() => [activityFeedQuestion(ENTRIES_EACH_STEP)])
+
+export const preloadPermissions = preloadOnLinkIntent(() => [projectPermissionsQuestion])
+
+export const preloadProjectSettings = preloadOnLinkIntent((params) => [
+  projectOfSettingsQuestion(projectIn(params)),
+])
+
+export const preloadSpending = preloadOnLinkIntent(() => [
+  spendingOverviewQuestion(PERIOD_AT_FIRST),
+])
+
+export const preloadSettings = preloadOnLinkIntent(() => [settingsOverviewQuestion])
+
+const preloadModelOfferOfEachAgent = async (keptAnswers: KeptAnswers) => {
+  const agents = await keptAnswers.askUnlessNew(agentListQuestion)
+  for (const { name } of agents) keptAnswers.preload(agentModelOfferQuestion(name))
+}
+
+/**
+ * What seldom changes, asked once when the app opens: the settings, and the models of each agent,
+ * which take a few seconds.
+ */
+export function createPreloadsAtTheStart() {
+  const keptAnswers = useKeptAnswers()
+  onSettled(() => {
+    keptAnswers.preload(settingsOverviewQuestion)
+    void preloadModelOfferOfEachAgent(keptAnswers).catch(() => undefined)
+  })
+}
