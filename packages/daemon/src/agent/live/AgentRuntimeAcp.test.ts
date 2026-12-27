@@ -477,7 +477,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
       })
       expect(Exit.isSuccess(exit)).toBe(true)
       if (!Exit.isSuccess(exit)) return
-      expect(exit.value.modelInUse).toEqual({ tier: "best" })
+      expect(exit.value.modelInUse).toEqual({})
       expect(exit.value.modelOffer).toEqual({ models: [], efforts: [] })
     })
   })

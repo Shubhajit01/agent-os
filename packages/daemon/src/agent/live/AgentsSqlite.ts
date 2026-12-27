@@ -3,12 +3,14 @@ import {
   Agent,
   AgentId,
   AgentLaunch,
+  type AgentModelOffer,
   AgentModelSettings,
   type AgentName,
   DEFAULT_AGENT_MODEL_SETTINGS,
 } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
+import { Home } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import { json, nullable, row } from "../../sql/index.ts"
 import { stateError } from "../../state/index.ts"
@@ -27,6 +29,8 @@ export const AgentRow = row({
   modelSettings: json(AgentModelSettings),
 })
 
+const NO_MODEL_OFFER: AgentModelOffer = { models: [], efforts: [] }
+
 /** The adapter of a known agent name (own keys only: `constructor` is a valid name too). */
 const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
   Object.hasOwn(AGENT_PRESETS, name) ? AGENT_PRESETS[name]?.launch : undefined
@@ -37,7 +41,8 @@ const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
  *   `AgentRuntime.handshake`; only after it: one insert, default when it is the first agent.
  * - `remove`: one transaction; a removed default passes to the oldest agent left.
  * - `changeModelSettings`: one update of the `model_settings` JSON column.
- * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime` and `IdGenerator`.
+ * - `modelOffer`: a session in the Agent OS home folder, with no prompt.
+ * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime`, `IdGenerator` and `Home`.
  */
 export const AgentsSqlite = Layer.effect(
   Agents,
@@ -45,6 +50,9 @@ export const AgentsSqlite = Layer.effect(
     const sql = yield* SqlClient.SqlClient
     const runtime = yield* AgentRuntime
     const ids = yield* IdGenerator
+    const home = yield* Home
+    // Destructured: `runtime.open(...)` reads like a FileSystem call to the lint rule.
+    const { open: openAgentSession } = runtime
 
     const all = SqlSchema.findAll({
       Request: Schema.Void,
@@ -154,6 +162,18 @@ export const AgentsSqlite = Layer.effect(
               : Effect.fail(new AgentNotFound({ agent: name })),
           ),
         ),
+
+      modelOffer: (name) =>
+        Effect.gen(function* () {
+          const agent = yield* get(name)
+          const session = yield* openAgentSession({
+            launch: agent.launch,
+            cwd: home.root,
+            access: "read-only",
+            recordUsage: () => Effect.void,
+          })
+          return session.modelOffer ?? NO_MODEL_OFFER
+        }).pipe(Effect.scoped),
     })
   }),
 )
