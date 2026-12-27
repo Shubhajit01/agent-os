@@ -192,6 +192,8 @@ interface Connection {
 interface SessionUsage {
   reported: ReportedUsage
   endedTurns: number
+  /** Empty until the session has its model. */
+  modelInUse: ModelInUse
   /** Has an item when `reported` changed and is not recorded yet. */
   readonly changes: Queue.Queue<void>
 }
@@ -286,6 +288,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const usage: SessionUsage = {
             reported: NOTHING_REPORTED,
             endedTurns: 0,
+            modelInUse: {},
             changes: yield* Queue.sliding<void>(1),
           }
           const tools: ToolCalls = new Map()
@@ -527,7 +530,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       /** Records the usage while the session lives, and once more when its last turn is over. */
       const recordUsageUntilSessionCloses = (usage: SessionUsage, recordUsage: UsageRecorder) =>
         Effect.gen(function* () {
-          const recordUsageSoFar = Effect.suspend(() => recordUsage(usageSoFar(usage.reported)))
+          const recordUsageSoFar = Effect.suspend(() =>
+            recordUsage(usageSoFar(usage.reported), usage.modelInUse),
+          )
           yield* Effect.addFinalizer(() =>
             usage.endedTurns > 0 || usage.reported !== NOTHING_REPORTED
               ? recordUsageSoFar
@@ -650,6 +655,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             request: input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,
             agentErrorOf,
           })
+          c.usage.modelInUse = modelInUse
           yield* Effect.logInfo(
             `Agent ${launch.command} started in ${cwd}${modelInUseInWords(modelInUse)}`,
           )

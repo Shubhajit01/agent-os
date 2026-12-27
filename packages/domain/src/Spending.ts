@@ -1,6 +1,7 @@
 import { DateTime, Order, Schema } from "effect"
 import { AgentName } from "./Agent.ts"
 import { AgentRunId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
+import { ModelInUse } from "./ModelRouting.ts"
 import { RequirementNumber } from "./WorkNumbers.ts"
 
 // What the work of the coding agents costs (docs/spending.md). Every amount comes from the agent
@@ -20,6 +21,8 @@ export const AgentUsage = Schema.Struct({
   outputTokens: Schema.optionalKey(TokenCount),
   /** Part of `inputTokens`. */
   cachedInputTokens: Schema.optionalKey(TokenCount),
+  /** What the agent wrote to its cache, at a higher price. Part of `inputTokens`. */
+  cacheWriteTokens: Schema.optionalKey(TokenCount),
   /** Claude Code gives its own estimate; Codex gives none. */
   cost: Schema.optionalKey(Cost),
 })
@@ -46,6 +49,8 @@ export const AgentRun = Schema.Struct({
   work: AgentWork,
   startedAt: Schema.DateTimeUtcFromString,
   usage: AgentUsage,
+  /** Absent for a run from before it was saved. */
+  modelInUse: Schema.optionalKey(ModelInUse),
 })
 export type AgentRun = typeof AgentRun.Type
 

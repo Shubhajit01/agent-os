@@ -5,6 +5,7 @@ import {
   AgentWork,
   groupRunsBy,
   intervalStartsOf,
+  ModelInUse,
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
@@ -18,7 +19,7 @@ import { DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { IdGenerator } from "../../ids/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
-import { json, row } from "../../sql/index.ts"
+import { json, nullable, row } from "../../sql/index.ts"
 import { DaemonEvents, ProjectStateStore, stateError } from "../../state/index.ts"
 import { Spending } from "../Spending.ts"
 
@@ -27,6 +28,7 @@ export const AgentRunRow = row({
   ...AgentRun.fields,
   work: json(AgentWork),
   usage: json(AgentUsage),
+  modelInUse: nullable(json(ModelInUse)),
 })
 
 /**
@@ -49,7 +51,8 @@ export const SpendingSqlite = Layer.effect(
       Request: AgentRunRow,
       execute: (run) =>
         sql`INSERT INTO agent_runs ${sql.insert(run)}
-            ON CONFLICT (id) DO UPDATE SET usage = excluded.usage`,
+            ON CONFLICT (id) DO UPDATE
+            SET usage = excluded.usage, model_in_use = excluded.model_in_use`,
     })
     const runsStartedSince = SqlSchema.findAll({
       Request: Schema.DateTimeUtcFromString,
@@ -94,8 +97,8 @@ export const SpendingSqlite = Layer.effect(
         Effect.gen(function* () {
           const id = AgentRunId.make(yield* ids.make("agentRun"))
           const startedAt = yield* DateTime.now
-          return (usage) =>
-            saveRun({ id, project, agent, work, startedAt, usage }).pipe(
+          return (usage, modelInUse) =>
+            saveRun({ id, project, agent, work, startedAt, usage, modelInUse }).pipe(
               Effect.andThen(daemonEvents.publish({ _tag: "SpendingChanged", project })),
               Effect.catch((error) => Effect.logWarning("agent usage not saved", error)),
             )

@@ -126,7 +126,7 @@ Rules:
    (`AgentSession.modelInUse`).
 6. The effort of one requirement: domain, change, RPC and callers (PR 220); then a select beside
    the agent's name in the requirement panel.
-7. Later: `agent_runs.model`, and Spending by model.
+7. `agent_runs.model_in_use` saves the model of each run. Later: Spending by model.
 
 ## Risks
 

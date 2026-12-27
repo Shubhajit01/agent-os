@@ -38,10 +38,11 @@ export type ToolCallAnswer = Exclude<ToolCallVerdict, { readonly _tag: "AskTheUs
 export type ToolCallAnswerer = (toolCall: RequestedToolCall) => Effect.Effect<ToolCallAnswer>
 
 /**
- * Takes what an agent session has used so far, from its start. Each call replaces the one before.
+ * Takes what an agent session has used so far, from its start, and the model that it runs with.
+ * Each call replaces the one before.
  * From `Spending.recorderForNewRun`.
  */
-export type UsageRecorder = (usageSoFar: AgentUsage) => Effect.Effect<void>
+export type UsageRecorder = (usageSoFar: AgentUsage, modelInUse: ModelInUse) => Effect.Effect<void>
 
 export interface AgentSession {
   readonly sessionId: string

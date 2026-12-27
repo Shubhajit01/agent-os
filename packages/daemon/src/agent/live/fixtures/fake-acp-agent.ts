@@ -144,6 +144,7 @@ const app = agent()
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: `model: ${chosen.model}, effort: ${chosen.effort}` },
       })
+      await update({ sessionUpdate: "token_usage", usage: { totalTokens: 1 } })
       return { stopReason: "end_turn" as const }
     }
     if (text === "env") {
@@ -156,11 +157,11 @@ const app = agent()
     if (text === "usage") {
       await update({
         sessionUpdate: "token_usage",
-        usage: { totalTokens: 100, inputTokens: 90, outputTokens: 10 },
+        usage: { totalTokens: 100, inputTokens: 90, outputTokens: 10, cachedWriteTokens: 40 },
       })
       await update({
         sessionUpdate: "token_usage",
-        usage: { totalTokens: 50, inputTokens: 45, outputTokens: 5 },
+        usage: { totalTokens: 50, inputTokens: 45, outputTokens: 5, cachedWriteTokens: 20 },
       })
       return { stopReason: "end_turn" as const }
     }
@@ -266,6 +267,7 @@ const app = agent()
         inputTokens: 1000,
         outputTokens: 200,
         cachedReadTokens: 600,
+        cachedWriteTokens: 300,
       },
     })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }

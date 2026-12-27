@@ -258,4 +258,6 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "18_failed_attempts": statements([
     `ALTER TABLE tasks ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0`,
   ]),
+  // The model and effort of each agent session (JSON of `ModelInUse`), not known for older rows.
+  "19_agent_run_model": statements([`ALTER TABLE agent_runs ADD COLUMN model_in_use TEXT`]),
 }

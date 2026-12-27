@@ -21,10 +21,13 @@ const tokensOf = (usage: Usage): AgentUsage => ({
   ...(usage.inputTokens == null ? {} : { inputTokens: usage.inputTokens }),
   ...(usage.outputTokens == null ? {} : { outputTokens: usage.outputTokens }),
   ...(usage.cachedReadTokens == null ? {} : { cachedInputTokens: usage.cachedReadTokens }),
+  ...(usage.cachedWriteTokens == null ? {} : { cacheWriteTokens: usage.cachedWriteTokens }),
 })
 
+type TokenPart = Exclude<keyof AgentUsage, "totalTokens" | "cost">
+
 const addTokens = (a: AgentUsage, b: AgentUsage): AgentUsage => {
-  const sumOf = (field: "inputTokens" | "outputTokens" | "cachedInputTokens") =>
+  const sumOf = (field: TokenPart) =>
     a[field] === undefined && b[field] === undefined
       ? {}
       : { [field]: (a[field] ?? 0) + (b[field] ?? 0) }
@@ -33,6 +36,7 @@ const addTokens = (a: AgentUsage, b: AgentUsage): AgentUsage => {
     ...sumOf("inputTokens"),
     ...sumOf("outputTokens"),
     ...sumOf("cachedInputTokens"),
+    ...sumOf("cacheWriteTokens"),
   }
 }
 

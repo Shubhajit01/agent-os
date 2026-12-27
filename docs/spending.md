@@ -39,7 +39,7 @@ sequenceDiagram
   U->>R: open with recordUsage
   loop while the agent works
     A-->>R: token_usage, usage_update
-    R->>S: recordUsage: the usage so far
+    R->>S: recordUsage: the usage so far, the model in use
     S->>S: insert or update the run in agent_runs
     S-->>S: publish SpendingChanged
   end
@@ -53,8 +53,9 @@ sequenceDiagram
 - A save that fails is logged and never stops the agent.
 - Runs from before this table existed are not known, so they are not counted.
 
-`agent_runs` has `id`, `project`, `agent`, `work` (JSON of `AgentWork`), `started_at` and `usage` (JSON
-of `AgentUsage`). `projects forget` keeps the rows: the money is spent. They hold IDs and numbers
+`agent_runs` has `id`, `project`, `agent`, `work` (JSON of `AgentWork`), `started_at`, `usage` (JSON
+of `AgentUsage`: also the tokens read from and written to the cache) and `model_in_use` (JSON of
+`ModelInUse`: the model, effort and tier; empty for older runs). `projects forget` keeps the rows: the money is spent. They hold IDs and numbers
 only. `agent-os uninstall` deletes them with the database.
 
 ## What the RPCs give
