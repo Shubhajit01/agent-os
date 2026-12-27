@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type Agent, type AgentId, AgentName } from "@agent-os/domain"
+import { type Agent, type AgentId, AgentName, DEFAULT_AGENT_MODEL_SETTINGS } from "@agent-os/domain"
 import { AgentRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
@@ -16,6 +16,7 @@ const claude: Agent = {
   adapterVersion: "0.118.0",
   addedAt: DateTime.makeUnsafe("2026-12-16T10:00:00Z"),
   isDefault: true,
+  modelSettings: DEFAULT_AGENT_MODEL_SETTINGS,
 }
 
 /** What the fake `AgentAdapters` saw. */
@@ -55,6 +56,7 @@ const withClient = <A, E>(
               default: Effect.succeed(claude),
               remove: (name) =>
                 name === "claude" ? Effect.void : Effect.fail(new AgentNotFound({ agent: name })),
+              changeModelSettings: () => Effect.die("unused"),
             }),
           ),
           Layer.provide(

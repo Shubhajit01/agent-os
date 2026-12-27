@@ -160,6 +160,7 @@ const portsOf = (computer: FakeComputer) =>
       get: () => Effect.die("not used"),
       default: Effect.die("not used"),
       remove: () => Effect.die("not used"),
+      changeModelSettings: () => Effect.die("not used"),
     }),
   )
 
