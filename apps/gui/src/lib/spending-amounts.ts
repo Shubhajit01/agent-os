@@ -48,9 +48,11 @@ export const costInWords = (amount: number, currency: string): string =>
 export const tokensInWords = (tokens: number): string =>
   numberInWords(tokens, { notation: "compact", maximumFractionDigits: 1 })
 
+const NO_COST_GIVEN = "No cost given"
+
 /** `amount` comes from `amountOf`: nothing means that no agent gave a cost. */
 export const amountInWords = (amount: number | undefined, measure: SpendingMeasure): string => {
-  if (amount === undefined) return "No cost given"
+  if (amount === undefined) return NO_COST_GIVEN
   return measure._tag === "Tokens"
     ? `${tokensInWords(amount)} tokens`
     : costInWords(amount, measure.currency)
@@ -83,14 +85,12 @@ export const nothingIsSpent = (total: SpendingTotal): boolean =>
 
 /** `$3.25`, or tokens when no agent gave a cost. Two currencies stay apart: `$3.25 + 5 credits`. */
 export const spentInWords = (total: SpendingTotal): string =>
-  total.costs.length === 0
-    ? amountInWords(total.tokens, TOKENS)
-    : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
+  total.costs.length === 0 ? amountInWords(total.tokens, TOKENS) : costsInWords(total)
 
 /** The money of one amount, without tokens: `$3.25`, `$3.25 + 5 credits`, or "No cost given". */
 export const costsInWords = (total: SpendingTotal): string =>
   total.costs.length === 0
-    ? "No cost given"
+    ? NO_COST_GIVEN
     : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
 
 /** What an amount leaves out: where the cost comes from, and the runs whose agent gave none. */

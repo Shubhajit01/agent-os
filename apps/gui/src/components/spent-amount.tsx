@@ -7,6 +7,7 @@ import {
   useAgentSpending,
 } from "@/lib/agent-spending.ts"
 import {
+  amountInWords,
   costsInWords,
   nothingIsSpent,
   partsOfRequirementSpending,
@@ -14,7 +15,7 @@ import {
   type SpendingPart,
   spendingNoteInWords,
   spentInWords,
-  tokensInWords,
+  TOKENS,
 } from "@/lib/spending-amounts.ts"
 import { DetailsTip } from "@/ui/details-tip.tsx"
 
@@ -69,7 +70,7 @@ function SpendingLine(props: { name: string; total: SpendingTotal; isTotal?: boo
     >
       <span class="truncate">{props.name}</span>
       <span class="text-right">{costsInWords(props.total)}</span>
-      <span class="w-20 text-right text-zinc-300">{tokensInWords(props.total.tokens)} tokens</span>
+      <span class="w-20 text-right text-zinc-300">{amountInWords(props.total.tokens, TOKENS)}</span>
     </div>
   )
 }
