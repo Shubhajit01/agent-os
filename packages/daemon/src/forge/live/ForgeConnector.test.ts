@@ -226,10 +226,10 @@ describe("ForgeConnectorLive.status", () => {
   })
 })
 
-describe("ForgeConnectorLive.ensureOnStart", () => {
+describe("ForgeConnectorLive.startConnectedForge", () => {
   test("nothing saved: does nothing", async () => {
     const w = world({})
-    expect(Option.isNone(await w.run((c) => c.ensureOnStart))).toBe(true)
+    expect(Option.isNone(await w.run((c) => c.startConnectedForge))).toBe(true)
     expect(w.log).toEqual([])
   })
 
@@ -239,7 +239,7 @@ describe("ForgeConnectorLive.ensureOnStart", () => {
       state: "stopped",
       tokens: { t: "agent-os" },
     })
-    const status = await w.run((c) => c.ensureOnStart)
+    const status = await w.run((c) => c.startConnectedForge)
     expect(w.log).toEqual(["start stopped"])
     expect(Option.getOrThrow(status)).toMatchObject({
       container: "running",
@@ -253,19 +253,19 @@ describe("ForgeConnectorLive.ensureOnStart", () => {
       state: "running",
       tokens: { t: "agent-os" },
     })
-    await w.run((c) => c.ensureOnStart)
+    await w.run((c) => c.startConnectedForge)
     expect(w.log).toEqual([])
   })
 
   test("Docker down: never fails, returns the status with the problem", async () => {
     const w = world({ saved: savedConnection("managed", "t"), dockerDown: true })
-    const status = await w.run((c) => c.ensureOnStart)
+    const status = await w.run((c) => c.startConnectedForge)
     expect(Option.getOrThrow(status).health.reachable).toBe(false)
   })
 
   test("external: only checks", async () => {
     const w = world({ saved: savedConnection("external", "t"), tokens: { t: "alice" } })
-    const status = await w.run((c) => c.ensureOnStart)
+    const status = await w.run((c) => c.startConnectedForge)
     expect(Option.getOrThrow(status).health.user).toBe("alice")
     expect(w.log).toEqual([])
   })

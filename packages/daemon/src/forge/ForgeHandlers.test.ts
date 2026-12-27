@@ -21,7 +21,7 @@ const fakeConnector = (fail: {
     },
     status: Effect.fail(fail.status),
     disconnect: Effect.fail(new ForgeNotConnected()),
-    ensureOnStart: Effect.succeedNone,
+    startConnectedForge: Effect.succeedNone,
   })
   return { seen, layer }
 }

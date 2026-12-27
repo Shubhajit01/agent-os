@@ -43,6 +43,11 @@ interface FakeComputer {
   dockerIsInstalled?: boolean
   /** How many times Docker was started with no press of the user. */
   dockerStarts: number
+  /** How many times the connected forge was started with no press of the user. */
+  forgeStarts: number
+  forgeCannotStart?: boolean
+  /** The start of the forge waits here when it is given. */
+  forgeCanStart?: Deferred.Deferred<void>
   dockerProblem?: string
   dockerInstallHasABug?: boolean
   forge?: "managed" | "external"
@@ -64,6 +69,7 @@ interface FakeComputer {
 const newComputer = (state: Partial<FakeComputer> = {}): FakeComputer => ({
   dockerRuns: false,
   dockerStarts: 0,
+  forgeStarts: 0,
   forgeAnswers: true,
   agents: [],
   installed: [],
@@ -133,7 +139,6 @@ const portsOf = (computer: FakeComputer) =>
               url: forgeStatusOf(computer).connection.url,
             })
           computer.forge = wanted
-          computer.forgeAnswers = true
           computer.installed.push(`${computer.forge} forge`)
           return forgeStatusOf(computer)
         }),
@@ -142,7 +147,13 @@ const portsOf = (computer: FakeComputer) =>
           ? Effect.fail(new ForgeNotConnected())
           : Effect.succeed(forgeStatusOf(computer)),
       ),
-      ensureOnStart: Effect.die("not used"),
+      startConnectedForge: Effect.gen(function* () {
+        computer.forgeStarts += 1
+        if (computer.forgeCanStart) yield* Deferred.await(computer.forgeCanStart)
+        if (computer.forge === undefined) return Option.none()
+        if (!computer.forgeCannotStart) computer.forgeAnswers = true
+        return Option.some(forgeStatusOf(computer))
+      }),
       disconnect: Effect.die("not used"),
     }),
     Layer.succeed(AgentAdapters, {
@@ -395,7 +406,8 @@ describe("SetupInstallerLive", () => {
       }),
     )
     expect(computer.dockerStarts).toBe(1)
-    expect(computer.installed).toEqual(["managed forge"])
+    expect(computer.forgeStarts).toBe(1)
+    expect(computer.installed).toEqual([])
   })
 
   test("while a tab watches, only a stopped managed forge starts again, and Docker is left alone", async () => {
@@ -407,7 +419,23 @@ describe("SetupInstallerLive", () => {
     })
     await withInstaller(computer, (installer) => watchUntil(installer, computerIsReady))
     expect(computer.dockerStarts).toBe(0)
-    expect(computer.installed).toEqual(["managed forge"])
+    expect(computer.forgeStarts).toBe(1)
+  })
+
+  test("a forge that does not answer after its start says so", async () => {
+    const computer = newComputer({
+      dockerRuns: true,
+      forge: "managed",
+      forgeAnswers: false,
+      forgeCannotStart: true,
+    })
+    await withInstaller(computer, (installer) =>
+      Effect.gen(function* () {
+        yield* watchUntil(installer, (setup) => stateOf(setup, "forge")?._tag === "Failed")
+        yield* watchFor(installer, "50 millis")
+      }),
+    )
+    expect(computer.forgeStarts).toBe(1)
   })
 
   test("a start that failed rests, then tries again on its own", async () => {
@@ -456,18 +484,20 @@ describe("SetupInstallerLive", () => {
     )
   })
 
-  test("a forge that the user disconnects while Docker starts stays disconnected", async () => {
-    const dockerCanFinish = Deferred.makeUnsafe<void>()
-    const computer = newComputer({ dockerIsInstalled: true, dockerCanFinish, forge: "managed" })
+  test("a forge that the user disconnects while it starts stays disconnected", async () => {
+    const forgeCanStart = Deferred.makeUnsafe<void>()
+    const computer = newComputer({
+      dockerRuns: true,
+      forge: "managed",
+      forgeAnswers: false,
+      forgeCanStart,
+    })
     await withInstaller(computer, (installer) =>
       Effect.gen(function* () {
-        yield* watchUntil(installer, (setup) => stateOf(setup, "docker")?._tag === "InProgress")
+        yield* watchUntil(installer, (setup) => stateOf(setup, "forge")?._tag === "InProgress")
         delete computer.forge
-        yield* Deferred.succeed(dockerCanFinish, undefined)
-        const settled = yield* watchUntil(
-          installer,
-          (setup) => isSettled(setup) && stateOf(setup, "docker")?._tag === "Ready",
-        )
+        yield* Deferred.succeed(forgeCanStart, undefined)
+        const settled = yield* watchUntil(installer, isSettled)
         expect(stateOf(settled, "forge")).toEqual({ _tag: "Missing", canInstall: true })
       }),
     )
@@ -485,6 +515,7 @@ describe("SetupInstallerLive", () => {
     await withInstaller(ownForge, (installer) => watchFor(installer, "50 millis"))
     for (const computer of [noDocker, ownForge]) {
       expect(computer.dockerStarts).toBe(0)
+      expect(computer.forgeStarts).toBe(0)
       expect(computer.installed).toEqual([])
     }
   })

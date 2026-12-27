@@ -225,17 +225,17 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
         Effect.asVoid,
       )
 
-      const usualStartTime = Effect.sleep(options.usualStartTime ?? "30 seconds")
+      const waitForTheUsualStartTime = Effect.sleep(options.usualStartTime ?? "30 seconds")
 
       /** macOS ignores an `open` of an app that is still closing, so one `open` is not enough. */
       const openAgainUntilItRuns = openDockerDesktopBehindOtherWindows.pipe(
         Effect.ignore,
-        Effect.andThen(usualStartTime),
+        Effect.andThen(waitForTheUsualStartTime),
         Effect.forever,
       )
 
       const helpASlowStart = (showWork: ShowWork) =>
-        usualStartTime.pipe(
+        waitForTheUsualStartTime.pipe(
           Effect.andThen(showWork(ACCEPT_THE_TERMS)),
           Effect.andThen(openAgainUntilItRuns),
         )

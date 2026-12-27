@@ -23,7 +23,7 @@ import { LocalForgeContainer } from "../LocalForgeContainer.ts"
  * - One forge per device: another target while connected is `ForgeAlreadyConnected`.
  *   The same external URL again replaces the token (token rotation).
  * - Managed: the saved token is reused while Gitea still accepts it; else a new one is made.
- * - `status` and `ensureOnStart` never fail on forge problems: they show them in `health`.
+ * - `status` and `startConnectedForge` never fail on forge problems: they show them in `health`.
  */
 export const ForgeConnectorLive = Layer.effect(
   ForgeConnector,
@@ -131,7 +131,7 @@ export const ForgeConnectorLive = Layer.effect(
 
       status: Effect.flatMap(savedConnection(store), statusOf),
 
-      ensureOnStart: Effect.gen(function* () {
+      startConnectedForge: Effect.gen(function* () {
         const saved = yield* store.get
         if (Option.isNone(saved)) return Option.none()
         if (saved.value.connection.mode === "managed") {
@@ -156,7 +156,7 @@ export const ForgeConnectorLive = Layer.effect(
         Effect.catch((e) =>
           Effect.as(Effect.logWarning(`forge check on start failed: ${e.reason}`), Option.none()),
         ),
-        Effect.withSpan("ForgeConnector.ensureOnStart"),
+        Effect.withSpan("ForgeConnector.startConnectedForge"),
       ),
 
       disconnect: Effect.gen(function* () {

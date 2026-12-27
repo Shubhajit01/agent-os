@@ -134,7 +134,7 @@ port, and the tab signs in again and loads on its own).
 5. For each known project, it gives back the tasks that a crashed daemon left `claimed` or
    `running` (`task.released`), and removes the work trees of ended tasks. Then it starts one
    **project run machine** for the project (see step 9).
-6. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
+6. It starts the managed Gitea if it is stopped (`ForgeConnector.startConnectedForge`), in the background.
 7. It listens for RPC calls on `~/.agent-os/daemon.sock`.
 8. It listens for the local GUI on `http://127.0.0.1:<free port>`: a WebSocket at `/rpc` with the
    same handlers, less the forge token and the sign-in link. A tab gets in only with a one-time

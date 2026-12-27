@@ -9,6 +9,7 @@ import {
   type SetupPart,
   type SetupPartState,
   type SetupWork,
+  stateOfPart,
 } from "@agent-os/domain"
 import { type TaggedFailure, toApiError } from "@agent-os/protocol"
 import {
@@ -21,6 +22,7 @@ import {
   Fiber,
   FiberMap,
   Layer,
+  Option,
   Ref,
   Result,
   Semaphore,
@@ -28,7 +30,7 @@ import {
   SubscriptionRef,
 } from "effect"
 import { AgentAdapters, AgentRuntime, AgentSignInFailed, Agents } from "../../agent/index.ts"
-import { ForgeConnector, type ForgeTarget } from "../../forge/index.ts"
+import { ForgeConnector, type ForgeTarget, ForgeUnreachable } from "../../forge/index.ts"
 import { DockerDesktop } from "../DockerDesktop.ts"
 import { GitInstaller } from "../GitInstaller.ts"
 import { SetupInstaller } from "../SetupInstaller.ts"
@@ -108,9 +110,6 @@ const stateOfConnectedForge = ({ connection, health }: ForgeStatus): SetupPartSt
 }
 
 type PartsOnComputer = ComputerSetup["parts"]
-
-const stateOfPart = (parts: PartsOnComputer, wanted: SetupPart["name"]) =>
-  parts.find(({ name }) => name === wanted)?.state
 
 const agentOsCanStart = (state: SetupPartState | undefined) =>
   state?._tag === "Stopped" && state.canStart
@@ -295,39 +294,44 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           )
         })
 
-      const makeDockerReadyThenConnectForge = (
+      const makeDockerReadyThenStartForge = (
         makeDockerReady: DockerDesktop["Service"]["installAndStart"],
-        connect: Effect.Effect<boolean>,
+        startForge: Effect.Effect<boolean>,
       ) =>
         Effect.gen(function* () {
           yield* showWorkOf("forge")({ _tag: "WaitingForDocker" })
           const dockerRuns = yield* installLine("docker", makeDockerReady)
           if (!dockerRuns) yield* forgetInstallState("forge")
-          yield* rememberResultOfForgeStart(dockerRuns && (yield* connect))
+          yield* rememberResultOfForgeStart(dockerRuns && (yield* startForge))
         }).pipe(Effect.onError(() => forgetInstallState("forge")))
 
-      const installDockerThenManagedForge = makeDockerReadyThenConnectForge(
+      const installDockerThenManagedForge = makeDockerReadyThenStartForge(
         docker.installAndStart,
         connectForge({ _tag: "Managed" }),
       )
 
-      /** The user can disconnect the forge while Docker starts: then it must stay disconnected. */
-      const reconnectManagedForge = Effect.gen(function* () {
-        const { mode } = yield* connectedForge
-        if (mode === "managed") return yield* connectForge({ _tag: "Managed" })
-        yield* forgetInstallState("forge")
-        return true
-      })
+      const startForgeAgain = installLine("forge", (showWork) =>
+        Effect.gen(function* () {
+          yield* showWork({ _tag: "Starting" })
+          const status = yield* forge.startConnectedForge
+          if (Option.isNone(status) || status.value.health.reachable) return
+          const { connection, health } = status.value
+          return yield* new ForgeUnreachable({
+            url: connection.url,
+            reason: health.problem ?? "The forge does not answer.",
+          })
+        }),
+      )
 
-      const reconnectManagedForgeAsDockerRuns = Effect.flatMap(
-        reconnectManagedForge,
+      const startForgeAgainAsDockerRuns = Effect.flatMap(
+        startForgeAgain,
         rememberResultOfForgeStart,
       )
 
-      const startDockerThenReconnectManagedForge = makeDockerReadyThenConnectForge(
+      const startDockerThenForgeAgain = makeDockerReadyThenStartForge(
         (showWork) =>
           Effect.andThen(showWork({ _tag: "Starting" }), docker.startInstalled(showWork)),
-        reconnectManagedForge,
+        startForgeAgain,
       )
 
       const installForge = (chosen: ForgeTarget | undefined) =>
@@ -441,14 +445,14 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
 
       const startForgeIfItStopped = (parts: PartsOnComputer) =>
         Effect.gen(function* () {
-          const forgeState = stateOfPart(parts, "forge")
-          const dockerState = stateOfPart(parts, "docker")
+          const forgeState = stateOfPart({ parts }, "forge")
+          const dockerState = stateOfPart({ parts }, "docker")
           if (forgeState?._tag === "Ready") return yield* Ref.set(automaticStart, ALLOWED)
           if (!agentOsCanStart(forgeState) || !(yield* automaticStartIsAllowed)) return
           if (dockerState?._tag === "Ready") {
-            yield* installInBackground("forge", reconnectManagedForgeAsDockerRuns)
+            yield* installInBackground("forge", startForgeAgainAsDockerRuns)
           } else if (agentOsCanStart(dockerState)) {
-            yield* installInBackground("forge", startDockerThenReconnectManagedForge)
+            yield* installInBackground("forge", startDockerThenForgeAgain)
           }
         })
 

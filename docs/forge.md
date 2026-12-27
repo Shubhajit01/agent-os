@@ -43,13 +43,13 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 
 ## Services
 
-| Service                | Interface                                          | Live Layer                                                           |
-| ---------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`   | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile`    |
-| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)       | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`          |
-| `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails     | `ForgeHealthCheckLive`: Effect `HttpClient`                          |
-| `LocalForgeContainer`  | `state`, `start`, `issueToken`, `stop`             | `GiteaLocalForgeContainerLive`: `docker` CLI via ChildProcessSpawner |
-| `ForgeConnector`       | `connect`, `status`, `ensureOnStart`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`              |
+| Service                | Interface                                                | Live Layer                                                           |
+| ---------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`         | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile`    |
+| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)             | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`          |
+| `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails           | `ForgeHealthCheckLive`: Effect `HttpClient`                          |
+| `LocalForgeContainer`  | `state`, `start`, `issueToken`, `stop`                   | `GiteaLocalForgeContainerLive`: `docker` CLI via ChildProcessSpawner |
+| `ForgeConnector`       | `connect`, `status`, `startConnectedForge`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`              |
 
 Errors (`forge/Errors.ts`): `ForgeConnectionStoreError`, `ForgeAlreadyConnected`, `ForgeNotConnected`,
 `DockerUnavailable`, `LocalForgeContainerError` (with the failed step), `ForgeUnreachable`,
@@ -224,7 +224,7 @@ sequenceDiagram
   U->>CLI: agent-os daemon start, for example after a reboot
   CLI->>D: spawn daemon run, wait for the socket
   D->>S: DeviceGuard.ensureReady, platform Layers, RPC server
-  D->>FS: ForgeConnector.ensureOnStart, in the background
+  D->>FS: ForgeConnector.startConnectedForge, in the background
   FS->>S: ForgeConnectionStore.get
   alt nothing saved
     Note over FS: nothing to do

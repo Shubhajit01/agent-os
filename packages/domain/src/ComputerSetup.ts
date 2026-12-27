@@ -72,6 +72,12 @@ export const ComputerSetup = Schema.Struct({
 })
 export type ComputerSetup = typeof ComputerSetup.Type
 
+/** `undefined` for a part that this computer does not need. */
+export const stateOfPart = (
+  { parts }: Pick<ComputerSetup, "parts">,
+  wanted: SetupPartName,
+): SetupPartState | undefined => parts.find(({ name }) => name === wanted)?.state
+
 /**
  * True when a project can be added: every part is ready, and at least one agent. A second agent
  * that failed does not hold the user back.

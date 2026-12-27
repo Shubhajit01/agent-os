@@ -1,5 +1,5 @@
-import type { ComputerSetup, SetupPart, SetupPartState } from "@agent-os/domain"
-import { agentDisplayName, computerIsReady, setupIsInProgress } from "@agent-os/domain"
+import type { ComputerSetup, SetupPartState } from "@agent-os/domain"
+import { agentDisplayName, computerIsReady, setupIsInProgress, stateOfPart } from "@agent-os/domain"
 import { Effect, Fiber, Stream } from "effect"
 import { type Accessor, createContext, createSignal, onSettled, useContext } from "solid-js"
 import { dockerNameOn, systemOfThisComputer } from "./computer-system.ts"
@@ -42,9 +42,6 @@ export function createComputerSetupWatch(daemon: DaemonClient): ComputerSetupWat
   })
   return { setupNow, waitForSetup }
 }
-
-const stateOfPart = (setup: ComputerSetup, wanted: SetupPart["name"]) =>
-  setup.parts.find(({ name }) => name === wanted)?.state
 
 const isStarting = (state: SetupPartState | undefined) =>
   state?._tag === "InProgress" &&
