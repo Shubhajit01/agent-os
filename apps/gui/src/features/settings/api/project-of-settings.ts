@@ -1,9 +1,19 @@
 import type { ProjectId } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
-import { type Accessor, createMemo } from "solid-js"
+import type { Accessor } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { createAnswerOnScreen, type DaemonQuestion } from "@/lib/kept-answers.ts"
+
+export const projectOfSettingsQuestion = (
+  project: ProjectId,
+): DaemonQuestion<typeof ProjectSummary.Type | undefined> => ({
+  key: `settings of ${project}`,
+  ask: (daemon) =>
+    Effect.map(daemon["project.list"](), (projects) =>
+      projects.find((shown) => shown.id === project),
+    ),
+})
 
 /**
  * The project that a project's Settings tab shows, or `undefined` when it is not in Agent OS. It
@@ -14,15 +24,10 @@ export function createProjectOfSettings(
   project: ProjectId,
   reloadCount: Accessor<number>,
 ): Accessor<typeof ProjectSummary.Type | undefined> {
-  const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
-  return createMemo(() => {
+  return createAnswerOnScreen(() => {
     changeCount()
     reloadCount()
-    return askDaemon(
-      daemon["project.list"]().pipe(
-        Effect.map((projects) => projects.find((shown) => shown.id === project)),
-      ),
-    )
+    return projectOfSettingsQuestion(project)
   })
 }

@@ -1,7 +1,8 @@
 import type { AgentEffortLimit, ProjectId, RequirementId, RequirementText } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 import { effortLimitField } from "../utils/requirement-effort-choices.ts"
 
 /** Where "Say what should change" is. */
@@ -38,7 +39,7 @@ export function createRequirementReplacement(
   effortLimitOfTheOldRequirement: Accessor<AgentEffortLimit | undefined>,
   openReplacement: (replacement: RequirementId, firstMessage: string) => void,
 ): RequirementReplacement {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [changeText, setChangeText] = createSignal("")
   const [effortChoice, setEffortChoice] = createSignal<EffortChoice>({
     _tag: "SameAsTheOldRequirement",

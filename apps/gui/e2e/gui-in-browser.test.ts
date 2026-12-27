@@ -43,13 +43,13 @@ import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium, type Page } from "playwright"
+import { watchDaemonRequests } from "./daemon-requests.ts"
 import {
   computerSetupWith,
   fakeComputerSetup,
   NEW_COMPUTER,
   READY_COMPUTER,
 } from "./fake-computer-setup.ts"
-
 import { answerMergedCodeRequests, type FakeMergedCode } from "./fake-merged-code.ts"
 
 /** The heading in the middle of a project's Home. */
@@ -1098,6 +1098,119 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("Settings shows the settings from the start of the app at once, then the ones that changed since", async () => {
+    const agentsAtOnce = await callOverUnixSocket((client) => client["settings.get"]({})).then(
+      (settings) => settings["execution.parallel"],
+    )
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await daemonRequests.waitForAnswersTo("settings.get", 1)
+    await callOverUnixSocket((client) =>
+      client["settings.set"]({ key: "execution.parallel", value: String(agentsAtOnce + 1) }),
+    )
+    daemonRequests.holdRequestsTo("settings.get")
+    await mainNavigation(page).getByRole("link", { name: "Settings" }).click()
+    const shownAgentsAtOnce = page.getByRole("textbox", { name: "Agents at once" })
+    await shownAgentsAtOnce.waitFor()
+    expect(await shownAgentsAtOnce.inputValue()).toBe(String(agentsAtOnce))
+    daemonRequests.sendHeldRequests()
+    while ((await shownAgentsAtOnce.inputValue()) !== String(agentsAtOnce + 1)) {
+      await page.waitForTimeout(10)
+    }
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["settings.set"]({ key: "execution.parallel", value: String(agentsAtOnce) }),
+    )
+  }, 30_000)
+
+  test("Settings never shows a value from before the last save, also when the page opens again at once", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await daemonRequests.waitForAnswersTo("settings.get", 1)
+    const settingsLink = mainNavigation(page).getByRole("link", { name: "Settings" })
+    await settingsLink.click()
+    await daemonRequests.waitForAnswersTo("settings.get", 2)
+    const agentsAtOnce = page.getByRole("textbox", { name: "Agents at once" })
+    const valueBefore = Number(await agentsAtOnce.inputValue())
+    daemonRequests.holdRequestsTo("settings.get")
+    await page.getByRole("button", { name: "More" }).click()
+    await daemonRequests.waitForAnswersTo("settings.set", 1)
+    await mainNavigation(page).getByRole("link", { name: "Spending" }).click()
+    await agentsAtOnce.waitFor({ state: "detached" })
+    await settingsLink.click()
+    await page.getByLabel("Loading settings").waitFor()
+    expect(await agentsAtOnce.count()).toBe(0)
+    daemonRequests.sendHeldRequests()
+    await agentsAtOnce.waitFor()
+    expect(await agentsAtOnce.inputValue()).toBe(String(valueBefore + 1))
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["settings.set"]({ key: "execution.parallel", value: String(valueBefore) }),
+    )
+  }, 30_000)
+
+  test("Permissions never shows the level from before the last choice, also when the tab opens again at once", async () => {
+    const chooseCareful = () =>
+      callOverUnixSocket((client) =>
+        client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
+      )
+    await chooseCareful()
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Permissions")
+    const chosenLevel = page.getByRole("radio", { name: /Careful|Hands-off/, checked: true })
+    await page.getByRole("radio", { name: /Careful/, checked: true }).waitFor()
+    await daemonRequests.waitForAnswersTo("permission.overview", 1)
+    daemonRequests.holdRequestsTo("permission.overview")
+    await page.getByText("Hands-off", { exact: true }).click()
+    await daemonRequests.waitForAnswersTo("permission.setAutonomy", 1)
+    await openTabOfOpenProject(page, "Tasks")
+    await chosenLevel.waitFor({ state: "detached" })
+    await openTabOfOpenProject(page, "Permissions")
+    await daemonRequests.waitForHeldRequests(1)
+    expect(await chosenLevel.count()).toBe(0)
+    daemonRequests.sendHeldRequests()
+    await page.getByRole("radio", { name: /Hands-off/, checked: true }).waitFor()
+    await page.close()
+    await chooseCareful()
+  }, 30_000)
+
+  test("a page shows the answer of a preload that still ran when the page opened", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    daemonRequests.holdRequestsTo("spending.overview")
+    const spendingLink = mainNavigation(page).getByRole("link", { name: "Spending" })
+    await spendingLink.hover()
+    await daemonRequests.waitForHeldRequests(1)
+    await spendingLink.click()
+    await daemonRequests.waitForHeldRequests(2)
+    daemonRequests.sendFirstHeldRequest()
+    await page
+      .getByRole("radiogroup")
+      .or(page.getByText(/No agent worked/))
+      .first()
+      .waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("a link asks for its page's data before the press", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    const tabs = page.getByRole("navigation", { name: "Project" })
+    await mainNavigation(page).getByRole("link", { name: "Spending" }).hover()
+    await daemonRequests.waitForAnswersTo("spending.overview", 1)
+    await tabs.getByRole("link", { name: "Activity" }).hover()
+    await daemonRequests.waitForAnswersTo("project.history", 1)
+    await page.close()
+  }, 30_000)
+
   test("Settings lists the models of an agent, and saves Auto and the highest effort", async () => {
     const modelled = AgentName.make("modelled")
     await callOverUnixSocket((client) =>
@@ -1163,7 +1276,10 @@ describe("the GUI in a browser", () => {
       .click()
     const computer = page.getByRole("region", { name: "This computer" })
     await computer.getByText("Agent OS", { exact: true }).waitFor()
-    await page.getByRole("region", { name: "Coding agents" }).getByText("fake").waitFor()
+    await page
+      .getByRole("region", { name: "Coding agents" })
+      .getByText("fake", { exact: true })
+      .waitFor()
     const running = page.getByRole("region", { name: "Running tasks" })
     const agentsAtOnce = running.getByRole("textbox", { name: "Agents at once" })
     expect(await agentsAtOnce.inputValue()).toBe("2")

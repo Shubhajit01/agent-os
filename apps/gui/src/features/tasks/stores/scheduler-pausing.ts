@@ -1,7 +1,8 @@
 import type { ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where "Pause project" or "Resume" is. */
 export type SchedulerPausingState =
@@ -19,7 +20,7 @@ export interface SchedulerPausing {
 
 /** "Pause project" and "Resume" on a project's Tasks tab and on a graph. The new status comes through `daemon.watch`. */
 export function createSchedulerPausing(): SchedulerPausing {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [pausingState, setPausingState] = createSignal<SchedulerPausingState>({ _tag: "Idle" })
 
   const askEachProject = (

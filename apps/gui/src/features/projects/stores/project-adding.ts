@@ -2,8 +2,9 @@ import type { FolderEntry, ProjectAppearance, ProjectId } from "@agent-os/domain
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE } from "@/components/icons/project-icon.tsx"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /**
  * Where "Add a project" is: step 1 picks the folder (a git repository, or a plain folder that
@@ -47,7 +48,7 @@ const HOME_FOLDER = "~"
 
 /** "Add a project": its two steps, and the call that adds it. `onAdded` runs once it is added. */
 export function createProjectAdding(onAdded: (project: ProjectId) => void): ProjectAdding {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [step, setStep] = createSignal<AddProjectStep>({ _tag: "ChoosingFolder" })
   const [browsedFolder, setBrowsedFolder] = createSignal(HOME_FOLDER)
   const [name, setName] = createSignal("")

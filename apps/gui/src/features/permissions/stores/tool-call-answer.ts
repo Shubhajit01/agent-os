@@ -1,6 +1,7 @@
 import type { PermissionAnswer, PermissionRequestId } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where the user's answer to one waiting tool call is. */
 export type ToolCallAnswerState =
@@ -17,7 +18,7 @@ export interface ToolCallAnswer {
 
 /** The answer buttons of one tool call that waits for the user. */
 export function createToolCallAnswer(request: PermissionRequestId): ToolCallAnswer {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [answerState, setAnswerState] = createSignal<ToolCallAnswerState>({
     _tag: "WaitingForTheUser",
   })

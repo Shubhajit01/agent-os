@@ -1,9 +1,10 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorCodeOf } from "@/lib/daemon-error-code.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /**
  * Where the user's last press of "Lock and plan" or "Plan again" is. Only this panel knows it. How the
@@ -33,7 +34,7 @@ const daemonAlreadyShowsWhyThereIsNoPlan = (error: unknown) =>
 
 /** The "Lock and plan" button of a draft, and "Plan the tasks" or "Plan again" of a locked one. */
 export function createLockAndPlan(project: ProjectId, id: RequirementId): LockAndPlan {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [lockAndPlanState, setLockAndPlanState] = createSignal<LockAndPlanState>({
     _tag: "NotStarted",
   })

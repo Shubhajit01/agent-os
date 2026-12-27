@@ -1,7 +1,8 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where "Discard draft" is: it asks once, because a discarded draft does not come back. */
 export type DiscardingState =
@@ -24,7 +25,7 @@ export function createDraftDiscarding(
   id: RequirementId,
   onDiscarded: () => void = () => {},
 ): DraftDiscarding {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [discardingState, setDiscardingState] = createSignal<DiscardingState>({ _tag: "NotAsked" })
   const discardDraft = async () => {
     if (discardingState()._tag === "Discarding") return

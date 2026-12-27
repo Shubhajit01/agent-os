@@ -1,7 +1,7 @@
 import { MOST_HISTORY_ENTRIES_IN_ONE_PAGE } from "@agent-os/protocol"
 import { type Accessor, createSignal } from "solid-js"
 
-const ENTRIES_EACH_STEP = 50
+export const ENTRIES_EACH_STEP = 50
 
 export interface EntriesPerProjectLimit {
   /** How many history entries of each project Activity loads. */

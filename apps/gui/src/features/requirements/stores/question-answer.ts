@@ -1,6 +1,7 @@
 import type { Discussion, DiscussionAnswer, ProjectId } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where the user's answer to one question is. */
 export type AnswerState =
@@ -18,7 +19,7 @@ export interface QuestionAnswer {
 
 /** The answer box of one open question. */
 export function createQuestionAnswer(project: ProjectId, discussion: Discussion): QuestionAnswer {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [answerText, setAnswerText] = createSignal("")
   const [answerState, setAnswerState] = createSignal<AnswerState>({ _tag: "Writing" })
 

@@ -1,7 +1,8 @@
 import type { AgentEffortLimit, ProjectId, Requirement } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where the effort choice of one requirement is. */
 export type EffortChoiceState =
@@ -21,7 +22,7 @@ export function createRequirementEffortChoice(
   project: ProjectId,
   requirement: Accessor<Requirement>,
 ): RequirementEffortChoice {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [effortChoiceState, setEffortChoiceState] = createSignal<EffortChoiceState>({
     _tag: "Chosen",
   })

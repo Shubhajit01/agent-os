@@ -244,7 +244,7 @@ In the GUI, the Setup page adds the agents you pick (see step 4), and Settings a
 
 Each agent also keeps which model you want (Auto, the agent's own choice, or one model) and the
 highest reasoning effort. You choose them under the agent in Settings. `agent.modelOffer` asks the agent which models and efforts it has (it
-starts the agent, sends no prompt, so it costs nothing); `agent.changeModelSettings` saves your
+starts the agent, sends no prompt, so it costs nothing; the GUI asks each agent when it opens); `agent.changeModelSettings` saves your
 choice. Each session (chat, planning, a task attempt) uses them. With Auto, planning and chat get the
 best model, and a task gets the model of how hard it is: light, everyday or best. A second
 attempt or a rework round goes one tier up. The effort never goes above your limit, also with the

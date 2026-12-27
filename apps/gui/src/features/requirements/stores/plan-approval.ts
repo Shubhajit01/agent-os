@@ -1,7 +1,8 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where "Approve plan" is (Careful: no task starts before it). */
 export type PlanApprovalState =
@@ -18,7 +19,7 @@ export interface PlanApproval {
 
 /** The "Approve plan" button of a requirement that is `waiting_for_approval`. */
 export function createPlanApproval(project: ProjectId, id: RequirementId): PlanApproval {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [planApprovalState, setPlanApprovalState] = createSignal<PlanApprovalState>({
     _tag: "WaitingForTheUser",
   })

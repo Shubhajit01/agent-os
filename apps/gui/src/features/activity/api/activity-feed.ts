@@ -8,10 +8,12 @@ import {
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
-import { type Accessor, createMemo } from "solid-js"
+import type { Accessor } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
-import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import type { DaemonClient } from "@/lib/daemon-client.ts"
+import { createAnswerOnScreen, type DaemonQuestion } from "@/lib/kept-answers.ts"
 import { requirementNumberAndName, taskNumberAndTitle } from "@/lib/work-number-links.ts"
+import { ENTRIES_EACH_STEP } from "../stores/entries-per-project-limit.ts"
 import type { LoadedProjectHistory } from "../utils/history-merge.ts"
 import {
   type HistorySentence,
@@ -92,6 +94,15 @@ const loadActivityFeed = (daemon: DaemonClient, entriesPerProject: number) =>
     )
   })
 
+export const activityFeedQuestion = (
+  entriesPerProject: number,
+): DaemonQuestion<ReadonlyArray<ProjectActivity>> => ({
+  key: `activity, ${entriesPerProject} entries of each project`,
+  ask: (daemon) => loadActivityFeed(daemon, entriesPerProject),
+  // Decision: "50 more" adds rows to the newest ones; an old longer list would take new rows away.
+  isWorthKeeping: () => entriesPerProject === ENTRIES_EACH_STEP,
+})
+
 /**
  * Each project's newest `entriesPerProject` history entries, as rows. They load
  * again after each event of `daemon.watch`, and when `entriesPerProject` grows. Read it under
@@ -100,10 +111,9 @@ const loadActivityFeed = (daemon: DaemonClient, entriesPerProject: number) =>
 export function createActivityFeed(
   entriesPerProject: Accessor<number>,
 ): Accessor<ReadonlyArray<ProjectActivity>> {
-  const daemon = useDaemonClient()
   const changeCount = useDaemonChangeCount()
-  return createMemo(() => {
+  return createAnswerOnScreen(() => {
     changeCount()
-    return askDaemon(loadActivityFeed(daemon, entriesPerProject()))
+    return activityFeedQuestion(entriesPerProject())
   })
 }

@@ -1,6 +1,7 @@
 import type { AgentEffortLimit, ProjectId, RequirementId, RequirementText } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 import { effortLimitField } from "../utils/requirement-effort-choices.ts"
 
 /** Where the chat box of a project's Home is. */
@@ -32,7 +33,7 @@ export function createNewRequirementComposer(
   project: ProjectId,
   whenCreated: (requirement: RequirementId, firstMessage: string) => void,
 ): NewRequirementComposer {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
   const [effortLimit, setEffortLimit] = createSignal<AgentEffortLimit | undefined>(undefined)
   const [composerState, setComposerState] = createSignal<ComposerState>({ _tag: "Writing" })

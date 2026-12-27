@@ -1,7 +1,8 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where "Cancel requirement" is: it asks once before it discards work. */
 export type CancellingState =
@@ -24,7 +25,7 @@ export function createRequirementCancelling(
   project: ProjectId,
   id: RequirementId,
 ): RequirementCancelling {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [cancellingState, setCancellingState] = createSignal<CancellingState>({ _tag: "NotAsked" })
   const cancelRequirement = async () => {
     if (cancellingState()._tag === "Cancelling") return
