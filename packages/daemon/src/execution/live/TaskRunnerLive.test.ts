@@ -36,7 +36,7 @@ import {
   Schedule,
   Stream,
 } from "effect"
-import { AgentRuntime, Agents, RunLog } from "../../agent/index.ts"
+import { AgentRuntime, Agents, RunLog, type UsageRecorder } from "../../agent/index.ts"
 import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { GitCli } from "../../git/index.ts"
@@ -213,7 +213,10 @@ const setUp = (
         open: (input) =>
           (input.answerToolCall === undefined
             ? Effect.die("the task runner opened a session with no answerer")
-            : Effect.sync(() => void modelRequests.push(input.model))
+            : Effect.sync(() => {
+                modelRequests.push(input.model)
+                usageRecorders.push(input.recordUsage)
+              })
           ).pipe(
             Effect.as({
               sessionId: "s",
@@ -272,6 +275,9 @@ const setUp = (
     ]),
     Layer.provide(BunServices.layer),
   )
+
+/** The `recordUsage` of each session that the runner opened, for a test that makes the agent report usage. */
+const usageRecorders: Array<UsageRecorder> = []
 
 const spec = (writes: ReadonlyArray<string>) => ({
   title: "Add it",
@@ -784,6 +790,25 @@ describe("TaskRunnerLive: a small mistake goes back to the agent once", () => {
 
 describe("TaskRunnerLive: an attempt that stops before its end", () => {
   const filesOnTheBranch = () => sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`)
+
+  test("an attempt that uses as many tokens as its limit stops: Failed, and its work is on the branch", async () => {
+    const spendsTooMuch: Behaviour = (cwd) =>
+      Effect.gen(function* () {
+        yield* work(["src/half.ts"])(cwd)
+        const reportUsage = usageRecorders.at(-1) ?? (() => Effect.die("no session was opened"))
+        yield* reportUsage({ totalTokens: 6_000_000, cachedInputTokens: 500_000 }, {})
+        return yield* Effect.never
+      })
+    const exit = await run(spendsTooMuch, [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        return yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.value).toMatchObject({ _tag: "Failed" })
+    expect(JSON.stringify(exit.value.value)).toContain("limit of 5000000 tokens")
+    expect(filesOnTheBranch().split("\n")).toEqual(["README.md", "src/half.ts"])
+  })
 
   test("the agent breaks: its work is on the branch, and the next attempt knows it", async () => {
     const prompts: Array<string> = []
