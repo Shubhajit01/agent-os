@@ -1415,6 +1415,38 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("the effort of one requirement starts as in Settings, and a choice in its panel is saved", async () => {
+    const draft = await callOverUnixSocket((client) =>
+      client["requirement.add"]({
+        project: SEEDED_PROJECT,
+        text: "A draft that needs more effort" as RequirementText,
+      }),
+    )
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.getByRole("link", { name: /A draft that needs more effort/ }).click()
+    const panel = page.getByRole("dialog", { name: "A draft that needs more effort" })
+    const effort = panel.getByRole("combobox", {
+      name: "Highest reasoning effort of fake for this requirement",
+    })
+    await effort.getByText("Effort as in Settings (medium)").waitFor()
+    await effort.click()
+    await page.getByRole("option", { name: "No effort limit" }).click()
+    await effort.getByText("No effort limit").waitFor()
+    const savedLimit = async () =>
+      (
+        await callOverUnixSocket((client) =>
+          client["requirement.get"]({ project: SEEDED_PROJECT, requirement: draft.id }),
+        )
+      ).requirement.effortLimit
+    expect(await savedLimit()).toEqual({ _tag: "NoLimit" })
+    await effort.click()
+    await page.getByRole("option", { name: "Effort as in Settings (medium)" }).click()
+    await effort.getByText("Effort as in Settings (medium)").waitFor()
+    expect(await savedLimit()).toBeUndefined()
+    await page.close()
+  }, 30_000)
+
   test("Discard draft asks first, in the panel and in the list; the draft leaves the lists", async () => {
     const addDraft = (text: string) =>
       callOverUnixSocket((client) =>

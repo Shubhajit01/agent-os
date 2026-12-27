@@ -13,7 +13,9 @@ import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
+import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
+import { effortLimitOfValue, effortLimitValue } from "@/lib/effort-limit-choices.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
@@ -26,7 +28,6 @@ import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
-import { createAgentModelOffer } from "../api/agent-model-offer.ts"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
@@ -42,8 +43,6 @@ import {
 } from "../stores/settings-change.ts"
 import {
   effortLimitItems,
-  effortLimitOfValue,
-  effortLimitValue,
   modelChoiceItems,
   modelChoiceOfValue,
   modelChoiceValue,
