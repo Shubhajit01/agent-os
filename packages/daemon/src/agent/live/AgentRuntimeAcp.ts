@@ -12,6 +12,7 @@ import {
   type ModelTierTargets,
   type ReadOnlySessionOfAgent,
   type RequestedToolCall,
+  type SessionMetaOfAgent,
   type SessionModelRequest,
 } from "@agent-os/domain"
 import {
@@ -97,6 +98,8 @@ export interface AgentRuntimeAcpOptions {
   readonly readOnlySessionOf?: (launch: {
     readonly command: string
   }) => ReadOnlySessionOfAgent | undefined
+  /** Default: `sessionMeta` of the preset with the same command. */
+  readonly sessionMetaOf?: (launch: { readonly command: string }) => SessionMetaOfAgent | undefined
 }
 
 const presetOf = (launch: { readonly command: string }) =>
@@ -108,6 +111,8 @@ const modelTiersOfPreset = (launch: { readonly command: string }) => presetOf(la
 
 const readOnlySessionOfPreset = (launch: { readonly command: string }) =>
   presetOf(launch)?.readOnlySession
+
+const sessionMetaOfPreset = (launch: { readonly command: string }) => presetOf(launch)?.sessionMeta
 
 /** The model and effort that a session request wants, before the effort limit. */
 interface WantedModelAndEffort {
@@ -294,6 +299,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       const timeout = options.timeout ?? Duration.seconds(30)
       const modelTiersOf = options.modelTiersOf ?? modelTiersOfPreset
       const readOnlySessionOf = options.readOnlySessionOf ?? readOnlySessionOfPreset
+      const sessionMetaOf = options.sessionMetaOf ?? sessionMetaOfPreset
       const { commandSearchPath } = yield* AgentAdapters
 
       const connect = (
@@ -724,12 +730,11 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             return new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
           }
           const readOnlySession = access === "read-only" ? readOnlySessionOf(launch) : undefined
+          const sessionMeta = sessionMetaOf(launch)?.[access]
           const sessionStart: NewSessionRequest = {
             cwd,
             mcpServers: [],
-            ...(readOnlySession?.sessionMeta === undefined
-              ? {}
-              : { _meta: { ...readOnlySession.sessionMeta } }),
+            ...(sessionMeta === undefined ? {} : { _meta: { ...sessionMeta } }),
           }
           const canResume = init.agentCapabilities?.sessionCapabilities?.resume != null
 
