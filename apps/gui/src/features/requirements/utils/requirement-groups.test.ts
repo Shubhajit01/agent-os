@@ -4,9 +4,7 @@ import type { ProjectSummary } from "@agent-os/protocol"
 import fc from "fast-check"
 import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
 import {
-  greetingForHour,
-  groupRequirements,
-  homeSummary,
+  groupOfRequirement,
   type RequirementRow,
   requirementNote,
   requirementProgress,
@@ -58,9 +56,9 @@ const STATUSES: ReadonlyArray<RequirementStatus> = [
   "discarded",
 ]
 
-describe("groupRequirements", () => {
+describe("groupOfRequirement", () => {
   test("a question, a failure or a plan to approve waits for you; done is its own group; final ones are hidden", () => {
-    const groups = groupRequirements([
+    const rows = [
       rowWith("planned", { openQuestions: [question] }),
       rowWith("failed"),
       rowWith("waiting_for_approval"),
@@ -69,28 +67,25 @@ describe("groupRequirements", () => {
       rowWith("replaced"),
       rowWith("cancelled"),
       rowWith("discarded"),
-    ])
-    expect(
-      groups.map((group) => [group.name, group.rows.map((row) => row.requirement.status)]),
-    ).toEqual([
-      ["WaitingForYou", ["planned", "failed", "waiting_for_approval"]],
-      ["OnTrack", ["draft"]],
-      ["Done", ["done"]],
+    ]
+    expect(rows.map(groupOfRequirement)).toEqual([
+      "WaitingForYou",
+      "WaitingForYou",
+      "WaitingForYou",
+      "OnTrack",
+      "Done",
+      undefined,
+      undefined,
+      undefined,
     ])
   })
 
-  test("each shown requirement is in exactly one group", () => {
+  test("only a requirement with a final status is hidden", () => {
     fc.assert(
-      fc.property(fc.array(fc.tuple(fc.constantFrom(...STATUSES), fc.boolean())), (cases) => {
-        const rows = cases.map(([status, asks]) =>
-          rowWith(status, { openQuestions: asks ? [question] : [] }),
-        )
-        const shown = groupRequirements(rows).flatMap((group) => group.rows)
-        const hidden = rows.filter((row) =>
-          ["replaced", "cancelled", "discarded"].includes(row.requirement.status),
-        )
-        expect(shown.length + hidden.length).toBe(rows.length)
-        expect(new Set(shown).size).toBe(shown.length)
+      fc.property(fc.constantFrom(...STATUSES), fc.boolean(), (status, asks) => {
+        const row = rowWith(status, { openQuestions: asks ? [question] : [] })
+        const isFinal = ["replaced", "cancelled", "discarded"].includes(status)
+        expect(groupOfRequirement(row) === undefined).toBe(isFinal)
       }),
     )
   })
@@ -126,26 +121,5 @@ describe("requirementNote and requirementProgress", () => {
       "Draft, ready to lock",
     ])
     expect(requirementProgress(ready)).toBe("Not planned yet")
-  })
-})
-
-describe("homeSummary and greetingForHour", () => {
-  test("the summary counts the questions and the requirements on track", () => {
-    expect(homeSummary([rowWith("draft"), rowWith("planned", { openQuestions: [question] })])).toBe(
-      "1 thing needs you. 1 requirement is moving.",
-    )
-    expect(homeSummary([rowWith("done")])).toBe("Nothing needs you.")
-    expect(homeSummary([rowWith("failed")])).toBe("1 thing needs you.")
-  })
-
-  test("the greeting follows the hour", () => {
-    expect([0, 11, 12, 17, 18, 23].map(greetingForHour)).toEqual([
-      "Good morning",
-      "Good morning",
-      "Good afternoon",
-      "Good afternoon",
-      "Good evening",
-      "Good evening",
-    ])
   })
 })

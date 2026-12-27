@@ -125,20 +125,23 @@ opens that page, or until the project works again.
 
 ## Home
 
-A project's Home loads that project's `requirement.list`, `discussion.list`, `task.list`,
-`requirement.planningProgress` and `scheduler.status`, and loads again after each state change. It
-shows:
+A project's Home is a page with little on it, like a new chat. In the middle: the logo in soft gray
+and "Good afternoon. What do you want built?". Under it, side by side, up to two cards for what
+waits for the user (`NeedsYouCards`, `components/needs-you-cards.tsx`), and one more card "Show 3
+more" when there are more. A card only opens the place where the user acts; nothing is answered on
+Home:
 
-- the greeting, and one line: how many requirements wait for the user, and how many are on track.
-  With no requirement yet, Home shows only the logo in soft gray and
-  "Good afternoon. What do you want built?" in the middle, above the box;
-- "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
-- the requirements in groups: waiting for you (a question, `failed`, `blocked`, or locked with no
-  plan or a plan that failed), on track, done (folded). Each row says what happens now: the agent
-  plans the tasks, how many tasks are done, or that work is paused. Replaced, cancelled and discarded ones are not shown. A row links to the requirement
-  panel. The three dots at its end open "Rename" and, for a draft, "Discard draft";
-- the tool calls that the project's agents wait on, with the answer buttons;
-- a box for a new requirement of this project, always at the bottom of the page (`ComposerFrame`):
+- a tool call that an agent waits on (`createToolCallsThatNeedYou`, from `permission.overview`):
+  "The agent waits for your answer", opens the Permissions tab. These come first;
+- a requirement that waits for the user (`createRequirementsThatNeedYou`: a question, `failed`,
+  `blocked`, a plan to approve, or locked with no plan or a plan that failed), with its note ("Waits
+  for your answer"): opens the requirement panel over Home.
+
+"Show N more" opens the Requirements tab, or the Permissions tab when only tool calls are left.
+The requirements load from `requirement.list`, `discussion.list`, `task.list`,
+`requirement.planningProgress` and `scheduler.status`, again after each state change. At the bottom:
+
+- a box for a new requirement of this project (`ComposerFrame`, at most 768 px wide):
   on top the branch that the work merges into, then the text, then the default agent (`agent.list`)
   with the effort select (see the requirement panel). Send calls `requirement.add` with the text and
   the chosen effort (`effortLimit`, in the same write), and opens the new draft's panel with the text
@@ -150,7 +153,7 @@ A project's Requirements tab uses the same data as Home. It shows every requirem
 what waits for you, then on track, draft, planning and done. "Group by status" shows the groups, also
 when one is empty. The choice stays while the app is open. The groups are: waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
 discarded ones are not shown. Each row has the note and the task count,
-opens the requirement panel over the tab, and has the same three dots as on Home. "New requirement" opens the project's Home with the cursor in its box.
+opens the requirement panel over the tab. The three dots at its end open "Rename" and, for a draft, "Discard draft". "New requirement" opens the project's Home with the cursor in its box.
 
 ## Tasks
 
@@ -258,7 +261,7 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 ## Requirement panel
 
-`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's rows and box), and
+`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's cards and box), and
 `/projects/<project>/requirements/<requirement>` over the project's Requirements tab (from the tab,
 notices, Activity and Spending). Close goes back to the page under it. It loads `requirement.get`,
 `requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
@@ -268,7 +271,8 @@ change. On the left is the chat: the saved messages, then the turn in progress f
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
 chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.signIn`, which
 answers at the end. While the page is open, "Open the page again" calls it once more. If the sign-in fails, it also shows the terminal command (`signIn.command` of the
-agent's preset). After a failed turn the user's text is back in the reply box. On the right is the structured form, the "Ready to
+agent's preset). After a failed turn the user's text is back in the reply box. On the right, first the agent's open questions ("Questions for you", each with an answer box:
+`discussion.answer`), then the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
 checks only inform.
@@ -453,7 +457,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `req change`, `req cancel`                                  | Requirement panel: What should change, Cancel requirement                         |
 | (none)                                                      | Rename and Discard draft, in the lists and the requirement panel                  |
 | `req list`, `req show`                                      | Home; Requirements                                                                |
-| `discuss`                                                   | Home, Needs you                                                                   |
+| `discuss`                                                   | Requirement panel, "Questions for you"                                            |
 | `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |
 | `scheduler status`, `pause`, `resume`                       | Project Tasks tab: agents at work, Pause project, Resume                          |
 | (none: `tail -F ~/.agent-os/daemon.log`)                    | Show logs, beside the device name                                                 |

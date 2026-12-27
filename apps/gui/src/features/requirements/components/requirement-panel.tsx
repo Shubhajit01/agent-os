@@ -25,6 +25,7 @@ import { createRequirementReplacement } from "../stores/requirement-replacement.
 import type { RequirementPlanning } from "../utils/requirement-planning.ts"
 import { AgentAndEffortChoice } from "./agent-and-effort-choice.tsx"
 import { DiscardDraftDialog } from "./discard-draft-dialog.tsx"
+import { OpenQuestionsToAnswer } from "./open-questions-to-answer.tsx"
 import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
 import { CancelRequirementControls, ChangeRequirementBox } from "./requirement-change-controls.tsx"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"
@@ -172,6 +173,12 @@ export function RequirementPanel(props: {
             agent={panelData().agent}
             lock={lock}
             approval={approval}
+            questionsToAnswer={
+              <OpenQuestionsToAnswer
+                project={props.project}
+                discussions={panelData().detail.openDiscussions}
+              />
+            }
             endRequirementControls={
               <>
                 <Show when={requirement().status === "draft"}>
