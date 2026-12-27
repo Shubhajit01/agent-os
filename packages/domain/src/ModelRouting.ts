@@ -228,7 +228,8 @@ export const chooseEffortWithinLimit = (input: {
   const { efforts, currentEffort, wanted, limit } = input
   const wantedIsOffered = efforts.some((effort) => effort.value === wanted)
   const startingEffort = wantedIsOffered ? wanted : currentEffort
-  if (limit._tag === "NoLimit") return wantedIsOffered ? wanted : undefined
+  if (limit._tag === "NoLimit")
+    return wantedIsOffered && wanted !== currentEffort ? wanted : undefined
   const ceiling = highestEffortAtOrBelowLimit(efforts, limit.effort)
   if (ceiling === undefined) return undefined
   const startingIndex = efforts.findIndex((effort) => effort.value === startingEffort)

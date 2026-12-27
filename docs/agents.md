@@ -7,15 +7,17 @@ driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor S
 
 ## What the user does
 
-| Command                                       | RPC             | What happens                                                       |
-| --------------------------------------------- | --------------- | ------------------------------------------------------------------ |
-| `agent-os agent add claude`                   | `agent.add`     | Starts `claude-agent-acp`, ACP `initialize`, saves the agent       |
-| `agent-os agent add codex`                    | `agent.add`     | Same with `codex-acp`                                              |
-| `agent-os agent add claude --install-adapter` | `agent.add`     | Installs a missing adapter in `<home>/tools` first (see below)     |
-| `agent-os agent add <name> --command <cmd>`   | `agent.add`     | Any ACP adapter; arguments after `--`                              |
-| `agent-os agent list`                         | `agent.list`    | Table: name, default, launch, adapter version                      |
-| `agent-os agent remove <name>`                | `agent.remove`  | Deletes the row; the oldest agent left becomes the default, if any |
-| `agent-os doctor`                             | `daemon.doctor` | Looks for `claude-agent-acp` and `codex-acp`                       |
+| Command                                       | RPC                         | What happens                                                                               |
+| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
+| `agent-os agent add claude`                   | `agent.add`                 | Starts `claude-agent-acp`, ACP `initialize`, saves the agent                               |
+| `agent-os agent add codex`                    | `agent.add`                 | Same with `codex-acp`                                                                      |
+| `agent-os agent add claude --install-adapter` | `agent.add`                 | Installs a missing adapter in `<home>/tools` first (see below)                             |
+| `agent-os agent add <name> --command <cmd>`   | `agent.add`                 | Any ACP adapter; arguments after `--`                                                      |
+| `agent-os agent list`                         | `agent.list`                | Table: name, default, launch, adapter version                                              |
+| `agent-os agent remove <name>`                | `agent.remove`              | Deletes the row; the oldest agent left becomes the default, if any                         |
+| `agent-os doctor`                             | `daemon.doctor`             | Looks for `claude-agent-acp` and `codex-acp`                                               |
+| (GUI only, later)                             | `agent.modelOffer`          | Starts the agent, opens a session in `<home>` with no prompt, gives its models and efforts |
+| (GUI only, later)                             | `agent.changeModelSettings` | Saves the model choice and the highest effort on the agent's row                           |
 
 The user logs in with the agent's own tool. Agent OS never holds the agent's login or API key.
 
@@ -50,7 +52,7 @@ The first agent added is the default. When it is removed, the oldest one left be
 The `agents` table has `id`, `name` (unique), `launch` (JSON of `AgentLaunch`), `protocol_version`,
 `adapter_name`, `adapter_version`, `added_at`, `is_default`, `model_settings` (JSON of
 `AgentModelSettings`: which model and highest effort the user wants; `Agents.changeModelSettings`
-saves it, nothing reads it yet: [plans/model-routing.md](plans/model-routing.md)). The row schema is
+saves it (`agent.changeModelSettings`), nothing reads it yet: [plans/model-routing.md](plans/model-routing.md)). The row schema is
 the domain `Agent`.
 Nothing is written in the repo clone.
 

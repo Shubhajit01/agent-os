@@ -89,7 +89,7 @@ interface WantedModelAndEffort {
   readonly effort?: string
   readonly tier?: ModelTier
   /** Set when the request named a model that the agent does not offer. */
-  readonly notOffered?: string
+  readonly modelNotOffered?: string
 }
 
 const wantedModelAndEffort = (
@@ -103,7 +103,7 @@ const wantedModelAndEffort = (
     case "OneModel": {
       const name = request.model.model
       const model = models.find((offered) => offered.value === name)
-      return model === undefined ? { notOffered: name } : { model }
+      return model === undefined ? { modelNotOffered: name } : { model }
     }
     case "Tier": {
       const tier = request.model.tier
@@ -115,7 +115,7 @@ const wantedModelAndEffort = (
         tier,
         effort: target.effort,
         ...(model === undefined ? {} : { model }),
-        ...(notFound ? { notOffered: target.modelNameHas } : {}),
+        ...(notFound ? { modelNotOffered: target.modelNameHas } : {}),
       }
     }
   }
@@ -126,10 +126,11 @@ const AGENTS_OWN_MODEL_WITH_NO_LIMIT: SessionModelRequest = {
   effortLimit: { _tag: "NoLimit" },
 }
 
+/** The tier shows only when the agent has a model option: else the agent ran its own model. */
 const modelInUseOf = (options: AcpModelOptions, tier: ModelTier | undefined): ModelInUse => ({
   ...(options.offer.currentModel === undefined ? {} : { model: options.offer.currentModel }),
   ...(options.offer.currentEffort === undefined ? {} : { effort: options.offer.currentEffort }),
-  ...(tier === undefined ? {} : { tier }),
+  ...(tier === undefined || options.modelOptionId === undefined ? {} : { tier }),
 })
 
 /** Lines of the adapter's stderr kept for `AgentStartError.reason`. */
@@ -564,9 +565,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
 
           const setWantedModel = (options: AcpModelOptions, wanted: WantedModelAndEffort) =>
             Effect.gen(function* () {
-              if (wanted.notOffered !== undefined)
+              if (wanted.modelNotOffered !== undefined)
                 yield* Effect.logWarning(
-                  `Agent ${command} offers no model "${wanted.notOffered}": it keeps its own`,
+                  `Agent ${command} offers no model "${wanted.modelNotOffered}": it keeps its own`,
                 )
               const model = wanted.model
               const modelOptionId = options.modelOptionId

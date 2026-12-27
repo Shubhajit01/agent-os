@@ -6,7 +6,8 @@ import {
   DEFAULT_AGENT_MODEL_SETTINGS,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Effect, Exit, Layer, Ref } from "effect"
+import { Effect, Exit, Layer, Ref, Stream } from "effect"
+import { Home } from "../../device/index.ts"
 import { IdGeneratorLive } from "../../ids/index.ts"
 import { makeStateDatabaseForTests } from "../../state/index.ts"
 import { AgentRuntime } from "../AgentRuntime.ts"
@@ -38,8 +39,24 @@ const runtime = (calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) =>
           })
         }),
       ),
-    open: () => Effect.die("not used"),
+    open: ({ cwd }) =>
+      Effect.succeed({
+        sessionId: "ses-1",
+        prompt: () => Stream.die("not used"),
+        modelOffer: {
+          models: [{ value: "opus", name: `Opus, in ${cwd}` }],
+          efforts: [{ value: "high", name: "High" }],
+          currentModel: "opus",
+        },
+      }),
   })
+
+const AgentOsHome = Layer.succeed(Home, {
+  root: "/agent-os-home",
+  socketPath: "/agent-os-home/daemon.sock",
+  pidPath: "/agent-os-home/daemon.pid",
+  logPath: "/agent-os-home/daemon.log",
+})
 
 const run = <A, E>(
   f: (agents: Agents["Service"], calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) => Effect.Effect<A, E>,
@@ -52,6 +69,7 @@ const run = <A, E>(
           AgentsSqlite.pipe(
             Layer.provide(runtime(calls)),
             Layer.provide(IdGeneratorLive),
+            Layer.provide(AgentOsHome),
             Layer.provide(makeStateDatabaseForTests()),
             Layer.provide(BunServices.layer),
           ),
@@ -198,6 +216,19 @@ describe("AgentsSqlite", () => {
     expect(result.added.modelSettings).toEqual(DEFAULT_AGENT_MODEL_SETTINGS)
     expect(result.changed.modelSettings).toEqual(wanted)
     expect(result.read).toEqual(result.changed)
+  })
+
+  test("the model offer comes from a session in the Agent OS home folder", async () => {
+    const offer = value(
+      await run((agents) =>
+        Effect.gen(function* () {
+          yield* agents.add({ name: name("claude"), launch: undefined })
+          return yield* agents.modelOfferOf(name("claude"))
+        }),
+      ),
+    )
+    expect(offer.models).toEqual([{ value: "opus", name: "Opus, in /agent-os-home" }])
+    expect(offer.currentModel).toBe("opus")
   })
 
   test("model settings of an agent that does not exist: AgentNotFound", async () => {

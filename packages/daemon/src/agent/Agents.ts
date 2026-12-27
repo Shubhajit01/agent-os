@@ -1,8 +1,15 @@
-import type { Agent, AgentLaunch, AgentModelSettings, AgentName } from "@agent-os/domain"
+import type {
+  Agent,
+  AgentLaunch,
+  AgentModelOffer,
+  AgentModelSettings,
+  AgentName,
+} from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { StateError } from "../state/index.ts"
 import type {
   AgentAlreadyExists,
+  AgentAuthRequired,
   AgentNotFound,
   AgentProtocolError,
   AgentStartError,
@@ -48,5 +55,17 @@ export class Agents extends Context.Service<
       name: AgentName,
       settings: AgentModelSettings,
     ) => Effect.Effect<Agent, AgentNotFound | StateError>
+    /**
+     * What the agent offers now, for the model and effort selects in Settings. Opens a session in
+     * the Agent OS home folder (no prompt, so it costs nothing; nothing is written in a clone),
+     * then stops the agent, in the same way that `add` uses `handshake`. Not saved: the agent's
+     * list can change at any time.
+     */
+    readonly modelOfferOf: (
+      name: AgentName,
+    ) => Effect.Effect<
+      AgentModelOffer,
+      AgentNotFound | AgentStartError | AgentProtocolError | AgentAuthRequired | StateError
+    >
   }
 >()("@agent-os/daemon/agent/Agents") {}
