@@ -13,6 +13,7 @@ import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import type { DaemonClient } from "@/lib/daemon-client.ts"
 import { createAnswerOnScreen, type DaemonQuestion } from "@/lib/kept-answers.ts"
 import { requirementNumberAndName, taskNumberAndTitle } from "@/lib/work-number-links.ts"
+import { ENTRIES_EACH_STEP } from "../stores/entries-per-project-limit.ts"
 import type { LoadedProjectHistory } from "../utils/history-merge.ts"
 import {
   type HistorySentence,
@@ -98,6 +99,8 @@ export const activityFeedQuestion = (
 ): DaemonQuestion<ReadonlyArray<ProjectActivity>> => ({
   key: `activity, ${entriesPerProject} entries of each project`,
   ask: (daemon) => loadActivityFeed(daemon, entriesPerProject),
+  // Decision: "50 more" adds rows to the newest ones; an old longer list would take new rows away.
+  isWorthKeeping: () => entriesPerProject === ENTRIES_EACH_STEP,
 })
 
 /**

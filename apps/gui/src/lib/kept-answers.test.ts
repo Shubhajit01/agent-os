@@ -88,6 +88,26 @@ describe("createKeptAnswers", () => {
     expect(askedTimes).toHaveLength(2)
   })
 
+  test("a preload that still runs can be shown when it ends", async () => {
+    const { question, answer } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.preload(question)
+    const running = keptAnswers.runningAnswerTo(question)
+    answer(0, "requirements")
+    expect(await running).toBe("requirements")
+    expect(keptAnswers.runningAnswerTo(question)).toBeUndefined()
+  })
+
+  test("a forgotten answer does not come back, also when it was still on its way", async () => {
+    const { question, answer } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    const fromBeforeTheSave = keptAnswers.askUnlessNew(question)
+    keptAnswers.forget(question)
+    answer(0, "old")
+    await fromBeforeTheSave
+    expect(keptAnswers.keptAnswerTo(question)).toBeUndefined()
+  })
+
   test("a failed preload is forgotten, and the screen asks again", async () => {
     let timesAsked = 0
     const question: DaemonQuestion<string> = {

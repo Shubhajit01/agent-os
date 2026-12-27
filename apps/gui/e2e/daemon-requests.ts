@@ -17,6 +17,9 @@ export interface DaemonRequests {
   readonly waitForAnswersTo: (rpc: string, count: number) => Promise<void>
   /** From now on, requests to `rpc` wait before they go to the daemon. */
   readonly holdRequestsTo: (rpc: string) => void
+  readonly waitForHeldRequests: (count: number) => Promise<void>
+  /** Sends one, and holds the others. */
+  readonly sendFirstHeldRequest: () => void
   readonly sendHeldRequests: () => void
 }
 
@@ -56,6 +59,10 @@ export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> =
     holdRequestsTo: (rpc) => {
       heldRpc = rpc
     },
+    waitForHeldRequests: async (count) => {
+      while (sendHeld.length < count) await page.waitForTimeout(10)
+    },
+    sendFirstHeldRequest: () => sendHeld.shift()?.(),
     sendHeldRequests: () => {
       heldRpc = undefined
       for (const send of sendHeld) send()

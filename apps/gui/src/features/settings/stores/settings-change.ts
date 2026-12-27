@@ -13,9 +13,13 @@ import {
   adapterIsNotInstalled,
   createAdapterInstall,
 } from "@/lib/adapter-install.ts"
+import { agentListQuestion } from "@/lib/agent-list.ts"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 import { useDaemonRestart } from "@/lib/daemon-restart.ts"
+import { type DaemonQuestion, useKeptAnswers } from "@/lib/kept-answers.ts"
+import { projectOfSettingsQuestion } from "../api/project-of-settings.ts"
+import { settingsOverviewQuestion } from "../api/settings-overview.ts"
 
 /** Where the user's last change on the Settings page is. */
 export type SettingsChangeState =
@@ -55,15 +59,18 @@ export interface SettingsChange {
   readonly restartAgentOs: () => void
 }
 
+/** The answers that most changes on the Settings page make old. */
+const SETTINGS_QUESTIONS = [settingsOverviewQuestion, agentListQuestion]
+
 /** Every change the Settings page makes. Changes can run together; `changeState` sums them up. */
 export function createSettingsChange(): SettingsChange {
   const daemon = useDaemonClient()
+  const keptAnswers = useKeptAnswers()
   const restartDaemon = useDaemonRestart()
   const [changeState, setChangeState] = createSignal<SettingsChangeState>({
     _tag: "NothingToSave",
   })
   const [savedChangeCount, setSavedChangeCount] = createSignal(0)
-  const adapterInstall = createAdapterInstall(() => setSavedChangeCount((count) => count + 1))
   let savesRunning = 0
   let firstFailureWhileSaving: SettingsChangeState | undefined
   const startSaving = () => {
@@ -77,11 +84,22 @@ export function createSettingsChange(): SettingsChange {
     if (savesRunning === 0) setChangeState(firstFailureWhileSaving ?? outcome)
   }
   const reloadAfterSave = () => setSavedChangeCount((count) => count + 1)
-  const save = (request: Effect.Effect<unknown, unknown>) => {
+  const forgetAnswersFromBeforeTheSave = (questions: ReadonlyArray<DaemonQuestion<unknown>>) => {
+    for (const question of questions) keptAnswers.forget(question)
+  }
+  const adapterInstall = createAdapterInstall(() => {
+    forgetAnswersFromBeforeTheSave(SETTINGS_QUESTIONS)
+    reloadAfterSave()
+  })
+  const save = (
+    request: Effect.Effect<unknown, unknown>,
+    changedQuestions: ReadonlyArray<DaemonQuestion<unknown>> = SETTINGS_QUESTIONS,
+  ) => {
     startSaving()
     void askDaemon(
       Effect.match(request, {
         onSuccess: () => {
+          forgetAnswersFromBeforeTheSave(changedQuestions)
           endSaving({ _tag: "NothingToSave" })
           reloadAfterSave()
         },
@@ -94,6 +112,7 @@ export function createSettingsChange(): SettingsChange {
     return askDaemon(
       Effect.match(daemon["settings.set"]({ key, value: String(value) }), {
         onSuccess: () => {
+          forgetAnswersFromBeforeTheSave(SETTINGS_QUESTIONS)
           endSaving({ _tag: "NothingToSave" })
           return true
         },
@@ -122,9 +141,12 @@ export function createSettingsChange(): SettingsChange {
     saveModelSettings: (name, modelSettings) =>
       save(daemon["agent.changeModelSettings"]({ name, modelSettings })),
     disconnectForge: () => save(daemon["forge.disconnect"]()),
-    forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
+    forgetProject: (project) =>
+      save(daemon["project.forget"]({ id: project }), [projectOfSettingsQuestion(project)]),
     setProjectAppearance: (project, appearance) =>
-      save(daemon["project.setAppearance"]({ project, appearance })),
+      save(daemon["project.setAppearance"]({ project, appearance }), [
+        projectOfSettingsQuestion(project),
+      ]),
     stopAgentOs: () => save(daemon["daemon.shutdown"]()),
     restartAgentOs: restartDaemon,
   }

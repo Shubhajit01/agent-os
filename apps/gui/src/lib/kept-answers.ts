@@ -19,10 +19,16 @@ export interface KeptAnswers {
   readonly keptAnswerTo: <Answer>(
     question: DaemonQuestion<Answer>,
   ) => { readonly answer: Answer } | undefined
+  /** The answer that the daemon was asked for and did not give yet, such as of a preload. */
+  readonly runningAnswerTo: <Answer>(
+    question: DaemonQuestion<Answer>,
+  ) => Promise<Answer> | undefined
   /** Asks the daemon and keeps the answer. An answer that still counts as new is not asked again. */
   readonly askUnlessNew: <Answer>(question: DaemonQuestion<Answer>) => Promise<Answer>
   /** Asks before a screen needs the answer. A failure says nothing: the screen asks again. */
   readonly preload: (question: DaemonQuestion<unknown>) => void
+  /** After a change that the user saved: no screen shows an answer from before it. */
+  readonly forget: (question: DaemonQuestion<unknown>) => void
 }
 
 interface AskedQuestion {
@@ -49,22 +55,26 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       kept: askedQuestions.get(question.key)?.kept,
     })
     const nobodyAskedLater = () => askedQuestions.get(question.key)?.nextAnswer === nextAnswer
-    const forget = () => {
+    const forgetThisAnswer = () => {
       if (nobodyAskedLater()) askedQuestions.delete(question.key)
     }
     const keep = (answer: Answer) => {
-      if (question.isWorthKeeping?.(answer) === false) return forget()
+      if (question.isWorthKeeping?.(answer) === false) return forgetThisAnswer()
       const asked = askedQuestions.get(question.key)
       if (asked === undefined || !nobodyAskedLater()) return
       askedQuestions.set(question.key, { ...asked, isWaiting: false, kept: { answer } })
     }
-    nextAnswer.then(keep, forget)
+    nextAnswer.then(keep, forgetThisAnswer)
     return nextAnswer
   }
 
   return {
     keptAnswerTo: <Answer>(question: DaemonQuestion<Answer>) =>
       askedQuestions.get(question.key)?.kept as { readonly answer: Answer } | undefined,
+    runningAnswerTo: <Answer>(question: DaemonQuestion<Answer>) => {
+      const asked = askedQuestions.get(question.key)
+      return asked?.isWaiting ? (asked.nextAnswer as Promise<Answer>) : undefined
+    },
     askUnlessNew: <Answer>(question: DaemonQuestion<Answer>) => {
       const asked = askedQuestions.get(question.key)
       return asked !== undefined && answerIsNew(asked, question)
@@ -76,6 +86,9 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       if (asked !== undefined && (asked.isWaiting || answerIsNew(asked, question))) return
       ask(question).catch(() => undefined)
     },
+    forget: (question) => {
+      askedQuestions.delete(question.key)
+    },
   }
 }
 
@@ -85,16 +98,30 @@ export const KeptAnswersContext = createContext<KeptAnswers>()
 /** The kept answers. Only under `ConnectionGate`, which provides them. */
 export const useKeptAnswers = (): KeptAnswers => useContext(KeptAnswersContext)
 
-const keptAnswerThenNewOne = <Answer>(keptAnswer: Answer, newAnswer: Promise<Answer>) =>
+/** Shows what is there first: the kept answer, then the running one, and at the end the new one. */
+const earlierAnswersThenNewOne = <Answer>(answers: {
+  readonly kept: { readonly answer: Answer } | undefined
+  readonly running: Promise<Answer> | undefined
+  readonly newest: Promise<Answer>
+}) =>
   from<Answer>((show, fail) => {
-    show(keptAnswer)
-    newAnswer.then(show, fail)
+    let newestIsHere = false
+    const showUnlessNewestIsHere = (answer: Answer) => {
+      if (!newestIsHere) show(answer)
+    }
+    if (answers.kept !== undefined) show(answers.kept.answer)
+    answers.running?.then(showUnlessNewestIsHere, () => undefined)
+    answers.newest.then((answer) => {
+      newestIsHere = true
+      show(answer)
+    }, fail)
     return () => undefined
   })
 
 /**
- * The answer that a screen shows. It shows a kept answer at once and the daemon's new answer when it
- * comes (stale-while-revalidate). With no kept answer it waits: read it under `Loading`.
+ * The answer that a screen shows. It shows a kept answer at once, and the daemon's new answer when it
+ * comes (stale-while-revalidate). A preload that still runs shows too, once it ends. With no answer
+ * yet it waits: read it under `Loading`.
  *
  * It asks again when a signal that `question` reads changes. For the same question it then keeps
  * the answer on screen until the new one comes, so that a change that the user saved never shows
@@ -109,8 +136,9 @@ export function createAnswerOnScreen<Answer>(
     const asked = question()
     const isOnScreen = keyOnScreen === asked.key
     keyOnScreen = asked.key
-    const kept = isOnScreen ? undefined : keptAnswers.keptAnswerTo(asked)
-    const newAnswer = keptAnswers.askUnlessNew(asked)
-    return kept === undefined ? newAnswer : keptAnswerThenNewOne(kept.answer, newAnswer)
+    if (isOnScreen) return keptAnswers.askUnlessNew(asked)
+    const kept = keptAnswers.keptAnswerTo(asked)
+    const running = keptAnswers.runningAnswerTo(asked)
+    return earlierAnswersThenNewOne({ kept, running, newest: keptAnswers.askUnlessNew(asked) })
   })
 }

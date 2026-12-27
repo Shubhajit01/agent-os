@@ -1124,6 +1124,53 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
+  test("Settings never shows a value from before the last save, also when the page opens again at once", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await daemonRequests.waitForAnswersTo("settings.get", 1)
+    const settingsLink = mainNavigation(page).getByRole("link", { name: "Settings" })
+    await settingsLink.click()
+    await daemonRequests.waitForAnswersTo("settings.get", 2)
+    const agentsAtOnce = page.getByRole("textbox", { name: "Agents at once" })
+    const valueBefore = Number(await agentsAtOnce.inputValue())
+    daemonRequests.holdRequestsTo("settings.get")
+    await page.getByRole("button", { name: "More" }).click()
+    await daemonRequests.waitForAnswersTo("settings.set", 1)
+    await mainNavigation(page).getByRole("link", { name: "Spending" }).click()
+    await agentsAtOnce.waitFor({ state: "detached" })
+    await settingsLink.click()
+    await page.getByLabel("Loading settings").waitFor()
+    expect(await agentsAtOnce.count()).toBe(0)
+    daemonRequests.sendHeldRequests()
+    await agentsAtOnce.waitFor()
+    expect(await agentsAtOnce.inputValue()).toBe(String(valueBefore + 1))
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["settings.set"]({ key: "execution.parallel", value: String(valueBefore) }),
+    )
+  }, 30_000)
+
+  test("a page shows the answer of a preload that still ran when the page opened", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    daemonRequests.holdRequestsTo("spending.overview")
+    const spendingLink = mainNavigation(page).getByRole("link", { name: "Spending" })
+    await spendingLink.hover()
+    await daemonRequests.waitForHeldRequests(1)
+    await spendingLink.click()
+    await daemonRequests.waitForHeldRequests(2)
+    daemonRequests.sendFirstHeldRequest()
+    await page
+      .getByRole("radiogroup")
+      .or(page.getByText(/No agent worked/))
+      .first()
+      .waitFor()
+    await page.close()
+  }, 30_000)
+
   test("a link asks for its page's data before the press", async () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
