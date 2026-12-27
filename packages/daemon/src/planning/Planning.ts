@@ -17,6 +17,7 @@ import type {
   AgentNotFound,
   AgentProtocolError,
   AgentStartError,
+  AgentUsageLimitReached,
 } from "../agent/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
 
@@ -59,6 +60,7 @@ export class Planning extends Context.Service<
       | AgentStartError
       | AgentProtocolError
       | AgentAuthRequired
+      | AgentUsageLimitReached
       | InvalidPlan
       | ChangeError
     >

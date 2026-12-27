@@ -61,6 +61,13 @@ export const ReviewStatus = Schema.Union([
 ])
 export type ReviewStatus = typeof ReviewStatus.Type
 
+/**
+ * The agent refused work because the usage limit of its account is reached. No task starts, in any
+ * project, until `triesAgainAt`; then the work goes on by itself. PRs are still checked and merged.
+ */
+export const UsageLimitWait = Schema.Struct({ triesAgainAt: Schema.DateTimeUtcFromString })
+export type UsageLimitWait = typeof UsageLimitWait.Type
+
 /** What `agent-os scheduler status` shows for one project. */
 export const SchedulerStatus = Schema.Struct({
   paused: Schema.Boolean,
@@ -69,6 +76,7 @@ export const SchedulerStatus = Schema.Struct({
   /** The `execution.parallel` setting: attempts per device, over all projects. */
   parallel: Schema.Int,
   inFlight: Schema.Array(AttemptInFlight),
+  usageLimitWait: Schema.optionalKey(UsageLimitWait),
   /** Not set by older daemons. */
   review: Schema.optionalKey(ReviewStatus),
 })

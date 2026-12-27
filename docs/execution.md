@@ -88,12 +88,12 @@ stateDiagram-v2
   [*] --> CheckingPullRequestsAndStartingReadyTasks
   state CheckingPullRequestsAndStartingReadyTasks {
     [*] --> NoWakeDuringRound
-    NoWakeDuringRound --> WokenDuringRound: Wake
+    NoWakeDuringRound --> WokenDuringRound: Wake, Resume
   }
   CheckingPullRequestsAndStartingReadyTasks --> WaitingForWork: round done
   CheckingPullRequestsAndStartingReadyTasks --> CheckingPullRequestsAndStartingReadyTasks: round done (woken during it)
   CheckingPullRequestsAndStartingReadyTasks --> Paused: round done (forge access lost)
-  WaitingForWork --> CheckingPullRequestsAndStartingReadyTasks: Wake, after review.pollSeconds
+  WaitingForWork --> CheckingPullRequestsAndStartingReadyTasks: Wake, Resume, after review.pollSeconds
   CheckingPullRequestsAndStartingReadyTasks --> Paused: Pause, DeviceProblem
   WaitingForWork --> Paused: Pause, DeviceProblem
   Paused --> CheckingPullRequestsAndStartingReadyTasks: Resume
@@ -190,12 +190,26 @@ The daemon log line "Agent ... started" names the model, effort and tier. Rules:
 | Diff writes extra paths with no conflict                | `task.footprint.grown`, then as above | D11                                      |
 | Not pushed, dirty tree, or a bad commit message         | `task.failed` (note: what failed)     | D4                                       |
 | Agent start or protocol error                           | `task.attempt.failed`                 | `task.failed` at the third one (D7)      |
+| The agent reached its usage limit                       | `task.released`                       | No task starts until it resets (below)   |
 | No agent, sign-in needed, git, forge or disk error      | `task.released`, the project pauses   | `scheduler status` shows the reason (D7) |
 
 The reason is a `PauseReason`: `PausedByUser` (`scheduler.pause`), or `PausedByError` with the
 error's tag as `errorCode`, its text as `message` and, when an attempt met the error, its `task`. The CLI prints the code and the text; the GUI
 names the task and the codes it knows in plain words (`pausedProjects`), and shows the text of any
 other.
+
+### The usage limit is reached
+
+The agent refuses a prompt because the limit of the account is reached (`AgentUsageLimitReached`: a plan
+limit or a spend limit). This is not an error of the task or of the device, and it ends by itself:
+
+- The limit belongs to the account, so no project starts a task (`UsageLimitWait` in `SchedulerStatus`,
+  in memory of `SchedulerLive`). The projects are not paused: rounds still check and merge PRs.
+- `triesAgainAt` is the reset time that the agent gives, at least 1 minute from now, or 30 minutes when it gives
+  none. The first round after it starts tasks. If the limit is still reached, the wait starts again.
+- `scheduler resume` ("Try now" in the GUI) ends the wait at once, for a user who bought more usage.
+- After a daemon restart the wait is not known: one attempt meets the limit again.
+- A chat turn or a plan that meets the limit fails with the same error, and the user tries it again.
 
 ### Retry a failed task
 

@@ -8,6 +8,7 @@ import type {
 } from "@agent-os/domain"
 import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import { Effect, Exit, Option } from "effect"
+import { AgentUsageLimitReached } from "../../agent/index.ts"
 import type { AttemptOutcome } from "../TaskRunner.ts"
 
 /** D7: the task fails when this many attempts failed with an error of the agent. */
@@ -18,7 +19,8 @@ export const MAX_FAILED_ATTEMPTS = 3
  * planned again and the attempt counts toward `MAX_FAILED_ATTEMPTS`. Any other error is of the device, not of the task
  * (no agent or sign-in, forge down, git, disk, a defect): a retry fails the same way and would
  * fail a good task in a second. So the project pauses with the reason, the task is released and
- * never failed for it, and the user resumes after the fix.
+ * never failed for it, and the user resumes after the fix. A reached usage limit is neither: it ends
+ * by itself (`UsageLimitWait`).
  */
 const AGENT_ERRORS = new Set(["AgentProtocolError", "AgentStartError"])
 
@@ -80,6 +82,8 @@ export interface AttemptEnding {
   readonly startReadyTasksNow: boolean
   /** An error of the device: the project pauses with this reason before the change. */
   readonly pauseReason?: PauseReason
+  /** The agent refused the work: no task starts until the limit resets. */
+  readonly usageLimitReached?: AgentUsageLimitReached
 }
 
 export const endingAfterOutcome = (task: Task, outcome: AttemptOutcome): AttemptEnding => ({
@@ -96,6 +100,13 @@ export const endingAfterStop = (task: Task): AttemptEnding => ({
 export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
   if (tagOf(error) === "ClaimLost") return { change: undefined, startReadyTasksNow: true }
   const note = reasonOf(error)
+  if (error instanceof AgentUsageLimitReached) {
+    return {
+      change: releaseChange(task.id, note),
+      startReadyTasksNow: false,
+      usageLimitReached: error,
+    }
+  }
   if (!AGENT_ERRORS.has(tagOf(error))) {
     return {
       change: releaseChange(task.id, note),
@@ -126,6 +137,7 @@ export interface AttemptSteps {
   readonly forgetAttempt: (task: TaskId) => Effect.Effect<void>
   /** Sends `DeviceProblem` to the project's machine. */
   readonly pauseProject: (reason: PauseReason) => Effect.Effect<void>
+  readonly waitUntilUsageLimitResets: (reached: AgentUsageLimitReached) => Effect.Effect<void>
   /** Sends `Wake` to the project's machine. */
   readonly wakeProject: Effect.Effect<void>
 }
@@ -133,6 +145,9 @@ export interface AttemptSteps {
 const applyEnding = (steps: AttemptSteps, task: Task, ending: AttemptEnding) =>
   Effect.gen(function* () {
     if (ending.pauseReason !== undefined) yield* steps.pauseProject(ending.pauseReason)
+    if (ending.usageLimitReached !== undefined) {
+      yield* steps.waitUntilUsageLimitResets(ending.usageLimitReached)
+    }
     if (ending.change !== undefined) yield* steps.applyChange(ending.change)
     yield* steps.forgetAttempt(task.id)
     if (ending.startReadyTasksNow) yield* steps.wakeProject

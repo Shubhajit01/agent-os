@@ -90,7 +90,7 @@ Chat and planning open with no answerer; a task attempt gets `Permissions.answer
 The rules: [permissions.md](permissions.md).
 
 Errors (`agent/Errors.ts`): `AgentNotFound`, `AgentAlreadyExists`, `AgentStartError` (with the npm
-package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`), `AgentSignInFailed`.
+package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`), `AgentUsageLimitReached` (ACP `Quota exceeded`, with the reset time when the agent gives it), `AgentSignInFailed`.
 
 ## ACP driver rules (`AgentRuntimeAcp`)
 

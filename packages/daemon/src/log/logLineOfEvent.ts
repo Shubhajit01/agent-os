@@ -7,7 +7,9 @@ import type {
   RequirementId,
   SchedulerStatus,
   TaskId,
+  UsageLimitWait,
 } from "@agent-os/domain"
+import { DateTime } from "effect"
 
 /** What the log says about one event of a project. */
 export interface EventLogLine {
@@ -155,16 +157,34 @@ export const logLineOfPlanningProgress = (
 const sameReason = (one: PauseReason | undefined, other: PauseReason | undefined) =>
   JSON.stringify(one) === JSON.stringify(other)
 
+const logLineOfUsageLimitWait = (
+  before: UsageLimitWait | undefined,
+  now: UsageLimitWait | undefined,
+): EventLogLine | undefined => {
+  if (now === undefined) return before && info("Work goes on after the usage limit")
+  if (before !== undefined && DateTime.Equivalence(before.triesAgainAt, now.triesAgainAt)) {
+    return undefined
+  }
+  return {
+    level: "Warning",
+    message: "The agent reached its usage limit",
+    details: `Tasks start again at ${DateTime.formatIso(now.triesAgainAt)}`,
+  }
+}
+
 /**
- * The log line of a new scheduler status, compared with the last one: the work of the project paused
- * or went on. None when neither changed. A project starts as not paused.
+ * The log line of a new scheduler status, compared with the last one: the work of the project paused,
+ * met a usage limit, or went on. None when neither changed. A project starts as not paused.
  */
 export const logLineOfSchedulerStatus = (
   before: SchedulerStatus | undefined,
   now: SchedulerStatus,
 ): EventLogLine | undefined => {
   const wasPaused = before?.paused ?? false
-  if (!now.paused) return wasPaused ? info("Work goes on") : undefined
+  if (!now.paused) {
+    if (wasPaused) return info("Work goes on")
+    return logLineOfUsageLimitWait(before?.usageLimitWait, now.usageLimitWait)
+  }
   if (wasPaused && sameReason(before?.reason, now.reason)) return undefined
   return now.reason?._tag === "PausedByError"
     ? {

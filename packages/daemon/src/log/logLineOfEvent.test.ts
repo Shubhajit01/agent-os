@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { RequirementId, SchedulerStatus, TaskId } from "@agent-os/domain"
+import { DateTime } from "effect"
 import {
   logLineOfChange,
   logLineOfPlanningProgress,
@@ -57,6 +58,22 @@ describe("logLineOfSchedulerStatus", () => {
       details: "AgentAuthRequired: sign in first",
     })
     expect(logLineOfSchedulerStatus(pausedByError, { ...pausedByError })).toBeUndefined()
+  })
+
+  test("a usage limit has one line when it is reached, and one when work goes on", () => {
+    const waiting: SchedulerStatus = {
+      ...running,
+      usageLimitWait: { triesAgainAt: DateTime.makeUnsafe("2026-12-27T18:00:00Z") },
+    }
+    expect(logLineOfSchedulerStatus(running, waiting)).toEqual({
+      level: "Warning",
+      message: "The agent reached its usage limit",
+      details: "Tasks start again at 2026-12-27T18:00:00.000Z",
+    })
+    expect(logLineOfSchedulerStatus(waiting, { ...waiting })).toBeUndefined()
+    expect(logLineOfSchedulerStatus(waiting, running)?.message).toBe(
+      "Work goes on after the usage limit",
+    )
   })
 
   test("the first status of a project that works has no line; a resume has one", () => {

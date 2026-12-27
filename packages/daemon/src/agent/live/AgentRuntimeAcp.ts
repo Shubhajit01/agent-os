@@ -27,11 +27,13 @@ import {
 } from "@agentclientprotocol/sdk/unstable"
 import {
   type Cause,
+  DateTime,
   Duration,
   Effect,
   Exit,
   Fiber,
   Layer,
+  Option,
   Queue,
   Ref,
   type Scope,
@@ -53,6 +55,7 @@ import {
   AgentProtocolError,
   AgentSignInFailed,
   AgentStartError,
+  AgentUsageLimitReached,
 } from "../Errors.ts"
 import { type AcpModelOptions, acpModelOptionsOf } from "./AcpModelOptions.ts"
 import { planLimitsOfQuotaPools } from "./AcpPlanLimits.ts"
@@ -157,6 +160,9 @@ const CLOSED = Symbol("closed")
 /** The JSON-RPC code of ACP `auth_required`. */
 const AUTH_REQUIRED = RequestError.authRequired().code
 
+/** The JSON-RPC code of ACP `Quota exceeded`. */
+const QUOTA_EXCEEDED = -32003
+
 /** An agent's error answer in words. ACP puts the cause of an "Internal error" in `data.details`. */
 const requestErrorInWords = (error: RequestError): string => {
   const { data } = error
@@ -166,6 +172,21 @@ const requestErrorInWords = (error: RequestError): string => {
     typeof data.details === "string"
     ? `${error.message}: ${data.details}`
     : error.message
+}
+
+const usageLimitReachedOf = (error: RequestError): AgentUsageLimitReached => {
+  const { data } = error
+  const resetsAt =
+    typeof data === "object" &&
+    data !== null &&
+    "resetsAt" in data &&
+    typeof data.resetsAt === "string"
+      ? DateTime.make(data.resetsAt)
+      : Option.none()
+  return new AgentUsageLimitReached({
+    reason: requestErrorInWords(error),
+    ...(Option.isSome(resetsAt) ? { resetsAt: DateTime.toUtc(resetsAt.value) } : {}),
+  })
 }
 
 /** The npm package to install, when the command is the adapter of a known agent. */
@@ -198,7 +219,10 @@ interface SessionUsage {
 }
 
 interface Turn {
-  readonly queue: Queue.Queue<AgentUpdate, AgentProtocolError | AgentAuthRequired | Cause.Done>
+  readonly queue: Queue.Queue<
+    AgentUpdate,
+    AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached | Cause.Done
+  >
   /** The message text since the last tool call: the final answer when the turn ends. */
   answer: string
 }
@@ -555,7 +579,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
         readonly agentErrorOf: (
           what: string,
           e: RequestError,
-        ) => AgentProtocolError | AgentAuthRequired
+        ) => AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached
       }) =>
         Effect.gen(function* () {
           const { c, sessionId, command, request, agentErrorOf } = input
@@ -627,10 +651,13 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           yield* recordUsageUntilSessionCloses(c.usage, input.recordUsage)
           const init = yield* initialize(c, { session: { tokenUsage: {} } })
           const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
-          const agentErrorOf = (what: string, e: RequestError) =>
-            e.code === AUTH_REQUIRED
-              ? new AgentAuthRequired({ command: launch.command, methods })
-              : new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
+          const agentErrorOf = (what: string, e: RequestError) => {
+            if (e.code === AUTH_REQUIRED) {
+              return new AgentAuthRequired({ command: launch.command, methods })
+            }
+            if (e.code === QUOTA_EXCEEDED) return usageLimitReachedOf(e)
+            return new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
+          }
           const { sessionId, configOptions } = yield* c
             .request(
               "session/new",
@@ -673,14 +700,17 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const prompt = (
             text: string,
             options: PromptOptions = {},
-          ): Stream.Stream<AgentUpdate, AgentProtocolError | AgentAuthRequired> =>
+          ): Stream.Stream<
+            AgentUpdate,
+            AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached
+          > =>
             Stream.unwrap(
               Effect.gen(function* () {
                 if ((yield* Ref.get(c.turn)) !== undefined)
                   return yield* new AgentProtocolError({ reason: "a turn is already running" })
                 const queue = yield* Queue.unbounded<
                   AgentUpdate,
-                  AgentProtocolError | AgentAuthRequired | Cause.Done
+                  AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached | Cause.Done
                 >()
                 const open: Turn = { queue, answer: "" }
                 yield* Effect.acquireRelease(Ref.set(c.turn, open), () =>

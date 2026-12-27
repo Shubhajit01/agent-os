@@ -352,7 +352,7 @@ stateDiagram-v2
   [*] --> CheckingPullRequestsAndStartingReadyTasks
   CheckingPullRequestsAndStartingReadyTasks --> WaitingForWork: round done
   CheckingPullRequestsAndStartingReadyTasks --> CheckingPullRequestsAndStartingReadyTasks: woken during the round
-  WaitingForWork --> CheckingPullRequestsAndStartingReadyTasks: Wake, or review.pollSeconds passed
+  WaitingForWork --> CheckingPullRequestsAndStartingReadyTasks: Wake, Resume, or review.pollSeconds passed
   CheckingPullRequestsAndStartingReadyTasks --> Paused: Pause, DeviceProblem, forge access lost
   WaitingForWork --> Paused: Pause, DeviceProblem
   Paused --> CheckingPullRequestsAndStartingReadyTasks: Resume
@@ -410,8 +410,13 @@ Each claim starts one **attempt** in the background, outside the machine.
 | Nothing to change, criteria met             | `task.done`           | Dependents can start                                 |
 | Agent said failed, or a check did not pass  | `task.failed`         | You choose "Try again" (below)                       |
 | Agent start or protocol error               | `task.attempt.failed` | Tries again; the third failed attempt fails the task |
+| The agent reached its usage limit           | `task.released`       | Tasks start again on their own when the limit resets |
 | Device problem (no login, git, disk, forge) | `task.released`       | The project pauses with the reason                   |
 | You paused, or the daemon stopped           | `task.released`       | Starts again later                                   |
+
+**The agent reached its usage limit.** No task starts in any project until the limit resets. The PRs are
+still checked and merged. Then the tasks start on their own. The Tasks tab and `agent-os scheduler` say
+when. "Try now" (or `agent-os scheduler resume`) does not wait. Rules: [execution.md](execution.md).
 
 A `task.failed` also gives a notice on any page of the GUI. "See why" opens the task.
 
