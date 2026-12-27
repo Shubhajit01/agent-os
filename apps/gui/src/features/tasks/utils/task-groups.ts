@@ -39,7 +39,7 @@ export interface TaskGroup {
   readonly rows: ReadonlyArray<TaskRow>
 }
 
-const TASK_GROUP_ORDER: ReadonlyArray<TaskGroupName> = [
+export const TASK_GROUP_ORDER: ReadonlyArray<TaskGroupName> = [
   "WaitingForYou",
   "Running",
   "InReview",
