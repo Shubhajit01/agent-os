@@ -29,8 +29,8 @@ The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/pro
 | D1  | Start                    | Runs start on their own. The daemon starts one project run machine (XState) per project and wakes it on each task change (`req plan`, an attempt ends). `scheduler pause` is a safety stop, kept in memory only.                                                                                                                                                                                                                              |
 | D2  | Where the agent works    | A git worktree of the user's clone, one per task, in `~/.agent-os/work/<project>/<task>/` on branch `agent-os/<task>`. No second clone. A task branch that is already pushed is resumed.                                                                                                                                                                                                                                                      |
 | D3  | When a dependency is met | When the provider is `done` (its PR merged). The dependent task starts from the forge's base branch. No stacked branches.                                                                                                                                                                                                                                                                                                                     |
-| D4  | Who commits              | The agent commits and pushes, with Conventional Commits messages. The runner checks: clean tree, the forge branch is the worktree `HEAD`, the commit messages pass the rules.                                                                                                                                                                                                                                                                 |
-| D5  | Acceptance criteria      | The agent's final answer has the schema `RunOutcome`: `outcome` (`changed`, `no-change`, `failed`), a summary, one line per criterion (`met`, `evidence`), and for `changed` a `pullRequestTitle` (Conventional Commits). Then the diff check (below).                                                                                                                                                                                        |
+| D4  | Who commits              | The runner, not the agent: after the turn it commits every file that `.gitignore` does not leave out (`Git.commitAllChanges`) and pushes. New files that look like secrets stay out, with a line in the daemon log. It runs no git hook: the agent may have changed them.                                                                                                                                                                     |
+| D5  | Acceptance criteria      | The agent's final answer has the schema `RunOutcome`: `outcome` (`changed`, `no-change`, `failed`), a summary, one line per criterion (`met`, `evidence`), and for `changed` a `pullRequestTitle` (Conventional Commits; else the runner uses `chore: ` and the title of the task). Then the diff check (below).                                                                                                                              |
 | D6  | Settings                 | `execution.parallel` (default 2, minimum 1) attempts per device; `execution.leaseSeconds` (300, minimum 30); `execution.heartbeatSeconds` (60, minimum 5). Rows in the `settings` table. The `review.*` keys are for the `PullRequestSync` ([review.md](review.md)); `alerts.desktop` (`notChosen`, `on`, `off`) is for the desktop alerts ([gui.md](gui.md)); `log.keptForMinutes` is for the daemon's log ([daemon-log.md](daemon-log.md)). |
 | D7  | Retries                  | An agent error (`AgentStartError`, `AgentProtocolError`) plans the task again (`task.attempt.failed`); the third such attempt fails it. A pause or a daemon stop does not count. Any other error is of the device: the task is released and the project pauses with the reason.                                                                                                                                                               |
 | D8  | Run logs                 | JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`. The daemon deletes logs older than 14 days at start and then each day.                                                                                                                                                                                                                                                                                                       |
@@ -38,7 +38,7 @@ The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/pro
 | D10 | `claimed` to `running`   | The change `task.started {task, attempt}` when the agent session opens.                                                                                                                                                                                                                                                                                                                                                                       |
 | D11 | Footprint growth         | The change `task.footprint.grown {task, paths}` when the diff writes outside `writes` and no task in flight has a conflict. Else the attempt fails with the extra paths.                                                                                                                                                                                                                                                                      |
 
-Git access for the agent's push: the agent process gets git config in its environment
+Git access for the agent, to fetch the base branch when its PR has a conflict: the agent process gets git config in its environment
 (`GIT_CONFIG_COUNT`) that names a credential helper for the forge URL only: `agent-os
 git-credential`. The helper asks the daemon (`task.gitCredential`), which answers only while this
 device holds the claim of the task, and only for the host of the project's forge. The token is not
@@ -54,7 +54,7 @@ a push there.
 | `TaskWorktrees`     | `execution` | `prepare(project, task)` gives a worktree on `agent-os/<task>` and the credential env; `remove`; `removeLeftoverWorktrees`                              |
 | `RunLog`            | `agent`     | `write`, `follow`, `attempts`, `prune`. Live: `RunLogFile`                                                                                              |
 | `Settings`          | `settings`  | `get`, `set` of typed keys (`DeviceSettings`, a Schema per key). Live: `SettingsSqlite`                                                                 |
-| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `diffNames`, `log`, `remoteHead`, `mergeBase`                                                                 |
+| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `commitAllChanges`, `push`, `diffNames`, `log`, `mergeBase`                                                   |
 | `ProjectStateStore` | `state`     | `readyTasks` (R1 to R5), `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, `task.started`, `task.footprint.grown` |
 | `AgentRuntime`      | `agent`     | `workspace-write` access in the worktree, an `outputSchema` for the final answer, extra env for the process                                             |
 
@@ -164,10 +164,9 @@ sequenceDiagram
   and agent turn
     T->>A: prompt(task spec and criteria, outputSchema RunOutcome)
     A-->>L: write(task, attempt, update) per AgentUpdate
-    A->>G: the agent commits and pushes agent-os/<task>
   end
-  T->>G: fetch base branch, mergeBase, diffNames, log, remoteHead
-  T->>T: checks: clean tree, pushed, commit messages, diff check
+  T->>G: commitAllChanges, fetch base branch, mergeBase, log, diffNames, push agent-os/<task>
+  T->>T: checks: the answer, the criteria, diff check
   T->>W: remove(worktree)
   T-->>AM: AttemptOutcome
   AM->>S: apply task.verified | task.done | task.failed
@@ -185,10 +184,10 @@ The daemon log line "Agent ... started" names the model, effort and tier. Rules:
 | ------------------------------------------------------- | ------------------------------------- | ---------------------------------------- |
 | `changed`, all criteria met, diff check passes, pushed  | `task.verified` (with the PR text)    | Branch `agent-os/<task>` in the forge    |
 | `no-change`, all criteria met, empty diff               | `task.done` (no PR)                   |                                          |
-| `failed`, or a criterion not met                        | `task.failed` (note: the criteria)    | The requirement goes `failed`; see Retry |
+| `failed`, or a criterion not met                        | `task.failed` (note: the criteria)    | The work is on the branch; see Retry     |
 | Diff writes a path that conflicts with a task in flight | `task.failed` (note: the paths)       | D11                                      |
 | Diff writes extra paths with no conflict                | `task.footprint.grown`, then as above | D11                                      |
-| Not pushed, dirty tree, or a bad commit message         | `task.failed` (note: what failed)     | D4                                       |
+| `changed` with no changed file, or the reverse          | `task.failed` (note: what is wrong)   |                                          |
 | Agent start or protocol error                           | `task.attempt.failed`                 | `task.failed` at the third one (D7)      |
 | The agent reached its usage limit                       | `task.released`                       | No task starts until it resets (below)   |
 | No agent, sign-in needed, git, forge or disk error      | `task.released`, the project pauses   | `scheduler status` shows the reason (D7) |

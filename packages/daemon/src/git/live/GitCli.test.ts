@@ -240,13 +240,77 @@ describe("GitCli: push", () => {
     )
     const text = await readFile(out, "utf8")
     expect(text).toContain(
-      `ARGS -C ${dir} push --porcelain -- agent-os refs/heads/main:refs/heads/main`,
+      `ARGS -C ${dir} -c core.hooksPath=/dev/null push --porcelain -- agent-os refs/heads/main:refs/heads/main`,
     )
     expect(text).not.toMatch(/ARGS.*s3cret/)
     expect(text).toContain("COUNT 1")
     expect(text).toContain("KEY http.extraHeader")
     expect(text).toContain(`VALUE Authorization: Basic ${btoa("agent-os:s3cret")}`)
     expect(text).toContain("PROMPT 0")
+  })
+})
+
+describe("GitCli: commitAllChanges", () => {
+  const commitAll = (worktree: string, message = "feat: work") =>
+    withGit((g) => g.commitAllChanges({ worktree, message }))
+  const filesOfLastCommit = (repo: string) =>
+    sh(repo, "show", "--name-only", "--format=", "HEAD").split("\n").sort()
+
+  test("commits new, changed and deleted files; ignored files stay out; then there is nothing to commit", async () => {
+    const repo = await newRepo("commit-all")
+    await commit(repo, "changed.txt")
+    await commit(repo, "deleted.txt")
+    await writeFile(join(repo, ".gitignore"), "ignored.txt")
+    await writeFile(join(repo, "ignored.txt"), "x")
+    await writeFile(join(repo, "changed.txt"), "other")
+    await rm(join(repo, "deleted.txt"))
+    expect(await commitAll(repo)).toEqual({ secretsLeftOut: [] })
+    expect(filesOfLastCommit(repo)).toEqual([".gitignore", "changed.txt", "deleted.txt"])
+    expect(sh(repo, "log", "-1", "--format=%s")).toBe("feat: work")
+    await commitAll(repo, "feat: again")
+    expect(sh(repo, "log", "-1", "--format=%s")).toBe("feat: work")
+  })
+
+  test("a new secret file stays out; a template, and a file that git tracks already, go in", async () => {
+    const repo = await newRepo("commit-secrets")
+    await commit(repo, ".npmrc")
+    await writeFile(join(repo, ".npmrc"), "changed")
+    await writeFile(join(repo, ".env"), "TOKEN=1")
+    await writeFile(join(repo, ".env.example"), "TOKEN=")
+    expect(await commitAll(repo)).toEqual({ secretsLeftOut: [".env"] })
+    expect(filesOfLastCommit(repo)).toEqual([".env.example", ".npmrc"])
+  })
+
+  test("ends a merge that was started, also when the files are as before", async () => {
+    const repo = await newRepo("commit-merge")
+    await commit(repo, "a.txt")
+    sh(repo, "checkout", "-q", "-b", "side")
+    await commit(repo, "side.txt")
+    sh(repo, "checkout", "-q", "main")
+    await commit(repo, "b.txt")
+    sh(repo, "merge", "-q", "--no-commit", "-s", "ours", "side")
+    await commitAll(repo)
+    expect(sh(repo, "log", "-1", "--format=%P").split(" ")).toHaveLength(2)
+  })
+
+  test("commit and push run no git hook of the repository", async () => {
+    const repo = await newRepo("commit-hooks")
+    await commit(repo, "a.txt")
+    sh(dir, "init", "-q", "--bare", "hooks.git")
+    for (const hook of ["pre-commit", "pre-push"]) {
+      await writeFile(join(repo, ".git", "hooks", hook), "#!/bin/sh\nexit 1\n", { mode: 0o755 })
+    }
+    await writeFile(join(repo, "b.txt"), "x")
+    await commitAll(repo)
+    await withGit((g) =>
+      g.push({
+        repo,
+        remote: join(dir, "hooks.git"),
+        refspecs: ["HEAD:refs/heads/main"],
+        auth: undefined,
+      }),
+    )
+    expect(sh(join(dir, "hooks.git"), "log", "-1", "--format=%s", "main")).toBe("feat: work")
   })
 })
 

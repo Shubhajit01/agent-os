@@ -392,12 +392,14 @@ Each claim starts one **attempt** in the background, outside the machine.
    agent waits too. At Hands-off, network access needs no question. Rules:
    [permissions.md](permissions.md).
 3. It renews the claim (heartbeat) while the agent works. If the claim is lost, the attempt stops.
-4. It sends the task, its facts and its acceptance criteria. The agent writes code, commits with
-   Conventional Commits messages, and pushes the branch. The push gets a token from
+4. It sends the task, its facts and its acceptance criteria. The agent writes code. It does
+   not commit or push. For a PR with a conflict it fetches the base branch, with a token from
    `agent-os git-credential`, only while this device holds the claim.
 5. The agent ends with a fixed answer (`RunOutcome`): `changed`, `no-change` or `failed`, one line
    per criterion, and a PR title.
-6. The runner checks the work: clean tree, branch pushed, good commit messages, and every changed
+6. The runner commits the work and pushes the branch, also when the agent gave up. So the next
+   attempt can go on from it. New files that look like secrets (`.env`) stay out. Then it checks the
+   answer, and that every changed
    file is inside the task's `writes`. A small extra file is allowed if no other running task holds
    it (`task.footprint.grown`).
 7. It removes the worktree. Every line the agent sent is in a run log file

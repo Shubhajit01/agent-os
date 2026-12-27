@@ -35,8 +35,8 @@ export interface GitCommit {
 }
 
 /**
- * Files that the first commit of `makeRepositoryWithFirstCommit` leaves out, at any depth: they
- * often hold keys or passwords, which must not go to the forge.
+ * New files that a commit by Agent OS leaves out, at any depth: they often hold keys or passwords,
+ * which must not go to the forge.
  */
 export const SECRET_FILE_PATTERNS = [
   ".env",
@@ -119,6 +119,7 @@ export class Git extends Context.Service<
     /**
      * Pushes refspecs to a remote. Never with `--force`: a refspec with `+` is a defect.
      * A non-fast-forward fails with `PushRejected`, so a push never removes commits on the forge.
+     * Runs no git hook: an agent may have changed them, and the daemon has more access than the agent.
      */
     readonly push: (input: {
       readonly repo: string
@@ -162,6 +163,16 @@ export class Git extends Context.Service<
       readonly remote: string
       readonly branch: string
     }) => Effect.Effect<void, GitError>
+    /**
+     * Commits every change in the work tree that `.gitignore` does not leave out, and ends a merge
+     * that was started. With nothing to commit it does nothing. A new file that looks like a
+     * secret (`SECRET_FILE_PATTERNS`, but not `.env.example`) stays out, and its path is given. Runs no git hook, as `push`.
+     * With no git name and email set, the commit is by Agent OS; it is never signed.
+     */
+    readonly commitAllChanges: (input: {
+      readonly worktree: string
+      readonly message: string
+    }) => Effect.Effect<{ readonly secretsLeftOut: ReadonlyArray<string> }, GitError>
     /** No change, staged or not, and no file that git does not track or ignore. */
     readonly isClean: (worktree: string) => Effect.Effect<boolean, GitError>
     /** The paths that `HEAD` adds, changes or deletes against `base`; a rename gives both paths. */

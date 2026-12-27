@@ -43,9 +43,8 @@ export type AttemptOutcome =
 
 /**
  * Runs one attempt of a claimed task (docs/execution.md, "One attempt"): work tree,
- * agent session with `workspace-write` access, heartbeat, run log. The agent commits and pushes
- * `agent-os/<task>` (D4); the runner then checks the result: clean tree, the forge branch is
- * `HEAD`, commit messages, and the diff against `spec.writes`. It applies `task.started` and
+ * agent session with `workspace-write` access, heartbeat, run log. The runner commits the work and
+ * pushes `agent-os/<task>` (D4), then checks the answer and the diff against `spec.writes`. It applies `task.started` and
  * `task.footprint.grown`, never a final change. An error means the attempt did not run to its
  * end: the `Scheduler` releases the task (D7).
  */
