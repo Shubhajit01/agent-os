@@ -69,17 +69,18 @@ export function ProjectCommandsSection(props: { project: ProjectId; change: Sett
             : "These commands run for each task of this project."
         }
       >
-        <Show when={editing.tooLong()}>
-          <span class="text-xs text-red-700">A command is longer than 1000 characters.</span>
+        <Show when={editing.hasInvalidCommand()}>
+          <span class="text-xs text-red-700">Each command is one line, up to 1000 characters.</span>
         </Show>
         <Show when={editing.canConfirm()}>
           <Button
             variant="primary"
             busy={props.change.changeState()._tag === "Saving"}
-            onClick={() => {
-              props.change.confirmProjectCommands(props.project, editing.commandsToConfirm())
-              editing.stopEditing()
-            }}
+            onClick={() =>
+              editing.confirm((commands) =>
+                props.change.confirmProjectCommands(props.project, commands),
+              )
+            }
           >
             {waiting() ? "Confirm commands" : "Save commands"}
           </Button>

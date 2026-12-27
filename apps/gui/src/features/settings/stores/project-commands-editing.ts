@@ -1,4 +1,5 @@
-import type { ProjectCommand, ProjectCommands, ProjectCommandsState } from "@agent-os/domain"
+import { ProjectCommands, type ProjectCommandsState } from "@agent-os/domain"
+import { Option, Schema } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 
 /** The commands as the user types them: lines of text, empty lines still in the list. */
@@ -7,24 +8,20 @@ export interface CommandLines {
   readonly checks: ReadonlyArray<string>
 }
 
-const MOST_CHARACTERS_IN_A_COMMAND = 1000
-
 export const commandLinesOf = (commands: ProjectCommands): CommandLines => ({
   install: commands.install ?? "",
   checks: commands.checks,
 })
 
-export const commandsOf = (lines: CommandLines): ProjectCommands => {
+/** The commands that the lines say, or `None` when a line is not a valid command. */
+export const commandsOf = (lines: CommandLines): Option.Option<ProjectCommands> => {
   const install = lines.install.trim()
   const checks = lines.checks.map((check) => check.trim()).filter((check) => check !== "")
-  return {
-    ...(install === "" ? {} : { install: install as ProjectCommand }),
-    checks: checks as unknown as ReadonlyArray<ProjectCommand>,
-  }
+  return Schema.decodeUnknownOption(ProjectCommands)({
+    ...(install === "" ? {} : { install }),
+    checks,
+  })
 }
-
-const isTooLong = (lines: CommandLines) =>
-  [lines.install, ...lines.checks].some((line) => line.trim().length > MOST_CHARACTERS_IN_A_COMMAND)
 
 const sameCommands = (first: ProjectCommands, second: ProjectCommands) =>
   first.install === second.install &&
@@ -41,12 +38,16 @@ export interface ProjectCommandsEditing {
   readonly writeCheck: (index: number, check: string) => void
   readonly addCheck: () => void
   readonly removeCheck: (index: number) => void
-  /** Whether the lines can be confirmed now: new, or not yet confirmed, and not too long. */
+  /** Whether the lines can be confirmed now: changed or not yet confirmed, and all valid. */
   readonly canConfirm: Accessor<boolean>
-  readonly tooLong: Accessor<boolean>
-  readonly commandsToConfirm: () => ProjectCommands
-  /** Drops the user's edits, so the lines show the daemon's answer again. */
-  readonly stopEditing: () => void
+  readonly hasInvalidCommand: Accessor<boolean>
+  /**
+   * Sends the commands with `confirmCommands`. The user's lines stay until the save worked, so a
+   * failed save loses nothing.
+   */
+  readonly confirm: (
+    confirmCommands: (commands: ProjectCommands) => Promise<boolean>,
+  ) => Promise<void>
 }
 
 /** The install and check commands of a project's Settings tab, edited as lines of text. */
@@ -57,12 +58,20 @@ export function createProjectCommandsEditing(
   const shownLines = () => editedLines() ?? commandLinesOf(commandsOfState(savedState()))
   const edit = (change: (lines: CommandLines) => CommandLines) =>
     setEditedLines(change(shownLines()))
-  const commandsToConfirm = () => commandsOf(shownLines())
-  const tooLong = () => isTooLong(shownLines())
+  const validCommands = () => commandsOf(shownLines())
+  const hasInvalidCommand = () => Option.isNone(validCommands())
   const canConfirm = () =>
-    !tooLong() &&
-    (savedState()._tag === "WaitingForUserToConfirm" ||
-      !sameCommands(commandsToConfirm(), commandsOfState(savedState())))
+    Option.match(validCommands(), {
+      onNone: () => false,
+      onSome: (commands) =>
+        savedState()._tag === "WaitingForUserToConfirm" ||
+        !sameCommands(commands, commandsOfState(savedState())),
+    })
+  const confirm = async (confirmCommands: (commands: ProjectCommands) => Promise<boolean>) => {
+    const commands = validCommands()
+    if (Option.isNone(commands)) return
+    if (await confirmCommands(commands.value)) setEditedLines(undefined)
+  }
   return {
     shownLines,
     writeInstall: (install) => edit((lines) => ({ ...lines, install })),
@@ -78,8 +87,7 @@ export function createProjectCommandsEditing(
         checks: lines.checks.filter((_, shownIndex) => shownIndex !== index),
       })),
     canConfirm,
-    tooLong,
-    commandsToConfirm,
-    stopEditing: () => setEditedLines(undefined),
+    hasInvalidCommand,
+    confirm,
   }
 }

@@ -49,7 +49,10 @@ export interface SettingsChange {
   readonly forgetProject: (project: ProjectId) => void
   readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
   /** `project.confirmCommands`: the user's yes to these install and check commands. */
-  readonly confirmProjectCommands: (project: ProjectId, commands: ProjectCommands) => void
+  readonly confirmProjectCommands: (
+    project: ProjectId,
+    commands: ProjectCommands,
+  ) => Promise<boolean>
   /** `daemon.shutdown`: the daemon stops after its reply, and the page then shows "Agent OS stopped". */
   readonly stopAgentOs: () => void
   /**
@@ -83,13 +86,17 @@ export function createSettingsChange(): SettingsChange {
   const adapterInstall = createAdapterInstall(reloadAfterSave)
   const save = (request: Effect.Effect<unknown, unknown>) => {
     startSaving()
-    void askDaemon(
+    return askDaemon(
       Effect.match(request, {
         onSuccess: () => {
           endSaving({ _tag: "NothingToSave" })
           reloadAfterSave()
+          return true
         },
-        onFailure: (error) => endSaving({ _tag: "SaveFailed", reason: daemonErrorMessage(error) }),
+        onFailure: (error) => {
+          endSaving({ _tag: "SaveFailed", reason: daemonErrorMessage(error) })
+          return false
+        },
       }),
     )
   }
