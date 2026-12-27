@@ -81,7 +81,8 @@ With a subscription, the money is not what the user pays. What counts is how muc
 | Claude Code | The 5-hour limit, the weekly limits (all models, and one model), extra usage in money when on |
 | Codex       | The limits of the plan (such as weekly), and the credit balance or monthly spend limit        |
 
-- Each limit has the percentage used, when it resets, and `WithinLimit`, `NearLimit` or `LimitReached`.
+- Each limit has the percentage used, when it resets, how long it counts (`windowMinutes`; none for a
+  monthly limit), and `WithinLimit`, `NearLimit` or `LimitReached`.
   A value that the agent does not give is absent, never 0.
 - The limits belong to the account: work outside Agent OS and on other computers counts too. No agent
   says how much of the plan one task used.
@@ -109,11 +110,15 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
   waits for an amount and never loads again for one. When the amounts cannot be read, they do not show
   and the pages still work.
 
-**The Usage page** (`features/usage`, `/usage`) shows the plan limits of each agent first
-(`PlanLimitsSection`):
+**The Usage page** (`features/usage`, `/usage`) has two views, "Tokens" (at the start) and "Limits".
 
-- A bar for each limit, the percentage used and when it resets. The bar is amber from 80 percent, or when
-  the agent warns, and red when the limit is reached. A limit in money or credits shows its amount.
+"Limits" (`PlanLimitsSection`) shows a card for each limit of each agent (`LimitBar`):
+
+- What is left, in big figures ("58% left"), and a thick bar. The hatched part is used. A limit in money
+  also says "$12.40 of $50.00".
+- On the bar, the time until the reset ("Resets in 3h 59m"), and a line at what would be left now at an
+  even pace. A limit with no window or no reset time has no line.
+- The bar is amber from 80 percent used, or when the agent warns, and red when the limit is reached.
 - Each agent shows as soon as it answers. One answer counts as new for a minute, and an open page asks
   again every 5 minutes, and when the user comes back to the tab. A hidden tab asks nothing, because each question starts the agent.
 - A group with nothing to count is left out: Codex calls the credits of a user who bought none "used up",
@@ -121,7 +126,7 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
 - An agent with no limits says "No plan limits given. An API key has none." An agent that is not
   signed in has "Sign in", which opens Setup. Another agent that cannot answer shows the reason.
 
-Under it, what the agents used in one period: the last 7 days, 30 days (at the start) or 12 months.
+"Tokens" shows what the agents used in one period: the last 7 days, 30 days (at the start) or 12 months.
 
 - The chart, the bars and the list count one thing at a time: tokens (at the start), or a currency that
   the user picks.

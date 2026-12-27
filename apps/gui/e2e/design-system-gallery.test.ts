@@ -411,6 +411,20 @@ describe("the design system in a browser", () => {
     expect(await spinner.getAttribute("aria-valuenow")).toBeNull()
   })
 
+  test("a limit bar draws its mark at the pace, and a reached one is red", async () => {
+    const lookOf = (name: string) =>
+      page.getByRole("progressbar", { name }).evaluate((bar) => {
+        const track = bar.firstElementChild as HTMLElement
+        const mark = bar.parentElement?.querySelector<HTMLElement>("[aria-hidden]")
+        return { color: getComputedStyle(track).backgroundColor, markAt: mark?.style.left }
+      })
+    const withinLimit = await lookOf("5-hour limit")
+    const reached = await lookOf("Monthly limit")
+    expect(withinLimit.markAt).toBe("80%")
+    expect(reached.markAt).toBeUndefined()
+    expect(reached.color).not.toBe(withinLimit.color)
+  })
+
   test("the writing dots jump one after the other; with reduced motion they fade in place", async () => {
     const animationsOfTheDots = () =>
       page

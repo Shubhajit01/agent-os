@@ -4,18 +4,30 @@ import { costInWords } from "@/lib/spending-amounts.ts"
 
 export type PlanLimitTone = "normal" | "near" | "reached"
 
-/** One limit as the page shows it. Nothing in `usedPercent`: the agent gave none, so no bar. */
+/** When a limit resets: `timeLeft` such as "3h 59m", `moment` such as "at 11:30 PM". */
+export interface PlanLimitReset {
+  readonly timeLeft: string
+  readonly moment: string
+}
+
+/** One limit as the page shows it: what is left, in a big `amount` with its `word`. */
 export interface PlanLimitRow {
   readonly name: string
-  readonly used: string
-  readonly usedPercent: number | undefined
+  readonly amount: string
+  readonly word: "left" | "used" | undefined
+  /** Such as "$12.40 of $50.00", under a percentage. */
+  readonly detail: string | undefined
+  /** From 0 to 100. Nothing: the agent gave no share, so no bar. */
+  readonly percentLeft: number | undefined
+  /** What would be left now if the user used the limit at an even pace. */
+  readonly percentLeftAtEvenPace: number | undefined
   readonly tone: PlanLimitTone
-  readonly resets: string | undefined
+  readonly reset: PlanLimitReset | undefined
 }
 
 export interface PlanLimitRowGroup {
   readonly name: string | undefined
-  /** The agent refuses work, although no bar is full. */
+  /** The agent refuses work, although no bar is empty. */
   readonly isUsedUpBeforeItsLimits: boolean
   readonly rows: ReadonlyArray<PlanLimitRow>
 }
@@ -36,33 +48,76 @@ const toneOf = (limit: PlanLimit): PlanLimitTone => {
     : "normal"
 }
 
-const amountInWords = ({ unit, used, limit, remaining }: PlanLimitAmount) => {
-  if (used !== undefined && limit !== undefined)
-    return `${costInWords(used, unit)} of ${costInWords(limit, unit)}`
-  if (used !== undefined) return `${costInWords(used, unit)} used`
-  return remaining === undefined || remaining <= 0
+const amountInWords = ({ unit, used, limit }: PlanLimitAmount) =>
+  used === undefined || limit === undefined
     ? undefined
-    : `${costInWords(remaining, unit)} left`
+    : `${costInWords(used, unit)} of ${costInWords(limit, unit)}`
+
+/** `99.6` used is `1% left`: only a full limit reads 0% left. */
+const percentLeftOf = (usedPercent: number) =>
+  Math.ceil(Math.min(100, Math.max(0, 100 - usedPercent)))
+
+type AmountOfRow = Pick<PlanLimitRow, "amount" | "word" | "detail" | "percentLeft">
+
+const amountOfRow = (limit: PlanLimit): AmountOfRow | undefined => {
+  const { amount } = limit
+  const detail = amount && amountInWords(amount)
+  const usedPercent = usedPercentOf(limit)
+  if (usedPercent !== undefined) {
+    const percentLeft = percentLeftOf(usedPercent)
+    return { amount: `${percentLeft}%`, word: "left", detail, percentLeft }
+  }
+  const only = { detail: undefined, percentLeft: undefined }
+  if (amount?.remaining !== undefined && amount.remaining > 0)
+    return { ...only, amount: costInWords(amount.remaining, amount.unit), word: "left" }
+  if (amount?.used !== undefined)
+    return { ...only, amount: costInWords(amount.used, amount.unit), word: "used" }
+  return limit.status === "LimitReached" && amount === undefined
+    ? { ...only, amount: "Used up", word: undefined }
+    : undefined
 }
 
-/** `99.6` is `99% used`: only a full limit reads 100%. */
-const usedInWords = ({ amount, usedPercent, status }: PlanLimit) => {
-  const amountUsed = amount && amountInWords(amount)
-  if (amountUsed !== undefined) return amountUsed
-  if (usedPercent !== undefined) return `${Math.floor(usedPercent)}% used`
-  return status === "LimitReached" && amount === undefined ? "Used up" : undefined
+const MINUTE = 60_000
+
+/** `5d 21h`, `3h 59m` or `12m`. */
+const durationInWords = (milliseconds: number) => {
+  const minutes = Math.ceil(milliseconds / MINUTE)
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  if (days > 0) return `${days}d ${hours}h`
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`
 }
 
-const rowOf = (limit: PlanLimit, group: PlanLimitGroup): ReadonlyArray<PlanLimitRow> => {
-  const used = usedInWords(limit)
-  if (used === undefined) return []
+const millisecondsUntilReset = ({ resetsAt }: PlanLimit, now: Date) => {
+  const left = resetsAt === undefined ? 0 : resetsAt.epochMilliseconds - now.getTime()
+  return left > 0 ? left : undefined
+}
+
+const resetOf = (limit: PlanLimit, now: Date): PlanLimitReset | undefined => {
+  const left = millisecondsUntilReset(limit, now)
+  return left === undefined || limit.resetsAt === undefined
+    ? undefined
+    : { timeLeft: durationInWords(left), moment: momentInWords(limit.resetsAt, now) }
+}
+
+const percentLeftAtEvenPaceOf = (limit: PlanLimit, now: Date) => {
+  const left = millisecondsUntilReset(limit, now)
+  if (left === undefined || limit.windowMinutes === undefined) return undefined
+  const share = (100 * left) / (limit.windowMinutes * MINUTE)
+  return share <= 100 ? share : undefined
+}
+
+const rowOf = (limit: PlanLimit, group: PlanLimitGroup, now: Date): ReadonlyArray<PlanLimitRow> => {
+  const amount = amountOfRow(limit)
+  if (amount === undefined) return []
   return [
     {
+      ...amount,
       name: limit.name ?? group.name ?? "Limit",
-      used,
-      usedPercent: usedPercentOf(limit),
+      percentLeftAtEvenPace:
+        amount.percentLeft === undefined ? undefined : percentLeftAtEvenPaceOf(limit, now),
       tone: toneOf(limit),
-      resets: limit.resetsAt && `Resets ${momentInWords(limit.resetsAt)}`,
+      reset: resetOf(limit, now),
     },
   ]
 }
@@ -73,12 +128,15 @@ const isUsedUpBeforeItsLimits = ({ status, limits }: PlanLimitGroup) =>
   limits.every((limit) => limit.status !== "LimitReached")
 
 /**
- * What the page shows of an agent's plan. Decision: a group with nothing to count is left out. Codex
- * calls the credits of each user who bought none "used up", while the plan still works.
+ * What the page shows of an agent's plan at `now`. Decision: a group with nothing to count is left out.
+ * Codex calls the credits of each user who bought none "used up", while the plan still works.
  */
-export const planLimitRowGroupsOf = (planLimits: PlanLimits): ReadonlyArray<PlanLimitRowGroup> =>
+export const planLimitRowGroupsOf = (
+  planLimits: PlanLimits,
+  now: Date = new Date(),
+): ReadonlyArray<PlanLimitRowGroup> =>
   planLimits.flatMap((group) => {
-    const rows = group.limits.flatMap((limit) => rowOf(limit, group))
+    const rows = group.limits.flatMap((limit) => rowOf(limit, group, now))
     return rows.length === 0
       ? []
       : [{ name: group.name, isUsedUpBeforeItsLimits: isUsedUpBeforeItsLimits(group), rows }]

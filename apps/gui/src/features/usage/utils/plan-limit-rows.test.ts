@@ -11,36 +11,51 @@ const planWith = (...limits: PlanLimitGroup["limits"]): PlanLimitGroup => ({
 
 const onlyRowOf = (group: PlanLimitGroup) => planLimitRowGroupsOf([group])[0]?.rows[0]
 
-test("a limit shows its percentage and when it resets", () => {
-  const row = onlyRowOf(
-    planWith({
-      name: "Weekly limit",
-      usedPercent: 42.5,
-      resetsAt: DateTime.makeUnsafe("2030-01-02T10:00:00Z"),
-      status: "WithinLimit",
-    }),
-  )
-  expect(row).toMatchObject({ name: "Weekly limit", used: "42% used", tone: "normal" })
-  expect(row?.resets).toMatch(/^Resets on /)
+const now = new Date("2030-01-01T10:00:00Z")
+
+test("a limit shows what is left and how long until it resets", () => {
+  const limit = planWith({
+    name: "5-hour limit",
+    usedPercent: 42.5,
+    resetsAt: DateTime.makeUnsafe("2030-01-01T13:59:00Z"),
+    windowMinutes: 300,
+    status: "WithinLimit",
+  })
+  const row = planLimitRowGroupsOf([limit], now)[0]?.rows[0]
+  expect(row).toMatchObject({ name: "5-hour limit", amount: "58%", word: "left", tone: "normal" })
+  expect(row?.reset?.timeLeft).toBe("3h 59m")
+  expect(row?.percentLeftAtEvenPace).toBeCloseTo((100 * 239) / 300)
 })
 
-test("a limit that is almost full warns, also when the agent does not, and is not 100%", () => {
+test("a reset that has passed shows no time and no pace", () => {
+  const limit = planWith({
+    usedPercent: 10,
+    resetsAt: DateTime.makeUnsafe("2030-01-01T09:00:00Z"),
+    windowMinutes: 300,
+    status: "WithinLimit",
+  })
+  const row = planLimitRowGroupsOf([limit], now)[0]?.rows[0]
+  expect(row?.reset).toBeUndefined()
+  expect(row?.percentLeftAtEvenPace).toBeUndefined()
+})
+
+test("a limit that is almost full warns, and does not read 0% left", () => {
   const row = onlyRowOf(planWith({ usedPercent: 99.6, status: "WithinLimit" }))
-  expect(row).toMatchObject({ used: "99% used", tone: "near" })
+  expect(row).toMatchObject({ amount: "1%", tone: "near" })
 })
 
 test("a full limit is reached", () => {
-  expect(onlyRowOf(planWith({ usedPercent: 100, status: "LimitReached" }))?.tone).toBe("reached")
+  const row = onlyRowOf(planWith({ usedPercent: 100, status: "LimitReached" }))
+  expect(row).toMatchObject({ amount: "0%", tone: "reached" })
 })
 
-test("paid extra usage is in money", () => {
+test("paid extra usage also says the money", () => {
   const row = onlyRowOf({
     name: "Extra usage",
     status: "Available",
     limits: [{ amount: { unit: "USD", used: 12.4, limit: 50 }, status: "WithinLimit" }],
   })
-  expect(row).toMatchObject({ name: "Extra usage", used: "$12.40 of $50.00", tone: "normal" })
-  expect(row?.usedPercent).toBeCloseTo(24.8)
+  expect(row).toMatchObject({ name: "Extra usage", amount: "76%", detail: "$12.40 of $50.00" })
 })
 
 test("the credits of a user who bought none do not show; bought credits do", () => {
@@ -56,7 +71,7 @@ test("the credits of a user who bought none do not show; bought credits do", () 
   })
   expect(planLimitRowGroupsOf([credits(0)])).toEqual([])
   expect(planLimitRowGroupsOf([{ name: "Credits", status: "UsedUp", limits: [] }])).toEqual([])
-  expect(onlyRowOf(credits(12.5))?.used).toBe("12.5 credits left")
+  expect(onlyRowOf(credits(12.5))).toMatchObject({ amount: "12.5 credits", word: "left" })
 })
 
 test("a plan can be used up before a limit is full", () => {
