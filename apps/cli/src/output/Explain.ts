@@ -68,6 +68,8 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return `No such agent (${error.message}). See: agent-os agent list. To add one: agent-os agent add claude`
     case "AgentAuthRequired":
       return `The agent needs a login (${error.message}). Log in with the agent's own tool (such as claude), then try again.`
+    case "AgentUsageLimitReached":
+      return `The agent reached its usage limit (${error.message}). Try again after it resets.`
     case "AdapterInstallFailed":
       return `${error.message}\nNothing was saved.`
     case "AgentStartError":

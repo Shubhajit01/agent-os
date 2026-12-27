@@ -5,6 +5,7 @@ const PROBLEM_BY_ERROR_CODE: Readonly<Record<string, string>> = {
   ForgeConnectionStoreError: "Agent OS cannot read the forge connection",
   ForgeAuthFailed: "the forge did not accept the sign-in",
   AgentAuthRequired: "the agent needs you to sign in again",
+  AgentUsageLimitReached: "the agent reached its usage limit",
   AgentNotFound: "no agent is added",
 }
 

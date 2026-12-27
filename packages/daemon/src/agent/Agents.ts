@@ -14,6 +14,7 @@ import type {
   AgentNotFound,
   AgentProtocolError,
   AgentStartError,
+  AgentUsageLimitReached,
 } from "./Errors.ts"
 
 /**
@@ -66,7 +67,12 @@ export class Agents extends Context.Service<
       name: AgentName,
     ) => Effect.Effect<
       AgentModelOffer,
-      AgentNotFound | AgentStartError | AgentProtocolError | AgentAuthRequired | StateError
+      | AgentNotFound
+      | AgentStartError
+      | AgentProtocolError
+      | AgentAuthRequired
+      | AgentUsageLimitReached
+      | StateError
     >
     /**
      * How much of the user's plan is used now, from the agent, in the same way as `modelOffer`.
@@ -76,7 +82,12 @@ export class Agents extends Context.Service<
       name: AgentName,
     ) => Effect.Effect<
       PlanLimits,
-      AgentNotFound | AgentStartError | AgentProtocolError | AgentAuthRequired | StateError
+      | AgentNotFound
+      | AgentStartError
+      | AgentProtocolError
+      | AgentAuthRequired
+      | AgentUsageLimitReached
+      | StateError
     >
   }
 >()("@agent-os/daemon/agent/Agents") {}

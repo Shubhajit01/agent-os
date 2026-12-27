@@ -31,6 +31,7 @@ export type ProjectRunEvent =
   | { readonly type: "Pause" }
   /** An attempt hit an error of the device: no new round; agents that already work run on. */
   | { readonly type: "DeviceProblem"; readonly reason: PauseReason }
+  /** The user continues after a pause, or tries again during a `UsageLimitWait`. */
   | { readonly type: "Resume" }
 
 /**
@@ -88,7 +89,7 @@ export const projectRunMachine = setup({
     CheckingPullRequestsAndStartingReadyTasks: {
       initial: "NoWakeDuringRound",
       states: {
-        NoWakeDuringRound: { on: { Wake: "WokenDuringRound" } },
+        NoWakeDuringRound: { on: { Wake: "WokenDuringRound", Resume: "WokenDuringRound" } },
         WokenDuringRound: {},
       },
       invoke: {
@@ -122,7 +123,10 @@ export const projectRunMachine = setup({
       },
     },
     WaitingForWork: {
-      on: { Wake: "CheckingPullRequestsAndStartingReadyTasks" },
+      on: {
+        Wake: "CheckingPullRequestsAndStartingReadyTasks",
+        Resume: "CheckingPullRequestsAndStartingReadyTasks",
+      },
       after: { timeToNextRound: "CheckingPullRequestsAndStartingReadyTasks" },
     },
     Paused: {

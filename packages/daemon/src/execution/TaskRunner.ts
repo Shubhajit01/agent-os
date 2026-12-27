@@ -5,6 +5,7 @@ import type {
   AgentNotFound,
   AgentProtocolError,
   AgentStartError,
+  AgentUsageLimitReached,
 } from "../agent/index.ts"
 import type { ForgeAccessError } from "../forge/index.ts"
 import type { GitError } from "../git/index.ts"
@@ -20,6 +21,7 @@ export type AttemptError =
   | AgentStartError
   | AgentProtocolError
   | AgentAuthRequired
+  | AgentUsageLimitReached
   | ClaimLost
   | ChangeError
 

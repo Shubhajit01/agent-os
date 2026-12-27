@@ -100,6 +100,11 @@ export function RequirementChatColumn(props: {
             <AgentSignInNotice agent={agent().name} nextStep="Send your message again." />
           )}
         </Show>
+        <Show when={props.chat.turnState()._tag === "UsageLimitReached"}>
+          <AlertText>
+            The agent reached its usage limit. Send your message again after it resets.
+          </AlertText>
+        </Show>
         <Show when={props.chat.turnState()._tag === "TurnFailed"}>
           <AlertText>The agent did not answer. Send your message again to retry.</AlertText>
         </Show>

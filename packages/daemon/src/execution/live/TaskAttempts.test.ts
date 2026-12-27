@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { Change, Task, TaskId } from "@agent-os/domain"
 import { Effect } from "effect"
-import { AgentProtocolError } from "../../agent/index.ts"
+import { AgentProtocolError, AgentUsageLimitReached } from "../../agent/index.ts"
 import { GitError } from "../../git/index.ts"
 import type { AttemptOutcome } from "../TaskRunner.ts"
 import { runAttemptToItsEnd } from "./TaskAttempts.ts"
@@ -30,6 +30,7 @@ const runToEnd = async (
         forgetAttempt: () => Effect.sync(() => void steps.push("forget")),
         pauseProject: (reason) =>
           Effect.sync(() => void steps.push(`pause: ${JSON.stringify(reason)}`)),
+        startUsageLimitWait: () => Effect.sync(() => void steps.push("wait for the limit")),
         wakeProject: Effect.sync(() => void steps.push("wake")),
       },
       claimedTask(attempts, failedAttempts),
@@ -61,6 +62,15 @@ describe("an attempt in the background", () => {
     ])
     expect(await runToEnd(3, agentError, 2)).toEqual([
       "apply task.failed (attempt 3: AgentProtocolError: broken pipe)",
+      "forget",
+    ])
+  })
+
+  test("a reached usage limit releases the task, never fails it, and does not pause the project", async () => {
+    const limit = Effect.fail(new AgentUsageLimitReached({ reason: "weekly limit" }))
+    expect(await runToEnd(3, limit, 2)).toEqual([
+      "wait for the limit",
+      "apply task.released (AgentUsageLimitReached: weekly limit)",
       "forget",
     ])
   })

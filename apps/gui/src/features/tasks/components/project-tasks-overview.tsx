@@ -39,6 +39,7 @@ import { PausedProjectNotice } from "./paused-project-notice.tsx"
 import { RetryTaskButton } from "./retry-task-button.tsx"
 import { TaskBoard } from "./task-board.tsx"
 import { TaskRowNote } from "./task-row-note.tsx"
+import { UsageLimitNotice } from "./usage-limit-notice.tsx"
 
 const ROW_COLUMNS = "grid-cols-[72px_112px_minmax(0,1fr)_100px]"
 
@@ -247,6 +248,7 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
               >
                 {(paused) => <PausedProjectNotice paused={paused()} pausing={pausing} />}
               </For>
+              <UsageLimitNotice scheduler={scheduler()} pausing={pausing} />
             </>
           )}
         </Show>

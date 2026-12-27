@@ -8,6 +8,7 @@ import {
   type Task,
   type TaskId,
   type TaskStatus,
+  type UsageLimitWait,
 } from "@agent-os/domain"
 import {
   DateTime,
@@ -22,6 +23,7 @@ import {
   Semaphore,
 } from "effect"
 import { type Actor, createActor, fromPromise } from "xstate"
+import type { AgentUsageLimitReached } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
@@ -49,7 +51,12 @@ export interface SchedulerOptions {
   readonly claimsOnItsOwn?: boolean
   /** Check the PRs of each project in each round (open, merge). Default true. */
   readonly checksPullRequestsOnItsOwn?: boolean
+  /** The wait for a usage limit is never shorter, also when the reset time has passed. */
+  readonly shortestUsageLimitWait?: Duration.Input
 }
+
+/** The wait for a usage limit when the agent does not say when it resets. */
+const USAGE_LIMIT_WAIT_WITHOUT_RESET_TIME = Duration.minutes(30)
 
 /** No forge connection or token: the project pauses. Any other forge error waits a round. */
 const FORGE_ACCESS_ERRORS = new Set(["ForgeNotConnected", "ForgeConnectionStoreError"])
@@ -110,6 +117,8 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       const oneRoundAtATime = yield* Semaphore.make(1)
       const oneNewProjectAtATime = yield* Semaphore.make(1)
       const projectRuns = new Map<ProjectId, ProjectRun>()
+      const shortestUsageLimitWait = options.shortestUsageLimitWait ?? Duration.minutes(1)
+      let usageLimitWait: UsageLimitWait | undefined
 
       const secondsBetweenRounds = Effect.orElseSucceed(
         Effect.map(settings.get, (current) => current["review.pollSeconds"]),
@@ -134,6 +143,35 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             ),
           )
 
+      const publishStatusOfEveryProject = Effect.suspend(() =>
+        Effect.forEach([...projectRuns.keys()], publishStatus, { discard: true }),
+      )
+
+      /** The limit is of the account, so no project starts a task. The longest wait counts. */
+      const startUsageLimitWait = ({ resetsAt }: AgentUsageLimitReached) =>
+        Effect.gen(function* () {
+          const now = yield* DateTime.now
+          const triesAgainAt = [
+            DateTime.addDuration(now, shortestUsageLimitWait),
+            resetsAt ?? DateTime.addDuration(now, USAGE_LIMIT_WAIT_WITHOUT_RESET_TIME),
+            ...(usageLimitWait === undefined ? [] : [usageLimitWait.triesAgainAt]),
+          ].reduce(DateTime.max)
+          usageLimitWait = { triesAgainAt }
+          yield* publishStatusOfEveryProject
+        })
+
+      const endUsageLimitWait = Effect.suspend(() => {
+        if (usageLimitWait === undefined) return Effect.void
+        usageLimitWait = undefined
+        return publishStatusOfEveryProject
+      })
+
+      const endUsageLimitWaitWhenItsTimeHasCome = Effect.gen(function* () {
+        if (usageLimitWait === undefined) return
+        if (DateTime.isLessThan(yield* DateTime.now, usageLimitWait.triesAgainAt)) return
+        yield* endUsageLimitWait
+      })
+
       const attemptStepsOf = (project: ProjectId): AttemptSteps => ({
         runAttempt: (task) =>
           isPaused(project)
@@ -149,6 +187,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             publishStatus(project),
           ),
         pauseProject: (reason) => sendWhileActive(project, { type: "DeviceProblem", reason }),
+        startUsageLimitWait,
         wakeProject: sendWhileActive(project, { type: "Wake" }),
       })
 
@@ -188,6 +227,8 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
         Effect.gen(function* () {
           const project = yield* projectRunOf(projectId)
           if (isPaused(projectId)) return 0
+          yield* endUsageLimitWaitWhenItsTimeHasCome
+          if (usageLimitWait !== undefined) return 0
           yield* store.releaseTasksWithExpiredClaims(projectId)
           const parallelAttempts = (yield* settings.get)["execution.parallel"]
           let startedCount = 0
@@ -304,6 +345,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
               : {}),
             parallel,
             inFlight: attemptsInFlight.of(project),
+            ...(usageLimitWait === undefined ? {} : { usageLimitWait }),
             review: reviewStatusOf(actor),
           } satisfies SchedulerStatus
         })
@@ -373,7 +415,12 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       return Scheduler.of({
         wake: (project) => Effect.asVoid(send(project, { type: "Wake" })),
         pause: (project) => Effect.andThen(send(project, { type: "Pause" }), status(project)),
-        resume: (project) => Effect.andThen(send(project, { type: "Resume" }), status(project)),
+        resume: (project) =>
+          Effect.gen(function* () {
+            yield* endUsageLimitWait
+            yield* send(project, { type: "Resume" })
+            return yield* status(project)
+          }),
         status,
         claimAndStartReadyTasks,
       })
