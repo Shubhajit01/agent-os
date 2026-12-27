@@ -65,7 +65,8 @@ interface Seen {
 }
 
 /**
- * Plans with a fake agent whose one turn ends with `result`. The repo is a temp folder with
+ * Plans with a fake agent whose turns end with `result`, or with `repairedResult` after the first
+ * one. The repo is a temp folder with
  * the folders in `folders`.
  */
 const plan = (
@@ -74,6 +75,7 @@ const plan = (
     readonly stopReason?: StopReason
     readonly openWork?: UnfinishedWork
     readonly folders?: ReadonlyArray<string>
+    readonly repairedResult?: string
   } = {},
 ) => {
   const seen: Seen = { opens: [], prompts: [], closed: 0 }
@@ -93,10 +95,12 @@ const plan = (
           sessionId: "s1",
           prompt: (text, promptOptions) => {
             seen.prompts.push({ text, outputSchema: promptOptions?.outputSchema })
+            const resultOfTurn =
+              seen.prompts.length === 1 ? result : (options.repairedResult ?? result)
             const end: AgentUpdate = {
               _tag: "TurnEnded",
               stopReason: options.stopReason ?? "end_turn",
-              ...(result === undefined ? {} : { result }),
+              ...(resultOfTurn === undefined ? {} : { result: resultOfTurn }),
             }
             return Stream.make<ReadonlyArray<AgentUpdate>>({ _tag: "Message", text: "..." }, end)
           },
@@ -211,6 +215,28 @@ describe("PlannerAgent", () => {
       expect((failure(exit) as { reason: string }).reason).toContain(reason)
       expect(seen.closed).toBe(1)
     }
+  })
+
+  test("a plan that breaks a rule, or is not a plan, is repaired once in the same session", async () => {
+    const good = answer(task("t1"))
+    for (const [bad, problem] of [
+      [answer(task("t1", { needs: ["rpc:nobody"] })), "rpc:nobody"],
+      ["not json", "the answer is not a plan"],
+    ] as const) {
+      const { exit, seen } = await plan(bad, { repairedResult: good })
+      expect(Exit.isSuccess(exit)).toBe(true)
+      expect(seen.opens).toHaveLength(1)
+      expect(seen.prompts).toHaveLength(2)
+      expect(seen.prompts[1]?.text).toContain(problem)
+      expect(seen.prompts[1]?.outputSchema).toEqual(jsonSchemaOf(PlanAnswer))
+    }
+    const { seen } = await plan(answer())
+    expect(seen.prompts).toHaveLength(2)
+  })
+
+  test("a turn that did not end well is not repaired", async () => {
+    const { seen } = await plan(answer(task("t1")), { stopReason: "cancelled" })
+    expect(seen.prompts).toHaveLength(1)
   })
 
   test("a replacement: the prompt has the older requirement, what it built, and the contracts", () => {

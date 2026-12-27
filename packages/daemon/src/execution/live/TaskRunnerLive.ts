@@ -22,9 +22,11 @@ import { type Cause, Duration, Effect, Layer, Option, Schedule, Schema, Stream }
 import {
   AgentProtocolError,
   AgentRuntime,
+  type AgentSession,
   Agents,
   jsonSchemaOf,
   RunLog,
+  repairPrompt,
 } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
@@ -221,10 +223,18 @@ type CommitOfWork =
   | { readonly _tag: "Done"; readonly secretsLeftOut: ReadonlyArray<string> }
   | { readonly _tag: "Refused"; readonly reason: string }
 
-const noFileChangedInWords = (secretsLeftOut: ReadonlyArray<string>) =>
-  secretsLeftOut.length === 0
-    ? "the answer says changed, but no file changed"
-    : `only files that look like secrets changed, and they are not committed: ${secretsLeftOut.join(", ")}`
+const NO_FILE_CHANGED = "the answer says changed, but no file changed"
+
+const onlySecretsChangedInWords = (secretsLeftOut: ReadonlyArray<string>) =>
+  `only files that look like secrets changed, and they are not committed: ${secretsLeftOut.join(", ")}`
+
+/**
+ * What the checks say about the work of one agent turn. `NeedsRepair`: a small mistake that the agent
+ * can correct in the same session.
+ */
+type CheckedWork =
+  | { readonly _tag: "Final"; readonly outcome: AttemptOutcome }
+  | { readonly _tag: "NeedsRepair"; readonly problem: string }
 
 const NOTHING_TO_COMMIT: CommitOfWork = { _tag: "Done", secretsLeftOut: [] }
 
@@ -237,7 +247,8 @@ const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
  * `task.started`, then one turn with `RunOutcome` as `outputSchema`, raced with a heartbeat: a
  * lost claim stops the turn (`ClaimLost`). Each update goes to the `RunLog`. Then the checks, in
  * order: the answer, the criteria, the diff against `spec.writes`. Before them, the runner commits
- * the work and pushes the branch (D4). The work tree is removed and the run log
+ * the work and pushes the branch (D4). A small mistake goes back to the agent once, in the same
+ * session (D12). The work tree is removed and the run log
  * finished whatever the end.
  * Needs `TaskWorktrees`, `Agents`, `AgentRuntime`, `RunLog`, `Git`, `ForgeApi`, `Settings`,
  * `Permissions`, `Spending`, `ProjectStateStore`, `DeviceIdentity`.
@@ -295,18 +306,25 @@ export const TaskRunnerLive = Layer.effect(
         }),
       )
 
-    const failed = (reason: string): AttemptOutcome => ({ _tag: "Failed", reason })
+    const final = (outcome: AttemptOutcome): CheckedWork => ({ _tag: "Final", outcome })
+    const failed = (reason: string): CheckedWork => final({ _tag: "Failed", reason })
+    const needsRepair = (problem: string): CheckedWork => ({ _tag: "NeedsRepair", problem })
 
-    /** Why the agent's answer fails the task, if it does. */
-    const problemInAnswer = (task: Task, answer: RunOutcome): string | undefined => {
-      if (answer.outcome === "failed") return `the agent gave up: ${answer.summary}`
-      const criteriaCount = task.spec.acceptanceCriteria.length
-      if (answer.criteria.length !== criteriaCount) {
-        return `the answer has ${answer.criteria.length} criteria lines, the task has ${criteriaCount}`
-      }
+    /** What the agent's answer says about the work, when it is not good. */
+    const problemInAnswer = (task: Task, answer: RunOutcome): CheckedWork | undefined => {
+      if (answer.outcome === "failed") return failed(`the agent gave up: ${answer.summary}`)
       const unmetCriteria = answer.criteria.filter((criterion) => !criterion.met)
-      if (unmetCriteria.length === 0) return undefined
-      return `criteria not met: ${unmetCriteria.map((criterion) => `${criterion.text} (${criterion.evidence})`).join("; ")}`
+      if (unmetCriteria.length > 0) {
+        return failed(
+          `criteria not met: ${unmetCriteria.map((criterion) => `${criterion.text} (${criterion.evidence})`).join("; ")}`,
+        )
+      }
+      const criteriaCount = task.spec.acceptanceCriteria.length
+      return answer.criteria.length === criteriaCount
+        ? undefined
+        : needsRepair(
+            `the answer has ${answer.criteria.length} criteria lines, the task has ${criteriaCount}`,
+          )
     }
 
     const commitWork = (workspace: TaskWorktree, message: string) => {
@@ -357,7 +375,7 @@ export const TaskRunnerLive = Layer.effect(
           repoPaths.value,
         )
         return Option.isSome(pathsHeldByOtherTasks)
-          ? ({ _tag: "Conflict", paths: pathsHeldByOtherTasks.value } as const)
+          ? final({ _tag: "Conflict", paths: pathsHeldByOtherTasks.value })
           : undefined
       })
 
@@ -377,7 +395,7 @@ export const TaskRunnerLive = Layer.effect(
         return yield* git.mergeBase(workspace.path, latestBaseCommit, "HEAD")
       })
 
-    /** Commits and pushes the work, then checks it. A failed check is a `Failed` outcome, not an error. */
+    /** Commits and pushes the work, then checks it. A failed check is a `CheckedWork`, not an error. */
     const commitPushAndCheckAgentWork = (
       project: ProjectId,
       task: Task,
@@ -389,31 +407,34 @@ export const TaskRunnerLive = Layer.effect(
         const answerProblem = problemInAnswer(task, answer)
         const commit =
           answer.outcome === "no-change" ? NOTHING_TO_COMMIT : yield* commitWork(workspace, title)
-        if (commit._tag === "Refused") return failed(answerProblem ?? commit.reason)
+        if (commit._tag === "Refused") return answerProblem ?? needsRepair(commit.reason)
         const commitWhereBranchStarted = yield* forkPointFromBaseBranchNow(workspace)
         const commits = yield* git.log(workspace.path, commitWhereBranchStarted)
         const changedPaths = yield* git.diffNames(workspace.path, commitWhereBranchStarted)
         // Before the answer is checked: after a failure the next attempt goes on from this work.
         const pushProblem = commits.length === 0 ? undefined : yield* pushCommits(workspace)
-        const problem = answerProblem ?? pushProblem
-        if (problem !== undefined) return failed(problem)
+        if (answerProblem !== undefined) return answerProblem
+        if (pushProblem !== undefined) return failed(pushProblem)
         if (answer.outcome === "no-change") {
           return changedPaths.length === 0 && (yield* git.isClean(workspace.path))
-            ? ({ _tag: "NoChange", reason: answer.summary } as const)
-            : failed("the answer says no change, but files changed")
+            ? final({ _tag: "NoChange", reason: answer.summary })
+            : needsRepair("the answer says no change, but files changed")
         }
         const headCommit = commits.at(-1)
         if (headCommit === undefined || changedPaths.length === 0) {
-          return failed(noFileChangedInWords(commit.secretsLeftOut))
+          // Not sent back when only secrets changed: the agent could rename them to get them in.
+          return commit.secretsLeftOut.length === 0
+            ? needsRepair(NO_FILE_CHANGED)
+            : failed(onlySecretsChangedInWords(commit.secretsLeftOut))
         }
-        const footprintOutcome = yield* checkChangedPathsAreAllowed(project, task, changedPaths)
-        if (footprintOutcome !== undefined) return footprintOutcome
-        return {
+        const footprintProblem = yield* checkChangedPathsAreAllowed(project, task, changedPaths)
+        if (footprintProblem !== undefined) return footprintProblem
+        return final({
           _tag: "Verified",
           branch: workspace.branch,
           head: headCommit.sha,
           pullRequest: pullRequestTextOf(title, answer, commit.secretsLeftOut),
-        } as const
+        })
       })
 
     /**
@@ -448,8 +469,8 @@ export const TaskRunnerLive = Layer.effect(
           Effect.andThen(Effect.never),
         )
 
-    /** The `RunOutcome` in the result of the turn's end. */
-    const readRunOutcome = (updates: ReadonlyArray<AgentUpdate>) =>
+    /** The JSON text of the agent's answer, from the turn's end. */
+    const answerTextOf = (updates: ReadonlyArray<AgentUpdate>) =>
       Effect.gen(function* () {
         const lastTurnEndedUpdate = updates.filter((update) => update._tag === "TurnEnded").at(-1)
         if (
@@ -460,15 +481,16 @@ export const TaskRunnerLive = Layer.effect(
             reason: `the turn did not end: ${lastTurnEndedUpdate?._tag === "TurnEnded" ? lastTurnEndedUpdate.stopReason : "no end"}`,
           })
         }
-        return yield* decodeOutcome(lastTurnEndedUpdate.result ?? "").pipe(
-          Effect.mapError(
-            (error) =>
-              new AgentProtocolError({
-                reason: `the answer is not a run outcome: ${error.message}`,
-              }),
-          ),
-        )
+        return lastTurnEndedUpdate.result ?? ""
       })
+
+    const readRunOutcome = (answerText: string) =>
+      decodeOutcome(answerText).pipe(
+        Effect.mapError(
+          (error) =>
+            new AgentProtocolError({ reason: `the answer is not a run outcome: ${error.message}` }),
+        ),
+      )
 
     const readEarlierWork = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
@@ -495,11 +517,9 @@ export const TaskRunnerLive = Layer.effect(
         }),
       )
 
-    /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
-    const runAgentTurn = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
+    /** Opens the agent's session in the work tree and marks the task as started. */
+    const startAgentSession = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
-        const earlierWork = yield* readEarlierWork(project, task, workspace)
-        const settingsNow = yield* settings.get
         const agent = yield* agents.default
         const work = yield* workForModelOf(project, task)
         const requirement = yield* store.requirement(project, task.requirementId).pipe(
@@ -536,16 +556,45 @@ export const TaskRunnerLive = Layer.effect(
           { type: "task.started", payload: { task: task.id, attempt: task.attempts } },
           actor,
         )
+        return session
+      })
+
+    /** One agent turn, raced with the heartbeat; each update to the run log. Gives the answer. */
+    const runAgentTurn = (project: ProjectId, task: Task, session: AgentSession, prompt: string) =>
+      Effect.gen(function* () {
         const updates = session
-          .prompt(attemptPrompt(task, workspace, earlierWork), {
-            outputSchema: jsonSchemaOf(RunOutcome),
-          })
+          .prompt(prompt, { outputSchema: jsonSchemaOf(RunOutcome) })
           .pipe(Stream.tap((update) => runLog.write(project, task.id, task.attempts, update)))
         const allUpdates = yield* Effect.raceFirst(
           Stream.runCollect(updates),
-          keepClaimAlive(project, task, settingsNow),
+          keepClaimAlive(project, task, yield* settings.get),
         )
-        return yield* readRunOutcome(allUpdates)
+        return yield* answerTextOf(allUpdates)
+      })
+
+    /** The agent works; a small mistake goes back to it once, in the same session. */
+    const runAgentAndCheckItsWork = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
+      Effect.gen(function* () {
+        const earlierWork = yield* readEarlierWork(project, task, workspace)
+        const session = yield* startAgentSession(project, task, workspace)
+        const runTurn = (prompt: string) => runAgentTurn(project, task, session, prompt)
+        const checkWork = (answer: RunOutcome) =>
+          commitPushAndCheckAgentWork(project, task, workspace, answer)
+
+        const firstAnswer = yield* runTurn(attemptPrompt(task, workspace, earlierWork))
+        const firstCheck = yield* readRunOutcome(firstAnswer).pipe(
+          Effect.matchEffect({
+            onFailure: ({ reason }) => Effect.succeed(needsRepair(reason)),
+            onSuccess: checkWork,
+          }),
+        )
+        if (firstCheck._tag === "Final") return firstCheck.outcome
+        yield* Effect.logInfo(`The agent repairs its work: ${firstCheck.problem}`)
+        const answerAfterRepair = yield* runTurn(repairPrompt(firstCheck.problem))
+        const checkAfterRepair = yield* checkWork(yield* readRunOutcome(answerAfterRepair))
+        return checkAfterRepair._tag === "Final"
+          ? checkAfterRepair.outcome
+          : ({ _tag: "Failed", reason: checkAfterRepair.problem } as const)
       })
 
     return TaskRunner.of({
@@ -558,10 +607,7 @@ export const TaskRunnerLive = Layer.effect(
               Effect.catch((error) => Effect.logWarning("work tree not removed", error)),
             ),
           ])
-          return yield* runAgentTurn(project, task, workspace).pipe(
-            Effect.flatMap((answer) =>
-              commitPushAndCheckAgentWork(project, task, workspace, answer),
-            ),
+          return yield* runAgentAndCheckItsWork(project, task, workspace).pipe(
             Effect.scoped,
             // After the scope: the agent has stopped, so no file changes under the commit.
             Effect.onError((cause) =>

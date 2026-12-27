@@ -1,10 +1,11 @@
 import type { AgentAccess, AgentLaunch, AgentUpdate, SessionModelRequest } from "@agent-os/domain"
-import { Effect, Schema, Stream } from "effect"
+import { Data, Effect, Schema, Stream } from "effect"
 import { AgentRuntime, type UsageRecorder } from "../AgentRuntime.ts"
 import { AgentProtocolError } from "../Errors.ts"
+import { repairPrompt } from "../repairPrompt.ts"
 
 /** The input of one JSON turn. */
-export interface AgentJsonTurnInput<S extends Schema.Top> {
+export interface AgentJsonTurnInput<S extends Schema.Top, E = never> {
   readonly launch: AgentLaunch
   readonly cwd: string
   readonly access: AgentAccess
@@ -15,7 +16,14 @@ export interface AgentJsonTurnInput<S extends Schema.Top> {
   readonly schema: S
   /** What the answer is, for the error text: "a refinement turn", "a plan". */
   readonly what: string
+  /** A rule for the answer that the schema cannot check. */
+  readonly checkAnswer?: (answer: S["Type"]) => Effect.Effect<void, E>
 }
+
+/** The turn ended, but its answer is not JSON of the schema, or it breaks `checkAnswer`. */
+class AnswerNotUsable<E> extends Data.TaggedError("AnswerNotUsable")<{
+  readonly error: E | AgentProtocolError
+}> {}
 
 /**
  * What a JSON turn shows while it runs: the agent's answer text so far (the whole text, not
@@ -62,10 +70,17 @@ const stepsOfUpdate = (
  * One prompt in a new agent session whose final answer is JSON of `schema` (the prompt's
  * `outputSchema`), as a stream: the answer text while the agent writes it, then the decoded
  * answer. The session stops when the stream ends. The turn must end with `end_turn` and a
- * `result` that decodes, else `AgentProtocolError`. An error of the agent (such as
- * `AgentAuthRequired`) passes through as it is.
+ * `result`, else `AgentProtocolError`. When the `result` does not decode or breaks `checkAnswer`,
+ * the agent repairs its answer once in the same session, which is much cheaper than a new one; the
+ * second time, the stream fails. An error of the agent (such as `AgentAuthRequired`) passes
+ * through as it is.
  */
-export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurnInput<S>) =>
+export const agentJsonTurnProgress = <
+  S extends Schema.Top,
+  E extends { readonly reason: string } = never,
+>(
+  input: AgentJsonTurnInput<S, E>,
+) =>
   Stream.unwrap(
     Effect.gen(function* () {
       // Destructured: the fs-write lint rule matches any `x.open(` call.
@@ -94,6 +109,8 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
                   reason: `the answer is not ${input.what}: ${e.message}`,
                 }),
             ),
+            Effect.tap((answer) => input.checkAnswer?.(answer) ?? Effect.void),
+            Effect.mapError((error) => new AnswerNotUsable<E>({ error })),
           )
         })
 
@@ -101,7 +118,7 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
         step: JsonTurnStep,
       ): Effect.Effect<
         AgentJsonTurnProgress<S["Type"]>,
-        AgentProtocolError,
+        AgentProtocolError | AnswerNotUsable<E>,
         S["DecodingServices"]
       > => {
         if (step._tag === "AnswerTextSoFar") return Effect.succeed(step)
@@ -114,19 +131,31 @@ export const agentJsonTurnProgress = <S extends Schema.Top>(input: AgentJsonTurn
         }))
       }
 
-      return session.prompt(input.prompt, { outputSchema: jsonSchemaOf(input.schema) }).pipe(
-        Stream.concat(Stream.succeed(NO_MORE_UPDATES)),
-        Stream.mapAccum(
-          (): JsonTurnState => ({ _tag: "WritingAnswer", answerText: "" }),
-          stepsOfUpdate,
-        ),
-        Stream.mapEffect(progressOfStep),
+      const progressOfPrompt = (prompt: string) =>
+        session.prompt(prompt, { outputSchema: jsonSchemaOf(input.schema) }).pipe(
+          Stream.concat(Stream.succeed(NO_MORE_UPDATES)),
+          Stream.mapAccum(
+            (): JsonTurnState => ({ _tag: "WritingAnswer", answerText: "" }),
+            stepsOfUpdate,
+          ),
+          Stream.mapEffect(progressOfStep),
+        )
+
+      const progressOfRepair = (unusable: AnswerNotUsable<E>) =>
+        progressOfPrompt(repairPrompt(unusable.error.reason)).pipe(
+          Stream.catchTag("AnswerNotUsable", ({ error }) => Stream.fail(error)),
+        )
+
+      return progressOfPrompt(input.prompt).pipe(
+        Stream.catchTag("AnswerNotUsable", progressOfRepair),
       )
     }),
   )
 
 /** `agentJsonTurnProgress` for a caller that needs only the decoded answer. */
-export const agentJsonTurn = <S extends Schema.Top>(input: AgentJsonTurnInput<S>) =>
+export const agentJsonTurn = <S extends Schema.Top, E extends { readonly reason: string } = never>(
+  input: AgentJsonTurnInput<S, E>,
+) =>
   agentJsonTurnProgress(input).pipe(
     Stream.runFold(
       (): S["Type"] | undefined => undefined,
