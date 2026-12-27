@@ -6,7 +6,7 @@ export function SettingsPage() {
   return (
     <main class="flex grow flex-col">
       <PageTop title="Settings" />
-      <div class="flex w-full max-w-220 flex-col gap-12 px-8 pt-8 pb-16">
+      <div class="mx-auto flex w-full max-w-220 flex-col gap-12 px-8 pt-8 pb-16">
         <SettingsPageOverview />
       </div>
     </main>
