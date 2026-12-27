@@ -3,11 +3,13 @@ import {
   AgentRunId,
   AgentUsage,
   AgentWork,
+  groupRunsBy,
   intervalStartsOf,
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
   spendingBy,
+  spendingByAttempt,
   spendingByWork,
   spendingIntervalsOf,
   spendingTotalOf,
@@ -127,13 +129,20 @@ export const SpendingSqlite = Layer.effect(
       ofProject: (project) =>
         runsOfProject(project).pipe(
           Effect.map((runs) => ({
-            requirements: spendingBy(runs, (run) => run.work.requirement).map(({ key, total }) => ({
-              requirement: key,
-              total,
-            })),
-            tasks: spendingBy(runs, ({ work }) =>
+            requirements: groupRunsBy(runs, (run) => run.work.requirement).map(
+              ({ key, runs: runsOfRequirement }) => ({
+                requirement: key,
+                total: spendingTotalOf(runsOfRequirement),
+                byWork: spendingByWork(runsOfRequirement),
+              }),
+            ),
+            tasks: groupRunsBy(runs, ({ work }) =>
               work._tag === "TaskAttempt" ? work.task : undefined,
-            ).map(({ key, total }) => ({ task: key, total })),
+            ).map(({ key, runs: runsOfTask }) => ({
+              task: key,
+              total: spendingTotalOf(runsOfTask),
+              byAttempt: spendingByAttempt(runsOfTask),
+            })),
           })),
           Effect.mapError(stateError),
         ),

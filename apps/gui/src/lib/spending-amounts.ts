@@ -1,4 +1,11 @@
-import type { SpendingTotal } from "@agent-os/domain"
+import type { AgentWorkKind, SpendingTotal } from "@agent-os/domain"
+
+/** The name of each kind of agent work, the same on every screen. */
+export const AGENT_WORK_NAMES: Record<AgentWorkKind, string> = {
+  TaskAttempt: "Tasks",
+  Planning: "Planning",
+  RequirementChat: "Requirement chats",
+}
 
 /** What an amount of spending is counted in: money of one currency, or tokens. */
 export type SpendingMeasure =
@@ -80,15 +87,41 @@ export const spentInWords = (total: SpendingTotal): string =>
     ? amountInWords(total.tokens, TOKENS)
     : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
 
-const runsInWords = (runs: number) => `${runs} agent ${runs === 1 ? "run" : "runs"}`
+/** The money of one amount, without tokens: `$3.25`, `$3.25 + 5 credits`, or "No cost given". */
+export const costsInWords = (total: SpendingTotal): string =>
+  total.costs.length === 0
+    ? "No cost given"
+    : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
 
-/** What a `spentInWords` stands for: where the cost comes from, and what it leaves out. */
-export const spendingDetailsInWords = (total: SpendingTotal): string => {
-  const tokensAndRuns = `${amountInWords(total.tokens, TOKENS)} in ${runsInWords(total.runs)}.`
-  if (total.costs.length === 0) return `${tokensAndRuns} The agent gave no cost.`
+/** What an amount leaves out: where the cost comes from, and the runs whose agent gave none. */
+export const spendingNoteInWords = (total: SpendingTotal): string => {
+  if (total.costs.length === 0) return "The agent gave no cost."
   const estimate =
     "The agent's own estimate at API prices. With a subscription, this is not what you pay."
   return total.runsWithoutCost === 0
-    ? `${estimate} ${tokensAndRuns}`
-    : `${estimate} ${tokensAndRuns} ${total.runsWithoutCost} of them gave no cost.`
+    ? estimate
+    : `${estimate} ${total.runsWithoutCost} of ${total.runs} agent runs gave no cost.`
 }
+
+/** One line of what an amount is made of. */
+export interface SpendingPart {
+  readonly name: string
+  readonly total: SpendingTotal
+}
+
+const WORK_IN_ORDER_OF_A_REQUIREMENT = ["RequirementChat", "Planning", "TaskAttempt"] as const
+
+/** A requirement's amount in parts: its chat, its plans, its tasks, in the order they happen. */
+export const partsOfRequirementSpending = (
+  byWork: ReadonlyArray<{ readonly work: AgentWorkKind; readonly total: SpendingTotal }>,
+): ReadonlyArray<SpendingPart> =>
+  WORK_IN_ORDER_OF_A_REQUIREMENT.flatMap((work) => {
+    const spending = byWork.find((part) => part.work === work)
+    return spending === undefined ? [] : [{ name: AGENT_WORK_NAMES[work], total: spending.total }]
+  })
+
+/** A task's amount in parts: one for each attempt, the first first. */
+export const partsOfTaskSpending = (
+  byAttempt: ReadonlyArray<{ readonly attempt: number; readonly total: SpendingTotal }>,
+): ReadonlyArray<SpendingPart> =>
+  byAttempt.map(({ attempt, total }) => ({ name: `Attempt ${attempt}`, total }))

@@ -1,15 +1,21 @@
-import type { RequirementId, SpendingTotal, TaskId } from "@agent-os/domain"
+import type { ProjectSpending, RequirementId, TaskId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { createContext, createMemo, useContext } from "solid-js"
 import { createSpendingChangeCount } from "./daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
 
+/** What the agents used on one requirement, and on each kind of its work. */
+export type RequirementSpending = ProjectSpending["requirements"][number]
+
+/** What the agents used on one task, and on each of its attempts. */
+export type TaskSpending = ProjectSpending["tasks"][number]
+
 /** What the agents used, from the first run until now. Nothing: no agent worked on it yet. */
 export interface AgentSpending {
   /** The chat, the plans and every attempt of every task. */
-  readonly onRequirement: (id: RequirementId) => SpendingTotal | undefined
+  readonly onRequirement: (id: RequirementId) => RequirementSpending | undefined
   /** Every attempt, the failed ones too. */
-  readonly onTask: (id: TaskId) => SpendingTotal | undefined
+  readonly onTask: (id: TaskId) => TaskSpending | undefined
 }
 
 /** The amounts beside requirements and tasks, for every screen under the app layout. */
@@ -29,12 +35,12 @@ const loadAgentSpending = (daemon: DaemonClient) =>
     return {
       onRequirements: new Map(
         spendingOfEachProject.flatMap(({ requirements }) =>
-          requirements.map(({ requirement, total }) => [requirement, total] as const),
+          requirements.map((spending) => [spending.requirement, spending] as const),
         ),
       ),
       onTasks: new Map(
         spendingOfEachProject.flatMap(({ tasks }) =>
-          tasks.map(({ task, total }) => [task, total] as const),
+          tasks.map((spending) => [spending.task, spending] as const),
         ),
       ),
     }

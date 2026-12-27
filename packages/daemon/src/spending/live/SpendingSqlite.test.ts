@@ -115,6 +115,26 @@ describe("SpendingSqlite", () => {
             tokens: 30,
             costs: [{ currency: "USD", amount: 3.25 }],
           },
+          byWork: [
+            {
+              work: "RequirementChat",
+              total: {
+                runs: 1,
+                runsWithoutCost: 0,
+                tokens: 10,
+                costs: [{ currency: "USD", amount: 0.25 }],
+              },
+            },
+            {
+              work: "TaskAttempt",
+              total: {
+                runs: 2,
+                runsWithoutCost: 0,
+                tokens: 20,
+                costs: [{ currency: "USD", amount: 3 }],
+              },
+            },
+          ],
         },
       ],
       tasks: [
@@ -126,6 +146,26 @@ describe("SpendingSqlite", () => {
             tokens: 20,
             costs: [{ currency: "USD", amount: 3 }],
           },
+          byAttempt: [
+            {
+              attempt: 1,
+              total: {
+                runs: 1,
+                runsWithoutCost: 0,
+                tokens: 10,
+                costs: [{ currency: "USD", amount: 1 }],
+              },
+            },
+            {
+              attempt: 2,
+              total: {
+                runs: 1,
+                runsWithoutCost: 0,
+                tokens: 10,
+                costs: [{ currency: "USD", amount: 2 }],
+              },
+            },
+          ],
         },
       ],
     })

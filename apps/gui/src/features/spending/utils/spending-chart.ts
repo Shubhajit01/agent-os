@@ -1,11 +1,5 @@
 import type { AgentWorkKind, SpendingOverview, SpendingPeriod } from "@agent-os/domain"
-import { amountOf, type SpendingMeasure } from "@/lib/spending-amounts.ts"
-
-const WORK_NAMES: Record<AgentWorkKind, string> = {
-  TaskAttempt: "Tasks",
-  Planning: "Planning",
-  RequirementChat: "Requirement chats",
-}
+import { AGENT_WORK_NAMES, amountOf, type SpendingMeasure } from "@/lib/spending-amounts.ts"
 
 /** The parts of each bar, from the bottom up: always all three, so that a color keeps its meaning. */
 const CHART_PARTS = [
@@ -14,7 +8,7 @@ const CHART_PARTS = [
   "RequirementChat",
 ] as const satisfies ReadonlyArray<AgentWorkKind>
 
-export const CHART_PART_NAMES = CHART_PARTS.map((work) => WORK_NAMES[work])
+export const CHART_PART_NAMES = CHART_PARTS.map((work) => AGENT_WORK_NAMES[work])
 
 /**
  * What each part of the chart used, in the order of `CHART_PART_NAMES`: zero when no agent did such

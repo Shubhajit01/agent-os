@@ -5,9 +5,12 @@ import {
   amountOf,
   axisAmountInWords,
   costInWords,
+  costsInWords,
   measuresOf,
   nothingIsSpent,
-  spendingDetailsInWords,
+  partsOfRequirementSpending,
+  partsOfTaskSpending,
+  spendingNoteInWords,
   spentInWords,
   TOKENS,
 } from "./spending-amounts.ts"
@@ -76,16 +79,15 @@ describe("amounts in words", () => {
 describe("the amount beside a requirement or a task", () => {
   test("is the cost, and its details say what the cost leaves out", () => {
     expect(spentInWords(claudeAndCodex)).toBe("$1.50")
-    expect(spendingDetailsInWords(claudeAndCodex)).toBe(
-      "The agent's own estimate at API prices. With a subscription, this is not what you pay. 5K tokens in 3 agent runs. 2 of them gave no cost.",
+    expect(spendingNoteInWords(claudeAndCodex)).toBe(
+      "The agent's own estimate at API prices. With a subscription, this is not what you pay. 2 of 3 agent runs gave no cost.",
     )
   })
 
   test("is in tokens when no agent gave a cost", () => {
     expect(spentInWords(onlyCodex)).toBe("1.2K tokens")
-    expect(spendingDetailsInWords(onlyCodex)).toBe(
-      "1.2K tokens in 2 agent runs. The agent gave no cost.",
-    )
+    expect(costsInWords(onlyCodex)).toBe("No cost given")
+    expect(spendingNoteInWords(onlyCodex)).toBe("The agent gave no cost.")
   })
 
   test("never adds two currencies", () => {
@@ -99,5 +101,23 @@ describe("the amount beside a requirement or a task", () => {
   test("an agent that stopped at once spent nothing", () => {
     expect(nothingIsSpent({ runs: 1, runsWithoutCost: 1, tokens: 0, costs: [] })).toBe(true)
     expect(nothingIsSpent(onlyCodex)).toBe(false)
+  })
+})
+
+describe("the parts of an amount", () => {
+  test("a requirement's: chat, plans, then tasks, only the kinds that ran", () => {
+    const parts = partsOfRequirementSpending([
+      { work: "TaskAttempt", total: claudeAndCodex },
+      { work: "RequirementChat", total: onlyCodex },
+    ])
+    expect(parts.map(({ name }) => name)).toEqual(["Requirement chats", "Tasks"])
+  })
+
+  test("a task's: one for each attempt", () => {
+    const parts = partsOfTaskSpending([
+      { attempt: 1, total: onlyCodex },
+      { attempt: 2, total: claudeAndCodex },
+    ])
+    expect(parts.map(({ name }) => name)).toEqual(["Attempt 1", "Attempt 2"])
   })
 })

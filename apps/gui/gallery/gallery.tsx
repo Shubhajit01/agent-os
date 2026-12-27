@@ -8,6 +8,7 @@ import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ColorGlow } from "@/ui/color-glow.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
 import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import { DetailsTip } from "@/ui/details-tip.tsx"
 import {
   Dialog,
   DialogActions,
@@ -447,6 +448,13 @@ function StatusAndFeedback() {
             label="a long text"
             text={"A tip with a long text has more than one line. ".repeat(3)}
           />
+        </span>
+      </Example>
+      <Example part="Details tip">
+        <span class="text-sm">
+          <DetailsTip details="Requirement chats $0.25, Tasks $3.00." isFocusable>
+            $3.25 spent
+          </DetailsTip>
         </span>
       </Example>
       <Example part="Status">
