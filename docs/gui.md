@@ -134,8 +134,9 @@ change. It shows:
 
 ## Requirements
 
-A project's Requirements tab uses the same data as Home. It shows every group, also when it is empty:
-waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
+A project's Requirements tab uses the same data as Home. It shows every requirement in one list, first
+what waits for you, then on track, draft, planning and done. "Group by status" shows the groups, also
+when one is empty. The choice stays while the app is open. The groups are: waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
 discarded ones are not shown. Each row has the note and the task count,
 opens the requirement panel over the tab, and has the same three dots as on Home. "New requirement" opens Home with the cursor in its box and this project picked.
 

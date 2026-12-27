@@ -576,10 +576,13 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("a project's Requirements tab groups its requirements by what happens next", async () => {
+  test("a project's Requirements tab shows one list, and groups it by what happens next when asked", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await openProjectTab(page, "Requirements")
+    await page.getByRole("link", { name: /Log in by email/ }).waitFor()
+    expect(await page.getByRole("region", { name: "ON TRACK" }).count()).toBe(0)
+    await page.getByRole("switch", { name: "Group by status" }).click()
     await page
       .getByRole("region", { name: "ON TRACK" })
       .getByRole("link", { name: /Log in by email/ })

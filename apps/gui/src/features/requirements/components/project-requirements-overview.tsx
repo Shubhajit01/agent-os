@@ -8,10 +8,13 @@ import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
+import { Label } from "@/ui/label.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
+import { Switch as OnOffSwitch } from "@/ui/switch.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
+import { createRequirementListGrouping } from "../stores/requirement-list-grouping.ts"
 import {
   type RequirementRow,
   requirementNote,
@@ -21,6 +24,8 @@ import {
   groupRequirementsOfProject,
   type RequirementsTabGroup,
   type RequirementsTabGroupName,
+  requirementsInOneList,
+  tabGroupOfRequirement,
 } from "../utils/requirements-tab-groups.ts"
 import { RequirementRowActions } from "./requirement-row-actions.tsx"
 
@@ -72,6 +77,43 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
   )
 }
 
+function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
+  return (
+    <>
+      <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
+        <span />
+        <span>Name</span>
+        <span>Tasks</span>
+        <span class="text-right">Spent</span>
+      </div>
+      <For each={props.rows} keyed={(row) => row.requirement.id}>
+        {(row) => (
+          <RequirementTableRow
+            row={row()}
+            dotTone={GROUP_DOT_TONE[tabGroupOfRequirement(row()) ?? "Building"]}
+          />
+        )}
+      </For>
+    </>
+  )
+}
+
+function GroupByStateSwitch(props: { grouping: ReturnType<typeof createRequirementListGrouping> }) {
+  return (
+    <span class="flex items-center gap-2">
+      <Label for="group-requirements-by-state">Group by status</Label>
+      <OnOffSwitch
+        id="group-requirements-by-state"
+        label="Group by status"
+        checked={props.grouping.requirementListGrouping() === "GroupedByState"}
+        onCheckedChange={(isOn) =>
+          isOn ? props.grouping.groupByState() : props.grouping.showInOneList()
+        }
+      />
+    </span>
+  )
+}
+
 function RequirementsTabGroupSection(props: {
   group: RequirementsTabGroup
   folded: boolean
@@ -88,15 +130,7 @@ function RequirementsTabGroupSection(props: {
       onOpenChange={() => props.toggleFolding()}
     >
       <Show when={props.group.rows.length > 0}>
-        <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
-          <span />
-          <span>Name</span>
-          <span>Tasks</span>
-          <span class="text-right">Spent</span>
-        </div>
-        <For each={props.group.rows} keyed={(row) => row.requirement.id}>
-          {(row) => <RequirementTableRow row={row()} dotTone={GROUP_DOT_TONE[props.group.name]} />}
-        </For>
+        <RequirementTable rows={props.group.rows} />
       </Show>
     </CollapsibleGroup>
   )
@@ -111,12 +145,16 @@ export function ProjectRequirementsOverview(props: {
   newRequirementButton: JSX.Element
 }) {
   const overview = createRequirementOverview()
+  const grouping = createRequirementListGrouping()
   const folding = createGroupFolding<RequirementsTabGroupName>(["Done"])
   const projectHasRequirements = () =>
     overview().rows.some((row) => row.project.id === props.project)
   return (
     <>
-      <div class="flex justify-end">{props.newRequirementButton}</div>
+      <div class="flex items-center justify-end gap-3">
+        <GroupByStateSwitch grouping={grouping} />
+        {props.newRequirementButton}
+      </div>
       <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>
         <Show
           when={projectHasRequirements()}
@@ -124,20 +162,27 @@ export function ProjectRequirementsOverview(props: {
             <EmptyState drawing={<MessageToRequirementDrawing />} title="No requirement yet" />
           }
         >
-          <div class="flex flex-col gap-4">
-            <For
-              each={groupRequirementsOfProject(overview().rows, props.project)}
-              keyed={(group) => group.name}
-            >
-              {(group) => (
-                <RequirementsTabGroupSection
-                  group={group()}
-                  folded={folding.isFolded(group().name)}
-                  toggleFolding={() => folding.toggleFolding(group().name)}
-                />
-              )}
-            </For>
-          </div>
+          <Show
+            when={grouping.requirementListGrouping() === "GroupedByState"}
+            fallback={
+              <RequirementTable rows={requirementsInOneList(overview().rows, props.project)} />
+            }
+          >
+            <div class="flex flex-col gap-4">
+              <For
+                each={groupRequirementsOfProject(overview().rows, props.project)}
+                keyed={(group) => group.name}
+              >
+                {(group) => (
+                  <RequirementsTabGroupSection
+                    group={group()}
+                    folded={folding.isFolded(group().name)}
+                    toggleFolding={() => folding.toggleFolding(group().name)}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
         </Show>
       </Loading>
     </>

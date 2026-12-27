@@ -48,3 +48,10 @@ export const groupRequirementsOfProject = (
     rows: shownRows.filter((row) => tabGroupOfRequirement(row) === name),
   }))
 }
+
+/** The same requirements in one list: the order of the groups, so what waits for the user is first. */
+export const requirementsInOneList = (
+  rows: ReadonlyArray<RequirementRow>,
+  project: ProjectId,
+): ReadonlyArray<RequirementRow> =>
+  groupRequirementsOfProject(rows, project).flatMap((group) => group.rows)
