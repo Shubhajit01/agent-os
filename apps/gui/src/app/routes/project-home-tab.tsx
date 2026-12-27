@@ -53,8 +53,8 @@ function BranchOfTheProject(props: { project: ProjectId }) {
 
 /**
  * The things that wait for the user: the tool calls first (an agent waits on each), then the
- * requirements. The card for the rest opens the Requirements tab, or the Permissions tab when only
- * tool calls are left.
+ * requirements. The card for the rest opens the Requirements tab, or the Permissions tab when no
+ * requirement waits.
  */
 function ThingsThatNeedYou(props: { project: ProjectId }) {
   const toolCalls = createToolCallsThatNeedYou(props.project)
@@ -64,13 +64,7 @@ function ThingsThatNeedYou(props: { project: ProjectId }) {
     <Loading>
       <NeedsYouCards
         items={items()}
-        moreHref={projectTabPath(
-          props.project,
-          tabWithTheRestOfNeedsYou({
-            toolCalls: toolCalls().length,
-            requirements: requirements().length,
-          }),
-        )}
+        moreHref={projectTabPath(props.project, tabWithTheRestOfNeedsYou(requirements().length))}
       />
     </Loading>
   )

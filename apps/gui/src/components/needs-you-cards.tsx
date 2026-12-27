@@ -12,7 +12,7 @@ export interface NeedsYouItem {
 }
 
 /** The most cards a project's Home shows. The rest is behind one more card. */
-export const MOST_NEEDS_YOU_CARDS = 2
+const MOST_NEEDS_YOU_CARDS = 2
 
 /**
  * Up to two things that wait for the user, side by side, and a card that opens the rest. Each card
