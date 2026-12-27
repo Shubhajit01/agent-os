@@ -57,6 +57,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
   })
 
   const git = Layer.succeed(Git, {
+    commitAllChanges: () => Effect.die("unused"),
     checkFolderCanBecomeRepository: (folder) =>
       w.repositoriesInside.length > 0
         ? Effect.fail(

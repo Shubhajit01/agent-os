@@ -95,28 +95,14 @@ const met = (outcome: RunOutcome["outcome"] = "changed"): RunOutcome => ({
   pullRequestTitle: "feat: do it",
 })
 
-/** Write files, commit with `message`, and push unless `push` is false. */
+/** Writes files, as an agent does: no commit and no push. */
 const work =
-  (
-    files: ReadonlyArray<string>,
-    opts: { message?: string; push?: boolean } = {},
-  ): ((cwd: string) => Effect.Effect<RunOutcome>) =>
+  (files: ReadonlyArray<string>): ((cwd: string) => Effect.Effect<RunOutcome>) =>
   (cwd) =>
     Effect.sync(() => {
       for (const f of files) {
         execFileSync("mkdir", ["-p", join(cwd, f, "..")])
         execFileSync("sh", ["-c", `echo x > '${join(cwd, f)}'`])
-      }
-      sh(cwd, "add", "-A")
-      sh(cwd, "commit", "-q", "-m", opts.message ?? "feat(app): add it")
-      if (opts.push !== false) {
-        sh(
-          cwd,
-          "push",
-          "-q",
-          FORGE_REMOTE,
-          `HEAD:refs/heads/${sh(cwd, "branch", "--show-current")}`,
-        )
       }
       return met()
     })
@@ -330,7 +316,7 @@ const outcomeOf = async (behaviour: Behaviour, footprints = [["src/"]]) => {
 }
 
 describe("TaskRunnerLive", () => {
-  test("committed, pushed, in the footprint: Verified at the forge's head; the run logs; the work tree goes", async () => {
+  test("the runner commits and pushes the work: Verified at the forge's head; the run logs; the work tree goes", async () => {
     const exit = await run(work(["src/a.ts"]), [["src/"]], (runner, store) =>
       Effect.gen(function* () {
         const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
@@ -381,43 +367,82 @@ describe("TaskRunnerLive", () => {
 
   // One test for each check: each attempt runs git many times, and on a 2-core CI runner a
   // test with all of them went over the 5 second limit.
-  test("check: a branch not pushed fails", async () => {
-    expect(await outcomeOf(work(["src/a.ts"], { push: false }))).toMatchObject({
-      _tag: "Failed",
-      reason: expect.stringContaining("on the forge is missing"),
-    })
-  })
-
-  test("check: a change not committed fails", async () => {
-    const dirty: Behaviour = (cwd) =>
+  test("a commit that the agent made in spite of the prompt is pushed too", async () => {
+    const commitsItself: Behaviour = (cwd) =>
       Effect.tap(work(["src/a.ts"])(cwd), () =>
-        Effect.promise(() => writeFile(join(cwd, "src/b.ts"), "x")),
+        Effect.sync(() => {
+          sh(cwd, "add", "-A")
+          sh(cwd, "commit", "-q", "-m", "stuff")
+        }),
       )
-    expect(await outcomeOf(dirty)).toMatchObject({
-      reason: expect.stringContaining("not committed"),
+    expect(await outcomeOf(commitsItself)).toMatchObject({ _tag: "Verified" })
+    expect(sh(bare, "log", "-1", "--format=%s", `agent-os/${T(1)}`)).toBe("stuff")
+  })
+
+  test("check: changed with no changed file fails", async () => {
+    expect(await outcomeOf(() => Effect.succeed(met()))).toMatchObject({
+      reason: "the answer says changed, but no file changed",
     })
   })
 
-  test("check: an answer with no PR title fails", async () => {
-    const noTitle: Behaviour = (cwd) =>
-      Effect.map(work(["src/e.ts"])(cwd), ({ pullRequestTitle: _, ...answer }) => answer)
-    expect(await outcomeOf(noTitle)).toMatchObject({
-      reason: "the answer has no pull request title",
+  const titleAfter = (pullRequestTitle: string | undefined) =>
+    outcomeOf((cwd) =>
+      Effect.map(work(["src/e.ts"])(cwd), ({ pullRequestTitle: _, ...answer }) =>
+        pullRequestTitle === undefined ? answer : { ...answer, pullRequestTitle },
+      ),
+    )
+
+  test("a title that is not Conventional Commits becomes the title of the task", async () => {
+    expect(await titleAfter("stuff")).toMatchObject({ pullRequest: { title: "chore: Add it" } })
+  })
+
+  test("no title becomes the title of the task", async () => {
+    expect(await titleAfter(undefined)).toMatchObject({ pullRequest: { title: "chore: Add it" } })
+  })
+
+  test("check: a merge conflict that the agent did not resolve fails", async () => {
+    const leavesConflict: Behaviour = (cwd) =>
+      Effect.promise(async () => {
+        const other = join(dir, "other")
+        sh(dir, "clone", "-q", bare, other)
+        await writeFile(join(other, "README.md"), "theirs")
+        sh(other, "commit", "-q", "-am", "docs: theirs")
+        sh(other, "push", "-q", "origin", "main")
+        await writeFile(join(cwd, "README.md"), "ours")
+        sh(cwd, "commit", "-q", "-am", "docs: ours")
+        sh(cwd, "fetch", "-q", FORGE_REMOTE, "main")
+        expect(() => sh(cwd, "merge", "--no-commit", "FETCH_HEAD")).toThrow()
+        return met()
+      })
+    expect(await outcomeOf(leavesConflict, [["README.md"]])).toEqual({
+      _tag: "Failed",
+      reason: "The merge conflict is not resolved in README.md",
     })
   })
 
-  test("check: a PR title that is not Conventional Commits fails", async () => {
-    const badTitle: Behaviour = (cwd) =>
-      Effect.map(work(["src/f.ts"])(cwd), (answer) => ({ ...answer, pullRequestTitle: "stuff" }))
-    expect(await outcomeOf(badTitle)).toMatchObject({
-      reason: "the pull request title is not Conventional Commits: stuff",
+  test("check: a git repository inside the work tree fails the attempt, not the project", async () => {
+    const nested: Behaviour = (cwd) =>
+      Effect.tap(work(["src/a.ts", "src/app/b.ts"])(cwd), () =>
+        Effect.sync(() => sh(join(cwd, "src/app"), "init", "-q")),
+      )
+    expect(await outcomeOf(nested)).toMatchObject({
+      _tag: "Failed",
+      reason: expect.stringContaining("src/app"),
     })
   })
 
-  test("check: a commit message that is not Conventional Commits fails", async () => {
-    expect(await outcomeOf(work(["src/c.ts"], { message: "added stuff" }))).toMatchObject({
-      reason: expect.stringContaining("not Conventional Commits: added stuff"),
+  test("the pull request says which files are not in it, because they look like secrets", async () => {
+    const outcome = await outcomeOf(work(["src/a.ts", "src/test/server.key"]))
+    expect(outcome).toMatchObject({
+      pullRequest: { body: expect.stringContaining("look like secrets: src/test/server.key") },
     })
+  })
+
+  test("the work of an agent that gave up is on the branch for the next attempt", async () => {
+    const giveUp: Behaviour = (cwd) =>
+      Effect.map(work(["src/half.ts"])(cwd), () => ({ ...met("failed"), summary: "too hard" }))
+    expect(await outcomeOf(giveUp)).toMatchObject({ reason: "the agent gave up: too hard" })
+    expect(sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`)).toContain("src/half.ts")
   })
 
   test("check: a criterion not met fails", async () => {
@@ -515,17 +540,16 @@ describe("TaskRunnerLive", () => {
 describe("TaskRunnerLive: a task sent back to the agent", () => {
   test("the prompt says why; after the agent merges the moved base branch, the diff holds only its work", async () => {
     const prompts: Array<string> = []
-    const mergeBaseBranchAndPush: Behaviour = (cwd) =>
+    const mergeBaseBranch: Behaviour = (cwd) =>
       Effect.sync(() => {
         sh(cwd, "fetch", "-q", FORGE_REMOTE, "main")
-        sh(cwd, "merge", "-q", "-m", "chore: merge main", "FETCH_HEAD")
-        sh(cwd, "push", "-q", FORGE_REMOTE, `HEAD:refs/heads/agent-os/${T(1)}`)
+        sh(cwd, "merge", "-q", "--no-commit", "FETCH_HEAD")
         return met()
       })
     const firstWorkThenRework: Behaviour = (cwd, prompt) => {
       prompts.push(prompt)
       return prompt.includes("went back to you")
-        ? mergeBaseBranchAndPush(cwd, prompt)
+        ? mergeBaseBranch(cwd, prompt)
         : work(["src/a.ts"])(cwd)
     }
     const moveBaseBranchOnTheForge = Effect.sync(() => {
@@ -585,14 +609,14 @@ describe("TaskRunnerLive helpers", () => {
 
   const workspaceNames = { branch: `agent-os/${T(1)}`, baseBranch: "main" }
 
-  test("the prompt names the branch, the footprint, the push command and the PR title", () => {
+  test("the prompt names the footprint and the PR title, and says that Agent OS commits", () => {
     const text = attemptPrompt(
       { id: T(1), spec: spec(["src/"]), reworkRounds: 0 } as never,
       workspaceNames,
       { _tag: "Nothing" },
     )
     expect(text).toContain("Write only these paths: src/.")
-    expect(text).toContain(`git push agent-os HEAD:refs/heads/agent-os/${T(1)}`)
+    expect(text).toContain("Do not commit and do not push")
     expect(text).toContain("pullRequestTitle")
     expect(text).not.toContain("went back to you")
   })
@@ -605,7 +629,7 @@ describe("TaskRunnerLive helpers", () => {
     })
     expect(conflict).toContain("This task went back to you (round 2 of 3).")
     expect(conflict).toContain("merge conflict with main. Files: src/a.ts")
-    expect(conflict).toContain('git merge -m "chore: merge main" FETCH_HEAD')
+    expect(conflict).toContain("git merge --no-commit FETCH_HEAD")
     const checks = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "checks-failed", details: "ci/test" },
@@ -629,11 +653,11 @@ describe("TaskRunnerLive helpers", () => {
     } as HistoryEntry
     const task = (reworkRounds: number) =>
       ({ id: T(1), spec: spec(["src/"]), reworkRounds }) as unknown as Task
-    const history = [rework, failed("the first"), failed("the agent made no commit")]
+    const history = [rework, failed("the first"), failed("the tests fail")]
     expect(earlierWorkOf(task(0), [])).toEqual({ _tag: "Nothing" })
     expect(earlierWorkOf(task(1), [...history, rework])).toMatchObject({ _tag: "SentBack" })
     const prompt = attemptPrompt(task(0), workspaceNames, earlierWorkOf(task(0), history))
-    expect(prompt).toContain("An earlier attempt of this task failed: the agent made no commit")
+    expect(prompt).toContain("An earlier attempt of this task failed: the tests fail")
     expect(prompt).not.toContain("ci/test")
   })
 

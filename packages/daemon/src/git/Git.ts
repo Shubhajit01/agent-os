@@ -22,6 +22,12 @@ export interface GitHttpAuth {
   readonly password: Redacted.Redacted<string>
 }
 
+/** Files that still have the marks of a merge conflict (`<<<<<<<`). */
+export class ConflictNotResolved extends Schema.TaggedError<ConflictNotResolved>()(
+  "ConflictNotResolved",
+  { files: Schema.Array(Schema.String), reason: Schema.String },
+) {}
+
 /** Files with work that is not committed, which `Git.moveOpenBranchForward` would overwrite. */
 export class FilesInTheWay extends Schema.TaggedError<FilesInTheWay>()("FilesInTheWay", {
   files: Schema.Array(Schema.String),
@@ -35,8 +41,8 @@ export interface GitCommit {
 }
 
 /**
- * Files that the first commit of `makeRepositoryWithFirstCommit` leaves out, at any depth: they
- * often hold keys or passwords, which must not go to the forge.
+ * New files that a commit by Agent OS leaves out, at any depth: they often hold keys or passwords,
+ * which must not go to the forge.
  */
 export const SECRET_FILE_PATTERNS = [
   ".env",
@@ -119,12 +125,15 @@ export class Git extends Context.Service<
     /**
      * Pushes refspecs to a remote. Never with `--force`: a refspec with `+` is a defect.
      * A non-fast-forward fails with `PushRejected`, so a push never removes commits on the forge.
+     * `Skip` the git hooks when an agent worked in the repository: it may have changed them, and the
+     * daemon has more access than the agent.
      */
     readonly push: (input: {
       readonly repo: string
       readonly remote: string
       readonly refspecs: ReadonlyArray<string>
       readonly auth: GitHttpAuth | undefined
+      readonly gitHooks: "Run" | "Skip"
     }) => Effect.Effect<void, GitError | PushRejected>
     /**
      * Fetches one branch into `refs/remotes/<remote>/<branch>` (no tags) and returns its commit.
@@ -162,6 +171,21 @@ export class Git extends Context.Service<
       readonly remote: string
       readonly branch: string
     }) => Effect.Effect<void, GitError>
+    /**
+     * Commits every change in the work tree that `.gitignore` does not leave out, and ends a merge
+     * that was started. With nothing to commit it does nothing. A new file that looks like a
+     * secret (`SECRET_FILE_PATTERNS`, but not `.env.example`) stays out, and its path is given. Runs no git hook: see `push`.
+     * A conflict that is not resolved, or a git repository inside the work tree, makes it fail, and
+     * nothing is committed.
+     * With no git name and email set, the commit is by Agent OS; it is never signed.
+     */
+    readonly commitAllChanges: (input: {
+      readonly worktree: string
+      readonly message: string
+    }) => Effect.Effect<
+      { readonly secretsLeftOut: ReadonlyArray<string> },
+      GitError | ConflictNotResolved | FolderHoldsRepositories
+    >
     /** No change, staged or not, and no file that git does not track or ignore. */
     readonly isClean: (worktree: string) => Effect.Effect<boolean, GitError>
     /** The paths that `HEAD` adds, changes or deletes against `base`; a rename gives both paths. */

@@ -2,6 +2,7 @@ import { Effect, FileSystem, Layer, Option, Redacted, Schedule, Stream } from "e
 import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
+  ConflictNotResolved,
   FIRST_COMMIT_FILE_LIMIT,
   FilesInTheWay,
   FolderHoldsRepositories,
@@ -89,6 +90,18 @@ const filesInTheWay = (files: ReadonlyArray<string>) => {
   })
 }
 
+/** In `git diff --raw -z`, a path whose new mode is 160000 (a link to a commit) and whose old mode is not. */
+export const pathsThatBecameLinks = (rawDiff: string): ReadonlyArray<string> => {
+  const parts = rawDiff.split("\0")
+  return parts.flatMap((part, index) => {
+    const becameLink = /^:(?!160000)\d+ 160000 /.test(part)
+    return becameLink ? [parts[index + 1] ?? ""] : []
+  })
+}
+
+/** A template such as `.env.example` has the name of a secret file, but holds no secret. */
+const isTemplateOfSecrets = (file: string) => /\.(example|sample|template)$/.test(file)
+
 /** `!` lines of `git push --porcelain`: `!\t<from>:<to>\t[rejected] (reason)`. */
 export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
   stdout
@@ -100,7 +113,7 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
  * (a new repo in a plain folder), `addRemote` (repo
- * config), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
+ * config), `commitAllChanges` (the work tree's branch), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
  * and its files, when a task is merged), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
@@ -173,6 +186,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
       const FIRST_COMMIT_MESSAGE = "First commit, made by Agent OS"
       const AGENT_OS_AS_AUTHOR = ["-c", "user.name=Agent OS", "-c", "user.email=agent-os@localhost"]
       const NEVER_SIGNED = ["-c", "commit.gpgsign=false"]
+      const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
       const EVERY_FILE_BUT_SECRETS = [
         "--",
         ".",
@@ -184,6 +198,139 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           Effect.all([run(folder, ["config", "user.name"]), run(folder, ["config", "user.email"])]),
           ([name, email]) => name.code === 0 && email.code === 0,
         )
+
+      const authorOfCommitsIn = (folder: string) =>
+        Effect.map(hasGitIdentity(folder), (known) => (known ? [] : AGENT_OS_AS_AUTHOR))
+
+      const mergeWasStarted = (worktree: string) =>
+        Effect.map(
+          optional(worktree, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]),
+          Option.isSome,
+        )
+
+      const hasStagedChanges = (worktree: string) => {
+        const args = ["diff", "--cached", "--quiet"]
+        return Effect.flatMap(run(worktree, args), (r) =>
+          r.code <= 1 ? Effect.succeed(r.code === 1) : Effect.fail(fail(args, r)),
+        )
+      }
+
+      const failWithRepositories = (worktree: string, repositories: ReadonlyArray<string>) =>
+        repositories.length === 0
+          ? Effect.void
+          : Effect.fail(
+              new FolderHoldsRepositories({
+                folder: worktree,
+                repositories,
+                reason: `It holds other git repositories: ${repositories.join(", ")}. Their files cannot be committed.`,
+              }),
+            )
+
+      const failWhenNewFilesAreRepositories = (worktree: string) =>
+        Effect.gen(function* () {
+          const newFiles = nulList(
+            yield* mustRaw(worktree, ["ls-files", "--others", "--exclude-standard", "-z"]),
+          )
+          const repositories = newFiles.filter((file) => file.endsWith("/"))
+          yield* failWithRepositories(
+            worktree,
+            repositories.map((file) => file.slice(0, -1)),
+          )
+        })
+
+      /** What `list` gives against `HEAD` and, in a merge, also against the commit that is merged in. */
+      const newAgainstEveryParent = (
+        worktree: string,
+        list: (commit: string) => Effect.Effect<ReadonlyArray<string>, GitError>,
+      ) =>
+        Effect.gen(function* () {
+          const newAgainstHead = yield* list("HEAD")
+          if (!(yield* mergeWasStarted(worktree))) return newAgainstHead
+          const newAgainstMergedCommit = yield* list("MERGE_HEAD")
+          return newAgainstHead.filter((file) => newAgainstMergedCommit.includes(file))
+        })
+
+      /** Git keeps a repository inside the work tree as a link to its commit, without the files. */
+      const failWhenRepositoriesAreStaged = (worktree: string) =>
+        Effect.flatMap(
+          newAgainstEveryParent(worktree, (commit) =>
+            Effect.map(
+              mustRaw(worktree, ["diff", "--cached", "--raw", "--no-renames", "-z", commit]),
+              pathsThatBecameLinks,
+            ),
+          ),
+          (repositories) => failWithRepositories(worktree, repositories),
+        )
+
+      /** Of the files that had a conflict in this merge, the ones that still have its marks. */
+      const failWhenConflictMarksAreLeft = (worktree: string) =>
+        Effect.gen(function* () {
+          const conflicts = nulList(
+            yield* mustRaw(worktree, ["ls-files", "--resolve-undo", "-z"]),
+          ).map((line) => line.slice(line.indexOf("\t") + 1))
+          if (conflicts.length === 0) return
+          const marked = yield* optional(worktree, [
+            ...[
+              "grep",
+              "--basic-regexp",
+              "--cached",
+              "--files-with-matches",
+              "-z",
+              "-e",
+              "^<<<<<<< ",
+              "--",
+            ],
+            ...new Set(conflicts),
+          ])
+          if (Option.isNone(marked)) return
+          const files = nulList(marked.value)
+          return yield* new ConflictNotResolved({
+            files,
+            reason: `The merge conflict is not resolved in ${files.join(", ")}`,
+          })
+        })
+
+      /** Staged files that `commit` does not have, and whose names look like secrets. */
+      const stagedSecretsNotIn = (worktree: string, commit: string) =>
+        Effect.map(
+          mustRaw(worktree, [
+            ...["diff", "--cached", "--name-only", "--diff-filter=A", "--no-renames", "-z"],
+            ...[commit, "--", ...SECRET_FILE_PATTERNS.map((pattern) => `:(glob)**/${pattern}`)],
+          ]),
+          (out) => nulList(out).filter((file) => !isTemplateOfSecrets(file)),
+        )
+
+      const takeOutNewSecrets = (worktree: string) =>
+        Effect.gen(function* () {
+          const secrets = yield* newAgainstEveryParent(worktree, (commit) =>
+            stagedSecretsNotIn(worktree, commit),
+          )
+          if (secrets.length > 0) {
+            yield* must(worktree, ["rm", "--cached", "--force", "--quiet", "--", ...secrets])
+          }
+          return secrets
+        })
+
+      const commitAllChanges: Git["Service"]["commitAllChanges"] = ({ worktree, message }) =>
+        Effect.gen(function* () {
+          yield* failWhenNewFilesAreRepositories(worktree)
+          yield* must(worktree, ["add", "--all"])
+          yield* failWhenRepositoriesAreStaged(worktree)
+          yield* failWhenConflictMarksAreLeft(worktree)
+          const secretsLeftOut = yield* takeOutNewSecrets(worktree)
+          if ((yield* hasStagedChanges(worktree)) || (yield* mergeWasStarted(worktree))) {
+            yield* must(worktree, [
+              ...(yield* authorOfCommitsIn(worktree)),
+              ...NEVER_SIGNED,
+              ...NO_HOOKS,
+              "commit",
+              "--quiet",
+              "--message",
+              message,
+            ])
+          }
+          return { secretsLeftOut }
+        })
 
       /**
        * Up to `firstCommitFileLimit + 1` paths that the first commit would take, from a git
@@ -255,9 +402,8 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           yield* checkFolderCanBecomeRepository(folder)
           yield* must(folder, ["init", "--initial-branch=main"])
           yield* must(folder, ["add", "--all", ...EVERY_FILE_BUT_SECRETS])
-          const author = (yield* hasGitIdentity(folder)) ? [] : AGENT_OS_AS_AUTHOR
           yield* must(folder, [
-            ...author,
+            ...(yield* authorOfCommitsIn(folder)),
             ...NEVER_SIGNED,
             "commit",
             "--allow-empty",
@@ -270,6 +416,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
       return Git.of({
         checkFolderCanBecomeRepository,
         makeRepositoryWithFirstCommit,
+        commitAllChanges,
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(
             Effect.map((r) => r.code === 0 && r.stdout.trim() === "true"),
@@ -315,12 +462,13 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
 
         pruneWorktrees: (repo) => Effect.asVoid(must(repo, ["worktree", "prune"])),
 
-        push: ({ repo, remote, refspecs, auth }) =>
+        push: ({ repo, remote, refspecs, auth, gitHooks }) =>
           Effect.gen(function* () {
             if (refspecs.some((r) => r.startsWith("+"))) {
               return yield* Effect.die(new Error("Git.push: a forced refspec is not allowed"))
             }
-            const args = ["push", "--porcelain", "--", remote, ...refspecs]
+            const hooks = gitHooks === "Skip" ? NO_HOOKS : []
+            const args = [...hooks, "push", "--porcelain", "--", remote, ...refspecs]
             const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
             if (r.code === 0) return
             const rejected = rejectedRefs(r.stdout)
@@ -384,7 +532,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         moveOpenBranchForward: (repo, commit) =>
           Effect.gen(function* () {
             const args = [
-              ...["-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false"],
+              ...[...NO_HOOKS, "-c", "core.quotePath=false"],
               ...[
                 "merge",
                 "--ff-only",

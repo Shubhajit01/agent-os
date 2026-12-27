@@ -6,7 +6,7 @@ import { TaskId } from "./Ids.ts"
  * for it with `outputSchema` and decodes it. The diff check runs after it.
  */
 export const RunOutcome = Schema.Struct({
-  /** `changed`: the agent committed and pushed work. `no-change`: nothing to do. */
+  /** `changed`: the agent changed files. `no-change`: nothing to do. */
   outcome: Schema.Literals(["changed", "no-change", "failed"]),
   summary: Schema.String,
   /** One line per acceptance criterion of the task, in the same order. */
@@ -14,8 +14,8 @@ export const RunOutcome = Schema.Struct({
     Schema.Struct({ text: Schema.String, met: Schema.Boolean, evidence: Schema.String }),
   ),
   /**
-   * The title of the task's PR, as a Conventional Commits subject. Needed when `outcome` is
-   * `changed`: the runner fails the attempt without it.
+   * The title of the task's PR, as a Conventional Commits subject. With none, or
+   * one that is not Conventional Commits, the runner uses the title of the task.
    */
   pullRequestTitle: Schema.optionalKey(Schema.NonEmptyString),
 })
