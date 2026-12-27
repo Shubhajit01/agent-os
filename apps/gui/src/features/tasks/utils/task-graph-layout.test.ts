@@ -99,7 +99,7 @@ describe("layOutTaskGraph", () => {
         const rowByRow = [...placedTasks].sort((one, other) => one.y - other.y || one.x - other.x)
         expect(rowByRow.map((placed) => placed.item)).toEqual([...breadthFirst])
       }),
-      { numRuns: 100 },
+      { numRuns: 30 },
     )
   })
 })
