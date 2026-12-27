@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentModelOffer } from "@agent-os/domain"
-import {
-  requirementEffortItems,
-  requirementEffortLimitOfValue,
-  requirementEffortValue,
-} from "./requirement-effort-choices.ts"
+import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
+import { requirementEffortItems, requirementEffortValue } from "./requirement-effort-choices.ts"
 
 const offer: AgentModelOffer = {
   models: [],
@@ -32,7 +29,7 @@ describe("requirementEffortItems", () => {
     ])
   })
 
-  test("before the agent answers, the saved effort still shows", () => {
+  test("when the agent cannot be asked for its efforts, the saved effort still shows", () => {
     expect(
       requirementEffortItems({
         agentLimit: { _tag: "NoLimit" },
@@ -43,14 +40,14 @@ describe("requirementEffortItems", () => {
   })
 })
 
-describe("requirementEffortValue and requirementEffortLimitOfValue", () => {
+describe("requirementEffortValue and effortLimitOfValue", () => {
   test("each limit comes back from its value; the agent's limit is no limit of its own", () => {
     for (const limit of [
       undefined,
       { _tag: "NoLimit" } as const,
       { _tag: "UpTo", effort: "high" } as const,
     ]) {
-      expect(requirementEffortLimitOfValue(requirementEffortValue(limit))).toEqual(limit)
+      expect(effortLimitOfValue(requirementEffortValue(limit))).toEqual(limit)
     }
   })
 })

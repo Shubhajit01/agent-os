@@ -1,13 +1,13 @@
 import { type Agent, agentDisplayName, type Requirement } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
+import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Select } from "@/ui/select.tsx"
 import { Skeleton } from "@/ui/skeleton.tsx"
 import type { RequirementEffortChoice } from "../stores/requirement-effort-choice.ts"
 import {
   requirementEffortItems,
-  requirementEffortLimitOfValue,
   requirementEffortValue,
 } from "../utils/requirement-effort-choices.ts"
 
@@ -40,9 +40,7 @@ export function RequirementEffortSelect(props: {
           saved: props.requirement.effortLimit,
         })}
         value={requirementEffortValue(props.requirement.effortLimit)}
-        onValueChange={(value) =>
-          props.effortChoice.chooseEffortLimit(requirementEffortLimitOfValue(value))
-        }
+        onValueChange={(value) => props.effortChoice.chooseEffortLimit(effortLimitOfValue(value))}
       />
       <Show when={saveFailure()}>
         {(reason) => <AlertText>The effort was not saved: {reason()}</AlertText>}

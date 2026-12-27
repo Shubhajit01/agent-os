@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentModelChoice, AgentModelOffer } from "@agent-os/domain"
+import { effortLimitValue } from "@/lib/effort-limit-choices.ts"
 import {
   effortLimitItems,
   effortLimitOfValue,
-  effortLimitValue,
   modelChoiceItems,
   modelChoiceOfValue,
   modelChoiceValue,

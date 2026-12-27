@@ -1,21 +1,15 @@
-import type {
-  AgentEffortLimit,
-  AgentModelChoice,
-  AgentModelOffer,
-  AgentOfferedValue,
-} from "@agent-os/domain"
-
-/** One entry of a select on the Settings page. */
-export interface ChoiceItem {
-  readonly value: string
-  readonly label: string
-}
+import type { AgentEffortLimit, AgentModelChoice, AgentModelOffer } from "@agent-os/domain"
+import {
+  type ChoiceItem,
+  effortLimitOfValue as effortLimitOfAnyValue,
+  noLimitItem,
+  offeredEffortItem,
+  offeredWithSavedValue,
+} from "@/lib/effort-limit-choices.ts"
 
 const AUTO = "auto"
 const AGENTS_OWN_CHOICE = "agents-own-choice"
 const ONE_MODEL = "model:"
-const NO_LIMIT = "no-limit"
-const UP_TO = "effort:"
 
 /** The value of the model select for a saved choice. */
 export const modelChoiceValue = (choice: AgentModelChoice): string => {
@@ -36,24 +30,9 @@ export const modelChoiceOfValue = (value: string): AgentModelChoice => {
   return { _tag: "AgentsOwnChoice" }
 }
 
-/** The value of the effort select for a saved limit. */
-export const effortLimitValue = (limit: AgentEffortLimit): string =>
-  limit._tag === "NoLimit" ? NO_LIMIT : `${UP_TO}${limit.effort}`
-
-/** The limit to save for a value of the effort select. */
+/** The limit to save for a value of the effort select; any other value is no limit. */
 export const effortLimitOfValue = (value: string): AgentEffortLimit =>
-  value.startsWith(UP_TO)
-    ? { _tag: "UpTo", effort: value.slice(UP_TO.length) }
-    : { _tag: "NoLimit" }
-
-/** A saved value that the agent no longer offers stays in the list, so the select can show it. */
-const withSavedValue = (
-  offered: ReadonlyArray<AgentOfferedValue>,
-  saved: string | undefined,
-): ReadonlyArray<AgentOfferedValue> =>
-  saved === undefined || offered.some((value) => value.value === saved)
-    ? offered
-    : [...offered, { value: saved, name: saved }]
+  effortLimitOfAnyValue(value) ?? { _tag: "NoLimit" }
 
 /** Auto, the agent's own choice, then each model that the agent offers. */
 export const modelChoiceItems = (input: {
@@ -65,7 +44,7 @@ export const modelChoiceItems = (input: {
   return [
     { value: AUTO, label: "Auto" },
     { value: AGENTS_OWN_CHOICE, label: `Same as in ${input.agentName}` },
-    ...withSavedValue(input.offer?.models ?? [], savedModel).map((model) => ({
+    ...offeredWithSavedValue(input.offer?.models ?? [], savedModel).map((model) => ({
       value: `${ONE_MODEL}${model.value}`,
       label: model.name,
     })),
@@ -79,10 +58,9 @@ export const effortLimitItems = (input: {
 }): ReadonlyArray<ChoiceItem> => {
   const savedEffort = input.saved._tag === "UpTo" ? input.saved.effort : undefined
   return [
-    { value: NO_LIMIT, label: "No limit" },
-    ...withSavedValue(input.offer?.efforts ?? [], savedEffort).map((effort) => ({
-      value: `${UP_TO}${effort.value}`,
-      label: effort.name,
-    })),
+    noLimitItem("No limit"),
+    ...offeredWithSavedValue(input.offer?.efforts ?? [], savedEffort).map((effort) =>
+      offeredEffortItem(effort, effort.name),
+    ),
   ]
 }

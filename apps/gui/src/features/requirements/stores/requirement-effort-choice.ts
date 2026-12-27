@@ -5,9 +5,7 @@ import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 
 /** Where the effort choice of one requirement is. */
 export type EffortChoiceState =
-  | { readonly _tag: "Chosen" }
-  | { readonly _tag: "SavingTheChoice" }
-  | { readonly _tag: "SaveFailed"; readonly reason: string }
+  { readonly _tag: "Chosen" } | { readonly _tag: "SaveFailed"; readonly reason: string }
 
 export interface RequirementEffortChoice {
   readonly effortChoiceState: Accessor<EffortChoiceState>
@@ -28,7 +26,6 @@ export function createRequirementEffortChoice(
     _tag: "Chosen",
   })
   const chooseEffortLimit = async (effortLimit: AgentEffortLimit | undefined) => {
-    setEffortChoiceState({ _tag: "SavingTheChoice" })
     try {
       await askDaemon(
         daemon["requirement.changeEffortLimit"](

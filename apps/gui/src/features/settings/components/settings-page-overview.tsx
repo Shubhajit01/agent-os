@@ -15,6 +15,7 @@ import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
+import { effortLimitValue } from "@/lib/effort-limit-choices.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
@@ -43,7 +44,6 @@ import {
 import {
   effortLimitItems,
   effortLimitOfValue,
-  effortLimitValue,
   modelChoiceItems,
   modelChoiceOfValue,
   modelChoiceValue,
