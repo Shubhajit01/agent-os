@@ -7,6 +7,7 @@ import {
   type AgentWork,
   type AutonomyLevel,
   type Contract,
+  DEFAULT_AGENT_MODEL_SETTINGS,
   type DeviceId,
   InvalidPlan,
   type PlanDraft,
@@ -55,6 +56,7 @@ const agent: Agent = {
   adapterVersion: "1.0.0",
   addedAt: DateTime.makeUnsafe(0),
   isDefault: true,
+  modelSettings: DEFAULT_AGENT_MODEL_SETTINGS,
 }
 /** Facts for a test task: it provides `rpc:<key>`, and needs `rpc:<dep>` for each dependency. */
 const facts = (key: string, dependsOn: ReadonlyArray<string> = []) => ({

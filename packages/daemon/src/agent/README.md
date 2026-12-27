@@ -2,7 +2,7 @@
 
 Coding agents on this device and the one port to them: ACP when the agent speaks it, else the vendor SDK.
 
-- `Agents`: add (after an ACP handshake), list, get, default, remove. The `agents` table of `agent-os.sqlite`.
+- `Agents`: add (after an ACP handshake), list, get, default, remove, and the agent's model settings (`changeModelSettings`, [plan](../../../../docs/plans/model-routing.md)). The `agents` table of `agent-os.sqlite`.
 - `AgentRuntime`: the one port to agents: `handshake`, `open` a session with an `access` level and a `recordUsage` (what it costs, see `spending`), `prompt` (optional `outputSchema`). Drivers by `launch._tag`: `AgentRuntimeAcp` (`@agentclientprotocol/sdk`; test fixture `live/fixtures/fake-acp-agent.ts`); Claude Agent SDK and Codex SDK drivers after approval.
 - `agentJsonTurn` (`live/AgentJsonTurn.ts`): one prompt in a new session whose answer is JSON of a Schema. Used by refinement and planning.
 - `RunLog`: run logs per task attempt. Live: `RunLogFile` (`live/`), JSONL files; `follow` gives
