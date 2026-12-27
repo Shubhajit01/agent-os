@@ -19,11 +19,20 @@ export type PullRequestText = typeof PullRequestText.Type
 export const ReworkReason = Schema.Literals(["conflict", "checks-failed", "changes-requested"])
 export type ReworkReason = typeof ReworkReason.Type
 
+/** The last lines that the CI job of one failed check wrote. */
+export const FailedCheckLog = Schema.Struct({
+  check: Schema.String,
+  lastLines: Schema.String,
+})
+export type FailedCheckLog = typeof FailedCheckLog.Type
+
 /** Why the PullRequestSync sends a task back to the agent, and what the agent must fix. */
 export const ReworkRequest = Schema.Struct({
   reason: ReworkReason,
   /** The conflict files, the failed check names, or the review comments. */
   details: Schema.String,
+  /** Only for the prompt of the next attempt. Left out when no check failed or the forge has no log. */
+  failedCheckLogs: Schema.optionalKey(Schema.Array(FailedCheckLog)),
 })
 export type ReworkRequest = typeof ReworkRequest.Type
 

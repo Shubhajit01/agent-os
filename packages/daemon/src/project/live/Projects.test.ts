@@ -138,6 +138,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     findPullRequestByBranch: () => Effect.die("unused"),
     openPullRequest: () => Effect.die("unused"),
     readPullRequestFacts: () => Effect.die("unused"),
+    readLogsOfFailedChecks: () => Effect.die("unused"),
     squashMergePullRequest: () => Effect.die("unused"),
     closePullRequest: () => Effect.die("unused"),
     reopenPullRequest: () => Effect.die("unused"),
