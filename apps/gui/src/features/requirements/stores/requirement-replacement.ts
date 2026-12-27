@@ -1,4 +1,4 @@
-import type { ProjectId, RequirementId, RequirementText } from "@agent-os/domain"
+import type { AgentEffortLimit, ProjectId, RequirementId, RequirementText } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
@@ -12,10 +12,23 @@ export type ReplacementState =
 export interface RequirementReplacement {
   readonly changeText: Accessor<string>
   readonly writeChangeText: (text: string) => void
+  /**
+   * The highest effort of the new draft. Until the user chooses, the effort of the requirement it
+   * replaces. `undefined`: the agent's limit from Settings.
+   */
+  readonly effortLimit: Accessor<AgentEffortLimit | undefined>
+  readonly chooseEffortLimit: (effortLimit: AgentEffortLimit | undefined) => void
   readonly replacementState: Accessor<ReplacementState>
   /** `requirement.change`: a new draft that replaces this requirement when the user locks it. */
   readonly addReplacement: () => void
 }
+
+type EffortChoice =
+  | { readonly _tag: "SameAsTheOldRequirement" }
+  | { readonly _tag: "Chosen"; readonly effortLimit: AgentEffortLimit | undefined }
+
+const effortLimitField = (effortLimit: AgentEffortLimit | undefined) =>
+  effortLimit === undefined ? {} : { effortLimit }
 
 /**
  * The box that changes a locked requirement (a requirement never changes after the lock). The new
@@ -24,10 +37,18 @@ export interface RequirementReplacement {
 export function createRequirementReplacement(
   project: ProjectId,
   id: RequirementId,
+  effortLimitOfTheOldRequirement: Accessor<AgentEffortLimit | undefined>,
   openReplacement: (replacement: RequirementId, firstMessage: string) => void,
 ): RequirementReplacement {
   const daemon = useDaemonClient()
   const [changeText, setChangeText] = createSignal("")
+  const [effortChoice, setEffortChoice] = createSignal<EffortChoice>({
+    _tag: "SameAsTheOldRequirement",
+  })
+  const effortLimit = () => {
+    const choice = effortChoice()
+    return choice._tag === "Chosen" ? choice.effortLimit : effortLimitOfTheOldRequirement()
+  }
   const [replacementState, setReplacementState] = createSignal<ReplacementState>({
     _tag: "WritingTheChange",
   })
@@ -41,6 +62,7 @@ export function createRequirementReplacement(
           project,
           requirement: id,
           text: text as RequirementText,
+          ...effortLimitField(effortLimit()),
         }),
       )
       setChangeText("")
@@ -53,6 +75,8 @@ export function createRequirementReplacement(
   return {
     changeText,
     writeChangeText: setChangeText,
+    effortLimit,
+    chooseEffortLimit: (chosen) => setEffortChoice({ _tag: "Chosen", effortLimit: chosen }),
     replacementState,
     addReplacement: () => void addReplacement(),
   }

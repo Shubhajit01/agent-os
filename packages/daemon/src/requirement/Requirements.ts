@@ -24,11 +24,12 @@ export class Requirements extends Context.Service<
     /**
      * Projects.get (unknown project: `ProjectNotFound`, nothing written),
      * IdGenerator.make requirement, ProjectStateStore.apply requirement.created.
-     * Returns the new row: version 1, status `draft`.
+     * Returns the new row: version 1, status `draft`, with `effortLimit` when it is given.
      */
     readonly add: (
       project: ProjectId,
       text: RequirementText,
+      effortLimit?: AgentEffortLimit,
     ) => Effect.Effect<Requirement, ProjectNotFound | ChangeError>
     /**
      * ProjectStateStore.requirement (else `RequirementNotFound`), then apply requirement.renamed.

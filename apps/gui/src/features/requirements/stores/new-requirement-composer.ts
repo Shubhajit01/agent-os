@@ -11,13 +11,19 @@ export type ComposerState =
 export interface NewRequirementComposer {
   readonly draftText: Accessor<string>
   readonly changeDraftText: (text: string) => void
-  /** The highest effort of the new requirement. `undefined`: the agent's limit from Settings. */
+  /**
+   * The highest effort of the new requirement. `undefined`: the agent's limit from Settings. It
+   * stays for the next requirement after a send, while the text is cleared.
+   */
   readonly effortLimit: Accessor<AgentEffortLimit | undefined>
   readonly chooseEffortLimit: (effortLimit: AgentEffortLimit | undefined) => void
   readonly composerState: Accessor<ComposerState>
   /** Adds the draft text as a new requirement of the project. */
   readonly createRequirement: () => void
 }
+
+const effortLimitField = (effortLimit: AgentEffortLimit | undefined) =>
+  effortLimit === undefined ? {} : { effortLimit }
 
 /**
  * The chat box of a project's Home: "say what you want built". It adds a draft requirement to
@@ -33,27 +39,18 @@ export function createNewRequirementComposer(
   const [effortLimit, setEffortLimit] = createSignal<AgentEffortLimit | undefined>(undefined)
   const [composerState, setComposerState] = createSignal<ComposerState>({ _tag: "Writing" })
 
-  /**
-   * A second call after `requirement.add`. If it fails, the draft keeps the effort of Settings, and
-   * its panel, which opens next, shows that effort.
-   */
-  const saveChosenEffort = async (requirement: RequirementId) => {
-    const chosen = effortLimit()
-    if (chosen === undefined) return
-    await askDaemon(
-      daemon["requirement.changeEffortLimit"]({ project, requirement, effortLimit: chosen }),
-    ).catch(() => undefined)
-  }
-
   const createRequirement = async () => {
     const text = draftText().trim()
     if (text === "" || composerState()._tag === "CreatingRequirement") return
     setComposerState({ _tag: "CreatingRequirement" })
     try {
       const requirement = await askDaemon(
-        daemon["requirement.add"]({ project, text: text as RequirementText }),
+        daemon["requirement.add"]({
+          project,
+          text: text as RequirementText,
+          ...effortLimitField(effortLimit()),
+        }),
       )
-      await saveChosenEffort(requirement.id)
       setDraftText("")
       setComposerState({ _tag: "Writing" })
       whenCreated(requirement.id, text)

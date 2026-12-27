@@ -69,13 +69,14 @@ export function RequirementPanel(props: {
   const chat = createRequirementChat(props.project, props.requirement)
   const lock = createLockAndPlan(props.project, props.requirement)
   const approval = createPlanApproval(props.project, props.requirement)
+  const requirement = () => panelData().detail.requirement
   const replacement = createRequirementReplacement(
     props.project,
     props.requirement,
+    () => requirement().effortLimit,
     props.openRequirement,
   )
   const cancelling = createRequirementCancelling(props.project, props.requirement)
-  const requirement = () => panelData().detail.requirement
   const renaming = createRequirementRenaming(props.project, requirement)
   const effortChoice = createRequirementEffortChoice(props.project, requirement)
   const discarding = createDraftDiscarding(props.project, props.requirement, () => props.onClose())
@@ -96,6 +97,17 @@ export function RequirementPanel(props: {
           effortLimit={requirement().effortLimit}
           chooseEffortLimit={(limit) => effortChoice.chooseEffortLimit(limit)}
           saveFailure={effortSaveFailure()}
+        />
+      )}
+    </Show>
+  )
+  const agentAndEffortOfTheChange = () => (
+    <Show when={panelData().agent}>
+      {(agent) => (
+        <AgentAndEffortChoice
+          agent={agent()}
+          effortLimit={replacement.effortLimit()}
+          chooseEffortLimit={(limit) => replacement.chooseEffortLimit(limit)}
         />
       )}
     </Show>
@@ -141,7 +153,10 @@ export function RequirementPanel(props: {
             agentAndEffort={agentAndEffort()}
             boxWhenChatIsOver={
               <Show when={isReplaceable()}>
-                <ChangeRequirementBox replacement={replacement} agentAndEffort={agentAndEffort()} />
+                <ChangeRequirementBox
+                  replacement={replacement}
+                  agentAndEffort={agentAndEffortOfTheChange()}
+                />
               </Show>
             }
           />

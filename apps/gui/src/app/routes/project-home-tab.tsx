@@ -32,25 +32,16 @@ export function ProjectHomeTab() {
   )
 }
 
-/** Where a new requirement goes: the project's folder, and the branch its work merges into. */
-function ProjectFolderAndBranch(props: { project: ProjectId }) {
+/** The branch that the work of a new requirement merges into. */
+function BranchOfTheProject(props: { project: ProjectId }) {
   const projects = createProjectList()
-  const shownProject = () => projects().find((project) => project.id === props.project)
+  const branch = () => projects().find((project) => project.id === props.project)?.forge?.branch
   return (
-    <Show when={shownProject()}>
-      {(project) => (
-        <>
-          <ComposerContextItem icon={<SolarIcon name="folder" size={16} />}>
-            {project().name}
-          </ComposerContextItem>
-          <Show when={project().forge?.branch}>
-            {(branch) => (
-              <ComposerContextItem icon={<SolarIcon name="git-branch" size={16} />}>
-                {branch()}
-              </ComposerContextItem>
-            )}
-          </Show>
-        </>
+    <Show when={branch()}>
+      {(name) => (
+        <ComposerContextItem icon={<SolarIcon name="git-branch" size={16} />}>
+          {name()}
+        </ComposerContextItem>
       )}
     </Show>
   )
@@ -72,7 +63,7 @@ function ProjectHome(props: { project: ProjectId }) {
       <div class="sticky bottom-0 mt-auto bg-white pt-2 pb-6">
         <NewRequirementComposerBox
           project={props.project}
-          context={<ProjectFolderAndBranch project={props.project} />}
+          context={<BranchOfTheProject project={props.project} />}
           openNewRequirement={openNewRequirement}
           focusAtStart={location.state?.focusNewRequirementBox === true}
           onFocusedAtStart={() => navigate(location.pathname, { replace: true, state: {} })}

@@ -129,7 +129,10 @@ describe("ChangeManagerLive", () => {
       Effect.gen(function* () {
         const changes = yield* ChangeManager
         yield* lockedRequirement(LOGIN, "Login")
-        const change = yield* changes.startChange(P, LOGIN, "Login by link" as RequirementText)
+        const change = yield* changes.startChange(P, LOGIN, "Login by link" as RequirementText, {
+          _tag: "UpTo",
+          effort: "high",
+        })
         const ofDraft = yield* Effect.flip(
           changes.startChange(P, change.id, "Again" as RequirementText),
         )
@@ -139,7 +142,11 @@ describe("ChangeManagerLive", () => {
         return { change, ofDraft, unknown: unknown._tag }
       }),
     )
-    expect(result.change).toMatchObject({ status: "draft", replaces: LOGIN })
+    expect(result.change).toMatchObject({
+      status: "draft",
+      replaces: LOGIN,
+      effortLimit: { _tag: "UpTo", effort: "high" },
+    })
     expect(result.ofDraft).toMatchObject({ _tag: "RequirementCannotBeReplaced", status: "draft" })
     expect(result.unknown).toBe("RequirementNotFound")
   })
