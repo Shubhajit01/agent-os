@@ -10,6 +10,7 @@ import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { type WorkNumberLinks, workNumberLinksOf } from "@/lib/work-number-links.ts"
 import { planningOfRequirement, type RequirementPlanning } from "../utils/requirement-planning.ts"
 
 /** What the requirement panel shows: the requirement, its chat, its project and the agent. */
@@ -21,6 +22,8 @@ export interface RequirementPanelData {
   /** No task of the project starts until the user resumes it. */
   readonly projectIsPaused: boolean
   readonly messages: ReadonlyArray<RequirementMessage>
+  /** The links of the project's requirements and of this requirement's tasks. */
+  readonly numberLinks: WorkNumberLinks
   /** The default agent, which the chat uses. `undefined`: no agent yet. */
   readonly agent: Agent | undefined
 }
@@ -52,6 +55,7 @@ const loadRequirementPanelData = (daemon: DaemonClient, project: ProjectId, id: 
         detail,
         planning: planningOfRequirement(detail.requirement, plans, requirements),
         projectIsPaused: scheduler.paused,
+        numberLinks: workNumberLinksOf(project, { requirements, tasks: detail.tasks }),
         messages,
         agent: agents.find(({ isDefault }) => isDefault),
       }),

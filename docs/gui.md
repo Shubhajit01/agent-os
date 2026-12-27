@@ -115,6 +115,14 @@ The app opens at `/` (`StartPage`): it goes on to the first project's Home. With
 shows only "No project yet" (or what to finish first) and the button for the next step, in the middle
 of the page. A project that was just added opens at its Home.
 
+## Numbers
+
+Each requirement and task has a number (`REQ-3`, `TASK-12`, [state.md](state.md#numbers)). In its own
+tab, the number is plain text beside the name. In any other place, the number is a link to the
+requirement panel or to the task on its graph, and its name shows on hover: `TextWithNumberLinks`
+(`components/work-number-link.tsx`) makes a link of each number in a sentence that the project knows
+(`workNumberLinksOf`). A row, card or notice that is a link itself shows the number as plain text.
+
 ## Notices
 
 On every page, a notice at the top center says what the daemon did (`features/notices`, from
@@ -167,16 +175,16 @@ project:
   ([projects.md](projects.md), "Get merged code"). It asks the forge when the page opens, when a task
   is done and when the window gets the focus again; the rest of the page never waits for it;
 - when there is a task: how many agents work now (`inFlight`);
-- a notice when the project is paused (`pausedProjects`): the reason in plain words with the task that met
+- a notice when the project is paused (`pausedProjects`): the reason in plain words with the number of the task that met
   the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",
   "Sign in", "Add an agent") and "Resume" (`scheduler.resume`);
 - when there is a task and the project is not paused: "Pause project" (`scheduler.pause`);
-- every task in one list, each with its status: first what waits for you, then
+- every task in one list, each with its number, its status and a link to its requirement (`REQ-3`): first what waits for you, then
   running, in review, planned and done. "Group by status" shows the groups: waiting for you
   (`failed`, or an open question blocks it), running (`claimed`, `running`, `verified`), in review,
   planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown.
 
-The line under a task says what it waits for, or why its last attempt stopped (`Task.note`, in plain
+The line under a task says what it waits for ("Starts after TASK-12"), or why its last attempt stopped (`Task.note`, in plain
 words). Such a task has the status "Starts again", or "Stopped" while its project is paused. Only a
 task with a merged PR says "Merged"; one that needed no change says "Done". A row opens the task on
 its graph.
@@ -187,9 +195,9 @@ its graph.
 as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
 that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
 each. Lines leave from the middle of a card and arrive at the middle of a card; a card sits in the middle of the cards
-it is joined to. A task needed from another requirement draws no line. The header has the count of
-done tasks and "Pause project". A paused project shows the same notice as on the Tasks tab. The chosen task's panel has
-a card each for why it waits or runs (with its PR link), what the agent does (`task.logs` with `attempt`)
+it is joined to. A task needed from another requirement draws no line. The header has the link to the requirement, the
+count of done tasks and "Pause project". A paused project shows the same notice as on the Tasks tab. The chosen task's
+panel has a card each for why it waits or runs (with its PR link), what the agent does (`task.logs` with `attempt`)
 and the acceptance criteria. A press on a card's title folds it, and it stays folded for the next task.
 The arrows at the top of the panel open the previous and the next task, breadth first: row by row on the
 graph, from left to right (`tasksBreadthFirst`). The graph scrolls to the chosen card.

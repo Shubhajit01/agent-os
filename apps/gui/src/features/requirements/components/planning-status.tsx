@@ -1,6 +1,8 @@
 import type { Agent } from "@agent-os/domain"
 import { agentDisplayName } from "@agent-os/domain"
 import { Match, Show, Switch } from "solid-js"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
+import type { WorkNumberLinks } from "@/lib/work-number-links.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
@@ -90,6 +92,7 @@ export function PlanningStatus(props: {
   planning: RequirementPlanning
   agent: Agent | undefined
   lock: LockAndPlan
+  numberLinks: WorkNumberLinks
 }) {
   const failure = () => (props.planning._tag === "PlanningFailed" ? props.planning : undefined)
   const reasonThePlanDidNotStart = () => {
@@ -124,8 +127,10 @@ export function PlanningStatus(props: {
           <div role="status" class="flex flex-col gap-1">
             <span class="text-sm font-medium">Waits for another plan</span>
             <span class="text-xs leading-snug text-zinc-500">
-              The agent plans “{plan().otherName}” now. You can plan this requirement when that
-              ends.
+              <TextWithNumberLinks
+                text={`The agent plans ${plan().otherRequirement} now. You can plan this requirement when that ends.`}
+                links={props.numberLinks}
+              />
             </span>
           </div>
         )}

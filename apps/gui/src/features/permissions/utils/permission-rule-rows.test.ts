@@ -26,10 +26,10 @@ describe("groupPermissionRules", () => {
         ruleWith("allow", { _tag: "WholeProject" }),
       ],
       "shop-api",
-      (task) => (task === "tsk_1" ? "Password hashing" : String(task)),
+      (task) => (task === "tsk_1" ? "TASK-12" : String(task)),
     )
     expect(groups.map((group) => [group.name, group.rows.map((row) => row.scope)])).toEqual([
-      ["Allowed", ["Task: Password hashing", "Always in shop-api"]],
+      ["Allowed", ["Only in TASK-12", "Always in shop-api"]],
     ])
     expect(groups[0]?.rows[0]?.whatItCovers).toBe("Network access")
     expect(groups[0]?.rows[0]?.givenOn).toBe("Dec 21")

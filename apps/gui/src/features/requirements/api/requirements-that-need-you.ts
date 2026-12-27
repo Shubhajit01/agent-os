@@ -1,7 +1,8 @@
-import { type ProjectId, requirementDisplayName } from "@agent-os/domain"
+import type { ProjectId } from "@agent-os/domain"
 import { type Accessor, createMemo } from "solid-js"
 import type { NeedsYouItem } from "@/components/needs-you-rows.tsx"
 import { projectHomeRequirementPanelPath } from "@/lib/screen-paths.ts"
+import { requirementNumberAndName } from "@/lib/work-number-links.ts"
 import { groupOfRequirement, requirementNote } from "../utils/requirement-groups.ts"
 import { createRequirementOverview } from "./requirement-overview.ts"
 
@@ -19,7 +20,7 @@ export function createRequirementsThatNeedYou(
       .map((row) => ({
         key: row.requirement.id,
         whatItWaitsFor: requirementNote(row),
-        title: requirementDisplayName(row.requirement),
+        title: requirementNumberAndName(row.requirement),
         href: projectHomeRequirementPanelPath(project, row.requirement.id),
       })),
   )

@@ -26,7 +26,7 @@ const taskWith = (status: TaskStatus, requirementId = "req_1", requirementVersio
     requirementId,
     requirementVersion,
     status,
-    spec: { title: "Export" },
+    number: 1,
   }) as unknown as Task
 
 const question = { id: "dsc_1", question: "Keep the partial file?" } as Discussion
@@ -103,7 +103,7 @@ describe("requirementNote and requirementProgress", () => {
         taskWith("done", "req_other"),
       ]),
     })
-    expect(requirementNote(row)).toBe("An agent works on “Export”.")
+    expect(requirementNote(row)).toBe("An agent works on TASK-1.")
     expect(requirementProgress(row)).toBe("1 of 2 tasks done")
   })
 

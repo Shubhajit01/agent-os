@@ -1,6 +1,7 @@
 import { DEFAULT_AUTONOMY_LEVEL, type ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
@@ -10,8 +11,8 @@ import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
 import {
   createProjectPermissions,
+  numberOfTask,
   type ProjectPermissions,
-  titleOfTask,
 } from "../api/permission-overviews.ts"
 import {
   createPermissionSettingsChange,
@@ -64,7 +65,7 @@ function RulesYouGave(props: {
 }) {
   const groups = () =>
     groupPermissionRules(props.permissions.overview.rules, props.permissions.project.name, (task) =>
-      titleOfTask(props.permissions, task),
+      numberOfTask(props.permissions, task),
     )
   return (
     <section aria-labelledby="rules-heading" class="flex flex-col">
@@ -97,7 +98,9 @@ function RulesYouGave(props: {
                         {row.rule.subjectPattern}
                       </span>
                     </span>
-                    <span class="text-xs text-zinc-700">{row.scope}</span>
+                    <span class="text-xs text-zinc-700">
+                      <TextWithNumberLinks text={row.scope} links={props.permissions.numberLinks} />
+                    </span>
                     <span class="text-xs text-zinc-500">{row.givenOn}</span>
                     <Button
                       disabled={props.change.changeState()._tag === "Saving"}

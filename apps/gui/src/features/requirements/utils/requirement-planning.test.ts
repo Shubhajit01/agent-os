@@ -3,11 +3,11 @@ import type { PlanningProgress, Requirement } from "@agent-os/domain"
 import { DateTime } from "effect"
 import { planningFailureInWords, planningOfRequirement } from "./requirement-planning.ts"
 
-const requirementNamed = (id: string, text: string) =>
-  ({ id, text, version: 1, status: "locked" }) as Requirement
+const requirementWith = (id: string, number: number) =>
+  ({ id, number, version: 1, status: "locked" }) as Requirement
 
-const csv = requirementNamed("req_csv", "Export as CSV")
-const login = requirementNamed("req_login", "Log in by email")
+const csv = requirementWith("req_csv", 1)
+const login = requirementWith("req_login", 2)
 const planRuns = (requirement: Requirement): PlanningProgress => ({
   _tag: "AgentPlans",
   requirement: requirement.id,
@@ -35,7 +35,7 @@ describe("planningOfRequirement", () => {
   test("while another requirement is planned, this one waits, also after its own plan failed", () => {
     expect(planningOfCsv(planFailed(csv), planRuns(login))).toEqual({
       _tag: "AnotherRequirementIsPlanned",
-      otherName: "Log in by email",
+      otherRequirement: "REQ-2",
     })
     expect(planningOfCsv(planFailed(login))).toEqual({ _tag: "NotPlanned" })
   })

@@ -20,13 +20,14 @@ const rowWith = (
   options: {
     project?: typeof ProjectSummary.Type
     question?: string
-    unfinishedDependencyTitles?: ReadonlyArray<string>
+    unfinishedDependencyNumbers?: ReadonlyArray<string>
     projectIsPaused?: boolean
     task?: Partial<Task>
   } = {},
 ): TaskRow => ({
   project: options.project ?? projectNamed("prj_1", "shop-api"),
-  requirementName: "Export tasks as CSV",
+  requirementNumber: "REQ-1",
+  numberLinks: new Map(),
   task: {
     id: `tsk_${status}`,
     status,
@@ -36,13 +37,14 @@ const rowWith = (
   } as Task,
   blockingQuestion:
     options.question === undefined ? undefined : ({ question: options.question } as Discussion),
-  unfinishedDependencyTitles: options.unfinishedDependencyTitles ?? [],
+  unfinishedDependencyNumbers: options.unfinishedDependencyNumbers ?? [],
   projectIsPaused: options.projectIsPaused ?? false,
 })
 
 const schedulerWith = (paused: boolean, inFlight: number): ProjectScheduler => ({
   project: "prj_1" as ProjectId,
   projectName: "shop-api",
+  numberLinks: new Map(),
   status: {
     paused,
     ...(paused
@@ -102,8 +104,8 @@ describe("taskNote", () => {
     expect(taskNote(rowWith("planned", { question: "Keep the file?" }))).toBe(
       "Question: Keep the file?",
     )
-    expect(taskNote(rowWith("planned", { unfinishedDependencyTitles: ["Login API"] }))).toBe(
-      "Starts after Login API",
+    expect(taskNote(rowWith("planned", { unfinishedDependencyNumbers: ["TASK-1"] }))).toBe(
+      "Starts after TASK-1",
     )
     expect(taskNote(rowWith("planned"))).toBe("Ready to start")
     expect(taskNote(rowWith("running", { task: { attempts: 2 } }))).toBe(

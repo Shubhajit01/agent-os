@@ -3,7 +3,7 @@ import type { Task, TaskStatus } from "@agent-os/domain"
 import { plannedTasksHeading, whatHappensWithTasksNow } from "./planned-tasks.ts"
 
 const tasksWith = (...statuses: ReadonlyArray<TaskStatus>) =>
-  statuses.map((status, index) => ({ status, spec: { title: `Task ${index + 1}` } }) as Task)
+  statuses.map((status, index) => ({ status, number: index + 1 }) as Task)
 
 describe("plannedTasksHeading", () => {
   test("it counts the tasks, then the done ones", () => {
@@ -18,17 +18,17 @@ describe("whatHappensWithTasksNow", () => {
     const now = (...statuses: ReadonlyArray<TaskStatus>) =>
       whatHappensWithTasksNow(tasksWith(...statuses), false)
     expect(now("planned", "planned")).toBe("The tasks start on their own.")
-    expect(now("done", "running")).toBe("An agent works on “Task 2”.")
+    expect(now("done", "running")).toBe("An agent works on TASK-2.")
     expect(now("claimed", "running")).toBe("Agents work on 2 tasks.")
     expect(now("in_review", "planned")).toBe("1 task waits to merge.")
-    expect(now("running", "failed")).toBe("“Task 2” failed.")
+    expect(now("running", "failed")).toBe("TASK-2 failed.")
     expect(now("done", "done")).toBe("Nothing more to do.")
   })
 
   test("a paused project says so, and which task an agent still finishes", () => {
     expect(whatHappensWithTasksNow(tasksWith("planned"), true)).toBe("Work is paused.")
     expect(whatHappensWithTasksNow(tasksWith("running", "planned"), true)).toBe(
-      "Work is paused. An agent works on “Task 1”.",
+      "Work is paused. An agent works on TASK-1.",
     )
   })
 })

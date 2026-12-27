@@ -1,9 +1,10 @@
-import { requirementDisplayName, type Task } from "@agent-os/domain"
+import { requirementNumberText, type Task, taskNumberText } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { workNumberLinksOf } from "@/lib/work-number-links.ts"
 import type { ProjectScheduler, TaskRow } from "../utils/task-groups.ts"
 
 /** Every task of every project, and each project's scheduler. */
@@ -14,10 +15,12 @@ export interface TaskOverview {
   readonly readableProjectCount: number
 }
 
-const unfinishedDependencyTitles = (task: Task, projectTasks: ReadonlyArray<Task>) =>
+const unfinishedDependencyNumbers = (task: Task, projectTasks: ReadonlyArray<Task>) =>
   task.dependsOn.flatMap((dependencyId) => {
     const dependency = projectTasks.find((candidate) => candidate.id === dependencyId)
-    return dependency === undefined || dependency.status === "done" ? [] : [dependency.spec.title]
+    return dependency === undefined || dependency.status === "done"
+      ? []
+      : [taskNumberText(dependency)]
   })
 
 /** One project's task rows, its requirements and its scheduler. */
@@ -32,22 +35,29 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map(({ projectTasks, requirements, discussions, scheduler }) => {
-      const requirementNames = new Map(
-        requirements.map((requirement) => [requirement.id, requirementDisplayName(requirement)]),
+      const numberLinks = workNumberLinksOf(project.id, { requirements, tasks: projectTasks })
+      const requirementNumbers = new Map(
+        requirements.map((requirement) => [requirement.id, requirementNumberText(requirement)]),
       )
       return {
         requirements,
-        scheduler: { project: project.id, projectName: project.name, status: scheduler },
+        scheduler: {
+          project: project.id,
+          projectName: project.name,
+          numberLinks,
+          status: scheduler,
+        },
         rows: projectTasks.map(
           (task): TaskRow => ({
             project,
-            requirementName: requirementNames.get(task.requirementId) ?? "",
+            requirementNumber: requirementNumbers.get(task.requirementId) ?? "",
+            numberLinks,
             task,
             blockingQuestion: discussions.find(
               (discussion) => discussion.status === "open" && discussion.blocks.includes(task.id),
             ),
             projectIsPaused: scheduler.paused,
-            unfinishedDependencyTitles: unfinishedDependencyTitles(task, projectTasks),
+            unfinishedDependencyNumbers: unfinishedDependencyNumbers(task, projectTasks),
           }),
         ),
       }

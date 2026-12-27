@@ -5,6 +5,7 @@ import {
   projectTabPath,
   taskGraphPath,
 } from "@/lib/screen-paths.ts"
+import { taskNumberAndTitle } from "@/lib/work-number-links.ts"
 import type { Notice } from "@/ui/notice-region.tsx"
 
 /** Something that the user must hear of on any page, before its names are known. */
@@ -26,7 +27,7 @@ export type NoticeSubject =
 /** The names that a notice shows. */
 export interface NamesInNotice {
   readonly projectName: string
-  readonly requirementName: (id: RequirementId) => string
+  readonly requirementNumberAndName: (id: RequirementId) => string
   readonly task: (id: TaskId) => Task | undefined
 }
 
@@ -89,14 +90,14 @@ export const noticeOf = (subject: NoticeSubject, names: NamesInNotice): Notice =
       return {
         kind: "GoodNews",
         title: `${subject.taskCount} ${subject.taskCount === 1 ? "task" : "tasks"} planned`,
-        description: names.requirementName(subject.requirement),
+        description: names.requirementNumberAndName(subject.requirement),
         link: { label: "See the tasks", href },
       }
     case "PlanningFailed":
       return {
         kind: "Problem",
         title: "Planning failed",
-        description: names.requirementName(subject.requirement),
+        description: names.requirementNumberAndName(subject.requirement),
         link: { label: "See why", href },
       }
     case "WorkPausedByError":
@@ -106,13 +107,15 @@ export const noticeOf = (subject: NoticeSubject, names: NamesInNotice): Notice =
         description: "No new task starts before you resume.",
         link: { label: "See why", href },
       }
-    case "TaskFailed":
+    case "TaskFailed": {
+      const task = names.task(subject.task)
       return {
         kind: "Problem",
         title: "A task failed",
-        description: names.task(subject.task)?.spec.title,
+        description: task === undefined ? undefined : taskNumberAndTitle(task),
         link: { label: "See why", href },
       }
+    }
   }
 }
 

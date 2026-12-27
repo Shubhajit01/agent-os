@@ -1,6 +1,7 @@
-import type { TaskId } from "@agent-os/domain"
+import { type TaskId, taskNumberText } from "@agent-os/domain"
 import { For, Show } from "solid-js"
 import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { ButtonLink, IconButton } from "@/ui/button.tsx"
 import { CollapsibleCard } from "@/ui/collapsible-group.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
@@ -70,8 +71,9 @@ export function TaskDetailAside(props: {
     >
       <div class="flex flex-col gap-2 px-2 pb-3">
         <div class="flex items-center gap-3 text-xs text-zinc-500">
-          <span class="shrink-0">{taskPositionText(task(), requirementTasks())}</span>
+          <span class="shrink-0 font-medium text-zinc-700">{taskNumberText(task())}</span>
           <span class="min-w-0 grow truncate font-mono">{taskWorkPlace(task())}</span>
+          <span class="shrink-0">{taskPositionText(task(), requirementTasks())}</span>
           <PreviousAndNextTask
             task={task().id}
             requirementRows={props.requirementRows}
@@ -89,7 +91,12 @@ export function TaskDetailAside(props: {
       </div>
       <CollapsibleCard title="Why it is here" {...foldingOf("WhyItIsHere")}>
         <div class="flex flex-col items-start gap-3">
-          <p class="wrap-anywhere text-zinc-600">{whyTaskIsWhereItIs(props.row)}</p>
+          <p class="wrap-anywhere text-zinc-600">
+            <TextWithNumberLinks
+              text={whyTaskIsWhereItIs(props.row)}
+              links={props.row.numberLinks}
+            />
+          </p>
           <Show when={task().pr}>
             {(pr) => (
               <ButtonLink href={pr().url} opensNewTab>

@@ -36,14 +36,14 @@ export const shortDayOf = (at: DateTime.Utc): string =>
 const rowOfRule = (
   rule: PermissionRule,
   projectName: string,
-  titleOfTask: (task: TaskId) => string,
+  numberOfTask: (task: TaskId) => string,
 ): PermissionRuleRow => ({
   rule,
   whatItCovers: toolKindInWords(rule.toolKind),
   scope:
     rule.scope._tag === "WholeProject"
       ? `Always in ${projectName}`
-      : `Task: ${titleOfTask(rule.scope.task)}`,
+      : `Only in ${numberOfTask(rule.scope.task)}`,
   givenOn: shortDayOf(rule.givenAt),
 })
 
@@ -51,12 +51,12 @@ const rowOfRule = (
 export const groupPermissionRules = (
   rules: ReadonlyArray<PermissionRule>,
   projectName: string,
-  titleOfTask: (task: TaskId) => string,
+  numberOfTask: (task: TaskId) => string,
 ): ReadonlyArray<PermissionRuleGroup> => {
   const rowsWith = (verdict: PermissionRule["verdict"]) =>
     rules
       .filter((rule) => rule.verdict === verdict)
-      .map((rule) => rowOfRule(rule, projectName, titleOfTask))
+      .map((rule) => rowOfRule(rule, projectName, numberOfTask))
   return [
     { name: "Allowed" as const, rows: rowsWith("allow") },
     { name: "Denied" as const, rows: rowsWith("deny") },

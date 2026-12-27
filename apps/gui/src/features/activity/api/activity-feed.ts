@@ -2,14 +2,16 @@ import {
   type AttentionLevel,
   attentionLevelOfChange,
   type HistoryEntry,
+  type Requirement,
   type RequirementId,
-  requirementDisplayName,
+  requirementNumberText,
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
+import { requirementNumberAndName, taskNumberAndTitle } from "@/lib/work-number-links.ts"
 import type { LoadedProjectHistory } from "../utils/history-merge.ts"
 import {
   type HistorySentence,
@@ -46,14 +48,19 @@ const loadProjectActivity = (
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map(({ page, requirements, tasks, discussions }) => {
-      const requirementName = (id: RequirementId) => {
-        const requirement = requirements.find((r) => r.id === id)
-        return requirement === undefined ? id : requirementDisplayName(requirement)
-      }
+      const wordsForRequirement =
+        (wordsOf: (requirement: Requirement) => string) => (id: RequirementId) => {
+          const requirement = requirements.find((r) => r.id === id)
+          return requirement === undefined ? id : wordsOf(requirement)
+        }
       const names: ProjectNames = {
         project: project.id,
-        requirementName,
-        taskTitle: (id) => tasks.find((t) => t.id === id)?.spec.title ?? id,
+        requirementNumber: wordsForRequirement(requirementNumberText),
+        requirementNumberAndName: wordsForRequirement(requirementNumberAndName),
+        taskNumberAndTitle: (id) => {
+          const task = tasks.find((t) => t.id === id)
+          return task === undefined ? id : taskNumberAndTitle(task)
+        },
         requirementOfTask: (id) => tasks.find((t) => t.id === id)?.requirementId,
         requirementOfDiscussion: (id) => discussions.find((d) => d.id === id)?.requirementId,
       }

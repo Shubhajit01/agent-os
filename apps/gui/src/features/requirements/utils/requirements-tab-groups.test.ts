@@ -61,7 +61,7 @@ describe("tabGroupOfRequirement", () => {
     const requirement = "req_locked" as RequirementId
     const since = DateTime.makeUnsafe(0)
     expect(groupOfLocked({ _tag: "AgentPlans", requirement, since })).toBe("BeingPlanned")
-    expect(groupOfLocked({ _tag: "AnotherRequirementIsPlanned", otherName: "CSV" })).toBe(
+    expect(groupOfLocked({ _tag: "AnotherRequirementIsPlanned", otherRequirement: "REQ-2" })).toBe(
       "BeingPlanned",
     )
     expect(groupOfLocked({ _tag: "NotPlanned" })).toBe("WaitingForYou")

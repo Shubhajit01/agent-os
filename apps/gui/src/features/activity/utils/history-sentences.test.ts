@@ -20,8 +20,9 @@ const T = "tsk_1" as TaskId
 
 const names: ProjectNames = {
   project: P,
-  requirementName: (id) => (id === R ? "Export tasks as CSV" : id),
-  taskTitle: (id) => (id === T ? "Add the export API" : id),
+  requirementNumber: (id) => (id === R ? "REQ-3" : id),
+  requirementNumberAndName: (id) => (id === R ? "REQ-3 Export tasks as CSV" : id),
+  taskNumberAndTitle: (id) => (id === T ? "TASK-12 Add the export API" : id),
   requirementOfTask: (id) => (id === T ? R : undefined),
   requirementOfDiscussion: () => R,
 }
@@ -47,7 +48,7 @@ describe("sentenceOfHistoryEntry", () => {
       names,
     )
     expect(sentence).toEqual({
-      title: "The agent asked a question on Export tasks as CSV",
+      title: "The agent asked a question on REQ-3 Export tasks as CSV",
       detail: "Keep the file?",
       link: `/projects/${P}/requirements/${R}`,
     })
@@ -59,7 +60,10 @@ describe("sentenceOfHistoryEntry", () => {
         entryOf({ type: "pr.linked", payload: { task: T, pr: 40, url: "u" } }),
         names,
       ),
-    ).toEqual({ title: "Add the export API opened PR #40", link: `/projects/${P}/tasks/${R}/${T}` })
+    ).toEqual({
+      title: "TASK-12 Add the export API opened PR #40",
+      link: `/projects/${P}/tasks/${R}/${T}`,
+    })
   })
 
   test("a lock names the requirement", () => {
@@ -73,7 +77,7 @@ describe("sentenceOfHistoryEntry", () => {
       ),
       names,
     )
-    expect(sentence.title).toBe("Export tasks as CSV was locked")
+    expect(sentence.title).toBe("REQ-3 Export tasks as CSV was locked")
   })
 
   test("chat messages and plan edges are left out", () => {

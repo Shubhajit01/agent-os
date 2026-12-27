@@ -1,5 +1,6 @@
-import type { PauseReason, ProjectId, TaskId } from "@agent-os/domain"
+import { type PauseReason, type ProjectId, type TaskId, taskNumberText } from "@agent-os/domain"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
+import type { WorkNumberLinks } from "@/lib/work-number-links.ts"
 import { problemInWords } from "./problem-in-words.ts"
 import type { ProjectScheduler, TaskRow } from "./task-groups.ts"
 
@@ -13,9 +14,10 @@ export interface PauseRepair {
 export interface PausedProject {
   readonly project: ProjectId
   readonly projectName: string
+  readonly numberLinks: WorkNumberLinks
   /** "You paused it." or the error, with the task that met it. */
   readonly whyItPaused: string
-  /** "An agent still works on “Login form” and finishes it. No other task starts before you resume." */
+  /** "An agent still works on TASK-12 and finishes it. No other task starts before you resume." */
   readonly whatHappensNow: string
   readonly repair: PauseRepair | undefined
 }
@@ -26,14 +28,16 @@ const REPAIR_BY_ERROR_CODE: Readonly<Record<string, PauseRepair>> = {
   AgentNotFound: { label: "Add an agent", href: "/settings" },
 }
 
-const titleOfTask = (rows: ReadonlyArray<TaskRow>, id: TaskId | undefined): string | undefined =>
-  rows.find((row) => row.task.id === id)?.task.spec.title
+const numberOfTask = (rows: ReadonlyArray<TaskRow>, id: TaskId | undefined): string | undefined => {
+  const row = rows.find((candidate) => candidate.task.id === id)
+  return row === undefined ? undefined : taskNumberText(row.task)
+}
 
 const whyItPaused = (reason: PauseReason | undefined, rows: ReadonlyArray<TaskRow>): string => {
   if (reason?._tag !== "PausedByError") return "You paused it."
   const problem = problemInWords(reason.errorCode, reason.message)
-  const task = titleOfTask(rows, reason.task)
-  return task === undefined ? `An error: ${problem}` : `“${task}” met an error: ${problem}`
+  const task = numberOfTask(rows, reason.task)
+  return task === undefined ? `An error: ${problem}` : `${task} met an error: ${problem}`
 }
 
 /** After an error, an agent at work finishes its task. A pause by the user stops every agent. */
@@ -48,7 +52,7 @@ const whatHappensNow = (
   }
   const stillWorks =
     tasksAtWork.length === 1
-      ? `An agent still works on “${first}” and finishes it.`
+      ? `An agent still works on ${first} and finishes it.`
       : `Agents still work on ${tasksAtWork.length} tasks and finish them.`
   return `${stillWorks} No other task starts before you resume.`
 }
@@ -60,13 +64,14 @@ export const pausedProjects = (
 ): ReadonlyArray<PausedProject> =>
   schedulers
     .filter(({ status }) => status.paused)
-    .map(({ project, projectName, status }) => ({
+    .map(({ project, projectName, numberLinks, status }) => ({
       project,
       projectName,
+      numberLinks,
       whyItPaused: whyItPaused(status.reason, rows),
       whatHappensNow: whatHappensNow(
         status.reason,
-        status.inFlight.map(({ task }) => titleOfTask(rows, task) ?? "a task"),
+        status.inFlight.map(({ task }) => numberOfTask(rows, task) ?? "a task"),
       ),
       repair:
         status.reason?._tag === "PausedByError"
