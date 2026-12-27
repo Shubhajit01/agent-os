@@ -1,14 +1,15 @@
 # Projects
 
 In a git repo, `agent-os init` registers the repo as a project on this device and connects it to the
-forge. The forge gets a repo with the same commits, and the local repo gets a git remote to it.
+forge. The forge gets a repo with the same commits, and Agent OS pushes to it and
+fetches from it by its URL. Your repo gets no git remote.
 Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 
 ## What the user does
 
 | Command                             | RPC                                           | What happens                                                                                                                                                      |
 | ----------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent-os init`                     | `project.init`                                | New forge repo named after the folder, remote `agent-os`, push current branch.                                                                                    |
+| `agent-os init`                     | `project.init`                                | New forge repo named after the folder, push current branch.                                                                                                       |
 | `agent-os init --name <name>`       | `project.init`                                | Same, with another project and repo name.                                                                                                                         |
 | `agent-os init --forge-repo <name>` | `project.init`                                | Use a forge repo that exists (owned by the token user). Push is never forced.                                                                                     |
 | `agent-os init --yes`               | `project.init`                                | For scripts: if the name is taken, take the suggested free name, no prompt.                                                                                       |
@@ -42,12 +43,12 @@ Tasks tab does the same when it opens, when a task is done and when its window g
 so it goes on after you fix what was in the way. `getMergedCode` fetches the base branch, then
 compares your open branch with it:
 
-| Your folder                                | What happens                                        | Status                                                             |
-| ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------ |
-| Has all merged code                        | Nothing                                             | `InFolder`                                                         |
-| Only misses commits                        | `git merge --ff-only` (`Git.moveOpenBranchForward`) | `InFolder`, or `GitDidNotMoveFolder` with the reason               |
-| Has another branch open, or none           | Nothing                                             | `AnotherBranchIsOpen`: the page gives `git switch <base branch>`   |
-| Has commits of its own and misses some too | Nothing                                             | `FolderHasItsOwnCommits`: the page gives `git merge agent-os/main` |
+| Your folder                                | What happens                                        | Status                                                                   |
+| ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------------ |
+| Has all merged code                        | Nothing                                             | `InFolder`                                                               |
+| Only misses commits                        | `git merge --ff-only` (`Git.moveOpenBranchForward`) | `InFolder`, or `GitDidNotMoveFolder` with the reason                     |
+| Has another branch open, or none           | Nothing                                             | `AnotherBranchIsOpen`: the page gives `git switch <base branch>`         |
+| Has commits of its own and misses some too | Nothing                                             | `FolderHasItsOwnCommits`: the page gives `git merge agent-os/forge/main` |
 
 Changes that you did not commit stay. If the merged code writes a file with such changes, or one that
 git does not track or ignores (such as `.env`), nothing changes: `GitDidNotMoveFolder` names the files.
@@ -56,22 +57,30 @@ No git hook runs, because the merged code may have changed the hooks. A forge th
 
 ## Where data lives
 
-| Data           | Place                                                                                        | Written by                   |
-| -------------- | -------------------------------------------------------------------------------------------- | ---------------------------- |
-| Project record | `projects` table of `~/.agent-os/agent-os.sqlite`: ID, repo path, name, forge repo, progress | `ProjectRegistry`            |
-| Commands       | `project_commands` table: the install command and the checks that you confirmed              | `CommandsOfProjects`         |
-| Git remote     | `agent-os` in `<repo>/.git/config`, URL with no credentials                                  | `Git.addRemote` (git itself) |
-| Forge repo     | `<token user>/<name>` on the forge, private                                                  | `ForgeApi.createRepo`        |
-| Token          | OS secret manager (see [forge.md](forge.md))                                                 | not written by init          |
+| Data           | Place                                                                                                      | Written by                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Project record | `projects` table of `~/.agent-os/agent-os.sqlite`: ID, repo path, name, forge repo, progress               | `ProjectRegistry`                |
+| Commands       | `project_commands` table: the install command and the checks that you confirmed                            | `CommandsOfProjects`             |
+| Project ID     | Git ref `refs/agent-os/projects/<id>` in the repo; `git log`, `git branch` and `git remote` do not show it | `Git.saveProjectId` (git itself) |
+| Forge branches | Git refs `refs/agent-os/forge/<branch>` in the repo: copies of the branches that Agent OS fetched          | `Git.fetch` (git itself)         |
+| Forge repo     | `<token user>/<name>` on the forge, private                                                                | `ForgeApi.createRepo`            |
+| Token          | OS secret manager (see [forge.md](forge.md))                                                               | not written by init              |
 
-Nothing is in the repo clone. A repo finds its record by its path, or, if the clone moved, by
-the URL of its `agent-os` remote (the record then gets the new path). `projects forget` deletes
+The repo clone holds only those refs. A repo finds its record by its path, or, if the clone moved, by
+the project ID in its git refs (the record then gets the new path). `projects forget` deletes
 the record and the project's Core state rows in one transaction, so `init` again makes a new ID; `--forge-repo <name>` reuses the forge repo. The
 Core state is in `~/.agent-os/agent-os.sqlite`.
 
+### Why no git remote
+
+An older version added a git remote `agent-os` to your repo. Then `git fetch --all`, and an editor that
+fetches on its own, asked the forge too, and failed or asked for a password. A project also broke when
+you removed the remote. At its start, the daemon removes that remote (only when its URL is the
+project's forge repo) and saves the project ID in its place (`removeGitRemoteOfOlderAgentOs`).
+
 ## Secrets
 
-- The token is never in the remote URL, `.git/config`, a command argument or the project record.
+- The token is never in the forge URL, `.git/config`, a command argument or the project record.
 - `Git.push` gets `GitHttpAuth` from `ForgeApi.gitAuth` for one call. The git Layer gives it
   to git in environment variables (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_0=http.extraHeader`),
   which only the same OS user can read, and only while git runs.
@@ -79,21 +88,21 @@ Core state is in `~/.agent-os/agent-os.sqlite`.
 
 ## Services
 
-| Service              | Interface                                                                                           | Live Layer                                           |
-| -------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `Projects`           | `init`, `get`, `list`, `forget`, `setAppearance`, `getMergedCode`                                   | `ProjectsLive`: use case over the services below     |
-| `ProjectRegistry`    | `save`, `forget`, `list`, `setAppearance` (`save` keeps it)                                         | `ProjectRegistrySqlite`: `projects` table            |
-| `CommandsOfProjects` | `stateOf`, `confirm`, `confirmedCommandsOf`                                                         | `CommandsOfProjectsSqlite`: `project_commands` table |
-| `Git`                | `repoRoot`, `makeRepositoryWithFirstCommit`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner`     |
-| `ForgeApi`           | `getRepo`, `createRepo`, `gitAuth`                                                                  | `GiteaForgeApi`: `@agent-os/gitea-client`            |
-| `DeviceGuard`        | `allowWrite`                                                                                        | see overview.md                                      |
-| `IdGenerator`        | `make("project")`                                                                                   | see overview.md                                      |
+| Service              | Interface                                                                                                     | Live Layer                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `Projects`           | `init`, `get`, `list`, `forget`, `setAppearance`, `getMergedCode`                                             | `ProjectsLive`: use case over the services below     |
+| `ProjectRegistry`    | `save`, `forget`, `list`, `setAppearance` (`save` keeps it)                                                   | `ProjectRegistrySqlite`: `projects` table            |
+| `CommandsOfProjects` | `stateOf`, `confirm`, `confirmedCommandsOf`                                                                   | `CommandsOfProjectsSqlite`: `project_commands` table |
+| `Git`                | `repoRoot`, `makeRepositoryWithFirstCommit`, `currentBranch`, `saveProjectId`, `savedProjectIds`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner`     |
+| `ForgeApi`           | `getRepo`, `createRepo`, `gitAuth`                                                                            | `GiteaForgeApi`: `@agent-os/gitea-client`            |
+| `DeviceGuard`        | `allowWrite`                                                                                                  | see overview.md                                      |
+| `IdGenerator`        | `make("project")`                                                                                             | see overview.md                                      |
 
 Gitea calls to add to the `@agent-os/gitea-client` allowlist (`OPERATIONS`): `repoGet`,
 `createCurrentUserRepo`. Both are in Gitea 1.26.4.
 
 Errors (`project/Errors.ts`, plus the ones of the services it calls): `NotAGitRepo`,
-`NoCommits`, `DetachedHead`, `ForgeRepoNameTaken`, `GitRemoteTaken`, `ProjectAlreadyInitialized`,
+`NoCommits`, `DetachedHead`, `ForgeRepoNameTaken`, `ProjectAlreadyInitialized`,
 `StateError` (`state/`);
 `PushRejected` (`git/`). The RPC edge maps each to `ApiError` with `code` = the tag, and the
 CLI prints the next step, as for the forge.
@@ -120,7 +129,7 @@ sequenceDiagram
   else not in a git work tree
     P-->>D: NotAGitRepo
   end
-  P->>S: ProjectRegistry.list: record for this repo (by path, or by agent-os remote URL)
+  P->>S: ProjectRegistry.list: record for this repo (by path, or by the project ID in its git refs)
   opt record found
     Note over P: go to flow 3b
   end
@@ -156,14 +165,9 @@ sequenceDiagram
     P->>F: ForgeApi.createRepo name, private, default branch = current branch
   end
   P->>S: ProjectRegistry.save webUrl, cloneUrl
-  P->>S: Git.remoteUrl agent-os
-  alt remote points somewhere else
-    P-->>D: GitRemoteTaken
-  else no remote
-    P->>S: Git.addRemote agent-os, cloneUrl
-  end
+  P->>S: Git.saveProjectId
   P->>S: ForgeApi.gitAuth
-  P->>F: Git.push agent-os, refs/heads/branch, never forced
+  P->>F: Git.push cloneUrl, refs/heads/branch, never forced
   alt not a fast-forward
     P-->>D: PushRejected, nothing lost on either side
   end
@@ -190,7 +194,7 @@ sequenceDiagram
   CLI->>D: project.init path
   D->>P: Projects.init
   P->>S: Git.repoRoot, ProjectRegistry.list: record with this repo path found
-  opt none, and the agent-os remote URL matches a record whose repo folder is gone
+  opt none, and a project ID in its git refs matches a record whose repo folder is gone
     P->>S: ProjectRegistry.save with the new repo path (the clone moved)
   end
   alt pushedAt set
@@ -198,7 +202,7 @@ sequenceDiagram
   else not finished
     P->>S: ForgeConnectionStore.get
     P->>F: ForgeApi.getRepo: exists, so use it (the record chose it); absent, so createRepo
-    P->>S: Git.remoteUrl, Git.addRemote if absent
+    P->>S: Git.saveProjectId
     P->>F: ForgeApi.gitAuth, Git.push
     P->>S: ProjectRegistry.save pushedAt
     P-->>D: Project
@@ -238,11 +242,11 @@ sequenceDiagram
 
 | Topic                    | Rule                                                                        |
 | ------------------------ | --------------------------------------------------------------------------- |
-| Git remote name          | `agent-os`. The user's `origin` (for example GitHub) is not touched.        |
+| Git remotes              | None is added or changed, also not `origin`.                                |
 | Forge repo name is taken | Ask for a name and suggest a free one. `--yes` and `--name` serve scripts.  |
 | What init pushes         | The current branch only, never forced. It becomes the forge default branch. |
 | Forge repo visibility    | Private.                                                                    |
 | Repo with no commit      | Refused with `NoCommits`.                                                   |
 | No forge connected       | Refused with `ForgeNotConnected` before any write.                          |
-| Where the project ID is  | The `projects` table. Nothing in the clone.                                 |
+| Where the project ID is  | The `projects` table. The clone has the ID as a git ref.                    |
 | Forge repo owner         | The token user (`agent-os` in managed mode).                                |

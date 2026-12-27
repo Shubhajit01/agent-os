@@ -23,7 +23,7 @@ const forget = Command.make("forget", { id: Argument.String("id") }, ({ id }) =>
       if (!Schema.is(ProjectId)(id)) return yield* userError(`Not a project ID: ${id}`)
       yield* (yield* DaemonClient).projectForget(id)
       yield* Console.log(
-        "Forgotten on this device, with its requirements, tasks and history. The repo, its agent-os remote and the forge repo are not changed. To add it again: agent-os init --forge-repo <name>.",
+        "Forgotten on this device, with its requirements, tasks and history. The repo and the forge repo are not changed. To add it again: agent-os init --forge-repo <name>.",
       )
     }),
   ),

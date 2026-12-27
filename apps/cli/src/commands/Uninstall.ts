@@ -42,7 +42,7 @@ const whatGoes = (root: string, removeForgeData: boolean) =>
   [
     "Agent OS will remove:",
     "- the daemon (it stops; running tasks stop),",
-    '- the git remote "agent-os" in each project clone (your branches stay),',
+    "- what it keeps in the git data of each project clone (your branches stay),",
     "- the forge token in the OS keychain, and the local Gitea process,",
     removeForgeData
       ? `- ${root}, with the forge data: the code and PRs in the forge are lost.`
@@ -68,7 +68,8 @@ const stopDaemonIfRunning = Effect.gen(function* () {
 
 const showReport = (report: UninstallReport) =>
   Effect.gen(function* () {
-    for (const repo of report.cleanedRepos) yield* Console.log(`Removed the git remote in ${repo}.`)
+    for (const repo of report.cleanedRepos)
+      yield* Console.log(`Removed the git data of Agent OS in ${repo}.`)
     for (const problem of report.problems) yield* Console.log(`Not done: ${problem}`)
     if (report.forgeDataKeptIn !== undefined) {
       yield* Console.log(

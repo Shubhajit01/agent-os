@@ -16,6 +16,7 @@ import { type ListedProject, ProjectRegistry } from "../../project/index.ts"
 import { Uninstaller } from "../Uninstaller.ts"
 import { UninstallerLive } from "./UninstallerLive.ts"
 
+const FORGE_URL = "http://forge/app.git"
 const ROOT = mkdtempSync(join(tmpdir(), "agent-os-uninstall-"))
 mkdirSync(join(ROOT, "forge"))
 afterAll(() => rmSync(ROOT, { recursive: true, force: true }))
@@ -30,7 +31,7 @@ const uninstallOnFakes = async (options: {
 }) => {
   const calls: Array<string> = []
   const projects = ["/work/app", "/work/lib"].map(
-    (repo) => ({ record: { repo } }) as unknown as ListedProject,
+    (repo) => ({ record: { repo, forge: { cloneUrl: FORGE_URL } } }) as unknown as ListedProject,
   )
   const saved =
     options.forgeMode === undefined
@@ -45,10 +46,16 @@ const uninstallOnFakes = async (options: {
         list: Effect.succeed(projects),
       }),
       Layer.succeed(Git, {
+        remoteUrl: (repo: string) =>
+          Effect.succeedSome(
+            repo === "/work/app" ? FORGE_URL : "https://elsewhere/of-the-user.git",
+          ),
         removeRemote: (repo: string, name: string) =>
+          Effect.sync(() => void calls.push(`removeRemote ${repo} ${name}`)),
+        deleteRefsOfAgentOs: (repo: string) =>
           repo === options.brokenRepo
-            ? Effect.fail(new GitError({ command: "git remote remove", exitCode: 1, stderr: "x" }))
-            : Effect.sync(() => void calls.push(`removeRemote ${repo} ${name}`)),
+            ? Effect.fail(new GitError({ command: "git update-ref", exitCode: 1, stderr: "x" }))
+            : Effect.sync(() => void calls.push(`deleteRefsOfAgentOs ${repo}`)),
         pruneWorktrees: (repo: string) =>
           Effect.sync(() => void calls.push(`pruneWorktrees ${repo}`)),
       } as unknown as Git["Service"]),
@@ -94,14 +101,15 @@ const uninstallOnFakes = async (options: {
 }
 
 describe("UninstallerLive", () => {
-  test("managed forge: remotes, token, local forge, then home without the forge data", async () => {
+  test("managed forge: git refs, the remote of an older version (not one of the user), token, local forge, then home without the forge data", async () => {
     const { report, calls } = await uninstallOnFakes({
       removeForgeData: false,
       forgeMode: "managed",
     })
     expect(calls).toEqual([
       "removeRemote /work/app agent-os",
-      "removeRemote /work/lib agent-os",
+      "deleteRefsOfAgentOs /work/app",
+      "deleteRefsOfAgentOs /work/lib",
       "remove forge token",
       "remove local forge",
       "removeHome [forge]",
@@ -141,7 +149,9 @@ describe("UninstallerLive", () => {
     })
     expect(report.cleanedRepos).toEqual(["/work/lib"])
     expect(report.problems).toHaveLength(2)
-    expect(report.problems[0]).toContain('/work/app: remove the git remote "agent-os" by hand')
+    expect(report.problems[0]).toContain(
+      "/work/app: delete the git refs under refs/agent-os/ by hand",
+    )
     expect(report.problems[1]).toContain("stop and remove the local Gitea binary by hand")
     expect(calls).toContain("removeHome [forge]")
   })

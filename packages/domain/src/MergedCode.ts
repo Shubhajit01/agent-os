@@ -20,7 +20,7 @@ export const MergedCodeStatus = Schema.Union([
   /** The user has commits that the forge does not have: only the user can merge the two. */
   Schema.TaggedStruct("FolderHasItsOwnCommits", {
     missingCommitCount,
-    /** The branch with the merged code, for `git merge`, such as `agent-os/main`. */
+    /** The branch with the merged code, for `git merge`, such as `agent-os/forge/main`. */
     mergedCodeBranch: Schema.String,
   }),
   /** Git changed nothing, such as when a file with work that is not committed is in the way. */

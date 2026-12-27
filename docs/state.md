@@ -195,7 +195,7 @@ reads (`requirement(s)`, `messages`, `task(s)`, `readyTasks`, `openDiscussions`,
 
 `agent-os init` writes nothing in the repo clone. The project record (ID, repo path, forge repo,
 clone URL) is a row of `projects`. A command run in a repo finds its project by repo path, then by
-the `agent-os` remote URL if the clone moved. `agent-os projects forget` calls
+the project ID in its git refs if the clone moved. `agent-os projects forget` calls
 `ProjectRegistry.forget`: one transaction deletes the record and all rows of the project, history
 included. `init --forge-repo <name>` brings the project back with a new ID.
 
@@ -207,5 +207,5 @@ included. `init --forge-repo <name>` brings the project back with a new ID.
 | Where people answer questions | `agent-os discuss`                                                    |
 | Where people review results   | The PR in the forge                                                   |
 | Offline use                   | Full, except opening PRs and seeing merges                            |
-| The repo clone                | Holds nothing of Agent OS but the `agent-os` remote                   |
+| The repo clone                | Holds nothing of Agent OS but git refs (`refs/agent-os/`)             |
 | Other forges                  | A small adapter: repo, push, PRs                                      |

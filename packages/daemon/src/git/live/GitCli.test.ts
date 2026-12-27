@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { BunServices } from "@effect/platform-bun"
@@ -138,20 +138,27 @@ describe("GitCli: repo facts", () => {
     expect(sh(folder, "ls-files")).toBe("README.md")
   })
 
-  test("remoteUrl and addRemote", async () => {
-    const repo = await newRepo("remote")
-    expect(await withGit((g) => g.remoteUrl(repo, "agent-os"))).toEqual(Option.none())
-    await withGit((g) => g.addRemote(repo, "agent-os", "http://127.0.0.1:3330/me/remote.git"))
-    expect(await withGit((g) => g.remoteUrl(repo, "agent-os"))).toEqual(
-      Option.some("http://127.0.0.1:3330/me/remote.git"),
-    )
-    const again = await withGitExit((g) => g.addRemote(repo, "agent-os", "http://x/y.git"))
-    expect(Exit.isFailure(again)).toBe(true)
+  test("a project ID moves with the folder, git log does not show it, and it goes with the refs", async () => {
+    const repo = await newRepo("project-id")
+    const head = await commit(repo, "a.txt")
+    expect(await withGit((g) => g.savedProjectIds(repo))).toEqual([])
+    await withGit((g) => g.saveProjectId(repo, "prj_1"))
+    await withGit((g) => g.saveProjectId(repo, "prj_1"))
+    const moved = join(dir, "project-id-moved")
+    await rename(repo, moved)
+    expect(await withGit((g) => g.savedProjectIds(moved))).toEqual(["prj_1"])
+    expect(sh(moved, "log", "--all", "--decorate", "--format=%D")).toBe("HEAD -> main")
+    sh(moved, "update-ref", "refs/agent-os/forge/main", head)
+    await withGit((g) => g.deleteRefsOfAgentOs(moved))
+    expect(sh(moved, "for-each-ref", "--format=%(refname)")).toBe("refs/heads/main")
   })
 
   test("removeRemote removes it, and a second time is no error; pruneWorktrees runs", async () => {
     const repo = await newRepo("remove-remote")
-    await withGit((g) => g.addRemote(repo, "agent-os", "http://127.0.0.1:3330/me/r.git"))
+    sh(repo, "remote", "add", "agent-os", "http://127.0.0.1:3330/me/r.git")
+    expect(await withGit((g) => g.remoteUrl(repo, "agent-os"))).toEqual(
+      Option.some("http://127.0.0.1:3330/me/r.git"),
+    )
     await withGit((g) => g.removeRemote(repo, "agent-os"))
     expect(await withGit((g) => g.remoteUrl(repo, "agent-os"))).toEqual(Option.none())
     await withGit((g) => g.removeRemote(repo, "agent-os"))
@@ -165,12 +172,11 @@ describe("GitCli: push", () => {
     const sha = await commit(repo, "a.txt")
     const bare = join(dir, "push.git")
     sh(dir, "init", "-q", "--bare", bare)
-    sh(repo, "remote", "add", "agent-os", bare)
     await withGit((g) =>
       g.push({
         gitHooks: "Run",
         repo,
-        remote: "agent-os",
+        url: bare,
         refspecs: ["refs/heads/main:refs/heads/main"],
         auth: undefined,
       }),
@@ -183,8 +189,7 @@ describe("GitCli: push", () => {
     await commit(repo, "a.txt")
     const bare = join(dir, "nonff.git")
     sh(dir, "init", "-q", "--bare", bare)
-    sh(repo, "remote", "add", "agent-os", bare)
-    sh(repo, "push", "-q", "agent-os", "main")
+    sh(repo, "push", "-q", bare, "main")
     // Another clone moves the remote ahead.
     const other = join(dir, "nonff-other")
     sh(dir, "clone", "-q", "-b", "main", bare, other)
@@ -195,7 +200,7 @@ describe("GitCli: push", () => {
       g.push({
         gitHooks: "Run",
         repo,
-        remote: "agent-os",
+        url: bare,
         refspecs: ["refs/heads/main:refs/heads/main"],
         auth: undefined,
       }),
@@ -214,7 +219,7 @@ describe("GitCli: push", () => {
       g.push({
         gitHooks: "Run",
         repo,
-        remote: "x",
+        url: "x",
         refspecs: ["+refs/heads/main:refs/heads/main"],
         auth: undefined,
       }),
@@ -236,7 +241,7 @@ describe("GitCli: push", () => {
         g.push({
           gitHooks: "Run",
           repo: dir,
-          remote: "agent-os",
+          url: "http://forge/app.git",
           refspecs: ["refs/heads/main:refs/heads/main"],
           auth: { username: "agent-os", password: Redacted.make("s3cret") },
         }),
@@ -244,7 +249,7 @@ describe("GitCli: push", () => {
     )
     const text = await readFile(out, "utf8")
     expect(text).toContain(
-      `ARGS -C ${dir} push --porcelain -- agent-os refs/heads/main:refs/heads/main`,
+      `ARGS -C ${dir} push --porcelain -- http://forge/app.git refs/heads/main:refs/heads/main`,
     )
     expect(text).not.toMatch(/ARGS.*s3cret/)
     expect(text).toContain("COUNT 1")
@@ -403,7 +408,7 @@ describe("GitCli: commitAllChanges", () => {
       g.push({
         gitHooks: "Skip",
         repo,
-        remote: join(dir, "hooks.git"),
+        url: join(dir, "hooks.git"),
         refspecs: ["HEAD:refs/heads/main"],
         auth: undefined,
       }),
@@ -470,13 +475,13 @@ describe("GitCli: work trees for task attempts", () => {
       Effect.gen(function* () {
         const fetched = yield* g.fetch({
           repo: clone,
-          remote: bare,
+          url: bare,
           branch: "main",
           auth: undefined,
         })
         const none = yield* g.remoteHead({
           repo: clone,
-          remote: bare,
+          url: bare,
           branch: "agent-os/tsk_1",
           auth: undefined,
         })
@@ -485,6 +490,8 @@ describe("GitCli: work trees for task attempts", () => {
         return { fetched, none, cleanAtStart }
       }),
     )
+    expect(sh(clone, "rev-parse", "agent-os/forge/main")).toBe(base)
+    expect(sh(clone, "remote")).toBe("origin")
     expect(result).toEqual({ fetched: base, none: Option.none(), cleanAtStart: true })
 
     // The agent's work: a change, a rename, a new file with a space, two commits.
@@ -508,7 +515,7 @@ describe("GitCli: work trees for task attempts", () => {
           forkPoint: yield* g.mergeBase(clone, base, head),
           remote: yield* g.remoteHead({
             repo: clone,
-            remote: bare,
+            url: bare,
             branch: "agent-os/tsk_1",
             auth: undefined,
           }),
@@ -553,26 +560,24 @@ describe("GitCli: work trees for task attempts", () => {
     expect(head).toEqual([])
   })
 
-  test("deleteLocalCopiesOfBranch deletes the branch and its remote-tracking ref, twice with no error", async () => {
+  test("deleteLocalCopiesOfBranch deletes the branch and the copy of the forge branch, twice with no error", async () => {
     const { base, clone } = await setUp("delete")
     sh(clone, "branch", "agent-os/tsk_3", base)
-    sh(clone, "update-ref", "refs/remotes/agent-os/agent-os/tsk_3", base)
+    sh(clone, "update-ref", "refs/agent-os/forge/agent-os/tsk_3", base)
     await withGit((g) =>
       Effect.gen(function* () {
         yield* g.deleteLocalCopiesOfBranch({
           repo: clone,
-          remote: "agent-os",
           branch: "agent-os/tsk_3",
         })
         yield* g.deleteLocalCopiesOfBranch({
           repo: clone,
-          remote: "agent-os",
           branch: "agent-os/tsk_3",
         })
       }),
     )
     expect(sh(clone, "branch", "--list", "agent-os/tsk_3")).toBe("")
-    expect(sh(clone, "for-each-ref", "refs/remotes/agent-os/")).toBe("")
+    expect(sh(clone, "for-each-ref", "refs/agent-os/")).toBe("")
     expect(sh(clone, "rev-parse", "HEAD")).toBe(base)
   })
 
@@ -581,7 +586,7 @@ describe("GitCli: work trees for task attempts", () => {
     const other = join(dir, "same-moment-other")
     sh(dir, "clone", "-q", bare, other)
     const fetchBase = (git: Git["Service"]) =>
-      git.fetch({ repo: clone, remote: bare, branch: "main", auth: undefined })
+      git.fetch({ repo: clone, url: bare, branch: "main", auth: undefined })
     await withGit(fetchBase)
     for (const file of ["m1", "m2", "m3"]) {
       const merged = await commit(other, file)
@@ -598,11 +603,11 @@ describe("GitCli: work trees for task attempts", () => {
 
   test("a fetch waits for a ref that another git process holds", async () => {
     const { base, bare, clone } = await setUp("held-ref")
-    const lock = join(clone, ".git", "refs", "remotes", "agent-os-fetch", "main.lock")
+    const lock = join(clone, ".git", "refs", "agent-os", "forge", "main.lock")
     await mkdir(dirname(lock), { recursive: true })
     await writeFile(lock, "")
     const fetched = withGit((git) =>
-      git.fetch({ repo: clone, remote: bare, branch: "main", auth: undefined }),
+      git.fetch({ repo: clone, url: bare, branch: "main", auth: undefined }),
     )
     await Bun.sleep(250)
     await rm(lock)
@@ -612,7 +617,7 @@ describe("GitCli: work trees for task attempts", () => {
   test("errors: a fetch of a missing branch is a GitError", async () => {
     const { bare, clone } = await setUp("err")
     const exit = await withGitExit((g) =>
-      g.fetch({ repo: clone, remote: bare, branch: "nope", auth: undefined }),
+      g.fetch({ repo: clone, url: bare, branch: "nope", auth: undefined }),
     )
     expect(Exit.isFailure(exit)).toBe(true)
   })

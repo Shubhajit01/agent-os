@@ -18,7 +18,6 @@ import type {
   DetachedHead,
   FolderInsideRepository,
   ForgeRepoNameTaken,
-  GitRemoteTaken,
   NoCommits,
   NotAGitRepo,
   ProjectAlreadyInitialized,
@@ -75,7 +74,6 @@ export type InitError =
   | ForgeAccessError
   | ForgeApiError
   | ForgeRepoNameTaken
-  | GitRemoteTaken
   | ProjectAlreadyInitialized
   | GitError
   | PushRejected
@@ -98,16 +96,16 @@ export class Projects extends Context.Service<
      * Registers the repo as a project and connects it to the forge:
      * Git.repoRoot (with `makeRepositoryAndFirstCommitIfMissing`: Git.makeRepositoryWithFirstCommit
      * for a folder in no repo or a repo with no commit),
-     * ProjectRegistry.list (resume: by repo path, or by the `agent-os` remote URL
+     * ProjectRegistry.list (resume: by repo path, or by `Git.savedProjectIds`
      * if the clone moved), Git.headCommit, Git.currentBranch,
      * ForgeConnectionStore.get, ForgeApi.getRepo (name taken: `ForgeRepoNameTaken` with a
      * suggested free name, nothing written but the first commit of a plain folder), IdGenerator.make project,
-     * ProjectRegistry.save, ForgeApi.createRepo, Git.remoteUrl /
-     * addRemote, ForgeApi.gitAuth, Git.push, ProjectRegistry.save with `pushedAt`.
+     * ProjectRegistry.save, ForgeApi.createRepo, Git.saveProjectId,
+     * ForgeApi.gitAuth, Git.push, ProjectRegistry.save with `pushedAt`.
      *
      * Safe to run again: a finished project is returned as it is; a project that stopped
      * half way (crash, forge down) goes on from the step after the last one saved. It never
-     * force-pushes, never changes an existing remote, and never deletes anything.
+     * force-pushes, never adds or changes a git remote, and never deletes anything.
      */
     readonly init: (input: InitInput) => Effect.Effect<Project, InitError>
     /**
@@ -120,8 +118,7 @@ export class Projects extends Context.Service<
     readonly list: Effect.Effect<ReadonlyArray<Project>, StateError>
     /**
      * Drops a project from this device: `ProjectRegistry.forget`, one transaction for the record
-     * and all its Core state. The repo, the `agent-os` remote and the forge repo are not
-     * touched. `agent-os init` again makes a new project ID.
+     * and all its Core state. The repo and the forge repo are not touched. `agent-os init` again makes a new project ID.
      */
     readonly forget: (id: ProjectId) => Effect.Effect<void, ProjectNotFound | StateError>
     /** `ProjectRegistry.setAppearance`: the icon and color in the GUI sidebar. */
@@ -131,7 +128,7 @@ export class Projects extends Context.Service<
     ) => Effect.Effect<void, ProjectNotFound | StateError>
     /**
      * Gets the merged code into the user's folder: fetches the base branch of the forge into
-     * `refs/remotes/agent-os/<branch>`, then moves the open branch forward to it
+     * `refs/agent-os/forge/<branch>`, then moves the open branch forward to it
      * (`Git.moveOpenBranchForward`) when the folder only misses commits. In any other case it
      * changes no branch or file of the user, and the status says why.
      */

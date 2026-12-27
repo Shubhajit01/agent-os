@@ -7,13 +7,7 @@ import { ForgeApiError, ForgeConnectionStoreError, ForgeNotConnected } from "../
 import { GitError, PushRejected } from "../git/index.ts"
 import { DaemonEventsPubSub } from "../state/index.ts"
 import { CommandsOfProjects } from "./CommandsOfProjects.ts"
-import {
-  DetachedHead,
-  GitRemoteTaken,
-  NoCommits,
-  NotAGitRepo,
-  ProjectAlreadyInitialized,
-} from "./Errors.ts"
+import { DetachedHead, NoCommits, NotAGitRepo, ProjectAlreadyInitialized } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
 import { type InitError, Projects } from "./Projects.ts"
 
@@ -57,14 +51,13 @@ describe("project handlers: the message of each error", () => {
     [new NotAGitRepo({ path: "/tmp" }), "path /tmp"],
     [new NoCommits({ path: "/w" }), "path /w"],
     [new DetachedHead({ path: "/w" }), "path /w"],
-    [new GitRemoteTaken({ remote: "agent-os", url: "http://x" }), "remote agent-os, url http://x"],
     [
       new ProjectAlreadyInitialized({ project: "prj_1", projectName: "app", forgeRepo: "o/app" }),
       "project prj_1, projectName app, forgeRepo o/app",
     ],
     [new GitError({ command: "git push", exitCode: 1, stderr: "denied" }), "denied"],
     [new GitError({ command: "git push", exitCode: 1, stderr: "" }), "command git push, stderr "],
-    [new PushRejected({ remote: "agent-os", ref: "main" }), "remote agent-os, ref main"],
+    [new PushRejected({ url: "http://x", ref: "main" }), "url http://x, ref main"],
     [new ForgeNotConnected(), "ForgeNotConnected"],
     [new ForgeConnectionStoreError({ reason: "token missing" }), "token missing"],
     [new ForgeApiError({ operation: "getRepo", reason: "HTTP 500", retryable: true }), "HTTP 500"],

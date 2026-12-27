@@ -155,7 +155,7 @@ The daemon never changes the user's real home without consent. Interface: `Devic
 2. Only setup makes the home folder, after a yes: at the prompt of `agent-os setup`, `--yes`, or a click on "Create the folder" in a GUI page that signed in with a one-time code (`daemon run --setup`, D7). With no TTY and no `--yes`, `agent-os setup` refuses. A folder that is not ours is adopted only after its own yes: the adopt prompt, `--yes --adopt`, or "Use this folder" on a GUI page that lists what is in it. Before the yes, a setup daemon writes only its socket and pid lock, in a private temp folder (`agent-os-setup-<uid>`, mode 0700). Agent OS writes nowhere outside the home folder ([setup.md](setup.md)).
 3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not ours: setup refuses unless the user confirms to adopt it.
 4. `daemon start` calls `DeviceGuard.ensureReady` first.
-5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes nothing in a repo clone. Git itself adds the `agent-os` remote.
+5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes no file of its own in a repo clone. Git itself writes the refs under `refs/agent-os/`.
 6. Tests never touch the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and setup refuses the real `$HOME/.agent-os` under `bun test`.
 
 ## Invariants

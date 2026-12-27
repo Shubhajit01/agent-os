@@ -54,8 +54,6 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return "The repo has no commit yet. Make a first commit, then run agent-os init again."
     case "DetachedHead":
       return "HEAD is not on a branch. Check out a branch (git switch <branch>), then run agent-os init again."
-    case "GitRemoteTaken":
-      return `The repo has a git remote named agent-os that points somewhere else (${error.message}). Agent OS does not change it. Remove or rename it, then run agent-os init again.`
     case "PushRejected":
       return `The forge repo has commits that this branch does not have (${error.message}). Agent OS never force-pushes. Pull or merge them, then run agent-os init again.`
     case "ProjectAlreadyInitialized":

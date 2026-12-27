@@ -46,7 +46,7 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { Git, SECRET_FILE_PATTERNS } from "../../git/index.ts"
 import { Permissions } from "../../permission/index.ts"
-import { CommandsOfProjects, FORGE_REMOTE } from "../../project/index.ts"
+import { CommandsOfProjects } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { Spending } from "../../spending/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
@@ -575,7 +575,7 @@ export const TaskRunnerLive = Layer.effect(
       Effect.gen(function* () {
         yield* git.push({
           repo: workspace.path,
-          remote: FORGE_REMOTE,
+          url: workspace.cloneUrl,
           refspecs: [`HEAD:refs/heads/${workspace.branch}`],
           auth: yield* forge.gitAuth,
           gitHooks: "Skip",
@@ -634,7 +634,7 @@ export const TaskRunnerLive = Layer.effect(
       Effect.gen(function* () {
         return yield* git.fetch({
           repo: workspace.path,
-          remote: FORGE_REMOTE,
+          url: workspace.cloneUrl,
           branch: workspace.baseBranch,
           auth: yield* forge.gitAuth,
         })

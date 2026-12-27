@@ -91,6 +91,6 @@ export const init = Command.make("init", { name, forgeRepo, yes }, (flags) =>
   ),
 ).pipe(
   Command.withDescription(
-    "Make this git repo an Agent OS project: a forge repo, the agent-os remote, and a push of the current branch.",
+    "Make this git repo an Agent OS project: a forge repo, and a push of the current branch.",
   ),
 )

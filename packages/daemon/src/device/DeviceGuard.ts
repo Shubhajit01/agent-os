@@ -11,7 +11,7 @@ import { Context, type Effect, Schema } from "effect"
  *    empty and has no marker is not ours: `setup` refuses unless the user confirms to adopt it.
  * 4. Every daemon write first calls `allowWrite(path)`. Only paths inside the home folder pass,
  *    following symlinks, so a link cannot lead a write out. Agent OS writes nothing in a repo
- *    clone (git itself writes the `agent-os` remote).
+ *    clone (git itself writes the refs under `refs/agent-os/`).
  * 5. Tests never see the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and
  *    `setup` refuses the real `$HOME/.agent-os` while running under `bun test`.
  */

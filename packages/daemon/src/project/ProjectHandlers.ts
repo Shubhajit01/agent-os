@@ -12,7 +12,7 @@ import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import { ForgeRepoNameTaken as NameTaken } from "./Errors.ts"
 import { type Project, Projects } from "./Projects.ts"
 
-/** Project errors name each field, such as "remote agent-os, url ...". */
+/** Project errors name each field, such as "url http://..., ref main". */
 const toProjectApiError = (e: TaggedFailure) => toApiError(e, "named")
 
 /** Every init error is `ApiError` with `code` = the tag, except a taken name: the CLI needs its fields. */

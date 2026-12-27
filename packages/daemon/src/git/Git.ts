@@ -6,9 +6,9 @@ export class GitError extends Schema.TaggedError<GitError>()("GitError", {
   stderr: Schema.String,
 }) {}
 
-/** The remote refused a push because it is not a fast-forward. We never force-push. */
+/** The forge refused a push because it is not a fast-forward. We never force-push. */
 export class PushRejected extends Schema.TaggedError<PushRejected>()("PushRejected", {
-  remote: Schema.String,
+  url: Schema.String,
   ref: Schema.String,
 }) {}
 
@@ -21,6 +21,14 @@ export interface GitHttpAuth {
   readonly username: string
   readonly password: Redacted.Redacted<string>
 }
+
+/**
+ * The name of the copy of a forge branch in the user's repo, such as `agent-os/forge/main`; the
+ * full ref is `refs/agent-os/forge/main`. Everything that Agent OS keeps in the repo is under
+ * `refs/agent-os/`: git does not list it as a remote or a branch, and no `git fetch` of the user,
+ * or of an editor, asks the forge for it.
+ */
+export const forgeBranchInRepository = (branch: string) => `agent-os/forge/${branch}`
 
 /** Files that still have the marks of a merge conflict (`<<<<<<<`). */
 export class ConflictNotResolved extends Schema.TaggedError<ConflictNotResolved>()(
@@ -116,33 +124,40 @@ export class Git extends Context.Service<
       repo: string,
       name: string,
     ) => Effect.Effect<Option.Option<string>, GitError>
-    /** Adds the remote. The caller checks `remoteUrl` first; this never changes a remote. */
-    readonly addRemote: (repo: string, name: string, url: string) => Effect.Effect<void, GitError>
     /** Removes the remote and its remote-tracking refs. A missing remote is not an error. */
     readonly removeRemote: (repo: string, name: string) => Effect.Effect<void, GitError>
+    /**
+     * Saves the ID of the project in the repo, as the ref `refs/agent-os/projects/<id>`. It moves
+     * with the folder, so a moved repo finds its project again. The ref points to an empty file and
+     * not to a commit, so `git log` does not show it. A second time changes nothing.
+     */
+    readonly saveProjectId: (repo: string, id: string) => Effect.Effect<void, GitError>
+    /** The project IDs that `saveProjectId` saved. More than one after `projects forget` and a new init. */
+    readonly savedProjectIds: (repo: string) => Effect.Effect<ReadonlyArray<string>, GitError>
+    /** Deletes every ref under `refs/agent-os/`. The user's branches, tags and remotes stay. */
+    readonly deleteRefsOfAgentOs: (repo: string) => Effect.Effect<void, GitError>
     /** Forgets the work trees of `repo` whose folders are gone (`git worktree prune`). */
     readonly pruneWorktrees: (repo: string) => Effect.Effect<void, GitError>
     /**
-     * Pushes refspecs to a remote. Never with `--force`: a refspec with `+` is a defect.
+     * Pushes refspecs to the forge repo at `url`; the user's repo gets no remote. Never with `--force`: a refspec with `+` is a defect.
      * A non-fast-forward fails with `PushRejected`, so a push never removes commits on the forge.
      * `Skip` the git hooks when an agent worked in the repository: it may have changed them, and the
      * daemon has more access than the agent.
      */
     readonly push: (input: {
       readonly repo: string
-      readonly remote: string
+      readonly url: string
       readonly refspecs: ReadonlyArray<string>
       readonly auth: GitHttpAuth | undefined
       readonly gitHooks: "Run" | "Skip"
     }) => Effect.Effect<void, GitError | PushRejected>
     /**
-     * Fetches one branch into `refs/remotes/<remote>/<branch>` (no tags) and returns its commit.
-     * `remote` is a remote name or URL. While another git process holds the ref, it tries again for
-     * about 3 seconds.
+     * Fetches one branch from the forge repo at `url` into `forgeBranchInRepository` (no tags) and
+     * returns its commit. While another git process holds the ref, it tries again for about 3 seconds.
      */
     readonly fetch: (input: {
       readonly repo: string
-      readonly remote: string
+      readonly url: string
       readonly branch: string
       readonly auth: GitHttpAuth | undefined
     }) => Effect.Effect<string, GitError>
@@ -162,13 +177,12 @@ export class Git extends Context.Service<
      */
     readonly removeWorktree: (repo: string, path: string) => Effect.Effect<void, GitError>
     /**
-     * Deletes this device's copies of a branch: the local branch and its remote-tracking ref
-     * `refs/remotes/<remote>/<branch>`. The remote's branch stays. A missing copy is not an
+     * Deletes this device's copies of a branch: the local branch and the copy of the
+     * forge's branch (`forgeBranchInRepository`). The branch on the forge stays. A missing copy is not an
      * error. A branch that a work tree has checked out is a `GitError`.
      */
     readonly deleteLocalCopiesOfBranch: (input: {
       readonly repo: string
-      readonly remote: string
       readonly branch: string
     }) => Effect.Effect<void, GitError>
     /**
@@ -237,10 +251,10 @@ export class Git extends Context.Service<
       worktree: string,
       base: string,
     ) => Effect.Effect<ReadonlyArray<GitCommit>, GitError>
-    /** The commit of a branch on a remote (`git ls-remote`). `None` when the branch is not there. */
+    /** The commit of a branch of the forge repo at `url` (`git ls-remote`). `None` when the branch is not there. */
     readonly remoteHead: (input: {
       readonly repo: string
-      readonly remote: string
+      readonly url: string
       readonly branch: string
       readonly auth: GitHttpAuth | undefined
     }) => Effect.Effect<Option.Option<string>, GitError>

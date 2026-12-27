@@ -41,12 +41,6 @@ export class ForgeRepoNameTaken extends Schema.TaggedError<ForgeRepoNameTaken>()
   { repo: Schema.String, webUrl: Schema.String, suggested: Schema.String },
 ) {}
 
-/** The repo has a git remote named `agent-os` that points somewhere else. We never change it. */
-export class GitRemoteTaken extends Schema.TaggedError<GitRemoteTaken>()("GitRemoteTaken", {
-  remote: Schema.String,
-  url: Schema.String,
-}) {}
-
 /**
  * `init` with `--name` or `--forge-repo` in a repo that is already a project, and the values
  * differ from its record. Init never renames a project or moves it to another forge repo.

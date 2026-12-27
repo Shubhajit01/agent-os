@@ -41,7 +41,7 @@ import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../de
 import { ForgeApi } from "../../forge/index.ts"
 import { GitCli } from "../../git/index.ts"
 import { Permissions } from "../../permission/index.ts"
-import { CommandsOfProjects, FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
+import { CommandsOfProjects, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { Spending } from "../../spending/index.ts"
 import {
@@ -96,7 +96,6 @@ beforeEach(async () => {
   sh(dir, "clone", "-q", "--bare", seed, bare)
   clone = join(dir, "clone")
   sh(dir, "clone", "-q", seed, clone)
-  sh(clone, "remote", "add", FORGE_REMOTE, bare)
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
@@ -152,6 +151,7 @@ const setUp = (
                     owner: "o",
                     name: "app",
                     branch: "main",
+                    cloneUrl: bare,
                   },
                 },
               },
@@ -438,7 +438,7 @@ describe("TaskRunnerLive", () => {
         sh(other, "push", "-q", "origin", "main")
         await writeFile(join(cwd, "README.md"), "ours")
         sh(cwd, "commit", "-q", "-am", "docs: ours")
-        sh(cwd, "fetch", "-q", FORGE_REMOTE, "main")
+        sh(cwd, "fetch", "-q", bare, "main")
         expect(() => sh(cwd, "merge", "--no-commit", "FETCH_HEAD")).toThrow()
         return met()
       })

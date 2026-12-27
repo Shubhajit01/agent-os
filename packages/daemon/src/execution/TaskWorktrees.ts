@@ -22,6 +22,8 @@ export const TaskWorktree = Schema.Struct({
   branch: Schema.String,
   /** The forge's base branch of the project, such as `main`: the PR merges into it. */
   baseBranch: Schema.String,
+  /** The URL of the project's repo on the forge. Git pushes to it and fetches from it. */
+  cloneUrl: Schema.String,
   /**
    * The fork point from the forge's base branch: the base branch's commit for a new branch, or
    * the merge base when the attempt resumes a branch an earlier attempt pushed. After the turn
