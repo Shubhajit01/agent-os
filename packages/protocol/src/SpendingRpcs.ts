@@ -6,7 +6,7 @@ import { ApiError } from "./ApiError.ts"
 // What the agents cost (docs/spending.md). Handlers: the `spending` feature (`SpendingHandlers`).
 
 export const SpendingRpcs = RpcGroup.make(
-  /** The Spending page of the GUI: all agent work on this device in the period. */
+  /** The Usage page of the GUI: all agent work on this device in the period. */
   Rpc.make("spending.overview", {
     payload: {
       period: SpendingPeriod,

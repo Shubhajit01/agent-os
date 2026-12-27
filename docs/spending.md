@@ -110,12 +110,12 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
   and the pages still work.
 
 **The Usage page** (`features/usage`, `/usage`) shows the plan limits of each agent first
-(`PlanLimitsOfAgents`):
+(`PlanLimitsSection`):
 
 - A bar for each limit, the percentage used and when it resets. The bar is amber from 80 percent, or when
   the agent warns, and red when the limit is reached. A limit in money or credits shows its amount.
 - Each agent shows as soon as it answers. One answer counts as new for a minute, and an open page asks
-  again every 5 minutes. A hidden tab asks nothing, because each question starts the agent.
+  again every 5 minutes, and when the user comes back to the tab. A hidden tab asks nothing, because each question starts the agent.
 - A group with nothing to count is left out: Codex calls the credits of a user who bought none "used up",
   while the plan still works.
 - An agent with no limits says "No plan limits given. An API key has none." An agent that cannot answer
@@ -125,8 +125,9 @@ Under it, what the agents used in one period: the last 7 days, 30 days (at the s
 
 - The chart, the bars and the list count one thing at a time: tokens (at the start), or a currency that
   the user picks.
+- The limits and the money read the same answers (`createPlanLimitsOfAgents`), so they always agree.
 - Money shows only when each agent that gave a cost has answered that it has no plan limits
-  (`everyCostIsOf`). One agent with a plan hides it, because the total would mix money that the user pays
+  (`costsAreOnlyOf`). One agent with a plan hides it, because the total would mix money that the user pays
   with money that they do not. An agent that cannot answer, or that was removed, hides it too.
 - The daemon ranks nothing, because amounts in two currencies cannot be compared. The page ranks by
   what the user looks at.

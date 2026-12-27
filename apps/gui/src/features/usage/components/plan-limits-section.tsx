@@ -1,13 +1,11 @@
-import { type Agent, agentDisplayName } from "@agent-os/domain"
-import { createUniqueId, For, Loading, Match, Show, Switch } from "solid-js"
+import { type AgentName, agentDisplayName } from "@agent-os/domain"
+import { createUniqueId, For, Match, Show, Switch } from "solid-js"
 import { AgentIcon } from "@/components/icons/agent-icon.tsx"
-import { agentListQuestion } from "@/lib/agent-list.ts"
-import { createAnswerOnScreen } from "@/lib/kept-answers.ts"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { ProgressBar } from "@/ui/progress-bar.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
-import { createAgentPlanLimits } from "../api/agent-plan-limits.ts"
+import type { AgentPlanLimitsState, PlanLimitsOfAgents } from "../api/agent-plan-limits.ts"
 import {
   type PlanLimitRow,
   type PlanLimitRowGroup,
@@ -54,16 +52,11 @@ function LimitGroup(props: { group: PlanLimitRowGroup; hasHeading: boolean }) {
   )
 }
 
-function AgentLimits(props: { agent: Agent["name"] }) {
-  const state = createAgentPlanLimits(() => props.agent)
-  const reasonItCannotAnswer = () => {
-    const current = state()
-    return current._tag === "CannotAsk" ? current.reason : undefined
-  }
-  const groups = () => {
-    const current = state()
-    return current._tag === "Given" ? planLimitRowGroupsOf(current.planLimits) : []
-  }
+function AgentLimits(props: { state: AgentPlanLimitsState }) {
+  const reasonItCannotAnswer = () =>
+    props.state._tag === "CannotAsk" ? props.state.reason : undefined
+  const groups = () =>
+    props.state._tag === "Given" ? planLimitRowGroupsOf(props.state.planLimits) : []
   return (
     <Switch
       fallback={<p class="text-sm text-zinc-600">No plan limits given. An API key has none.</p>}
@@ -82,7 +75,7 @@ function AgentLimits(props: { agent: Agent["name"] }) {
   )
 }
 
-function AgentWithItsLimits(props: { agent: Agent["name"] }) {
+function AgentWithItsLimits(props: { agent: AgentName; state: AgentPlanLimitsState | undefined }) {
   const headingId = `plan-limits-${createUniqueId()}`
   return (
     <section aria-labelledby={headingId} class="flex flex-col gap-4">
@@ -90,7 +83,8 @@ function AgentWithItsLimits(props: { agent: Agent["name"] }) {
         <AgentIcon agent={props.agent} size={18} />
         {agentDisplayName(props.agent)}
       </h3>
-      <Loading
+      <Show
+        when={props.state}
         fallback={
           <LoadingPlaceholder label="Loading plan limits" class="flex flex-col gap-4">
             <Skeleton class="h-10" />
@@ -98,33 +92,32 @@ function AgentWithItsLimits(props: { agent: Agent["name"] }) {
           </LoadingPlaceholder>
         }
       >
-        <AgentLimits agent={props.agent} />
-      </Loading>
+        {(state) => <AgentLimits state={state()} />}
+      </Show>
     </section>
   )
 }
 
-/** How much of the user's plan is used, for each agent. Each one shows as soon as it answers. */
-export function PlanLimitsOfAgents() {
-  const agents = createAnswerOnScreen(() => agentListQuestion)
+/** How much of the user's plan is used, for each agent. */
+export function PlanLimitsSection(props: { planLimits: PlanLimitsOfAgents }) {
   return (
-    <Loading>
-      <Show when={agents().length > 0}>
-        <div class="flex flex-col gap-6">
-          <div class="flex items-center gap-1">
-            <SectionHeading>Plan limits</SectionHeading>
-            <InfoTip
-              label="Plan limits"
-              text="The limits are of your account with each agent. Work in other apps and on other computers counts too."
-            />
-          </div>
-          <div class="grid gap-x-16 gap-y-10 md:grid-cols-2">
-            <For each={agents()} keyed={(agent) => agent.name}>
-              {(agent) => <AgentWithItsLimits agent={agent().name} />}
-            </For>
-          </div>
+    <Show when={props.planLimits.agents().length > 0}>
+      <div class="flex flex-col gap-6">
+        <div class="flex items-center gap-1">
+          <SectionHeading>Plan limits</SectionHeading>
+          <InfoTip
+            label="Plan limits"
+            text="The limits are of your account with each agent. Work in other apps and on other computers counts too."
+          />
         </div>
-      </Show>
-    </Loading>
+        <div class="grid gap-x-16 gap-y-10 md:grid-cols-2">
+          <For each={props.planLimits.agents()}>
+            {(agent) => (
+              <AgentWithItsLimits agent={agent} state={props.planLimits.stateOf(agent)} />
+            )}
+          </For>
+        </div>
+      </div>
+    </Show>
   )
 }

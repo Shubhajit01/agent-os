@@ -1,14 +1,9 @@
 import type { AgentName, PlanLimits } from "@agent-os/domain"
 import { Effect } from "effect"
-import { type Accessor, createMemo, createSignal, from, onSettled } from "solid-js"
+import { type Accessor, createSignal, onSettled } from "solid-js"
 import { agentListQuestion } from "@/lib/agent-list.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
-import {
-  createAnswerOnScreen,
-  type DaemonQuestion,
-  type KeptAnswers,
-  useKeptAnswers,
-} from "@/lib/kept-answers.ts"
+import { type DaemonQuestion, useKeptAnswers } from "@/lib/kept-answers.ts"
 
 /** What an agent says about its plan, or why Agent OS could not ask it (such as: not signed in). */
 export type AgentPlanLimitsState =
@@ -32,56 +27,60 @@ export const agentPlanLimitsQuestion = (name: AgentName): DaemonQuestion<AgentPl
 
 const REFRESH_MILLIS = 5 * 60_000
 
-/** Counts up while the user can see the page. A hidden tab starts no agent. */
-const createRefreshCount = (): Accessor<number> => {
-  const [refreshCount, setRefreshCount] = createSignal(0)
+/** Runs `refresh` now, every 5 minutes, and when the user comes back to the tab. A hidden tab starts no agent. */
+const refreshWhileVisible = (refresh: () => void) =>
   onSettled(() => {
-    const refreshing = setInterval(() => {
-      if (!document.hidden) setRefreshCount((count) => count + 1)
-    }, REFRESH_MILLIS)
-    return () => clearInterval(refreshing)
+    const refreshIfVisible = () => {
+      if (!document.hidden) refresh()
+    }
+    refresh()
+    const refreshing = setInterval(refreshIfVisible, REFRESH_MILLIS)
+    document.addEventListener("visibilitychange", refreshIfVisible)
+    return () => {
+      clearInterval(refreshing)
+      document.removeEventListener("visibilitychange", refreshIfVisible)
+    }
   })
-  return refreshCount
+
+export interface PlanLimitsOfAgents {
+  /** Empty until the daemon gives the list. */
+  readonly agents: Accessor<ReadonlyArray<AgentName>>
+  /** The newest answer of an agent. Nothing until its first one. */
+  readonly stateOf: (name: AgentName) => AgentPlanLimitsState | undefined
+  /** The agents that said that they have no plan limits, so the user may pay them for each use. */
+  readonly agentsWithoutPlanLimits: Accessor<ReadonlySet<AgentName>>
 }
 
-/** The plan limits of one agent. They load again every 5 minutes. Read them under `Loading`. */
-export function createAgentPlanLimits(name: Accessor<AgentName>): Accessor<AgentPlanLimitsState> {
-  const refreshCount = createRefreshCount()
-  return createAnswerOnScreen(() => {
-    refreshCount()
-    return agentPlanLimitsQuestion(name())
-  })
-}
-
-const hasNoPlanLimits = (state: AgentPlanLimitsState) =>
-  state._tag === "Given" && state.planLimits.length === 0
-
-const findAgentsWithoutPlanLimits = async (
-  keptAnswers: KeptAnswers,
-  show: (agents: ReadonlySet<AgentName>) => void,
-) => {
-  const found = new Set<AgentName>()
-  const agents = await keptAnswers.askUnlessNew(agentListQuestion)
-  await Promise.all(
-    agents.map(async ({ name }) => {
-      if (!hasNoPlanLimits(await keptAnswers.askUnlessNew(agentPlanLimitsQuestion(name)))) return
-      found.add(name)
-      show(new Set(found))
-    }),
-  )
-}
-
-/**
- * The agents that gave no plan limit, so the user may pay them for each use. An agent is absent
- * until it answers, and when it cannot: nothing waits for it.
- */
-export function createAgentsWithoutPlanLimits(): Accessor<ReadonlySet<AgentName>> {
+/** The plan limits of every agent, each as soon as it answers. The whole Usage page reads this one source. */
+export function createPlanLimitsOfAgents(): PlanLimitsOfAgents {
   const keptAnswers = useKeptAnswers()
-  return createMemo(() =>
-    from<ReadonlySet<AgentName>>((show) => {
-      show(new Set())
-      void findAgentsWithoutPlanLimits(keptAnswers, show).catch(() => undefined)
-      return () => undefined
-    }),
-  )
+  const [agents, setAgents] = createSignal<ReadonlyArray<AgentName>>([])
+  const [states, setStates] = createSignal<ReadonlyMap<AgentName, AgentPlanLimitsState>>(new Map())
+  const showState = (name: AgentName, state: AgentPlanLimitsState) =>
+    setStates((shown) => new Map(shown).set(name, state))
+
+  const askAgent = async (name: AgentName) => {
+    const question = agentPlanLimitsQuestion(name)
+    const kept = keptAnswers.keptAnswerTo(question)
+    if (kept !== undefined) showState(name, kept.answer)
+    showState(name, await keptAnswers.askUnlessNew(question))
+  }
+  const askEachAgent = async () => {
+    const names = (await keptAnswers.askUnlessNew(agentListQuestion)).map(({ name }) => name)
+    setAgents(names)
+    await Promise.all(names.map(askAgent))
+  }
+  refreshWhileVisible(() => void askEachAgent().catch(() => undefined))
+
+  return {
+    agents,
+    stateOf: (name) => states().get(name),
+    agentsWithoutPlanLimits: () =>
+      new Set(
+        agents().filter((name) => {
+          const state = states().get(name)
+          return state?._tag === "Given" && state.planLimits.length === 0
+        }),
+      ),
+  }
 }

@@ -3,7 +3,7 @@
 What the coding agents cost: tokens and the agent's own cost estimate for each agent session.
 
 - `Spending`: `recorderForNewRun` (the `recordUsage` that a use case gives to `AgentRuntime.open`),
-  `overview` (the Spending page) and `ofProject` (each requirement and task).
+  `overview` (the Usage page) and `ofProject` (each requirement and task).
 
 - `SpendingHandlers.ts`: handlers for `SpendingRpcs`, transport-free.
 

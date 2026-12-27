@@ -944,6 +944,39 @@ describe("the GUI in a browser", () => {
     await removeAgent("codex")
   }, 30_000)
 
+  test("Usage with only tokens does not speak of a cost", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    changeAgentRuns("DELETE FROM agent_runs WHERE agent <> 'codex'")
+    await addFakeAgentAs("codex", "limits")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await page.getByRole("region", { name: "Codex" }).getByText("42% used").waitFor()
+    await page.getByRole("figure", { name: "Each day" }).waitFor()
+    expect(await page.getByText("not in the cost").count()).toBe(0)
+    await page.close()
+    await removeAgent("codex")
+  }, 30_000)
+
+  test("Usage hides the cost when an agent gives its plan limits later", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    await addFakeAgentAs("claude")
+    const page = await browser.newPage()
+    await page.clock.install()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    const cost = page.getByRole("radio", { name: "Cost" })
+    await cost.waitFor()
+    await removeAgent("claude")
+    await addFakeAgentAs("claude", "limits")
+    const untilTheNextRefresh = 5 * 60_000 + 1000
+    await page.clock.fastForward(untilTheNextRefresh)
+    await page.getByText("42% used").waitFor()
+    await cost.waitFor({ state: "detached" })
+    await page.close()
+    await removeAgent("claude")
+  }, 30_000)
+
   test("the pages still work when the amounts cannot be read", async () => {
     await Effect.runPromise(seedAgentRuns())
     makeAgentRunsUnreadable()

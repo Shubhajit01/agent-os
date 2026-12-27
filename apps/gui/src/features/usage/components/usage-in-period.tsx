@@ -1,15 +1,14 @@
-import type { SpendingPeriod } from "@agent-os/domain"
+import type { AgentName, SpendingPeriod } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { CoinOverChartDrawing } from "@/components/empty-state-drawings.tsx"
 import { measuresOf } from "@/lib/spending-amounts.ts"
 import { EmptyState } from "@/ui/empty-state.tsx"
-import { createAgentsWithoutPlanLimits } from "../api/agent-plan-limits.ts"
 import { createSpendingOverview } from "../api/spending-overview.ts"
 import {
   createSpendingMeasureChoice,
   createSpendingPeriodChoice,
 } from "../stores/spending-choices.ts"
-import { everyCostIsOf, withoutCosts } from "../utils/shown-costs.ts"
+import { costsAreOnlyOf, withoutCosts } from "../utils/shown-costs.ts"
 import { SpendingBreakdown } from "./spending-breakdown.tsx"
 import { MeasureControl, PeriodControl } from "./spending-choice-controls.tsx"
 import { SpendingOverTime } from "./spending-over-time.tsx"
@@ -27,12 +26,11 @@ const NO_RUN_TITLES: Record<SpendingPeriod, string> = {
  * What the agents used in one period: totals, the chart, and what used the most. Money shows only when no
  * agent with plan limits gave a cost: with a plan, it is not what the user pays.
  */
-export function UsageInPeriod() {
+export function UsageInPeriod(props: { agentsWithoutPlanLimits: ReadonlySet<AgentName> }) {
   const periodChoice = createSpendingPeriodChoice()
   const overview = createSpendingOverview(periodChoice.period)
-  const agentsWithoutPlanLimits = createAgentsWithoutPlanLimits()
   const total = () =>
-    everyCostIsOf(overview().byAgent, agentsWithoutPlanLimits())
+    costsAreOnlyOf(overview().byAgent, props.agentsWithoutPlanLimits)
       ? overview().total
       : withoutCosts(overview().total)
   const measureChoice = createSpendingMeasureChoice(total)

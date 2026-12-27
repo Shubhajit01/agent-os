@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { AgentName, type SpendingTotal } from "@agent-os/domain"
-import { everyCostIsOf, withoutCosts } from "./shown-costs.ts"
+import { costsAreOnlyOf, withoutCosts } from "./shown-costs.ts"
 
 const claude = AgentName.make("claude")
 const codex = AgentName.make("codex")
@@ -16,11 +16,17 @@ test("one cost of an agent with plan limits is enough to show no money", () => {
     { agent: claude, total },
     { agent: codex, total: withoutCosts(total) },
   ]
-  expect(everyCostIsOf(byAgent, new Set())).toBe(false)
-  expect(everyCostIsOf(byAgent, new Set([codex]))).toBe(false)
-  expect(everyCostIsOf(byAgent, new Set([claude]))).toBe(true)
+  expect(costsAreOnlyOf(byAgent, new Set())).toBe(false)
+  expect(costsAreOnlyOf(byAgent, new Set([codex]))).toBe(false)
+  expect(costsAreOnlyOf(byAgent, new Set([claude]))).toBe(true)
   const bothGaveACost = [...byAgent, { agent: codex, total }]
-  expect(everyCostIsOf(bothGaveACost, new Set([claude]))).toBe(false)
+  expect(costsAreOnlyOf(bothGaveACost, new Set([claude]))).toBe(false)
+})
+
+test("no cost at all is no money to show", () => {
+  expect(costsAreOnlyOf([{ agent: codex, total: withoutCosts(total) }], new Set([codex]))).toBe(
+    false,
+  )
 })
 
 test("without costs, the tokens and the runs stay, and no run misses its cost", () => {
