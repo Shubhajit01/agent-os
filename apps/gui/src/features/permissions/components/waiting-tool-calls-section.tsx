@@ -1,6 +1,5 @@
 import type { PermissionAnswer, ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
@@ -29,10 +28,6 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
   return (
     <article class="flex flex-col gap-3 border-t border-line py-5">
       <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-        <span class="inline-flex items-center gap-2 font-medium text-zinc-700">
-          <ProjectIcon appearance={props.waiting.project.appearance} />
-          {props.waiting.project.name}
-        </span>
         <span>{toolKindInWords(props.waiting.request.toolCall.toolKind)}</span>
         <span>{props.waiting.taskTitle}</span>
         <span class="ml-auto font-medium text-amber-700">The agent waits</span>
@@ -66,16 +61,11 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
   )
 }
 
-/**
- * The tool calls that agents wait on, with the answer buttons; nothing when none waits. With a
- * `project`, only that project's.
- */
-export function WaitingToolCallsSection(props: { project?: ProjectId }) {
+/** The tool calls that the agents of `project` wait on, with the answer buttons; nothing when none waits. */
+export function WaitingToolCallsSection(props: { project: ProjectId }) {
   const allPermissions = createProjectPermissions()
   const permissions = () =>
-    allPermissions().filter(
-      (permissions) => props.project === undefined || permissions.project.id === props.project,
-    )
+    allPermissions().filter((permissions) => permissions.project.id === props.project)
   return (
     <Loading>
       <Show when={waitingToolCallsOf(permissions()).length > 0}>
