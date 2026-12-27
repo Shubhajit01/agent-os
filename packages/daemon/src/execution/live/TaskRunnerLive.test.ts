@@ -11,6 +11,8 @@ import {
   type DeviceId,
   type HistoryEntry,
   MERGE_CONFLICT_DETAILS,
+  ProjectCommand,
+  type ProjectCommands,
   type ProjectId,
   type RepoPath,
   type RequirementId,
@@ -22,13 +24,24 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Deferred, Effect, Exit, Fiber, Layer, Redacted, Schedule, Stream } from "effect"
+import {
+  DateTime,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Redacted,
+  Schedule,
+  Stream,
+} from "effect"
 import { AgentRuntime, Agents, RunLog } from "../../agent/index.ts"
 import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { GitCli } from "../../git/index.ts"
 import { Permissions } from "../../permission/index.ts"
-import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
+import { CommandsOfProjects, FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { Spending } from "../../spending/index.ts"
 import {
@@ -37,6 +50,7 @@ import {
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
+import type { CommandsOfAttempt } from "./commandsPrompt.ts"
 import {
   attemptPrompt,
   earlierWorkOf,
@@ -114,6 +128,7 @@ const setUp = (
   heartbeatSeconds = 60,
   runs: Array<AgentWork> = [],
   modelRequests: Array<SessionModelRequest | undefined> = [],
+  confirmedCommands?: ProjectCommands,
 ) =>
   TaskRunnerLive.pipe(
     Layer.provide(
@@ -214,6 +229,9 @@ const setUp = (
             }),
           ),
       }),
+      Layer.mock(CommandsOfProjects)({
+        confirmedCommandsOf: () => Effect.succeed(Option.fromUndefinedOr(confirmedCommands)),
+      }),
       Layer.mock(Spending)({
         recorderForNewRun: ({ work }) =>
           Effect.sync(() => {
@@ -272,6 +290,7 @@ const run = <A, E>(
   footprints: ReadonlyArray<ReadonlyArray<string>>,
   body: (runner: TaskRunner["Service"], store: ProjectStateStore["Service"]) => Effect.Effect<A, E>,
   heartbeatSeconds?: number,
+  confirmedCommands?: ProjectCommands,
 ) => {
   const log: Array<AgentUpdate> = []
   const runs: Array<AgentWork> = []
@@ -305,7 +324,11 @@ const run = <A, E>(
       }
       yield* store.claim(P, T(1), "10 minutes")
       return { value: yield* body(yield* TaskRunner, store), log, runs, modelRequests }
-    }).pipe(Effect.provide(setUp(behaviour, log, heartbeatSeconds, runs, modelRequests))),
+    }).pipe(
+      Effect.provide(
+        setUp(behaviour, log, heartbeatSeconds, runs, modelRequests, confirmedCommands),
+      ),
+    ),
   )
 }
 
@@ -555,7 +578,7 @@ describe("TaskRunnerLive: a task sent back for a conflict", () => {
     })
 
   /** A first attempt that writes `src/a.ts`, then main moves in `file`, then the rework. */
-  const reworkAfterMainMoved = async (file: string) => {
+  const reworkAfterMainMoved = async (file: string, confirmedCommands?: ProjectCommands) => {
     const prompts: Array<string> = []
     const firstWorkThenResolve: Behaviour = (cwd, prompt) => {
       prompts.push(prompt)
@@ -566,25 +589,30 @@ describe("TaskRunnerLive: a task sent back for a conflict", () => {
           })
         : work(["src/a.ts"])(cwd)
     }
-    const exit = await run(firstWorkThenResolve, [["src/"]], (runner, store) =>
-      Effect.gen(function* () {
-        const apply = (change: Parameters<typeof store.applyChange>[1]) =>
-          store.applyChange(P, change, me)
-        yield* runner.runAttempt(P, yield* store.task(P, T(1)))
-        yield* apply({
-          type: "task.verified",
-          payload: { task: T(1), pullRequest: { title: "feat(app): add it", body: "" } },
-        })
-        yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
-        yield* apply({
-          type: "task.rework.needed",
-          payload: { task: T(1), reason: "conflict", details: MERGE_CONFLICT_DETAILS },
-        })
-        yield* moveBaseBranchOnTheForge(file)
-        yield* store.claim(P, T(1), "10 minutes")
-        const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
-        return { outcome, task: yield* store.task(P, T(1)) }
-      }),
+    const exit = await run(
+      firstWorkThenResolve,
+      [["src/"]],
+      (runner, store) =>
+        Effect.gen(function* () {
+          const apply = (change: Parameters<typeof store.applyChange>[1]) =>
+            store.applyChange(P, change, me)
+          yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+          yield* apply({
+            type: "task.verified",
+            payload: { task: T(1), pullRequest: { title: "feat(app): add it", body: "" } },
+          })
+          yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
+          yield* apply({
+            type: "task.rework.needed",
+            payload: { task: T(1), reason: "conflict", details: MERGE_CONFLICT_DETAILS },
+          })
+          yield* moveBaseBranchOnTheForge(file)
+          yield* store.claim(P, T(1), "10 minutes")
+          const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+          return { outcome, task: yield* store.task(P, T(1)) }
+        }),
+      undefined,
+      confirmedCommands,
     )
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
     return { ...exit.value.value, prompts, runs: exit.value.runs }
@@ -648,6 +676,28 @@ describe("TaskRunnerLive: a task sent back for a conflict", () => {
     })
     expect(sh(bare, "log", "-1", "--format=%s", `agent-os/${T(1)}`)).toBe("chore: merge main")
     expect(sh(bare, "merge-base", "main", `agent-os/${T(1)}`)).toBe(sh(bare, "rev-parse", "main"))
+  })
+
+  test("with no file in conflict, but a check that the merge broke, an agent gets the failure", async () => {
+    const { outcome, prompts } = await reworkAfterMainMoved("README.md", {
+      install: ProjectCommand.make("true"),
+      checks: [
+        ProjectCommand.make("echo README moved; ! grep moved README.md || grep resolved src/a.ts"),
+      ],
+    })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain("main is merged into your branch.")
+    expect(prompts[1]).toContain("Agent OS ran the checks after the merge, and they failed.")
+    expect(prompts[1]).toContain("README moved")
+    expect(outcome).toMatchObject({ _tag: "Verified", head: headOfTaskBranch() })
+  })
+
+  test("with a file in conflict, no install runs before the agent", async () => {
+    const { prompts } = await reworkAfterMainMoved("src/a.ts", {
+      install: ProjectCommand.make("true"),
+      checks: [],
+    })
+    expect(prompts[1]).toContain("After you resolve the conflict, run `true`.")
   })
 
   test("with a file in conflict, the agent gets the merge started and the name of the file", async () => {
@@ -799,6 +849,114 @@ describe("TaskRunnerLive: an attempt that stops before its end", () => {
   })
 })
 
+describe("TaskRunnerLive: the confirmed install command and checks", () => {
+  const commands = (install: string | undefined, ...checks: Array<string>): ProjectCommands => ({
+    ...(install === undefined ? {} : { install: ProjectCommand.make(install) }),
+    checks: checks.map((check) => ProjectCommand.make(check)),
+  })
+
+  const attemptWithCommands = async (confirmed: ProjectCommands, behaviour: Behaviour) => {
+    const prompts: Array<string> = []
+    const exit = await run(
+      (cwd, prompt) => {
+        prompts.push(prompt)
+        return behaviour(cwd, prompt)
+      },
+      [["src/"]],
+      (runner, store) => Effect.flatMap(store.task(P, T(1)), (task) => runner.runAttempt(P, task)),
+      undefined,
+      confirmed,
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    return { outcome: exit.value.value, prompts, log: exit.value.log }
+  }
+  const filesOnTheBranch = () =>
+    sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`).split("\n")
+
+  test("install runs before the agent and the checks after it; what they write is not in the commit", async () => {
+    const installedWhenTheAgentStarts: Array<string> = []
+    const { outcome, prompts } = await attemptWithCommands(
+      commands(
+        "echo x > made-by-install; echo x > README.md",
+        "test -f src/a.ts && echo x > made-by-check",
+      ),
+      (cwd) => {
+        installedWhenTheAgentStarts.push(sh(cwd, "status", "--porcelain"))
+        return work(["src/a.ts"])(cwd)
+      },
+    )
+    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(installedWhenTheAgentStarts).toEqual([""])
+    expect(filesOnTheBranch()).toEqual(["README.md", "src/a.ts"])
+    expect(sh(bare, "show", `agent-os/${T(1)}:README.md`)).toBe("app")
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain("Agent OS ran `echo x > made-by-install; echo x > README.md`")
+    expect(prompts[0]).toContain("Do not run them yourself")
+  })
+
+  test("all failed checks go back to the agent once, with their output; the repaired work is verified", async () => {
+    const { outcome, prompts, log } = await attemptWithCommands(
+      commands(
+        undefined,
+        "echo no lint; test -f src/fixed.ts",
+        "echo no test; test -f src/fixed.ts",
+      ),
+      (cwd, prompt) => work([isRepair(prompt) ? "src/fixed.ts" : "src/a.ts"])(cwd),
+    )
+    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain("<command-output>\nno lint\n</command-output>")
+    expect(prompts[1]).toContain("<command-output>\nno test\n</command-output>")
+    expect(filesOnTheBranch()).toContain("src/fixed.ts")
+    expect(JSON.stringify(log)).toContain("ended with code 1")
+  })
+
+  test("a check that fails again after the repair fails the task, and the work is on the branch", async () => {
+    const { outcome, prompts } = await attemptWithCommands(
+      commands(undefined, "exit 3"),
+      work(["src/a.ts"]),
+    )
+    expect(outcome).toEqual({
+      _tag: "Failed",
+      reason: "the checks failed: `exit 3` ended with code 3",
+    })
+    expect(prompts).toHaveLength(2)
+    expect(filesOnTheBranch()).toContain("src/a.ts")
+  })
+
+  test("a failed install: the agent works, and knows why", async () => {
+    const { outcome, prompts } = await attemptWithCommands(
+      commands("echo no network; exit 1"),
+      work(["src/a.ts"]),
+    )
+    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(prompts[0]).toContain("<command-output>\nno network\n</command-output>")
+  })
+
+  test("the heartbeat runs during an install: a lost claim stops it", async () => {
+    const started = Date.now()
+    const exit = await run(
+      work(["src/a.ts"]),
+      [["src/"]],
+      (runner, store) =>
+        Effect.gen(function* () {
+          const task = yield* store.task(P, T(1))
+          yield* store.applyChange(
+            P,
+            { type: "task.released", payload: { task: T(1), note: "x" } },
+            me,
+          )
+          return yield* Effect.exit(runner.runAttempt(P, task))
+        }),
+      0.05,
+      commands("sleep 20"),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(String(exit.value.value)).toContain("ClaimLost")
+    expect(Date.now() - started).toBeLessThan(5000)
+  })
+})
+
 describe("TaskRunnerLive helpers", () => {
   test("isConventional", () => {
     expect(isConventional("feat(api): add login")).toBe(true)
@@ -816,6 +974,11 @@ describe("TaskRunnerLive helpers", () => {
     ).toEqual(["c.ts"])
   })
 
+  const NO_COMMANDS: CommandsOfAttempt = {
+    install: { _tag: "NoInstallCommand" },
+    checks: [],
+    failuresAfterMerge: [],
+  }
   const workspaceNames = { branch: `agent-os/${T(1)}`, baseBranch: "main", base: "abc123" }
 
   test("the prompt names the footprint and the PR title, and says that Agent OS commits", () => {
@@ -823,6 +986,7 @@ describe("TaskRunnerLive helpers", () => {
       { id: T(1), spec: spec(["src/"]), reworkRounds: 0 } as never,
       workspaceNames,
       { _tag: "Nothing" },
+      NO_COMMANDS,
     )
     expect(text).toContain("Write only these paths: src/.")
     expect(text).toContain("Do not commit and do not push")
@@ -832,33 +996,48 @@ describe("TaskRunnerLive helpers", () => {
 
   test("the prompt of a task sent back says the round, the reason and what to fix", () => {
     const sentBack = { id: T(1), spec: spec(["src/"]), reworkRounds: 2 } as never
-    const conflict = attemptPrompt(sentBack, workspaceNames, {
-      _tag: "SentBack",
-      request: { reason: "conflict", details: `${MERGE_CONFLICT_DETAILS}\n\nFailed checks: ci` },
-      anAttemptStartedSinceThen: false,
-      baseBranchMerge: { _tag: "WaitingForCommit", filesInConflict: ["src/a.ts"] },
-    })
+    const conflict = attemptPrompt(
+      sentBack,
+      workspaceNames,
+      {
+        _tag: "SentBack",
+        request: { reason: "conflict", details: `${MERGE_CONFLICT_DETAILS}\n\nFailed checks: ci` },
+        anAttemptStartedSinceThen: false,
+        baseBranchMerge: { _tag: "WaitingForCommit", filesInConflict: ["src/a.ts"] },
+      },
+      NO_COMMANDS,
+    )
     expect(conflict).toContain("This task went back to you (round 2 of 3).")
     expect(conflict).toContain("Resolve the conflict in these files: src/a.ts")
     expect(conflict).toContain("Also fix: Failed checks: ci")
-    const checks = attemptPrompt(sentBack, workspaceNames, {
-      _tag: "SentBack",
-      request: {
-        reason: "checks-failed",
-        details: "ci/test",
-        failedCheckLogs: [{ check: "ci/test", lastLines: "expected 1, got 2" }],
+    const checks = attemptPrompt(
+      sentBack,
+      workspaceNames,
+      {
+        _tag: "SentBack",
+        request: {
+          reason: "checks-failed",
+          details: "ci/test",
+          failedCheckLogs: [{ check: "ci/test", lastLines: "expected 1, got 2" }],
+        },
+        anAttemptStartedSinceThen: false,
+        baseBranchMerge: { _tag: "Committed" },
       },
-      anAttemptStartedSinceThen: false,
-      baseBranchMerge: { _tag: "Committed" },
-    })
+      NO_COMMANDS,
+    )
     expect(checks).toContain("Required checks failed on your pull request: ci/test")
     expect(checks).toContain("<ci-log>\nexpected 1, got 2\n</ci-log>")
-    const review = attemptPrompt(sentBack, workspaceNames, {
-      _tag: "SentBack",
-      request: { reason: "changes-requested", details: "rename x" },
-      anAttemptStartedSinceThen: false,
-      baseBranchMerge: { _tag: "Committed" },
-    })
+    const review = attemptPrompt(
+      sentBack,
+      workspaceNames,
+      {
+        _tag: "SentBack",
+        request: { reason: "changes-requested", details: "rename x" },
+        anAttemptStartedSinceThen: false,
+        baseBranchMerge: { _tag: "Committed" },
+      },
+      NO_COMMANDS,
+    )
     expect(review).toContain("A reviewer asked for changes on your pull request: rename x")
   })
 
@@ -876,14 +1055,19 @@ describe("TaskRunnerLive helpers", () => {
     const history = [rework, failed("the first"), failed("the tests fail")]
     expect(earlierWorkOf(task(0), [], 0)).toEqual({ _tag: "Nothing" })
     expect(earlierWorkOf(task(1), [...history, rework], 1)).toMatchObject({ _tag: "SentBack" })
-    const prompt = attemptPrompt(task(0), workspaceNames, earlierWorkOf(task(0), history, 1))
+    const prompt = attemptPrompt(
+      task(0),
+      workspaceNames,
+      earlierWorkOf(task(0), history, 1),
+      NO_COMMANDS,
+    )
     expect(prompt).toContain("An earlier attempt of this task failed: the tests fail")
     expect(prompt).not.toContain("ci/test")
   })
 
   test("the prompt of a task whose attempt stopped says to go on from the unfinished work", () => {
     const task = { id: T(1), spec: spec(["src/"]), reworkRounds: 0 } as unknown as Task
-    const prompt = attemptPrompt(task, workspaceNames, earlierWorkOf(task, [], 1))
+    const prompt = attemptPrompt(task, workspaceNames, earlierWorkOf(task, [], 1), NO_COMMANDS)
     expect(prompt).toContain("stopped before its end")
     expect(prompt).toContain("git diff abc123 HEAD")
     expect(prompt).toContain(

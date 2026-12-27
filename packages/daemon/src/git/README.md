@@ -5,7 +5,7 @@ Local git work. Port to the git CLI.
 - `Git` (live: `GitCli`, the git CLI): find the repo root, HEAD and branch, remotes, push (never
   forced), fetch one branch, the commit of a remote branch, a work tree per task (branch
   `agent-os/<task>`), and in a work tree: clean or not, changed paths, commits since a base,
-  and a commit of all changes (`commitAllChanges`: secret files stay out; an open conflict or a git
+  undo of what a command changed (`undoChangesNotStaged`), and a commit of all changes (`commitAllChanges`: secret files stay out; an open conflict or a git
   repository inside fails).
 - `GitHttpAuth`: forge credentials for one git call, passed in the environment only.
 

@@ -260,4 +260,11 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   ]),
   // The model and effort of each agent session (JSON of `ModelInUse`), not known for older rows.
   "19_agent_run_model": statements([`ALTER TABLE agent_runs ADD COLUMN model_in_use TEXT`]),
+  // The commands that the user confirmed for each project (JSON of `ProjectCommands`), no row until then.
+  "20_project_commands": statements([
+    `CREATE TABLE project_commands (
+      project TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+      commands TEXT NOT NULL
+    ) STRICT`,
+  ]),
 }

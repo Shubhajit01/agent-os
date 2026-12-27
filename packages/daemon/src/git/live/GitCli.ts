@@ -99,6 +99,9 @@ export const pathsThatBecameLinks = (rawDiff: string): ReadonlyArray<string> => 
   })
 }
 
+/** The `.gitignore` pattern that matches only this file of the work tree. */
+const ignorePatternOf = (file: string) => `/${file.replace(/[\\*?[\]! #]/g, "\\$&")}`
+
 /** A template such as `.env.example` has the name of a secret file, but holds no secret. */
 const isTemplateOfSecrets = (file: string) => /\.(example|sample|template)$/.test(file)
 
@@ -113,7 +116,7 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
  * (a new repo in a plain folder), `addRemote` (repo
- * config), `mergeWithoutCommit` and `commitAllChanges` (the work tree's branch), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
+ * config), `mergeWithoutCommit` and `commitAllChanges` (the work tree's branch), `undoChangesNotStaged` (files of a work tree), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
  * and its files, when a task is merged), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
@@ -215,6 +218,28 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         )
       }
 
+      const trackedFilesDifferFromStaged = (worktree: string) => {
+        const args = ["diff", "--quiet"]
+        return Effect.flatMap(run(worktree, args), (r) =>
+          r.code <= 1 ? Effect.succeed(r.code === 1) : Effect.fail(fail(args, r)),
+        )
+      }
+
+      const undoChangesNotStaged: Git["Service"]["undoChangesNotStaged"] = ({
+        worktree,
+        newFilesToKeep,
+      }) =>
+        Effect.gen(function* () {
+          // Asked first: in a repository with no file, `restore .` fails.
+          if (yield* trackedFilesDifferFromStaged(worktree)) {
+            yield* must(worktree, [...NO_HOOKS, "restore", "--worktree", "--", "."])
+          }
+          yield* must(worktree, [
+            ...["clean", "--quiet", "-d", "--force", "--force"],
+            ...newFilesToKeep.flatMap((file) => ["--exclude", ignorePatternOf(file)]),
+          ])
+        })
+
       const failWithRepositories = (worktree: string, repositories: ReadonlyArray<string>) =>
         repositories.length === 0
           ? Effect.void
@@ -226,12 +251,12 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               }),
             )
 
+      const newFiles = (worktree: string) =>
+        Effect.map(mustRaw(worktree, ["ls-files", "--others", "--exclude-standard", "-z"]), nulList)
+
       const failWhenNewFilesAreRepositories = (worktree: string) =>
         Effect.gen(function* () {
-          const newFiles = nulList(
-            yield* mustRaw(worktree, ["ls-files", "--others", "--exclude-standard", "-z"]),
-          )
-          const repositories = newFiles.filter((file) => file.endsWith("/"))
+          const repositories = (yield* newFiles(worktree)).filter((file) => file.endsWith("/"))
           yield* failWithRepositories(
             worktree,
             repositories.map((file) => file.slice(0, -1)),
@@ -436,6 +461,8 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         commitAllChanges,
         mergeWithoutCommit,
         mergeWasStarted,
+        newFiles,
+        undoChangesNotStaged,
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(
             Effect.map((r) => r.code === 0 && r.stdout.trim() === "true"),

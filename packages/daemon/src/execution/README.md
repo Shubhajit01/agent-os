@@ -14,7 +14,8 @@ Run tasks and keep the world in step.
 - `TaskRunner`: one attempt of a claimed task (claims are columns of the task, via
   `ProjectStateStore.claim`). Live: `TaskRunnerLive` (`live/`): work tree, the default agent
   (`workspace-write`), heartbeat raced with the turn, run log, then it commits and pushes the
-  work, and checks it (answer, criteria, diff against `writes`).
+  work, and checks it (answer, criteria, diff against `writes`). `live/runProjectCommand.ts` runs the
+  confirmed install command before the agent and the confirmed checks last (D13).
 - `TaskWorktrees`: a git worktree of the project's repo per task, on branch `agent-os/<task>`.
   Live: `TaskWorktreesLive` (`live/`): from the forge's base branch, or resumes a pushed task branch;
   the agent's git gets a credential helper scoped to the forge URL, never a token.

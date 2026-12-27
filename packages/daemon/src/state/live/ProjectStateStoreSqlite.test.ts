@@ -38,7 +38,7 @@ import {
 } from "../../device/index.ts"
 import { ForgeRow } from "../../forge/index.ts"
 import { PermissionRuleRow, ProjectAutonomyRow } from "../../permission/index.ts"
-import { ProjectRow } from "../../project/index.ts"
+import { ProjectCommandsRow, ProjectRow } from "../../project/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
 import { SettingRow } from "../../settings/index.ts"
 import { AgentRunRow } from "../../spending/index.ts"
@@ -204,6 +204,7 @@ const ALL_TABLES = {
   permission_rules: { row: PermissionRuleRow, generated: [] },
   project_autonomy: { row: ProjectAutonomyRow, generated: [] },
   agent_runs: { row: AgentRunRow, generated: [] },
+  project_commands: { row: ProjectCommandsRow, generated: [] },
 }
 
 const migrationIds = () => {

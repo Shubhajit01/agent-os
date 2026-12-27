@@ -254,6 +254,61 @@ describe("GitCli: push", () => {
   })
 })
 
+describe("GitCli: undoChangesNotStaged", () => {
+  /** What `change` does in the work tree, undone, as a command of the project gets it. */
+  const undoAfter = async (worktree: string, change: () => Promise<unknown>) => {
+    const newFilesToKeep = await withGit((g) => g.newFiles(worktree))
+    await change()
+    await withGit((g) => g.undoChangesNotStaged({ worktree, newFilesToKeep }))
+  }
+  const exists = (repo: string, file: string) => existsSync(join(repo, file))
+
+  test("tracked files are back and new files go; ignored files and the new files from before stay", async () => {
+    const repo = await newRepo("undo")
+    await commit(repo, "changed.txt")
+    await commit(repo, "deleted.txt")
+    await writeFile(join(repo, ".gitignore"), "node_modules/")
+    sh(repo, "add", "-A")
+    sh(repo, "commit", "-q", "-m", "ignore")
+    const fromBefore = [".env", "a [b]*?! #.key", "back\\slash.key", "sub/.env"]
+    await mkdir(join(repo, "sub"))
+    for (const file of fromBefore) await writeFile(join(repo, file), "x")
+    await undoAfter(repo, async () => {
+      await writeFile(join(repo, "changed.txt"), "other")
+      await rm(join(repo, "deleted.txt"))
+      await mkdir(join(repo, "node_modules"))
+      await writeFile(join(repo, "node_modules/x.js"), "x")
+      await mkdir(join(repo, "coverage"))
+      await writeFile(join(repo, "coverage/a.html"), "x")
+      await writeFile(join(repo, "sub/new.txt"), "x")
+      await mkdir(join(repo, "fixture"))
+      sh(join(repo, "fixture"), "init", "-q")
+    })
+    expect(sh(repo, "diff", "--name-only")).toBe("")
+    expect(new Set(await withGit((g) => g.newFiles(repo)))).toEqual(new Set(fromBefore))
+    expect(exists(repo, "node_modules/x.js")).toBe(true)
+    expect(exists(repo, "fixture")).toBe(false)
+  })
+
+  test("a started merge stays; a repository with no file is not an error", async () => {
+    const repo = await newRepo("undo-merge")
+    await commit(repo, "a.txt")
+    sh(repo, "checkout", "-q", "-b", "other")
+    const other = await commit(repo, "b.txt")
+    sh(repo, "checkout", "-q", "main")
+    await commit(repo, "c.txt")
+    await withGit((g) => g.mergeWithoutCommit({ worktree: repo, commit: other }))
+    await undoAfter(repo, () => writeFile(join(repo, "b.txt"), "other"))
+    expect(await withGit((g) => g.mergeWasStarted(repo))).toBe(true)
+    expect(await readFile(join(repo, "b.txt"), "utf8")).toBe("b.txt")
+
+    const empty = await newRepo("undo-empty")
+    sh(empty, "commit", "-q", "--allow-empty", "-m", "first")
+    await undoAfter(empty, () => writeFile(join(empty, "x.txt"), "x"))
+    expect(exists(empty, "x.txt")).toBe(false)
+  })
+})
+
 describe("GitCli: commitAllChanges", () => {
   const commitAll = (worktree: string, message = "feat: work") =>
     withGit((g) => g.commitAllChanges({ worktree, message }))
