@@ -1011,6 +1011,38 @@ describe("the GUI in a browser", () => {
     await removeAgent("claude")
   }, 30_000)
 
+  test("Usage says that an agent is not signed in, and opens Setup for the sign-in", async () => {
+    await addFakeAgentAs("claude", "auth")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    const claude = page.getByRole("region", { name: "Claude Code" })
+    await claude.getByText("Not signed in.").waitFor()
+    await claude.getByRole("link", { name: "Sign in" }).click()
+    await page.waitForURL("**/setup")
+    await page.close()
+    await removeAgent("claude")
+  }, 30_000)
+
+  test("an open tip on the tokens stays open when the amounts load again", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.goto(projectTabUrl(page, "requirements"))
+    await page.getByRole("link", { name: /Export tasks as CSV/ }).click()
+    const amount = page.getByRole("dialog").getByRole("note")
+    const amountBefore = await amount.textContent()
+    await amount.hover()
+    const tip = page.getByRole("tooltip")
+    await tip.getByText("Total").waitFor()
+    changeAgentRuns("UPDATE agent_runs SET usage = replace(usage, '2000000', '5000000')")
+    await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
+    await amount.filter({ hasNotText: amountBefore ?? "" }).waitFor()
+    expect(await tip.count()).toBe(1)
+    await callOverUnixSocket((client) => client["scheduler.resume"]({ project: SEEDED_PROJECT }))
+    await page.close()
+  }, 30_000)
+
   test("the pages still work when the amounts cannot be read", async () => {
     await Effect.runPromise(seedAgentRuns())
     makeAgentRunsUnreadable()

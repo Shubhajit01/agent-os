@@ -83,15 +83,12 @@ export const axisAmountInWords = (
 export const nothingIsSpent = (total: SpendingTotal): boolean =>
   total.tokens === 0 && total.costs.every(({ amount }) => amount === 0)
 
+const costsInWords = (costs: SpendingTotal["costs"]): string =>
+  costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
+
 /** `$3.25`, or tokens when no agent gave a cost. Two currencies stay apart: `$3.25 + 5 credits`. */
 export const spentInWords = (total: SpentAmounts): string =>
-  total.costs.length === 0 ? amountInWords(total.tokens, TOKENS) : costsInWords(total)
-
-/** The money of one amount, without tokens: `$3.25`, `$3.25 + 5 credits`, or "No cost given". */
-const costsInWords = (total: Pick<SpendingTotal, "costs">): string =>
-  total.costs.length === 0
-    ? NO_COST_GIVEN
-    : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
+  total.costs.length === 0 ? amountInWords(total.tokens, TOKENS) : costsInWords(total.costs)
 
 /** The amounts of a total, without how many runs it has. */
 type SpentAmounts = Pick<SpendingTotal, "tokens" | "costs">

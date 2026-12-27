@@ -1,6 +1,8 @@
 import { type AgentName, agentDisplayName } from "@agent-os/domain"
 import { createUniqueId, For, Match, Show, Switch } from "solid-js"
 import { AgentIcon } from "@/components/icons/agent-icon.tsx"
+import { SETUP_PATH } from "@/lib/screen-paths.ts"
+import { ButtonLink } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { ProgressBar } from "@/ui/progress-bar.tsx"
@@ -61,6 +63,14 @@ function AgentLimits(props: { state: AgentPlanLimitsState }) {
     <Switch
       fallback={<p class="text-sm text-zinc-600">No plan limits given. An API key has none.</p>}
     >
+      <Match when={props.state._tag === "NotSignedIn"}>
+        <div class="flex items-center justify-between gap-4">
+          <p class="text-sm text-zinc-600">Not signed in.</p>
+          <ButtonLink variant="outline" href={SETUP_PATH}>
+            Sign in
+          </ButtonLink>
+        </div>
+      </Match>
       <Match when={reasonItCannotAnswer()}>
         {(reason) => (
           <p class="text-sm wrap-anywhere text-zinc-600">The limits did not load. {reason()}</p>

@@ -2,12 +2,14 @@ import type { AgentName, PlanLimits } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal, onSettled } from "solid-js"
 import { agentListQuestion } from "@/lib/agent-list.ts"
+import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 import { type DaemonQuestion, useKeptAnswers } from "@/lib/kept-answers.ts"
 
-/** What an agent says about its plan, or why Agent OS could not ask it (such as: not signed in). */
+/** What an agent says about its plan, or why Agent OS could not ask it. */
 export type AgentPlanLimitsState =
   | { readonly _tag: "Given"; readonly planLimits: PlanLimits }
+  | { readonly _tag: "NotSignedIn" }
   | { readonly _tag: "CannotAsk"; readonly reason: string }
 
 /** Starts the agent, which takes a few seconds, so one answer counts as new for a minute. */
@@ -16,10 +18,10 @@ export const agentPlanLimitsQuestion = (name: AgentName): DaemonQuestion<AgentPl
   ask: (daemon) =>
     Effect.match(daemon["agent.planLimits"]({ name }), {
       onSuccess: (planLimits): AgentPlanLimitsState => ({ _tag: "Given", planLimits }),
-      onFailure: (error): AgentPlanLimitsState => ({
-        _tag: "CannotAsk",
-        reason: daemonErrorMessage(error),
-      }),
+      onFailure: (error): AgentPlanLimitsState =>
+        daemonErrorCodeIs(error, "AgentAuthRequired")
+          ? { _tag: "NotSignedIn" }
+          : { _tag: "CannotAsk", reason: daemonErrorMessage(error) },
     }),
   answerIsNewForMillis: 60_000,
   isWorthKeeping: (state) => state._tag === "Given",

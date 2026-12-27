@@ -118,8 +118,8 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
   again every 5 minutes, and when the user comes back to the tab. A hidden tab asks nothing, because each question starts the agent.
 - A group with nothing to count is left out: Codex calls the credits of a user who bought none "used up",
   while the plan still works.
-- An agent with no limits says "No plan limits given. An API key has none." An agent that cannot answer
-  shows the reason.
+- An agent with no limits says "No plan limits given. An API key has none." An agent that is not
+  signed in has "Sign in", which opens Setup. Another agent that cannot answer shows the reason.
 
 Under it, what the agents used in one period: the last 7 days, 30 days (at the start) or 12 months.
 
