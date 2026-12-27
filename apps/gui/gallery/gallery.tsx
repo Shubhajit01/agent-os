@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { createSignal, For } from "solid-js"
 import { ActionsMenu } from "@/ui/actions-menu.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { Board, BoardCard, BoardColumn } from "@/ui/board.tsx"
+import { Board, BoardCard, BoardColumn, BoardLoading } from "@/ui/board.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleCard, CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -531,6 +531,7 @@ function StatusAndFeedback() {
                 footer={<Button variant="outline">Start</Button>}
               >
                 <span class="text-sm font-medium">Card with a button</span>
+                <span class="text-xs text-zinc-500">{"ProjectStateStoreSqlite".repeat(4)}</span>
               </BoardCard>
             </BoardColumn>
             <BoardColumn name="Later" tone="violet" count={0}>
@@ -538,6 +539,9 @@ function StatusAndFeedback() {
             </BoardColumn>
           </Board>
         </div>
+        <LoadingPlaceholder label="Loading the board" class="flex h-96 w-full flex-col">
+          <BoardLoading columnCount={3} />
+        </LoadingPlaceholder>
       </Example>
       <Example part="Details tip">
         <span class="text-sm">

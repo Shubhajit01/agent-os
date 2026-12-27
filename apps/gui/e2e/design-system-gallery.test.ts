@@ -317,6 +317,12 @@ describe("the design system in a browser", () => {
     expect(new URL(page.url()).hash).toBe("#board-card-12")
   })
 
+  test("a long word on a card breaks, so a board that fits does not scroll sideways", async () => {
+    const board = page.getByRole("region", { name: "Work by state" })
+    await board.getByText("ProjectStateStoreSqlite").waitFor()
+    expect(await board.evaluate((area) => area.scrollWidth - area.clientWidth)).toBe(0)
+  })
+
   test("a group folds, and says so to a screen reader", async () => {
     const name = page.getByRole("button", { name: /ON TRACK/ })
     expect(await name.getAttribute("aria-expanded")).toBe("true")
