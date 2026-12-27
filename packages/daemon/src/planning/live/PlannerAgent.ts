@@ -94,7 +94,8 @@ export const planningPrompt = (
 /**
  * The live `Planner`: one `read-only` agent session in the repo, one prompt with
  * `outputSchema` = `PlanAnswer`, then `TaskGraph.derive` with the open tasks and the folders
- * that exist in the repo (docs/planning.md). Needs `AgentRuntime` and `FileSystem`.
+ * that exist in the repo (docs/planning.md). A plan that breaks a rule goes back to the agent once,
+ * in the same session. Needs `AgentRuntime` and `FileSystem`.
  */
 export const PlannerAgent = Layer.effect(
   Planner,
@@ -102,6 +103,32 @@ export const PlannerAgent = Layer.effect(
     const runtime = yield* AgentRuntime
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+
+    const foldersThatExist = (repo: string, tasks: ReadonlyArray<PlanDraftTask>) =>
+      Effect.filter(
+        new Set(tasks.flatMap((task) => task.writes.filter((written) => written.endsWith("/")))),
+        (folder) => fs.exists(path.join(repo, folder)).pipe(Effect.orElseSucceed(() => false)),
+      )
+
+    /** `InvalidPlan` when the tasks break a rule of the task graph (V1 to V8). */
+    const checkTasksMakeValidGraph = (
+      repo: string,
+      openWork: UnfinishedWork,
+      replacement: ReplacementContext | undefined,
+      tasks: ReadonlyArray<PlanDraftTask>,
+    ) =>
+      Effect.gen(function* () {
+        const graph = deriveDependenciesAndConflicts({
+          plan: tasks.map(({ key, ...spec }) => ({ key, spec })),
+          open: openWork.tasks,
+          existingFolders: new Set(yield* foldersThatExist(repo, tasks)),
+          ...(replacement === undefined
+            ? {}
+            : { contractsToProvideAgain: replacement.contractsToProvideAgain }),
+        })
+        if (Result.isFailure(graph)) return yield* graph.failure
+      })
+
     return Planner.of({
       askAgentForTasks: ({
         launch,
@@ -112,38 +139,17 @@ export const PlannerAgent = Layer.effect(
         openWork,
         replacement,
       }) =>
-        Effect.gen(function* () {
-          const draft = yield* agentJsonTurn({
-            launch,
-            cwd: repo,
-            access: "read-only",
-            recordUsage,
-            model,
-            prompt: planningPrompt(requirement, openWork, replacement),
-            schema: PlanAnswer,
-            what: "a plan",
-          }).pipe(Effect.provideService(AgentRuntime, runtime))
-          const folders = [
-            ...new Set(draft.tasks.flatMap((t) => t.writes.filter((p) => p.endsWith("/")))),
-          ]
-          const existingFolders = new Set<string>()
-          for (const folder of folders) {
-            const there = yield* fs
-              .exists(path.join(repo, folder))
-              .pipe(Effect.orElseSucceed(() => false))
-            if (there) existingFolders.add(folder)
-          }
-          const graph = deriveDependenciesAndConflicts({
-            plan: draft.tasks.map(({ key, ...spec }) => ({ key, spec })),
-            open: openWork.tasks,
-            existingFolders,
-            ...(replacement === undefined
-              ? {}
-              : { contractsToProvideAgain: replacement.contractsToProvideAgain }),
-          })
-          if (Result.isFailure(graph)) return yield* graph.failure
-          return draft
-        }),
+        agentJsonTurn({
+          launch,
+          cwd: repo,
+          access: "read-only",
+          recordUsage,
+          model,
+          prompt: planningPrompt(requirement, openWork, replacement),
+          schema: PlanAnswer,
+          what: "a plan",
+          checkAnswer: ({ tasks }) => checkTasksMakeValidGraph(repo, openWork, replacement, tasks),
+        }).pipe(Effect.provideService(AgentRuntime, runtime)),
     })
   }),
 )

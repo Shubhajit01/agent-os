@@ -324,7 +324,8 @@ any other page, a notice says that the tasks are planned, or that planning faile
    (`PlanDraft`). Each task also says how hard it is: `small`, `usual` or `hard`.
 5. **Code, not the agent, makes the graph.** `TaskGraph.deriveDependenciesAndConflicts` finds the
    dependencies (B needs what A provides) and the conflicts (same files). It checks the rules V1 to
-   V8: for example, no loop, and each need has one provider. A bad plan gives `InvalidPlan` and
+   V8: for example, no loop, and each need has one provider. A bad plan goes back to
+   the agent once, in the same session, with the rule it breaks. If it is still bad: `InvalidPlan`, and
    nothing is stored.
 6. It gives each task an ID and a number (`TASK-12`) and stores all tasks and edges in one transaction (`task.planned`,
    `task.edge.added`). The requirement becomes `planned`. If the project is **Careful**, the same
@@ -402,6 +403,8 @@ Each claim starts one **attempt** in the background, outside the machine.
    answer, and that every changed
    file is inside the task's `writes`. A small extra file is allowed if no other running task holds
    it (`task.footprint.grown`).
+   A small mistake (a wrong answer format, a conflict that is still open) goes back to the agent once, in
+   the same session. This costs much less than a new attempt. Rule D12: [execution.md](execution.md).
 7. It removes the worktree. Every line the agent sent is in a run log file
    (`~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`).
 
