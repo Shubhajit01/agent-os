@@ -4,15 +4,10 @@ import {
   DaemonLogKeptForMinutes,
   type ForgeStatus,
   MergeMode,
-  type ProjectId,
 } from "@agent-os/domain"
-import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
-import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
-import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
-import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { effortLimitOfValue, effortLimitValue } from "@/lib/effort-limit-choices.ts"
@@ -20,22 +15,15 @@ import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
-import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { Select } from "@/ui/select.tsx"
 import { Skeleton } from "@/ui/skeleton.tsx"
-import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
-import {
-  createProjectLookEditing,
-  type ProjectLookDraft,
-  type ProjectLookEditing,
-} from "../stores/project-look-editing.ts"
 import {
   createSettingsChange,
   type SettingsChange,
@@ -48,71 +36,7 @@ import {
   modelChoiceValue,
 } from "../utils/model-choice-words.ts"
 import { durationInWords, startedAgo } from "../utils/settings-words.ts"
-
-function SettingsSection(props: { title: string; description?: string; children: JSX.Element }) {
-  return (
-    <section aria-label={props.title} class="flex flex-col gap-4">
-      <div class="flex flex-col gap-1">
-        <SectionHeading>{props.title}</SectionHeading>
-        <Show when={props.description}>
-          <p class="text-sm text-zinc-600">{props.description}</p>
-        </Show>
-      </div>
-      <div class="flex flex-col">{props.children}</div>
-    </section>
-  )
-}
-
-/** One setting: its name, what it is for, its value, and the controls that change it. */
-function SettingRow(props: {
-  name: string
-  description?: string
-  value?: JSX.Element
-  children?: JSX.Element
-}) {
-  return (
-    <div class="flex min-h-14 flex-wrap items-center gap-4 border-t border-zinc-100 py-2">
-      <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
-        <span class="text-sm font-medium">{props.name}</span>
-        <Show when={props.description}>
-          <span class="text-sm text-zinc-500">{props.description}</span>
-        </Show>
-      </div>
-      <Show when={props.value}>
-        <span class="flex min-w-0 items-center gap-3 text-sm text-zinc-600">{props.value}</span>
-      </Show>
-      {props.children}
-    </div>
-  )
-}
-
-/**
- * An action that asks once more before it runs: the second press shows `askAgain`. `danger` (red)
- * for what removes something, `outline` for a stop that the user can undo.
- */
-function ConfirmedButton(props: {
-  confirmation: Confirmation
-  confirmationKey: string
-  label: string
-  askAgain: string
-  onConfirmed: () => void
-  change: SettingsChange
-  variant: "danger" | "outline"
-  icon?: SolarIconName
-}) {
-  return (
-    <Button
-      variant={props.variant}
-      busy={props.change.changeState()._tag === "Saving"}
-      onClick={() => props.confirmation.press(props.confirmationKey, props.onConfirmed)}
-    >
-      <Show when={props.icon}>{(icon) => <SolarIcon name={icon()} size={16} />}</Show>
-      {props.confirmation.waitingForSecondPress() === props.confirmationKey
-        ? props.askAgain
-        : props.label}
-    </Button>
-  )
-}
+import { ConfirmedButton, SettingRow, SettingsSection } from "./setting-parts.tsx"
 
 const LOG_KEPT_FOR_CHOICES = DaemonLogKeptForMinutes.literals.map((minutes) => ({
   value: String(minutes),
@@ -436,95 +360,16 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
   )
 }
 
-const draftOf = (draft: ProjectLookDraft | undefined, project: ProjectId) =>
-  draft?.project === project ? draft : undefined
-
-function Projects(props: {
-  overview: SettingsOverview
-  change: SettingsChange
-  confirmation: Confirmation
-  lookEditing: ProjectLookEditing
-}) {
-  return (
-    <SettingsSection
-      title="Projects"
-      description="Forget removes a project from Agent OS. Its folder and the forge stay as they are."
-    >
-      <For each={props.overview.projects}>
-        {(project) => (
-          <>
-            <div class="flex min-h-14 items-center gap-3 border-t border-zinc-100">
-              <ProjectIcon appearance={project.appearance} />
-              <span class="text-sm font-medium">{project.name}</span>
-              <span class="truncate font-mono text-xs text-zinc-500">{project.path}</span>
-              <Show when={project.status === "missing"}>
-                <span class="text-xs text-amber-700">Folder missing</span>
-              </Show>
-              <span class="grow" />
-              <Button
-                variant="quiet"
-                aria-expanded={props.lookEditing.draft()?.project === project.id ? "true" : "false"}
-                onClick={() =>
-                  props.lookEditing.start(
-                    project.id,
-                    project.appearance ?? DEFAULT_PROJECT_APPEARANCE,
-                  )
-                }
-              >
-                Icon and color
-              </Button>
-              <ConfirmedButton
-                variant="danger"
-                confirmation={props.confirmation}
-                change={props.change}
-                confirmationKey={`project:${project.id}`}
-                label="Forget"
-                askAgain="Forget it?"
-                onConfirmed={() => props.change.forgetProject(project.id)}
-              />
-            </div>
-            <Show when={draftOf(props.lookEditing.draft(), project.id)}>
-              {(draft) => (
-                <div class="flex flex-col gap-6 pb-6 pl-7">
-                  <ProjectLookPicker
-                    appearance={draft().appearance}
-                    onChange={(appearance) => props.lookEditing.pick(appearance)}
-                  />
-                  <div class="flex gap-2">
-                    <Button
-                      busy={props.change.changeState()._tag === "Saving"}
-                      onClick={() => {
-                        props.change.setProjectAppearance(project.id, draft().appearance)
-                        props.lookEditing.stop()
-                      }}
-                    >
-                      Save icon and color
-                    </Button>
-                    <Button variant="quiet" onClick={() => props.lookEditing.stop()}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Show>
-          </>
-        )}
-      </For>
-    </SettingsSection>
-  )
-}
-
 const reasonOfFailedSave = (state: SettingsChangeState) =>
   state._tag === "SaveFailed" ? state.reason : undefined
 
 /**
- * The Settings page: this computer, its agents, its forge, how tasks run, the projects, and at the
- * bottom restart and stop.
+ * The Settings page: this computer, its agents, its forge, how tasks run, and at the bottom
+ * restart and stop. Each project's own settings are on its Settings tab.
  */
 export function SettingsPageOverview() {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
-  const lookEditing = createProjectLookEditing()
   const overview = createSettingsOverview(change.savedChangeCount)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={4} />}>
@@ -536,12 +381,6 @@ export function SettingsPageOverview() {
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />
       <Forge overview={overview()} change={change} confirmation={confirmation} />
       <RunningTasks overview={overview()} change={change} />
-      <Projects
-        overview={overview()}
-        change={change}
-        confirmation={confirmation}
-        lookEditing={lookEditing}
-      />
       <RestartAndStop change={change} confirmation={confirmation} />
     </Loading>
   )
