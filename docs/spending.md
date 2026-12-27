@@ -62,10 +62,10 @@ your work. `agent-os uninstall` deletes them with the database.
 
 ## What the RPCs give
 
-| RPC                  | Gives                                                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, one interval per day (or month), and totals by work, agent, project and requirement, not ranked |
-| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt, from the first run                          |
+| RPC                  | Gives                                                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, the part of failed attempts, how many tasks were merged, one interval per day (or month), and totals by work, agent, project and requirement, not ranked |
+| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt, from the first run                                                                                   |
 
 - `timeZone` in `spending.overview` is the reader's. It decides when a day starts. A run counts in the
   day in which it started.
@@ -114,6 +114,11 @@ start) or 12 months.
 
 - The chart, the bars and the list count one thing at a time, which the user picks: a currency, or
   tokens. At the start it is money. With no cost at all there is no choice, only tokens.
+- **Each merged task** is all agent work of the period, with chats, planning and failed attempts, divided by the
+  tasks that were merged in the period. A removed project has no history any more, so its merged tasks do not
+  count, but its spending does.
+- **Failed attempts** is what went into attempts that the agent or the checks failed (`failedAttemptsIn`, from the
+  task's history, so it also works for older runs). A stopped attempt is not in it.
 - The daemon ranks nothing, because amounts in two currencies cannot be compared. The page ranks by
   what the user looks at.
 - Work whose agents gave no cost shows "No cost given" everywhere, also in the chart. `$0.00` means that no

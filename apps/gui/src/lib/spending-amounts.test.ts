@@ -3,6 +3,7 @@ import type { SpendingTotal } from "@agent-os/domain"
 import {
   amountInWords,
   amountOf,
+  averageSpending,
   axisAmountInWords,
   costInWords,
   costsInWords,
@@ -34,6 +35,13 @@ test("an agent that gives no cost has no amount in dollars, not zero dollars", (
 test("the user can read a total in each of its currencies, and in tokens", () => {
   expect(measuresOf(claudeAndCodex)).toEqual([DOLLARS, TOKENS])
   expect(measuresOf(onlyCodex)).toEqual([TOKENS])
+})
+
+test("the average has the money of each currency and whole tokens", () => {
+  expect(averageSpending(claudeAndCodex, 3)).toEqual({
+    tokens: 1667,
+    costs: [{ currency: "USD", amount: 0.5 }],
+  })
 })
 
 describe("amounts in words", () => {

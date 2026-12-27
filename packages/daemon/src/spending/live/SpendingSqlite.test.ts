@@ -3,11 +3,14 @@ import type {
   AgentName,
   AgentUsage,
   AgentWork,
+  Change,
   DaemonEvent,
   ModelInUse,
   ProjectId,
+  RepoPath,
   RequirementId,
   RequirementText,
+  RequirementVersion,
   TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
@@ -100,6 +103,47 @@ const agentRun = (work: AgentWork, agent: AgentName, ...usages: ReadonlyArray<Ag
   Effect.gen(function* () {
     const record = yield* (yield* Spending).recorderForNewRun({ project: P, agent, work })
     yield* Effect.forEach(usages, (usage) => record(usage, SONNET_AT_LOW_EFFORT), { discard: true })
+  })
+
+const apply = (change: Change) =>
+  Effect.flatMap(ProjectStateStore, (store) =>
+    store.applyChange(P, change, { kind: "daemon", id: DEVICE }),
+  )
+
+const planTask = (task: TaskId) =>
+  Effect.gen(function* () {
+    yield* apply({
+      type: "requirement.shaped",
+      payload: {
+        requirement: R,
+        structured: { goal: "Login", acceptanceCriteria: ["ok"], constraints: [], outOfScope: [] },
+      },
+    })
+    yield* apply({ type: "requirement.locked", payload: { requirement: R } })
+    yield* apply({
+      type: "task.planned",
+      payload: {
+        task,
+        requirement: R,
+        version: 1 as RequirementVersion,
+        spec: {
+          title: "Add login",
+          instructions: "Add it.",
+          acceptanceCriteria: ["ok"],
+          provides: [],
+          needs: [],
+          uses: [],
+          alters: [],
+          writes: ["src/login.ts" as RepoPath],
+        },
+      },
+    })
+  })
+
+const startAttempt = (task: TaskId, number: number) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectStateStore).claim(P, task, "5 minutes")
+    yield* apply({ type: "task.started", payload: { task, attempt: number } })
   })
 
 describe("SpendingSqlite", () => {
@@ -204,6 +248,40 @@ describe("SpendingSqlite", () => {
     expect(overview.byRequirement).toMatchObject([
       { project: P, requirement: R, number: 1, name: "Add login" },
     ])
+  })
+
+  test("overview: the failed attempts are a part of the total, and merged tasks are counted", async () => {
+    const overview = await run(
+      Effect.gen(function* () {
+        yield* agentRun(chat, CLAUDE, dollars(0.5))
+        yield* planTask(T(1))
+        yield* startAttempt(T(1), 1)
+        yield* agentRun(attempt(1), CLAUDE, dollars(2))
+        yield* apply({ type: "task.attempt.failed", payload: { task: T(1), note: "bad answer" } })
+        yield* startAttempt(T(1), 2)
+        yield* agentRun(attempt(2), CLAUDE, dollars(1))
+        yield* apply({
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: { title: "feat: login", body: "" } },
+        })
+        yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
+        yield* apply({
+          type: "task.done",
+          payload: { task: T(1), result: { kind: "merged", commit: "abc" } },
+        })
+        const spending = yield* Spending
+        const now = yield* spending.overview("Last7Days", UTC)
+        yield* TestClock.adjust("40 days")
+        return { now, later: yield* spending.overview("Last30Days", UTC) }
+      }),
+    )
+    expect(overview.now.total.costs).toEqual([{ currency: "USD", amount: 3.5 }])
+    expect(overview.now.failedAttempts).toMatchObject({
+      runs: 1,
+      costs: [{ currency: "USD", amount: 2 }],
+    })
+    expect(overview.now.mergedTasks).toBe(1)
+    expect(overview.later).toMatchObject({ mergedTasks: 0, failedAttempts: { runs: 0 } })
   })
 
   test("overview: a day starts at midnight of the reader, and days with no run are there", async () => {
