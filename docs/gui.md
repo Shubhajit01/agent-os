@@ -126,10 +126,10 @@ opens that page, or until the project works again.
 ## Home
 
 A project's Home is a page with little on it, like a new chat. In the middle: the logo in soft gray
-and "Good afternoon. What do you want built?". Under it, side by side, up to two cards for what
-waits for the user (`NeedsYouCards`, `components/needs-you-cards.tsx`), and one more card "Show 3
-more" when there are more. A card only opens the place where the user acts; nothing is answered on
-Home:
+and "Good afternoon. What do you want built?". At the bottom, right above the box and as wide as
+it, one box with up to two rows for what waits for the user (`NeedsYouRows`,
+`components/needs-you-rows.tsx`, on `LinkStack`), and one more row "3 more" when there are more. A
+row only opens the place where the user acts; nothing is answered on Home:
 
 - a tool call that an agent waits on (`createToolCallsThatNeedYou`, from `permission.overview`):
   "The agent waits for your answer", opens the Permissions tab. These come first;
@@ -137,9 +137,9 @@ Home:
   `blocked`, a plan to approve, or locked with no plan or a plan that failed), with its note ("Waits
   for your answer"): opens the requirement panel over Home.
 
-"Show N more" opens the Requirements tab, or the Permissions tab when only tool calls are left.
+"N more" opens the Requirements tab, or the Permissions tab when no requirement waits.
 The requirements load from `requirement.list`, `discussion.list`, `task.list`,
-`requirement.planningProgress` and `scheduler.status`, again after each state change. At the bottom:
+`requirement.planningProgress` and `scheduler.status`, again after each state change. Under the rows:
 
 - a box for a new requirement of this project (`ComposerFrame`, at most 768 px wide):
   on top the branch that the work merges into, then the text, then the default agent (`agent.list`)
@@ -261,7 +261,7 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 ## Requirement panel
 
-`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's cards and box), and
+`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's rows and box), and
 `/projects/<project>/requirements/<requirement>` over the project's Requirements tab (from the tab,
 notices, Activity and Spending). Close goes back to the page under it. It loads `requirement.get`,
 `requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
@@ -271,8 +271,8 @@ change. On the left is the chat: the saved messages, then the turn in progress f
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
 chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.signIn`, which
 answers at the end. While the page is open, "Open the page again" calls it once more. If the sign-in fails, it also shows the terminal command (`signIn.command` of the
-agent's preset). After a failed turn the user's text is back in the reply box. On the right, first the agent's open questions ("Questions for you", each with an answer box:
-`discussion.answer`), then the structured form, the "Ready to
+agent's preset). After a failed turn the user's text is back in the reply box. Right above the reply box (or the box that changes a locked requirement), as wide, are the agent's
+open questions ("Questions for you"), each with a short answer box (`ShortReply`, `discussion.answer`). On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
 checks only inform.
@@ -300,12 +300,13 @@ panel closes.
 The pencil beside the title opens "Rename requirement" (`requirement.rename`). The name shows
 everywhere in the place of the first text; the chat and the form stay.
 
-The reply box of a draft has the agent's name at the start of its actions (a locked requirement has
-them in the header), and beside it a quiet select that sets the highest reasoning effort of this requirement
-(`requirement.changeEffortLimit`). The box that changes a locked requirement has its own select, for
-the effort of the new draft: it starts with the old requirement's effort and goes with
-`requirement.change` (`effortLimit`). The choices: "Effort as in Settings (<the agent's limit>)", each effort that the
-agent offers ("High effort"), and "No effort limit". Its efforts come from `agent.modelOffer`
+The reply box of a draft has the agent's name at the start of its actions, and beside it an
+outlined select that sets the highest reasoning effort of this requirement
+(`requirement.changeEffortLimit`). The header has no agent or effort. The box that changes a locked
+requirement has its own select, for the effort of the new draft: it starts with the old
+requirement's effort and goes with `requirement.change` (`effortLimit`). The select names the effort
+that counts: the requirement's own, else the agent's limit from Settings. The choices: each effort
+that the agent offers by its name ("Medium", "High"), and "No limit". Its efforts come from `agent.modelOffer`
 (`lib/agent-model-offer.ts`, shared with Settings), which loads apart from the panel.
 
 ## Add a project
