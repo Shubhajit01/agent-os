@@ -3,6 +3,7 @@
 # Run: bun run ci. The pre-push hook runs it too. Keep the groups the same as in ci.yml.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
+commit_to_check=$(sh .githooks/checked-commit.sh read)
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
 ignore="--path-ignore-patterns=apps/cli/src/Cli*.test.ts --path-ignore-patterns=**/GiteaLocalForgeContainer.test.ts --path-ignore-patterns=apps/gui/e2e/**"
@@ -45,4 +46,5 @@ for name in $failed; do
   printf '\n===== %s =====\n' "$name"
   tail -n 60 "$logs/$name"
 done
-[ -z "$failed" ]
+[ -z "$failed" ] || exit 1
+sh .githooks/checked-commit.sh record "$commit_to_check"

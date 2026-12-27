@@ -24,3 +24,11 @@ export type GitHubReviews = typeof GitHubReviews.Type
 export const GitHubCommentThreads = Schema.Array(Schema.Struct({ resolved: Schema.Boolean }))
 
 export const GitHubBranchComparison = Schema.Struct({ behind_by: Schema.Int })
+
+export const GitHubChangedFiles = Schema.Array(
+  Schema.Struct({
+    filename: Schema.String,
+    previous_filename: Schema.optionalKey(Schema.String),
+    changes: Schema.Int,
+  }),
+)

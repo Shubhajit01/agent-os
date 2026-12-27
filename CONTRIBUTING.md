@@ -46,14 +46,18 @@ No Node needed.
 ## Review and merge
 
 One Claude opens the PR, and another one reviews it in the owner's place. The owner is asked only for
-very major decisions.
+very major decisions. A PR under 100 changed lines that touches no risky file needs no reviewer
+(`review/chooseReview.ts`). Other PRs get one complete review, then a small review of the fixes.
 
 - [ship-pull-request](.agents/skills/ship-pull-request/SKILL.md): the author's steps.
 - [pull-request-reviewer](.agents/agents/pull-request-reviewer.md): what the reviewer looks for, what
   stops a PR, and when to ask the owner.
-- `bun run merge-accepted-pull-request <n>`: merges the PR if the latest verdict accepts its latest
-  commit, the branch has all of `main`, no comment is open, and the title is right. The rules are in
-  `review/findReasonsNotToMerge.ts`.
+- [pull-request-second-reviewer](.agents/agents/pull-request-second-reviewer.md): checks only the
+  fixes.
+- `bun run choose-review <n>`: no reviewer, Sonnet or Opus, from the changed files.
+- `bun run merge-accepted-pull-request <n>`: merges the PR if the review accepts it (or it needs no
+  review), its latest commit passed `bun run ci` here, the branch has all of `main`, no comment is
+  open, and the title is right. The rules are in `review/findReasonsNotToMerge.ts`.
 
 ## Where code goes
 

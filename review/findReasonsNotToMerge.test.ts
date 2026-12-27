@@ -16,6 +16,9 @@ const acceptedPullRequest: PullRequestToMerge = {
   isDraft: false,
   baseBranch: "main",
   latestCommit: "commit-2",
+  latestCommitPassedChecks: true,
+  reviewChoice: "opus",
+  commitsSinceLatestVerdictAreOnlyCleanMergesOfMain: false,
   hasMergeConflict: false,
   commitsMissingFromMain: 0,
   unresolvedCommentThreads: 0,
@@ -28,7 +31,31 @@ describe("findReasonsNotToMerge", () => {
     expect(findReasonsNotToMerge(acceptedPullRequest)).toEqual([])
   })
 
+  const mergeablePullRequests: ReadonlyArray<[string, Partial<PullRequestToMerge>]> = [
+    ["small and without a review", { reviewChoice: "no reviewer", reviews: [] }],
+    [
+      "that only merged main after the accept",
+      {
+        reviews: [reviewWithVerdict("ACCEPT", "commit-1")],
+        commitsSinceLatestVerdictAreOnlyCleanMergesOfMain: true,
+      },
+    ],
+    [
+      "fixed after accept-after-fixes",
+      { reviews: [reviewWithVerdict("ACCEPT AFTER FIXES", "commit-1")] },
+    ],
+  ]
+  test.each(mergeablePullRequests)("a pull request %s can merge", (_state, change) => {
+    expect(findReasonsNotToMerge({ ...acceptedPullRequest, ...change })).toEqual([])
+  })
+
   const blockedPullRequests: ReadonlyArray<[string, Partial<PullRequestToMerge>, string]> = [
+    ["not checked", { latestCommitPassedChecks: false }, "run bun run ci"],
+    [
+      "small, but with changes requested",
+      { reviewChoice: "no reviewer", reviews: [reviewWithVerdict("CHANGES REQUESTED")] },
+      "CHANGES REQUESTED",
+    ],
     ["closed", { isOpen: false }, "not open"],
     ["draft", { isDraft: true }, "draft"],
     ["stacked on another branch", { baseBranch: "claude/below" }, "claude/below"],
