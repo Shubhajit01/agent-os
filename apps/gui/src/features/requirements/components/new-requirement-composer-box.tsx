@@ -20,12 +20,17 @@ import { createNewRequirementComposer } from "../stores/new-requirement-composer
  */
 export function NewRequirementComposerBox(props: {
   openNewRequirement: (project: ProjectId, requirement: RequirementId, firstMessage: string) => void
-  /** `true`: the cursor starts in the box ("New requirement" on the Requirements page). */
+  /** `true`: the cursor starts in the box ("New requirement" on a project's Requirements tab). */
   focusAtStart: boolean
+  /** The project picked when the box opens, such as the project of that Requirements tab. */
+  projectPickedAtStart?: ProjectId | undefined
   onFocusedAtStart: () => void
 }) {
   const choices = createNewRequirementChoices()
-  const composer = createNewRequirementComposer(props.openNewRequirement)
+  const composer = createNewRequirementComposer(
+    props.openNewRequirement,
+    props.projectPickedAtStart,
+  )
   const projectForNewRequirement = () => composer.pickedProject() ?? choices().projects[0]?.id
   const canSend = () =>
     choices().agentName !== undefined &&

@@ -1,22 +1,18 @@
 import { DEFAULT_AUTONOMY_LEVEL, type ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
-import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
+import { SectionHeading } from "@/ui/page-header.tsx"
 import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
 import {
   createProjectPermissions,
   type ProjectPermissions,
   titleOfTask,
 } from "../api/permission-overviews.ts"
-import { createChosenPermissionsProject } from "../stores/chosen-project.ts"
 import {
   createPermissionSettingsChange,
   type PermissionSettingsChange,
@@ -120,49 +116,29 @@ function RulesYouGave(props: {
   )
 }
 
-/** The Permissions page: one project at a time, its level, its rules, and the fixed limits. */
-export function PermissionsPageOverview() {
+/** A project's Permissions tab: its level, its rules, and the fixed limits. */
+export function ProjectPermissionsOverview(props: { project: ProjectId }) {
   const allPermissions = createProjectPermissions()
-  const chosen = createChosenPermissionsProject()
   const change = createPermissionSettingsChange()
-  const shownPermissions = () =>
-    allPermissions().find((permissions) => permissions.project.id === chosen.pickedProject()) ??
-    allPermissions()[0]
+  const projectPermissions = () =>
+    allPermissions().find((permissions) => permissions.project.id === props.project)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading permissions" sectionCount={3} />}>
-      <Tabs
-        class="flex grow flex-col gap-8"
-        value={shownPermissions()?.project.id ?? null}
-        onValueChange={(project) => chosen.pickProject(project as ProjectId)}
-      >
-        <PageHeader
-          title="Permissions"
-          lead="What agents may do in each project. At every level, they work only in their own copy of your code."
-          actions={
-            <TabsList aria-label="Project">
-              <For each={allPermissions()} keyed={(permissions) => permissions.project.id}>
-                {(permissions) => (
-                  <TabsTab value={permissions().project.id}>
-                    <ProjectIcon appearance={permissions().project.appearance} />
-                    {permissions().project.name}
-                  </TabsTab>
-                )}
-              </For>
-            </TabsList>
-          }
-        />
-        <Show when={shownPermissions()} fallback={<NoProjectYetState />}>
-          {(permissions) => (
-            <TabsPanel value={permissions().project.id} class="flex flex-col gap-8">
-              <AutonomyLevelRadios permissions={permissions()} change={change} />
-              <Show when={change.changeState()._tag === "SaveFailed"}>
-                <AlertText>The change was not saved. Try again.</AlertText>
-              </Show>
-              <RulesYouGave permissions={permissions()} change={change} />
-            </TabsPanel>
-          )}
-        </Show>
-      </Tabs>
+      <Show when={projectPermissions()}>
+        {(permissions) => (
+          <div class="flex flex-col gap-8">
+            <p class="text-base text-zinc-600">
+              What agents may do in this project. At every level, they work only in their own copy
+              of your code.
+            </p>
+            <AutonomyLevelRadios permissions={permissions()} change={change} />
+            <Show when={change.changeState()._tag === "SaveFailed"}>
+              <AlertText>The change was not saved. Try again.</AlertText>
+            </Show>
+            <RulesYouGave permissions={permissions()} change={change} />
+          </div>
+        )}
+      </Show>
     </Loading>
   )
 }

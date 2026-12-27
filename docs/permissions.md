@@ -1,7 +1,7 @@
 # Permissions
 
 What agents may do in a project. Agent OS answers each tool call of an agent in code; the agent
-never decides for itself. `PermissionRpcs` reads and changes it; the GUI's Permissions page shows
+never decides for itself. `PermissionRpcs` reads and changes it; the project's Permissions tab in the GUI shows
 each project's level and rules, and the tool calls that wait. A change of a rule or a level
 publishes `PermissionSettingsChanged` on `daemon.watch`.
 
@@ -56,7 +56,7 @@ flowchart TD
 
 The task runner gives each attempt the answerer from `Permissions.answererForAttempt` for
 `AgentRuntime.open`. A tool call that waits becomes a `PermissionRequest` in daemon memory. The
-GUI shows it under "Agents wait for your answer", on Home and on the Permissions page:
+GUI shows it under "Agents wait for your answer", on Home and on the project's Permissions tab:
 
 ```mermaid
 sequenceDiagram

@@ -6,7 +6,7 @@ import type {
   RequirementId,
   TaskId,
 } from "@agent-os/domain"
-import { requirementPanelPath, taskGraphPath } from "@/lib/screen-paths.ts"
+import { projectRequirementPanelPath, taskGraphPath } from "@/lib/screen-paths.ts"
 
 /** The names a sentence needs; an unknown ID stays as it is. */
 export interface ProjectNames {
@@ -40,7 +40,7 @@ export const isShownInActivity = (entry: HistoryEntry): boolean =>
   entry.change.type !== "requirement.message" && entry.change.type !== "task.edge.added"
 
 const panelOf = (names: ProjectNames, requirement: RequirementId) =>
-  requirementPanelPath(names.project, requirement)
+  projectRequirementPanelPath(names.project, requirement)
 
 const taskPath = (names: ProjectNames, task: TaskId) => {
   const requirement = names.requirementOfTask(task)

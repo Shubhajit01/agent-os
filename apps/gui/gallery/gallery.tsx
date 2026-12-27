@@ -41,6 +41,7 @@ import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
 import { StepCount } from "@/ui/step-count.tsx"
 import { Switch } from "@/ui/switch.tsx"
+import { TabLink, TabLinkList } from "@/ui/tab-links.tsx"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 
@@ -294,6 +295,17 @@ function ProjectTabs() {
         </TabsList>
         <TabsPanel value={tab() ?? "all"}>Rows of {tab()}</TabsPanel>
       </Tabs>
+    </Example>
+  )
+}
+
+function ProjectPageTabLinks() {
+  return (
+    <Example part="Tab links">
+      <TabLinkList label="Project">
+        <TabLink href="#requirements">Requirements</TabLink>
+        <TabLink href="#tasks">Tasks</TabLink>
+      </TabLinkList>
     </Example>
   )
 }
@@ -588,6 +600,7 @@ export function Gallery() {
       <SwitchAndStepper />
       <WorkInProgress />
       <ProjectTabs />
+      <ProjectPageTabLinks />
       <Dialogs />
       <Groups />
       <ListRows />

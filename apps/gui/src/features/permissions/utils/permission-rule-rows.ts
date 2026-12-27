@@ -1,7 +1,7 @@
 import type { AutonomyLevel, PermissionRule, TaskId } from "@agent-os/domain"
 import { DateTime } from "effect"
 
-/** A rule as the Permissions page shows it. */
+/** A rule as a project's Permissions tab shows it. */
 export interface PermissionRuleRow {
   readonly rule: PermissionRule
   readonly whatItCovers: string

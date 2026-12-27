@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 
-/** Where "Pause all" or "Resume all" is. */
+/** Where "Pause project" or "Resume" is. */
 export type SchedulerPausingState =
   | { readonly _tag: "Idle" }
   | { readonly _tag: "Pausing" }
@@ -17,7 +17,7 @@ export interface SchedulerPausing {
   readonly resumeProjects: (projects: ReadonlyArray<ProjectId>) => void
 }
 
-/** "Pause all" and "Resume all" on the Tasks page, "Pause" and "Resume" on a graph. The new status comes through `daemon.watch`. */
+/** "Pause project" and "Resume" on a project's Tasks tab and on a graph. The new status comes through `daemon.watch`. */
 export function createSchedulerPausing(): SchedulerPausing {
   const daemon = useDaemonClient()
   const [pausingState, setPausingState] = createSignal<SchedulerPausingState>({ _tag: "Idle" })

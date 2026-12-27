@@ -1,5 +1,10 @@
 import type { DaemonEvent, ProjectId, RequirementId, Task, TaskId } from "@agent-os/domain"
-import { requirementPanelPath, TASKS_PATH, taskGraphPath } from "@/lib/screen-paths.ts"
+import {
+  homeRequirementPanelPath,
+  projectRequirementPanelPath,
+  projectTabPath,
+  taskGraphPath,
+} from "@/lib/screen-paths.ts"
 import type { Notice } from "@/ui/notice-region.tsx"
 
 /** Something that the user must hear of on any page, before its names are known. */
@@ -65,13 +70,13 @@ const pageOf = (subject: NoticeSubject, names: NamesInNotice): string => {
     case "TasksPlanned":
       return taskGraphPath(subject.project, subject.requirement)
     case "PlanningFailed":
-      return requirementPanelPath(subject.project, subject.requirement)
+      return projectRequirementPanelPath(subject.project, subject.requirement)
     case "WorkPausedByError":
-      return TASKS_PATH
+      return projectTabPath(subject.project, "tasks")
     case "TaskFailed": {
       const requirement = names.task(subject.task)?.requirementId
       return requirement === undefined
-        ? TASKS_PATH
+        ? projectTabPath(subject.project, "tasks")
         : taskGraphPath(subject.project, requirement, subject.task)
     }
   }
@@ -118,12 +123,13 @@ export const pageShowsSubject = (path: string, subject: NoticeSubject): boolean 
     case "TasksPlanned":
     case "PlanningFailed":
       return (
-        isUnder(requirementPanelPath(subject.project, subject.requirement)) ||
+        isUnder(projectRequirementPanelPath(subject.project, subject.requirement)) ||
+        isUnder(homeRequirementPanelPath(subject.project, subject.requirement)) ||
         isUnder(taskGraphPath(subject.project, subject.requirement))
       )
     case "WorkPausedByError":
-      return path === TASKS_PATH || isUnder(`${TASKS_PATH}/${subject.project}`)
+      return isUnder(projectTabPath(subject.project, "tasks"))
     case "TaskFailed":
-      return path === TASKS_PATH || path.endsWith(`/${subject.task}`)
+      return path === projectTabPath(subject.project, "tasks") || path.endsWith(`/${subject.task}`)
   }
 }

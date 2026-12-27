@@ -1,22 +1,36 @@
 import type { ProjectSummary } from "@agent-os/protocol"
+import { useLocation } from "@solidjs/router"
 import { For, Loading, Show } from "solid-js"
 import { FirstProjectStepButton } from "@/components/first-project-step-button.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { SetupProblemNotice } from "@/components/setup-problem-notice.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
+import { projectPath, projectTabPath } from "@/lib/screen-paths.ts"
 import { IconButton } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
 
+/** A project's row: it opens the project's page, and stays marked on every tab of it. */
 function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
+  const location = useLocation()
+  const isOpen = () => {
+    const page = projectPath(props.project.id)
+    return location.pathname === page || location.pathname.startsWith(`${page}/`)
+  }
   return (
-    <li class="flex min-h-9 items-center gap-3 rounded-lg px-3 text-zinc-700">
-      <ProjectIcon appearance={props.project.appearance} />
-      <span class="min-w-0 truncate" title={props.project.name}>
-        {props.project.name}
-      </span>
+    <li>
+      <a
+        href={projectTabPath(props.project.id, "requirements")}
+        data-open={isOpen() ? "" : undefined}
+        class="flex min-h-9 items-center gap-3 rounded-lg px-3 text-zinc-700 hover:bg-zinc-100 data-open:bg-zinc-100 data-open:font-medium data-open:text-zinc-900"
+      >
+        <ProjectIcon appearance={props.project.appearance} />
+        <span class="min-w-0 truncate" title={props.project.name}>
+          {props.project.name}
+        </span>
+      </a>
     </li>
   )
 }
@@ -44,8 +58,8 @@ function ProjectListLoading() {
 }
 
 /**
- * The "Projects" part of the sidebar: each project as its line icon in its color, and "Add a
- * project". With no project there is no heading, only the next step.
+ * The "Projects" part of the sidebar: each project as its line icon in its color, which opens
+ * the project's page, and "Add a project". With no project there is no heading, only the next step.
  */
 export function SidebarProjectList() {
   const projects = createProjectList()

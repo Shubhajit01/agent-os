@@ -2,9 +2,9 @@ import type { StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import type { TaskGroupName } from "./task-groups.ts"
 
-/** How each task group looks, the same on the Tasks page and on the graph. */
+/** How each task group looks, the same on a project's Tasks tab and on the graph. */
 export interface TaskGroupLook {
-  /** The group's name on the Tasks page. */
+  /** The group's name on a project's Tasks tab. */
   readonly label: string
   /** The status word of one task in the group: on a graph card and in the detail. */
   readonly statusWords: string

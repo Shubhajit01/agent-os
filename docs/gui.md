@@ -31,7 +31,7 @@ gives the daemon `EmbeddedGuiFiles`: each file's path in the GUI folder and its 
 `AGENT_OS_GUI_FILES` wins over the files in the binary, so a developer can try a new GUI build. It
 names the folder of the built GUI (`bun run --cwd apps/gui build` makes
 `apps/gui/dist`). A path that is a file there gets that file. A path that is not a file, such as
-`/tasks`, gets `index.html`, so the app opens on that page. A missing file name (with a dot, such
+`/projects/<project>/tasks`, gets `index.html`, so the app opens on that page. A missing file name (with a dot, such
 as `/assets/missing.js`), a segment that starts with a dot (a dot file, or `..`), or a path that
 leaves the folder gets 404. Every answer has a strict `Content-Security-Policy`:
 only our own scripts, styles, images and WebSocket. The same rules hold for the files in the binary.
@@ -100,6 +100,12 @@ lost.
 The sidebar stays in place; only the page on its right scrolls (`AppLayout`). A new page starts at
 its top (`createPageScrollingToTopOnNewPage`).
 
+The sidebar has Home, then the projects, then what is about all projects and this computer: Spending,
+Settings and the device row. A project row opens the project's page, `/projects/<project>`, and
+stays marked on every tab of it. The project's page has its icon and name, then the tabs
+Requirements, Tasks, Activity and Permissions, each with its own address
+(`/projects/<project>/<tab>`). Every tab shows only that project.
+
 ## Notices
 
 On every page, a notice at the top center says what the daemon did (`features/notices`, from
@@ -128,28 +134,28 @@ change. It shows:
 
 ## Requirements
 
-The Requirements page uses the same data as Home. It shows every group, also when it is empty:
+A project's Requirements tab uses the same data as Home. It shows every group, also when it is empty:
 waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
-discarded ones are not shown. Tabs show all projects or one. Each row has the note, the project and the task count,
-opens the requirement panel, and has the same three dots as on Home. "New requirement" (only when there is a project) opens Home with the cursor in its box.
+discarded ones are not shown. Each row has the note and the task count,
+opens the requirement panel over the tab, and has the same three dots as on Home. "New requirement" opens Home with the cursor in its box and this project picked.
 
 ## Tasks
 
-The Tasks page loads `project.list`, then for each project `task.list`, `requirement.list`,
+A project's Tasks tab loads `project.list`, then for each project `task.list`, `requirement.list`,
 `discussion.list` and `scheduler.status`. It loads again after each state change; a
-scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows:
+scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows only that
+project:
 
 - when a project's folder misses merged code (`project.mergedCodeStatus`): how many changes, the folder,
   and "Get merged code" (`project.getMergedCode`), or the git command to run first
   ([projects.md](projects.md), "Get merged code"). It asks the forge when the page opens, when a task
   is done and when the window gets the focus again; the rest of the page never waits for it;
-- when there is a task: how many agents work now (`inFlight` of every project);
-- a notice for each paused project (`pausedProjects`): the reason in plain words with the task that met
+- when there is a task: how many agents work now (`inFlight`);
+- a notice when the project is paused (`pausedProjects`): the reason in plain words with the task that met
   the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",
   "Sign in", "Add an agent") and "Resume" (`scheduler.resume`);
-- when there is a task: "Pause all" (`scheduler.pause` for each project), or "Resume all" when two or
-  more projects are all paused;
-- project tabs, then every task in one list, each with its status: first what waits for you, then
+- when there is a task and the project is not paused: "Pause project" (`scheduler.pause`);
+- every task in one list, each with its status: first what waits for you, then
   running, in review, planned and done. "Group by status" shows the groups: waiting for you
   (`failed`, or an open question blocks it), running (`claimed`, `running`, `verified`), in review,
   planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown.
@@ -161,11 +167,11 @@ its graph.
 
 ## Task graph
 
-`/tasks/<project>/<requirement>/<task>` shows the requirement's current tasks (no discarded ones)
+`/projects/<project>/tasks/<requirement>/<task>`, under the project's tabs, shows the requirement's current tasks (no discarded ones)
 as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
 that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
 each. A task needed from another requirement draws no line. The header has the count of
-done tasks and "Pause project". A paused project shows the same notice as on the Tasks page. The chosen task's panel says
+done tasks and "Pause project". A paused project shows the same notice as on the Tasks tab. The chosen task's panel says
 why it waits or runs, links its PR, and shows what the agent does (`task.logs` with `attempt`), then
 the acceptance criteria.
 
@@ -173,18 +179,18 @@ the acceptance criteria.
 its thoughts and its tool calls. The small pieces of one message are one step, and a tool call is one
 step while its status changes. The JSON result shows only its summary. The page keeps the newest 300
 steps. While the attempt runs and has no line yet, the panel says that the agent starts, and asks
-again each second. In the Tasks list, the line under a running task is the newest step.
+again each second. In the Tasks tab, the line under a running task is the newest step.
 
 ## Activity
 
-The Activity page loads `project.list`, then for each project one `project.history` page (the
+A project's Activity tab loads `project.list`, then for each project one `project.history` page (the
 newest 50 entries; "Show older" asks for 50 more, up to 500) with `requirement.list`, `task.list`
-and `discussion.list` for the names. It loads again after each state change. Rows of every
-project on screen (the chosen tab) are merged newest first and stop where the first of them with
-older history stopped, so no gap shows (`mergeRowsWithNoGap`). Each row is one sentence for its change
+and `discussion.list` for the names. It loads again after each state change. The rows of the
+project are newest first and stop where its loaded history stops, so no gap shows
+(`mergeRowsWithNoGap`). Each row is one sentence for its change
 (`sentenceOfHistoryEntry`), its time, an attention dot and label (`attentionLevelOfChange`), and
 opens the requirement panel or the task on its graph. Chat messages and plan edges are left out.
-Rows are grouped into days; tabs show all projects or one.
+Rows are grouped into days.
 
 ## Spending
 
@@ -239,7 +245,9 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 ## Requirement panel
 
-`/requirements/<project>/<requirement>` opens the panel over Home. It loads `requirement.get`,
+`/requirements/<project>/<requirement>` opens the panel over Home (from Home's rows and box), and
+`/projects/<project>/requirements/<requirement>` over the project's Requirements tab (from the tab,
+notices, Activity and Spending). Close goes back to the page under it. It loads `requirement.get`,
 `requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
 `project.list` and `agent.list`, and loads again after each state
 change. On the left is the chat: the saved messages, then the turn in progress from
@@ -426,7 +434,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `req list`, `req show`                                      | Home; Requirements                                                                |
 | `discuss`                                                   | Home, Needs you                                                                   |
 | `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |
-| `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
+| `scheduler status`, `pause`, `resume`                       | Project Tasks tab: agents at work, Pause project, Resume                          |
 | (none: `tail -F ~/.agent-os/daemon.log`)                    | Show logs, beside the device name                                                 |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |

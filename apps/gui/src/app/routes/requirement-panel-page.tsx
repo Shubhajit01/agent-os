@@ -1,33 +1,66 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
+import type { JSX } from "@solidjs/web"
 import { Show } from "solid-js"
 import { RequirementPanel } from "@/features/requirements/components/requirement-panel.tsx"
-import { requirementPanelPath } from "@/lib/screen-paths.ts"
+import {
+  HOME_PATH,
+  homeRequirementPanelPath,
+  projectRequirementPanelPath,
+  projectTabPath,
+} from "@/lib/screen-paths.ts"
 import { HomePage, type NewRequirementOpening } from "./home-page.tsx"
+import { ProjectRequirementsTab } from "./project-requirements-tab.tsx"
 
-/** A requirement's panel, over Home. Close goes back to Home. */
-export function RequirementPanelPage() {
+/** A requirement's panel over `pageUnder`. Close goes to `closePath`, the page under it. */
+function RequirementPanelOverPage(props: {
+  pageUnder: JSX.Element
+  closePath: (project: ProjectId) => string
+  panelPath: (project: ProjectId, requirement: RequirementId) => string
+}) {
   const params = useParams<{ project: string; requirement: string }>()
   const location = useLocation<NewRequirementOpening>()
   const navigate = useNavigate()
-  const goHome = () => navigate("/")
+  const project = () => params.project as ProjectId
   return (
     <>
-      <HomePage />
+      {props.pageUnder}
       <Show when={`${params.project}/${params.requirement}`} keyed>
         <RequirementPanel
-          project={params.project as ProjectId}
+          project={project()}
           requirement={params.requirement as RequirementId}
           firstMessage={location.state?.firstMessage}
           onFirstMessageSent={() => navigate(location.pathname, { replace: true, state: {} })}
           openRequirement={(requirement, firstMessage) =>
-            navigate(requirementPanelPath(params.project as ProjectId, requirement), {
+            navigate(props.panelPath(project(), requirement), {
               state: { firstMessage } satisfies NewRequirementOpening,
             })
           }
-          onClose={goHome}
+          onClose={() => navigate(props.closePath(project()))}
         />
       </Show>
     </>
+  )
+}
+
+/** A requirement's panel over Home, where Home's rows and chat box open it. */
+export function HomeRequirementPanelPage() {
+  return (
+    <RequirementPanelOverPage
+      pageUnder={<HomePage />}
+      closePath={() => HOME_PATH}
+      panelPath={homeRequirementPanelPath}
+    />
+  )
+}
+
+/** A requirement's panel over its project's Requirements tab. */
+export function ProjectRequirementPanelPage() {
+  return (
+    <RequirementPanelOverPage
+      pageUnder={<ProjectRequirementsTab />}
+      closePath={(project) => projectTabPath(project, "requirements")}
+      panelPath={projectRequirementPanelPath}
+    />
   )
 }

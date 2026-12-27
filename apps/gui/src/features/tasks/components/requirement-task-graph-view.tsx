@@ -5,9 +5,8 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
-import { taskGraphPath } from "@/lib/screen-paths.ts"
+import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
 import { createSchedulerPausing } from "../stores/scheduler-pausing.ts"
@@ -30,16 +29,15 @@ export function RequirementTaskGraphView(props: {
   return (
     <Loading fallback={<p class="late-appearance p-8 text-zinc-500">Loading</p>}>
       <header class="flex min-h-16 flex-wrap items-center gap-3 border-b border-line px-8">
-        <a href="/tasks" class="text-sm text-zinc-500">
+        <a href={projectTabPath(props.project, "tasks")} class="text-sm text-zinc-500">
           Tasks
         </a>
         <span aria-hidden="true" class="text-zinc-400">
           ›
         </span>
-        <ProjectIcon appearance={graph().project.appearance} />
-        <h1 class="max-w-120 min-w-0 truncate text-sm font-medium">
+        <h2 class="max-w-120 min-w-0 truncate text-sm font-medium">
           {requirementDisplayName(graph().requirement)}
-        </h1>
+        </h2>
         <span class="grow" />
         <span class="text-sm text-zinc-600">
           <SpentAmountWithDetails on={{ requirement: props.requirement }} />

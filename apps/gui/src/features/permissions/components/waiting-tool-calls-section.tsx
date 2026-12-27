@@ -1,4 +1,4 @@
-import type { PermissionAnswer } from "@agent-os/domain"
+import type { PermissionAnswer, ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
@@ -66,9 +66,16 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
   )
 }
 
-/** The tool calls that agents wait on, with the answer buttons; nothing when none waits. */
-export function WaitingToolCallsSection() {
-  const permissions = createProjectPermissions()
+/**
+ * The tool calls that agents wait on, with the answer buttons; nothing when none waits. With a
+ * `project`, only that project's.
+ */
+export function WaitingToolCallsSection(props: { project?: ProjectId }) {
+  const allPermissions = createProjectPermissions()
+  const permissions = () =>
+    allPermissions().filter(
+      (permissions) => props.project === undefined || permissions.project.id === props.project,
+    )
   return (
     <Loading>
       <Show when={waitingToolCallsOf(permissions()).length > 0}>
