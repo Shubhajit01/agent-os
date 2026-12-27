@@ -2,17 +2,16 @@ import { type ProjectId, requirementDisplayName } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
+import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
-import { Label } from "@/ui/label.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
-import { Switch as OnOffSwitch } from "@/ui/switch.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import { createRequirementListGrouping } from "../stores/requirement-list-grouping.ts"
 import {
@@ -98,22 +97,6 @@ function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
   )
 }
 
-function GroupByStateSwitch(props: { grouping: ReturnType<typeof createRequirementListGrouping> }) {
-  return (
-    <span class="flex items-center gap-2">
-      <Label for="group-requirements-by-state">Group by status</Label>
-      <OnOffSwitch
-        id="group-requirements-by-state"
-        label="Group by status"
-        checked={props.grouping.requirementListGrouping() === "GroupedByState"}
-        onCheckedChange={(isOn) =>
-          isOn ? props.grouping.groupByState() : props.grouping.showInOneList()
-        }
-      />
-    </span>
-  )
-}
-
 function RequirementsTabGroupSection(props: {
   group: RequirementsTabGroup
   folded: boolean
@@ -137,7 +120,7 @@ function RequirementsTabGroupSection(props: {
 }
 
 /**
- * A project's Requirements tab: its requirements, grouped by what happens next, and
+ * A project's Requirements tab: its requirements in one list, or in groups for each status, and
  * `newRequirementButton`, the tab's one main action.
  */
 export function ProjectRequirementsOverview(props: {
@@ -152,7 +135,9 @@ export function ProjectRequirementsOverview(props: {
   return (
     <>
       <div class="flex items-center justify-end gap-3">
-        <GroupByStateSwitch grouping={grouping} />
+        <Show when={projectHasRequirements()}>
+          <GroupByStatusSwitch grouping={grouping} />
+        </Show>
         {props.newRequirementButton}
       </div>
       <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>
@@ -163,7 +148,7 @@ export function ProjectRequirementsOverview(props: {
           }
         >
           <Show
-            when={grouping.requirementListGrouping() === "GroupedByState"}
+            when={grouping.listGrouping() === "GroupedByStatus"}
             fallback={
               <RequirementTable rows={requirementsInOneList(overview().rows, props.project)} />
             }

@@ -85,6 +85,7 @@ const callOverUnixSocket = <A, E>(
   )
 
 const SEEDED_PROJECT = "prj_01JGQ5000000000000000000P1" as ProjectId
+const PROJECT_WITHOUT_REQUIREMENT = "prj_01JGQ5000000000000000000P2" as ProjectId
 
 /** The daemon's state database, for a test that puts state in it before the page reads it. */
 const stateDatabaseForSeeding = () =>
@@ -111,6 +112,19 @@ const seedHomeRequirements = () =>
         url: "http://127.0.0.1:3330",
         owner: "agent-os",
         name: "shop-api",
+        branch: "main",
+      },
+    })
+    yield* registry.save({
+      id: PROJECT_WITHOUT_REQUIREMENT,
+      repo: join(userHome, "code", "blog"),
+      name: "blog",
+      createdAt: DateTime.makeUnsafe("2026-12-25T00:00:01Z"),
+      forge: {
+        provider: "gitea",
+        url: "http://127.0.0.1:3330",
+        owner: "agent-os",
+        name: "blog",
         branch: "main",
       },
     })
@@ -599,6 +613,11 @@ describe("the GUI in a browser", () => {
       )
       if (round === 1) await openProjectTab(page, "Requirements")
     }
+    await page.goto(
+      new URL(`/projects/${PROJECT_WITHOUT_REQUIREMENT}/requirements`, page.url()).href,
+    )
+    await page.getByText("No requirement yet").waitFor()
+    expect(await page.getByRole("switch", { name: "Group by status" }).count()).toBe(0)
     await page.close()
   }, 30_000)
 
@@ -1032,7 +1051,7 @@ describe("the GUI in a browser", () => {
     await desktopAlerts.click()
     await running.locator('[role="switch"][aria-checked="true"]').waitFor()
     const projects = page.getByRole("region", { name: "Projects" })
-    await projects.getByRole("button", { name: "Forget" }).click()
+    await projects.getByRole("button", { name: "Forget" }).first().click()
     await projects.getByRole("button", { name: "Forget it?" }).waitFor()
     await page
       .getByRole("region", { name: "Forge" })
@@ -1293,7 +1312,7 @@ describe("the GUI in a browser", () => {
       .getByRole("link", { name: "Settings" })
       .click()
     const projects = page.getByRole("region", { name: "Projects" })
-    await projects.getByRole("button", { name: "Icon and color" }).click()
+    await projects.getByRole("button", { name: "Icon and color" }).first().click()
     await projects.getByRole("radio", { name: "teal" }).click()
     await projects.getByRole("button", { name: "Save icon and color" }).click()
     await page

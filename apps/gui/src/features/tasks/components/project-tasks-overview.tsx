@@ -1,6 +1,7 @@
 import type { ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { TaskPlanDrawing } from "@/components/empty-state-drawings.tsx"
+import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
@@ -9,10 +10,8 @@ import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
-import { Label } from "@/ui/label.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
-import { Switch as OnOffSwitch } from "@/ui/switch.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { createTaskListGrouping } from "../stores/task-list-grouping.ts"
@@ -116,22 +115,6 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
   )
 }
 
-function GroupByStatusSwitch(props: { grouping: ReturnType<typeof createTaskListGrouping> }) {
-  return (
-    <span class="flex items-center gap-2">
-      <Label for="group-tasks-by-status">Group by status</Label>
-      <OnOffSwitch
-        id="group-tasks-by-status"
-        label="Group by status"
-        checked={props.grouping.taskListGrouping() === "GroupedByStatus"}
-        onCheckedChange={(isOn) =>
-          isOn ? props.grouping.groupByStatus() : props.grouping.showInOneList()
-        }
-      />
-    </span>
-  )
-}
-
 function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFolding: () => void }) {
   const count = () =>
     `${props.group.rows.length} ${props.group.rows.length === 1 ? "task" : "tasks"}`
@@ -198,7 +181,7 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
           )}
         </Show>
         <Show
-          when={grouping.taskListGrouping() === "GroupedByStatus"}
+          when={grouping.listGrouping() === "GroupedByStatus"}
           fallback={<TaskTable rows={tasksInOneList(overview().rows, props.project)} />}
         >
           <div class="flex flex-col gap-4">
