@@ -118,7 +118,8 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
   also says "$12.40 of $50.00".
 - On the bar, the time until the reset ("Resets in 3h 59m"), and a line at what would be left now at an
   even pace. A limit with no window or no reset time has no line.
-- The bar is amber from 80 percent used, or when the agent warns, and red when the limit is reached.
+- The bar has the color of the agent: orange for Claude Code, indigo for Codex. The "left" figure is
+  amber from 80 percent used, or when the agent warns. At the limit, the figure and the bar are red.
 - Each agent shows as soon as it answers. One answer counts as new for a minute, and an open page asks
   again every 5 minutes, and when the user comes back to the tab. A hidden tab asks nothing, because each question starts the agent.
 - A group with nothing to count is left out: Codex calls the credits of a user who bought none "used up",

@@ -1,4 +1,4 @@
-import { type AgentName, agentDisplayName } from "@agent-os/domain"
+import { AgentName, agentDisplayName } from "@agent-os/domain"
 import { createUniqueId, For, Match, Show, Switch } from "solid-js"
 import { AgentIcon } from "@/components/icons/agent-icon.tsx"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
@@ -13,14 +13,27 @@ import {
   planLimitRowGroupsOf,
 } from "../utils/plan-limit-rows.ts"
 
-function LimitCard(props: { row: PlanLimitRow }) {
+const barColorOfAgent: Partial<Record<AgentName, "orange" | "indigo">> = {
+  [AgentName.make("claude")]: "orange",
+  [AgentName.make("codex")]: "indigo",
+}
+
+const amountColorOfTone = { normal: "", near: "text-amber-700", reached: "text-red-700" } as const
+
+function LimitCard(props: { agent: AgentName; row: PlanLimitRow }) {
   return (
-    <li class="grid items-center gap-x-8 gap-y-3 rounded-xl border border-line p-5 md:grid-cols-[180px_minmax(0,1fr)]">
-      <span class="flex flex-col gap-1">
-        <span class="truncate text-sm font-medium">{props.row.name}</span>
-        <span class="flex items-baseline gap-1.5">
-          <span class="text-3xl font-semibold tracking-tight tabular-nums">{props.row.amount}</span>
-          <span class="text-sm text-zinc-500">{props.row.word}</span>
+    <li class="grid items-center gap-x-8 gap-y-2 rounded-xl border border-line p-3 md:grid-cols-[280px_minmax(0,1fr)]">
+      <span class="flex flex-col">
+        <span class="flex items-baseline justify-between gap-3">
+          <span class="truncate text-sm font-medium">{props.row.name}</span>
+          <span class="flex items-baseline gap-1">
+            <span
+              class={`text-xl font-semibold tracking-tight tabular-nums ${amountColorOfTone[props.row.tone]}`}
+            >
+              {props.row.amount}
+            </span>
+            <span class="text-sm text-zinc-500">{props.row.word}</span>
+          </span>
         </span>
         <Show when={props.row.detail}>
           {(detail) => <span class="text-xs text-zinc-500">{detail()}</span>}
@@ -36,7 +49,8 @@ function LimitCard(props: { row: PlanLimitRow }) {
           mark={props.row.percentLeftAtEvenPace}
           note={resetNoteOf(props.row)}
           noteTitle={props.row.reset && `Resets ${props.row.reset.moment}`}
-          tone={props.row.tone}
+          color={barColorOfAgent[props.agent]}
+          isReached={props.row.tone === "reached"}
         />
       </Show>
     </li>
@@ -45,7 +59,7 @@ function LimitCard(props: { row: PlanLimitRow }) {
 
 const resetNoteOf = ({ reset }: PlanLimitRow) => reset && `Resets in ${reset.timeLeft}`
 
-function LimitGroup(props: { group: PlanLimitRowGroup; hasHeading: boolean }) {
+function LimitGroup(props: { agent: AgentName; group: PlanLimitRowGroup; hasHeading: boolean }) {
   return (
     <div class="flex flex-col gap-3">
       <Show when={props.hasHeading && props.group.name}>
@@ -56,14 +70,14 @@ function LimitGroup(props: { group: PlanLimitRowGroup; hasHeading: boolean }) {
       </Show>
       <ul class="flex flex-col gap-3">
         <For each={props.group.rows} keyed={false}>
-          {(row) => <LimitCard row={row()} />}
+          {(row) => <LimitCard agent={props.agent} row={row()} />}
         </For>
       </ul>
     </div>
   )
 }
 
-function AgentLimits(props: { state: AgentPlanLimitsState }) {
+function AgentLimits(props: { agent: AgentName; state: AgentPlanLimitsState }) {
   const reasonItCannotAnswer = () =>
     props.state._tag === "CannotAsk" ? props.state.reason : undefined
   const groups = () =>
@@ -87,7 +101,9 @@ function AgentLimits(props: { state: AgentPlanLimitsState }) {
       </Match>
       <Match when={groups().length > 0}>
         <For each={groups()} keyed={false}>
-          {(group) => <LimitGroup group={group()} hasHeading={groups().length > 1} />}
+          {(group) => (
+            <LimitGroup agent={props.agent} group={group()} hasHeading={groups().length > 1} />
+          )}
         </For>
       </Match>
     </Switch>
@@ -106,12 +122,12 @@ function AgentWithItsLimits(props: { agent: AgentName; state: AgentPlanLimitsSta
         when={props.state}
         fallback={
           <LoadingPlaceholder label="Loading plan limits" class="flex flex-col gap-4">
-            <Skeleton class="h-24" />
-            <Skeleton class="h-24" />
+            <Skeleton class="h-16" />
+            <Skeleton class="h-16" />
           </LoadingPlaceholder>
         }
       >
-        {(state) => <AgentLimits state={state()} />}
+        {(state) => <AgentLimits agent={props.agent} state={state()} />}
       </Show>
     </section>
   )
