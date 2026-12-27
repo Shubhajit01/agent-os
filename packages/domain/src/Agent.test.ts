@@ -26,6 +26,10 @@ describe("agent schemas", () => {
       adapterVersion: "0.118.0",
       addedAt: "2026-12-16T10:00:00.000Z",
       isDefault: true,
+      modelSettings: {
+        modelChoice: { _tag: "Auto" },
+        effortLimit: { _tag: "UpTo", effort: "medium" },
+      },
     }
     const decoded = Schema.decodeUnknownSync(Agent)(row)
     expect(Schema.encodeSync(Agent)(decoded)).toEqual(row as never)

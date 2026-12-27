@@ -1,4 +1,4 @@
-import type { Agent, AgentLaunch, AgentName } from "@agent-os/domain"
+import type { Agent, AgentLaunch, AgentModelSettings, AgentName } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { StateError } from "../state/index.ts"
 import type {
@@ -39,5 +39,14 @@ export class Agents extends Context.Service<
      * in the same transaction. Nothing else changes: the adapter stays installed.
      */
     readonly remove: (name: AgentName) => Effect.Effect<void, AgentNotFound | StateError>
+    /**
+     * Saves which model and highest effort the user wants for the agent. Not checked against what
+     * the agent offers: the GUI offers only those values, and at a session a value that the agent
+     * no longer offers leaves the agent's own (docs/plans/model-routing.md).
+     */
+    readonly changeModelSettings: (
+      name: AgentName,
+      settings: AgentModelSettings,
+    ) => Effect.Effect<Agent, AgentNotFound | StateError>
   }
 >()("@agent-os/daemon/agent/Agents") {}

@@ -7,6 +7,7 @@ import {
   type AgentName,
   type AgentUpdate,
   type AgentWork,
+  DEFAULT_AGENT_MODEL_SETTINGS,
   type DeviceId,
   type ProjectId,
   ProjectNotFound,
@@ -55,6 +56,7 @@ const agent: Agent = {
   adapterVersion: "1.0.0",
   addedAt: DateTime.makeUnsafe(0),
   isDefault: true,
+  modelSettings: DEFAULT_AGENT_MODEL_SETTINGS,
 }
 
 /** One scripted turn: the `TurnEnded` the fake agent gives. */

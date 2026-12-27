@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { AgentId } from "./Ids.ts"
-import type { ModelTierTargets } from "./ModelRouting.ts"
+import { AgentModelSettings, type ModelTierTargets } from "./ModelRouting.ts"
 
 /**
  * Coding agents on this device (journey step 5, slice 4). Agent OS has one interface to every
@@ -128,6 +128,8 @@ export const Agent = Schema.Struct({
   addedAt: Schema.DateTimeUtcFromString,
   /** The agent the Core uses when a task names none. Exactly one agent has it, if any exist. */
   isDefault: Schema.Boolean,
+  /** Which model and highest effort the user wants for this agent (docs/plans/model-routing.md). */
+  modelSettings: AgentModelSettings,
 })
 export type Agent = typeof Agent.Type
 

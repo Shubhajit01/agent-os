@@ -1,4 +1,12 @@
-import { AGENT_PRESETS, Agent, AgentId, AgentLaunch, type AgentName } from "@agent-os/domain"
+import {
+  AGENT_PRESETS,
+  Agent,
+  AgentId,
+  AgentLaunch,
+  AgentModelSettings,
+  type AgentName,
+  DEFAULT_AGENT_MODEL_SETTINGS,
+} from "@agent-os/domain"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { IdGenerator } from "../../ids/index.ts"
@@ -16,6 +24,7 @@ export const AgentRow = row({
   adapterName: nullable(Schema.String),
   adapterVersion: nullable(Schema.String),
   isDefault: Schema.BooleanFromBit,
+  modelSettings: json(AgentModelSettings),
 })
 
 /** The adapter of a known agent name (own keys only: `constructor` is a valid name too). */
@@ -27,6 +36,7 @@ const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
  * - `add`: name taken: `AgentAlreadyExists`. No launch and no preset: `AgentStartError`. Then
  *   `AgentRuntime.handshake`; only after it: one insert, default when it is the first agent.
  * - `remove`: one transaction; a removed default passes to the oldest agent left.
+ * - `changeModelSettings`: one update of the `model_settings` JSON column.
  * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime` and `IdGenerator`.
  */
 export const AgentsSqlite = Layer.effect(
@@ -56,6 +66,12 @@ export const AgentsSqlite = Layer.effect(
       Result: Schema.Struct({ id: Schema.String }),
       execute: (r) =>
         sql`INSERT INTO agents ${sql.insert(r)} ON CONFLICT (name) DO NOTHING RETURNING id`,
+    })
+    const saveModelSettings = SqlSchema.findOneOption({
+      Request: Schema.Struct({ name: Schema.String, modelSettings: json(AgentModelSettings) }),
+      Result: AgentRow,
+      execute: ({ name, modelSettings }) =>
+        sql`UPDATE agents SET model_settings = ${modelSettings} WHERE name = ${name} RETURNING *`,
     })
 
     const get = (name: AgentName) =>
@@ -91,6 +107,7 @@ export const AgentsSqlite = Layer.effect(
               ...handshake,
               addedAt,
               isDefault: (counted[0]?.n ?? 0) === 0,
+              modelSettings: DEFAULT_AGENT_MODEL_SETTINGS,
             }
             const inserted = yield* insert(agent)
             // Added by another client between the check and here.
@@ -126,6 +143,16 @@ export const AgentsSqlite = Layer.effect(
         }).pipe(
           sql.withTransaction,
           Effect.mapError((e) => (e instanceof AgentNotFound ? e : stateError(e))),
+        ),
+
+      changeModelSettings: (name, modelSettings) =>
+        saveModelSettings({ name, modelSettings }).pipe(
+          Effect.mapError(stateError),
+          Effect.flatMap((saved) =>
+            saved._tag === "Some"
+              ? Effect.succeed(saved.value)
+              : Effect.fail(new AgentNotFound({ agent: name })),
+          ),
         ),
     })
   }),

@@ -1,3 +1,4 @@
+import { DEFAULT_AGENT_MODEL_SETTINGS } from "@agent-os/domain"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -221,5 +222,10 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     ) STRICT`,
     `CREATE INDEX agent_runs_started_at ON agent_runs (started_at)`,
     `CREATE INDEX agent_runs_project ON agent_runs (project)`,
+  ]),
+  // The model and highest effort that the user wants for each agent (docs/plans/model-routing.md).
+  "13_agent_model_settings": statements([
+    `ALTER TABLE agents ADD COLUMN model_settings TEXT NOT NULL
+      DEFAULT '${JSON.stringify(DEFAULT_AGENT_MODEL_SETTINGS)}'`,
   ]),
 }

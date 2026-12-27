@@ -6,7 +6,8 @@ highest effort. This is the first step of cost control. Owner's ask: 2026-12-27.
 
 ## What the user sets
 
-For each agent, in Settings (GUI) or with an RPC:
+For each agent, in Settings (GUI) or with an RPC. Saved on the agent's row (`agents.model_settings`,
+`Agent.modelSettings`), because each agent has its own models:
 
 | Setting                  | Values                                                           | Default        |
 | ------------------------ | ---------------------------------------------------------------- | -------------- |
@@ -60,12 +61,12 @@ one with `session/set_config_option`. Checked in the adapter code (not yet with 
 ```mermaid
 sequenceDiagram
   participant U as Use case (chat, planning, task attempt)
-  participant M as ModelRouter
+  participant A as Agents
   participant R as AgentRuntimeAcp
   participant P as ACP adapter
-  U->>M: requestFor(agent, work)
-  M->>M: settingsOf(agent), chooseModelTier(work) for Auto
-  M-->>U: SessionModelRequest
+  U->>A: get or default
+  A-->>U: Agent with modelSettings
+  U->>U: sessionModelRequestFor(modelSettings, work): chooseModelTier for Auto
   U->>R: open({ ..., model })
   R->>P: session/new
   P-->>R: configOptions: models, efforts (low to high), current values
@@ -91,17 +92,20 @@ Rules:
   `findModelForTier`, `chooseEffortWithinLimit`, with property tests. `TaskSpec.complexity`
   (optional). Presets get `modelTiers`.
 - `AgentRuntime.open` gets `model?`; `AgentSession` gets `modelOffer?` and `modelInUse?`.
-- New service `ModelRouter` (agent feature): `settingsOf`, `changeSettings`, `offerOf`,
-  `requestFor`. New error `ModelChoiceNotOffered`.
+- `Agent.modelSettings` (column `model_settings`, migration `13_agent_model_settings`, default
+  `DEFAULT_AGENT_MODEL_SETTINGS`) and `Agents.changeModelSettings`. No new service: the settings
+  belong to the agent, and the choice is a pure function that the callers run after `Agents.get`.
+- Settings are not checked against what the agent offers: the GUI offers only those values, and a
+  value that the agent no longer offers leaves the agent's own at the session.
 
 ## PR order
 
 1. Interfaces and this plan.
-2. `AgentRuntimeAcp` applies `model`; the fake ACP agent gets model and effort options. A check with
-   a real sign-in of both adapters.
-3. `ModelRouterSqlite` (table `agent_model_settings`), RPCs `agent.modelSettings`,
-   `agent.changeModelSettings`, `agent.modelOffer`.
-4. The planner states `complexity`; refinement, planning and the task runner call `requestFor`. The
+2. `AgentRuntimeAcp` applies `model` and fills `modelOffer`; the fake ACP agent gets model and effort
+   options. A check with a real sign-in of both adapters.
+3. `Agents.modelOfferOf` (opens a session in an empty Agent OS folder, no prompt, as `add` uses
+   `handshake`); RPCs `agent.changeModelSettings`, `agent.modelOffer`.
+4. The planner states `complexity`; refinement, planning and the task runner call `sessionModelRequestFor`. The
    run log and the task detail show the model in use. Handbook and KB pages.
 5. GUI: two selects on the agent in Settings; the model on the task detail.
 6. Later: `agent_runs.model`, and Spending by model.

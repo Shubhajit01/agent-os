@@ -43,7 +43,7 @@ export const AgentModelSettings = Schema.Struct({
 export type AgentModelSettings = typeof AgentModelSettings.Type
 
 /**
- * The settings of an agent that the user did not change: the agent's own choice and no limit, so
+ * The settings of a new agent, and of the agents that were added before this setting existed: the agent's own choice and no limit, so
  * nothing changes for the user until they choose. `Auto` becomes the default after a check with a
  * real sign-in (coordinator, 2026-12-27).
  */
@@ -126,8 +126,11 @@ const TIER_OF_COMPLEXITY: Readonly<Record<TaskComplexity, ModelTier>> = {
 const higherTier = (a: ModelTier, b: ModelTier): ModelTier =>
   TIERS_FROM_LOW_TO_HIGH.indexOf(a) >= TIERS_FROM_LOW_TO_HIGH.indexOf(b) ? a : b
 
-const oneTierUp = (tier: ModelTier): ModelTier =>
-  TIERS_FROM_LOW_TO_HIGH[Math.min(TIERS_FROM_LOW_TO_HIGH.indexOf(tier) + 1, 2)] ?? "best"
+const ONE_TIER_UP: Readonly<Record<ModelTier, ModelTier>> = {
+  light: "everyday",
+  everyday: "best",
+  best: "best",
+}
 
 /** A task that changes code on `main` or that many tasks build on is never `light`. */
 const LEAST_TIER_FOR_SHARED_WORK: ModelTier = "everyday"
@@ -149,10 +152,13 @@ export const chooseModelTier = (work: WorkForModel): ModelTier => {
     ? higherTier(fromComplexity, LEAST_TIER_FOR_SHARED_WORK)
     : fromComplexity
   const isRetry = work.attempt >= 2 || work.reworkRounds >= 1
-  return isRetry ? oneTierUp(forSharedWork) : forSharedWork
+  return isRetry ? ONE_TIER_UP[forSharedWork] : forSharedWork
 }
 
-/** The request for one session from the agent's settings and the work. */
+/**
+ * The request for one session (`AgentRuntime.open`), from the agent's `modelSettings` and the work.
+ * Refinement, planning and the task runner call it after `Agents.get` or `Agents.default`.
+ */
 export const sessionModelRequestFor = (
   settings: AgentModelSettings,
   work: WorkForModel,

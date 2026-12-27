@@ -124,7 +124,7 @@ export class AgentRuntime extends Context.Service<
        */
       readonly answerToolCall?: ToolCallAnswerer
       /**
-       * The model and effort for this session (`ModelRouter.requestFor`). The driver picks from
+       * The model and effort for this session (`sessionModelRequestFor`). The driver picks from
        * what the agent offers (ACP: the `model` and `thought_level` session config options):
        * a tier through the preset's `modelTiers`, and never an effort above `effortLimit`. A
        * value that the agent does not offer leaves the agent's own. Absent: as

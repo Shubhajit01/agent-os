@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { type AgentHandshake, type AgentLaunch, AgentName } from "@agent-os/domain"
+import {
+  type AgentHandshake,
+  type AgentLaunch,
+  AgentName,
+  DEFAULT_AGENT_MODEL_SETTINGS,
+} from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Layer, Ref } from "effect"
 import { IdGeneratorLive } from "../../ids/index.ts"
@@ -174,6 +179,32 @@ describe("AgentsSqlite", () => {
       ),
     )
     expect(result).toEqual({ def: name("codex"), list: [[name("codex"), true]] })
+  })
+
+  test("a new agent keeps its own model; changed model settings are saved on its row", async () => {
+    const wanted = {
+      modelChoice: { _tag: "Auto" },
+      effortLimit: { _tag: "UpTo", effort: "medium" },
+    } as const
+    const result = value(
+      await run((agents) =>
+        Effect.gen(function* () {
+          const added = yield* agents.add({ name: name("claude"), launch: undefined })
+          const changed = yield* agents.changeModelSettings(name("claude"), wanted)
+          return { added, changed, read: yield* agents.get(name("claude")) }
+        }),
+      ),
+    )
+    expect(result.added.modelSettings).toEqual(DEFAULT_AGENT_MODEL_SETTINGS)
+    expect(result.changed.modelSettings).toEqual(wanted)
+    expect(result.read).toEqual(result.changed)
+  })
+
+  test("model settings of an agent that does not exist: AgentNotFound", async () => {
+    const exit = await run((agents) =>
+      agents.changeModelSettings(name("nobody"), DEFAULT_AGENT_MODEL_SETTINGS),
+    )
+    expect(errorTag(exit)).toBe("AgentNotFound")
   })
 
   test("get, remove and default of nothing: AgentNotFound", async () => {
