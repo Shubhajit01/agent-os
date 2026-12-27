@@ -1,6 +1,7 @@
 import type { AutonomyLevel, PermissionRuleId, ProjectId } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where the user's last change of a level or a rule is. The page loads again when it saves. */
 export type PermissionSettingsChangeState =
@@ -18,7 +19,7 @@ export interface PermissionSettingsChange {
 
 /** The level radios and the Revoke buttons of a project's Permissions tab. */
 export function createPermissionSettingsChange(): PermissionSettingsChange {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [changeState, setChangeState] = createSignal<PermissionSettingsChangeState>({
     _tag: "NothingToSave",
   })

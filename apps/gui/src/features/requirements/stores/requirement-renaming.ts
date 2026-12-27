@@ -5,8 +5,9 @@ import {
   requirementDisplayName,
 } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where "Rename" of one requirement is. */
 export type RenamingState =
@@ -31,7 +32,7 @@ export function createRequirementRenaming(
   project: ProjectId,
   requirement: Accessor<Requirement>,
 ): RequirementRenaming {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [nameText, setNameText] = createSignal("")
   const [renamingState, setRenamingState] = createSignal<RenamingState>({ _tag: "NotRenaming" })
   const saveName = async () => {

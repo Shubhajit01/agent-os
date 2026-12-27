@@ -1,6 +1,6 @@
-import type { Effect } from "effect"
+import { Effect, Stream } from "effect"
 import { type Accessor, createContext, createMemo, from, useContext } from "solid-js"
-import { askDaemon, type DaemonClient } from "./daemon-client.ts"
+import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
 
 /** What a screen asks the daemon, such as "the requirements of this project". */
 export interface DaemonQuestion<Answer> {
@@ -27,14 +27,18 @@ export interface KeptAnswers {
   readonly askUnlessNew: <Answer>(question: DaemonQuestion<Answer>) => Promise<Answer>
   /** Asks before a screen needs the answer. A failure says nothing: the screen asks again. */
   readonly preload: (question: DaemonQuestion<unknown>) => void
-  /** After a change that the user saved: no screen shows an answer from before it. */
-  readonly forget: (question: DaemonQuestion<unknown>) => void
+  /**
+   * After a change that the user made: no screen shows an answer from before it. Only the answers to
+   * slow questions stay.
+   */
+  readonly forgetAfterChange: () => void
 }
 
 interface AskedQuestion {
   readonly askedAt: number
   readonly nextAnswer: Promise<unknown>
   readonly isWaiting: boolean
+  readonly isSlowToAnswer: boolean
   readonly kept: { readonly answer: unknown } | undefined
 }
 
@@ -52,6 +56,7 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       askedAt: now(),
       nextAnswer,
       isWaiting: true,
+      isSlowToAnswer: question.answerIsNewForMillis !== undefined,
       kept: askedQuestions.get(question.key)?.kept,
     })
     const nobodyAskedLater = () => askedQuestions.get(question.key)?.nextAnswer === nextAnswer
@@ -86,8 +91,10 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       if (asked !== undefined && (asked.isWaiting || answerIsNew(asked, question))) return
       ask(question).catch(() => undefined)
     },
-    forget: (question) => {
-      askedQuestions.delete(question.key)
+    forgetAfterChange: () => {
+      for (const [key, { isSlowToAnswer }] of askedQuestions) {
+        if (!isSlowToAnswer) askedQuestions.delete(key)
+      }
     },
   }
 }
@@ -97,6 +104,30 @@ export const KeptAnswersContext = createContext<KeptAnswers>()
 
 /** The kept answers. Only under `ConnectionGate`, which provides them. */
 export const useKeptAnswers = (): KeptAnswers => useContext(KeptAnswersContext)
+
+type DaemonCall = Effect.Effect<unknown, unknown> | Stream.Stream<unknown, unknown>
+
+/** The same daemon client, but `afterEachCall` runs when a call ends, before its caller goes on. */
+export const daemonClientWith = (afterEachCall: () => void, daemon: DaemonClient): DaemonClient =>
+  new Proxy(daemon, {
+    get: (client, rpc) => {
+      const callDaemon = Reflect.get(client, rpc) as (...payload: Array<unknown>) => DaemonCall
+      return (...payload: Array<unknown>): DaemonCall => {
+        const call = callDaemon(...payload)
+        const end = Effect.sync(afterEachCall)
+        return Effect.isEffect(call) ? Effect.ensuring(call, end) : Stream.ensuring(call, end)
+      }
+    },
+  })
+
+/**
+ * The daemon client for what the user changes. Every change goes through it, so that no screen shows
+ * an answer from before the change.
+ */
+export const useDaemonClientForChanges = (): DaemonClient => {
+  const keptAnswers = useKeptAnswers()
+  return daemonClientWith(() => keptAnswers.forgetAfterChange(), useDaemonClient())
+}
 
 /** Shows what is there first: the kept answer, then the running one, and at the end the new one. */
 const earlierAnswersThenNewOne = <Answer>(answers: {

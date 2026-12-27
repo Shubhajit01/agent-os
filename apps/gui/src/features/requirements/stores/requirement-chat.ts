@@ -1,8 +1,8 @@
 import type { ProjectId, RequirementId, RequirementMessageText } from "@agent-os/domain"
 import { Cause, Effect, Fiber, Stream } from "effect"
 import { type Accessor, createSignal, onSettled } from "solid-js"
-import { useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Where the chat turn is. `messageCountBefore`: the saved messages when the user sent. */
 export type ChatTurnState =
@@ -47,7 +47,7 @@ const stateAfterFailedTurn = (error: unknown): ChatTurnState =>
 
 /** The chat of one draft requirement: the text the user writes, and the turn that streams. */
 export function createRequirementChat(project: ProjectId, id: RequirementId): RequirementChat {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
   const [turnState, setTurnState] = createSignal<ChatTurnState>({ _tag: "WaitingForUser" })
   let runningTurn: Fiber.Fiber<void, unknown> | undefined

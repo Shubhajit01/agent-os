@@ -41,7 +41,8 @@ Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
   that owns the signal and says what it holds, such as `createConnectionStore` (in `stores/`) or
   `createProjectList` (in `api/`). The daemon client comes from `useDaemonClient()`.
 - A page's data is a `DaemonQuestion` in `api/`, read with `createAnswerOnScreen` and asked early in
-  `app/preloads.ts`. See [Preload and kept answers](../../docs/gui.md#preload-and-kept-answers).
+  `app/preloads.ts`. What the user changes goes through `useDaemonClientForChanges()`, which forgets the
+  answers from before the change. See [Preload and kept answers](../../docs/gui.md#preload-and-kept-answers).
 
 ## Design system
 

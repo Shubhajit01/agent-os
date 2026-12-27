@@ -533,8 +533,8 @@ flowchart LR
 - A page reads its data with `createAnswerOnScreen`. Solid's `from` shows the kept answer with no
   loading state. A reload of an open page (a state change, a saved setting) keeps the old content
   until the new answer comes.
-- A saved setting makes the kept answers of its questions go (`forget`), so no page shows a value
-  from before the save.
+- Every change that the user makes goes through `useDaemonClientForChanges`. When it ends, all kept
+  answers go, except the models of the agents, so no page shows a value from before it.
 - A page that opens while its preload still runs shows that answer first, then the new one.
 - The models of an agent start that agent, so one answer counts as new for a minute. A reason why an
   agent cannot answer, such as "not signed in", is not kept.

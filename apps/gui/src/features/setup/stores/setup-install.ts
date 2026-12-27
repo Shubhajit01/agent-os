@@ -2,8 +2,9 @@ import type { AgentName } from "@agent-os/domain"
 import type { SetupChoices } from "@agent-os/protocol"
 import { Cause, Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** Whether the daemon took the user's last press. The install itself shows in `computerSetup.watch`. */
 export type SetupRequestState =
@@ -22,7 +23,7 @@ export interface SetupInstall {
 
 /** What the Setup page asks the daemon to do. */
 export function createSetupInstall(): SetupInstall {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [requestState, setRequestState] = createSignal<SetupRequestState>({ _tag: "NothingAsked" })
   const ask = (request: Effect.Effect<unknown, unknown>) => {
     setRequestState({ _tag: "Asking" })

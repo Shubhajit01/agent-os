@@ -1,7 +1,8 @@
 import type { Task } from "@agent-os/domain"
 import { ApiError } from "@agent-os/protocol"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 import type { TaskRow } from "../utils/task-groups.ts"
 
 /** Where "Try again" is. `Retried` lasts until the task shows its new status. */
@@ -23,7 +24,7 @@ const whyRetryFailed = (error: unknown): string =>
 
 /** "Try again" on a failed task. The new status comes through `daemon.watch`. */
 export function createTaskRetrying(): TaskRetrying {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [retryingState, setRetryingState] = createSignal<TaskRetryingState>({ _tag: "Idle" })
   return {
     retryingState,

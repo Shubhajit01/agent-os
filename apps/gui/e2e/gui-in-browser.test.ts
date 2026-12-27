@@ -1151,6 +1151,33 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
+  test("Permissions never shows the level from before the last choice, also when the tab opens again at once", async () => {
+    const chooseCareful = () =>
+      callOverUnixSocket((client) =>
+        client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
+      )
+    await chooseCareful()
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Permissions")
+    const chosenLevel = page.getByRole("radio", { name: /Careful|Hands-off/, checked: true })
+    await page.getByRole("radio", { name: /Careful/, checked: true }).waitFor()
+    await daemonRequests.waitForAnswersTo("permission.overview", 1)
+    daemonRequests.holdRequestsTo("permission.overview")
+    await page.getByText("Hands-off", { exact: true }).click()
+    await daemonRequests.waitForAnswersTo("permission.setAutonomy", 1)
+    await openTabOfOpenProject(page, "Tasks")
+    await chosenLevel.waitFor({ state: "detached" })
+    await openTabOfOpenProject(page, "Permissions")
+    await daemonRequests.waitForHeldRequests(1)
+    expect(await chosenLevel.count()).toBe(0)
+    daemonRequests.sendHeldRequests()
+    await page.getByRole("radio", { name: /Hands-off/, checked: true }).waitFor()
+    await page.close()
+    await chooseCareful()
+  }, 30_000)
+
   test("a page shows the answer of a preload that still ran when the page opened", async () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)

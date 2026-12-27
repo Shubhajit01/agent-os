@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { Effect } from "effect"
+import { Effect, Stream } from "effect"
 import type { DaemonClient } from "./daemon-client.ts"
-import { createKeptAnswers, type DaemonQuestion } from "./kept-answers.ts"
+import { createKeptAnswers, type DaemonQuestion, daemonClientWith } from "./kept-answers.ts"
 
 const noDaemon = {} as DaemonClient
 
@@ -102,10 +102,20 @@ describe("createKeptAnswers", () => {
     const { question, answer } = questionAnsweredByTheTest()
     const keptAnswers = createKeptAnswers(noDaemon)
     const fromBeforeTheSave = keptAnswers.askUnlessNew(question)
-    keptAnswers.forget(question)
+    keptAnswers.forgetAfterChange()
     answer(0, "old")
     await fromBeforeTheSave
     expect(keptAnswers.keptAnswerTo(question)).toBeUndefined()
+  })
+
+  test("the answer to a slow question stays after a change", async () => {
+    const { question, answer } = questionAnsweredByTheTest({ answerIsNewForMillis: 60_000 })
+    const keptAnswers = createKeptAnswers(noDaemon)
+    const models = keptAnswers.askUnlessNew(question)
+    answer(0, "models")
+    await models
+    keptAnswers.forgetAfterChange()
+    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "models" })
   })
 
   test("a failed preload is forgotten, and the screen asks again", async () => {
@@ -122,5 +132,28 @@ describe("createKeptAnswers", () => {
     keptAnswers.preload(question)
     await Bun.sleep(1)
     expect(await keptAnswers.askUnlessNew(question)).toBe("requirements")
+  })
+})
+
+describe("daemonClientWith", () => {
+  test("runs after each call ends, before the caller goes on, also after a failure", async () => {
+    const order: Array<string> = []
+    const daemon = {
+      "agent.list": () => Effect.succeed([]),
+      "forge.disconnect": () => Effect.fail("no forge"),
+      "requirement.chatTurn": () => Stream.make("reply"),
+    } as unknown as DaemonClient
+    const client = daemonClientWith(() => order.push("ended"), daemon)
+    const say = (words: string) => Effect.sync(() => order.push(words))
+    await Effect.runPromise(Effect.andThen(client["agent.list"](), say("agents")))
+    await Effect.runPromise(
+      Effect.matchEffect(client["forge.disconnect"](), {
+        onSuccess: () => say("disconnected"),
+        onFailure: () => say("failed"),
+      }),
+    )
+    const turn = client["requirement.chatTurn"]({} as never)
+    await Effect.runPromise(Effect.andThen(Stream.runDrain(turn), say("replied")))
+    expect(order).toEqual(["ended", "agents", "ended", "failed", "ended", "replied"])
   })
 })

@@ -1,8 +1,9 @@
 import { AGENT_PRESETS, type AgentName } from "@agent-os/domain"
 import { Cause, Effect } from "effect"
 import { type Accessor, createMemo, createSignal } from "solid-js"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 import { daemonErrorCodeIs } from "./daemon-error-code.ts"
 
 /** The adapter that Agent OS offers to install for an agent preset. */
@@ -46,7 +47,7 @@ export const adapterIsNotInstalled = (error: unknown): boolean =>
 
 /** The offer to install a missing ACP adapter. `onAgentAdded` runs after the install and the add. */
 export function createAdapterInstall(onAgentAdded: () => void): AdapterInstall {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const [installState, setInstallState] = createSignal<AdapterInstallState>({
     _tag: "NothingToInstall",
   })

@@ -2,8 +2,9 @@ import type { AgentName, SetupPartState } from "@agent-os/domain"
 import { Cause, Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
-import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { askDaemon } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
 /** What the daemon answered to the user's last press of "Sign in". */
 export type SignInAnswer =
@@ -40,7 +41,7 @@ export interface AgentSignIn {
 
 /** Signs in to `agent`: the daemon opens the agent's page in the browser. */
 export function createAgentSignIn(agent: Accessor<AgentName>): AgentSignIn {
-  const daemon = useDaemonClient()
+  const daemon = useDaemonClientForChanges()
   const { setupNow } = useComputerSetup()
   const [answer, setAnswer] = createSignal<SignInAnswer>({ _tag: "NothingAsked" })
   let presses = 0
