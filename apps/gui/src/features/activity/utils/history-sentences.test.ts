@@ -21,8 +21,8 @@ const T = "tsk_1" as TaskId
 const names: ProjectNames = {
   project: P,
   requirementNumber: (id) => (id === R ? "REQ-3" : id),
-  requirementName: (id) => (id === R ? "REQ-3 Export tasks as CSV" : id),
-  taskName: (id) => (id === T ? "TASK-12 Add the export API" : id),
+  requirementNumberAndName: (id) => (id === R ? "REQ-3 Export tasks as CSV" : id),
+  taskNumberAndTitle: (id) => (id === T ? "TASK-12 Add the export API" : id),
   requirementOfTask: (id) => (id === T ? R : undefined),
   requirementOfDiscussion: () => R,
 }

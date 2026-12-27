@@ -6,7 +6,11 @@ export type RequirementPlanning =
   | Extract<PlanningProgress, { readonly _tag: "AgentPlans" }>
   | Extract<PlanningProgress, { readonly _tag: "PlanningFailed" }>
   /** A project has one plan at a time: this requirement waits until the other plan ends. */
-  | { readonly _tag: "AnotherRequirementIsPlanned" /** `REQ-3` */; readonly otherNumber: string }
+  | {
+      readonly _tag: "AnotherRequirementIsPlanned"
+      /** `REQ-3`, or "another requirement" when it is not known. */
+      readonly otherRequirement: string
+    }
 
 /** The plan of `requirement`, from the last plans of its project (`requirement.planningProgress`). */
 export const planningOfRequirement = (
@@ -20,7 +24,7 @@ export const planningOfRequirement = (
     const other = projectRequirements.find(({ id }) => id === runningPlan.requirement)
     return {
       _tag: "AnotherRequirementIsPlanned",
-      otherNumber: other === undefined ? "another requirement" : requirementNumberText(other),
+      otherRequirement: other === undefined ? "another requirement" : requirementNumberText(other),
     }
   }
   const ownPlan = projectPlans.find((plan) => plan.requirement === requirement.id)

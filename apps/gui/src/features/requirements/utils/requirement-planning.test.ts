@@ -35,7 +35,7 @@ describe("planningOfRequirement", () => {
   test("while another requirement is planned, this one waits, also after its own plan failed", () => {
     expect(planningOfCsv(planFailed(csv), planRuns(login))).toEqual({
       _tag: "AnotherRequirementIsPlanned",
-      otherNumber: "REQ-2",
+      otherRequirement: "REQ-2",
     })
     expect(planningOfCsv(planFailed(login))).toEqual({ _tag: "NotPlanned" })
   })

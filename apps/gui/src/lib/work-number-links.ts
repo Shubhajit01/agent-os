@@ -3,19 +3,20 @@ import {
   type Requirement,
   requirementDisplayName,
   requirementNumberText,
+  splitTextAtWorkNumbers,
   type Task,
   taskNumberText,
 } from "@agent-os/domain"
 import { projectRequirementPanelPath, taskGraphPath } from "./screen-paths.ts"
 
 /** Where the number of a requirement or a task leads, and what it is called. */
-export interface WorkNumberLink {
+export interface WorkNumberTarget {
   readonly href: string
   readonly name: string
 }
 
 /** The links of one project's numbers, by number text: `REQ-3`, `TASK-12`. */
-export type WorkNumberLinks = ReadonlyMap<string, WorkNumberLink>
+export type WorkNumberLinks = ReadonlyMap<string, WorkNumberTarget>
 
 export const workNumberLinksOf = (
   project: ProjectId,
@@ -52,17 +53,12 @@ export const taskNumberAndTitle = (task: Task): string =>
 /** A piece of a text: a number that has a link, or the words between two of them. */
 export interface TextPiece {
   readonly text: string
-  readonly link?: WorkNumberLink
+  readonly link?: WorkNumberTarget
 }
-
-const NUMBER_IN_TEXT = /\b((?:REQ|TASK)-\d+)\b/
 
 /** `text` cut at the numbers that `links` knows. A number it does not know stays plain text. */
 export const cutTextAtNumbers = (text: string, links: WorkNumberLinks): ReadonlyArray<TextPiece> =>
-  text
-    .split(NUMBER_IN_TEXT)
-    .filter((piece) => piece !== "")
-    .map((piece) => {
-      const link = links.get(piece)
-      return link === undefined ? { text: piece } : { text: piece, link }
-    })
+  splitTextAtWorkNumbers(text).map((piece) => {
+    const link = links.get(piece)
+    return link === undefined ? { text: piece } : { text: piece, link }
+  })

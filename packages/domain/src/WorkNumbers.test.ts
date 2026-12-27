@@ -3,6 +3,7 @@ import {
   RequirementNumber,
   requirementNumberFromText,
   requirementNumberText,
+  splitTextAtWorkNumbers,
   TaskNumber,
   taskNumberFromText,
   taskNumberText,
@@ -22,4 +23,13 @@ describe("WorkNumbers", () => {
     }
     expect(taskNumberFromText("REQ-3")).toBeUndefined()
   })
+})
+
+test("a text splits at its numbers", () => {
+  expect(splitTextAtWorkNumbers("TASK-12 of REQ-3 failed, not TASK-0.")).toEqual([
+    "TASK-12",
+    " of ",
+    "REQ-3",
+    " failed, not TASK-0.",
+  ])
 })

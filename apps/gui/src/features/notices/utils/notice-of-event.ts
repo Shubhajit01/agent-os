@@ -27,7 +27,7 @@ export type NoticeSubject =
 /** The names that a notice shows. */
 export interface NamesInNotice {
   readonly projectName: string
-  readonly requirementName: (id: RequirementId) => string
+  readonly requirementNumberAndName: (id: RequirementId) => string
   readonly task: (id: TaskId) => Task | undefined
 }
 
@@ -90,14 +90,14 @@ export const noticeOf = (subject: NoticeSubject, names: NamesInNotice): Notice =
       return {
         kind: "GoodNews",
         title: `${subject.taskCount} ${subject.taskCount === 1 ? "task" : "tasks"} planned`,
-        description: names.requirementName(subject.requirement),
+        description: names.requirementNumberAndName(subject.requirement),
         link: { label: "See the tasks", href },
       }
     case "PlanningFailed":
       return {
         kind: "Problem",
         title: "Planning failed",
-        description: names.requirementName(subject.requirement),
+        description: names.requirementNumberAndName(subject.requirement),
         link: { label: "See why", href },
       }
     case "WorkPausedByError":

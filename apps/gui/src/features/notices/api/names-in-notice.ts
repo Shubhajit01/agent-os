@@ -16,7 +16,7 @@ export const loadNamesInNotice = (daemon: DaemonClient, project: ProjectId) =>
     Effect.map(
       ({ projects, requirements, tasks }): NamesInNotice => ({
         projectName: projects.find(({ id }) => id === project)?.name ?? "A project",
-        requirementName: (id) => {
+        requirementNumberAndName: (id) => {
           const requirement = requirements.find((candidate) => candidate.id === id)
           return requirement === undefined ? "" : requirementNumberAndName(requirement)
         },

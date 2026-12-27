@@ -56,8 +56,8 @@ const loadProjectActivity = (
       const names: ProjectNames = {
         project: project.id,
         requirementNumber: wordsForRequirement(requirementNumberText),
-        requirementName: wordsForRequirement(requirementNumberAndName),
-        taskName: (id) => {
+        requirementNumberAndName: wordsForRequirement(requirementNumberAndName),
+        taskNumberAndTitle: (id) => {
           const task = tasks.find((t) => t.id === id)
           return task === undefined ? id : taskNumberAndTitle(task)
         },

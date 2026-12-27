@@ -128,7 +128,7 @@ export function PlanningStatus(props: {
             <span class="text-sm font-medium">Waits for another plan</span>
             <span class="text-xs leading-snug text-zinc-500">
               <TextWithNumberLinks
-                text={`The agent plans ${plan().otherNumber} now. You can plan this requirement when that ends.`}
+                text={`The agent plans ${plan().otherRequirement} now. You can plan this requirement when that ends.`}
                 links={props.numberLinks}
               />
             </span>

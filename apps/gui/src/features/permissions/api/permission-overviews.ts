@@ -30,7 +30,7 @@ export interface WaitingToolCall {
   readonly project: typeof ProjectSummary.Type
   readonly request: PermissionRequest
   /** `TASK-12 Add the export API` */
-  readonly taskName: string
+  readonly taskNumberAndTitle: string
   readonly numberLinks: WorkNumberLinks
 }
 
@@ -79,7 +79,7 @@ export const waitingToolCallsOf = (
       permissions.overview.waitingRequests.map((request) => ({
         project: permissions.project,
         request,
-        taskName: wordsForTask(permissions, request.task, taskNumberAndTitle),
+        taskNumberAndTitle: wordsForTask(permissions, request.task, taskNumberAndTitle),
         numberLinks: permissions.numberLinks,
       })),
     )

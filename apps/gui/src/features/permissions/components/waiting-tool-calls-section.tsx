@@ -31,7 +31,10 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
       <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
         <span>{toolKindInWords(props.waiting.request.toolCall.toolKind)}</span>
         <span>
-          <TextWithNumberLinks text={props.waiting.taskName} links={props.waiting.numberLinks} />
+          <TextWithNumberLinks
+            text={props.waiting.taskNumberAndTitle}
+            links={props.waiting.numberLinks}
+          />
         </span>
         <span class="ml-auto font-medium text-amber-700">The agent waits</span>
       </div>

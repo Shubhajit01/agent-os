@@ -25,6 +25,12 @@ export const requirementNumberText = (requirement: { readonly number: Requiremen
 export const taskNumberText = (task: { readonly number: TaskNumber }) =>
   `${TASK_PREFIX}-${task.number}`
 
+const WORK_NUMBER_IN_TEXT = new RegExp(`\\b((?:${REQUIREMENT_PREFIX}|${TASK_PREFIX})-[1-9]\\d*)\\b`)
+
+/** `text` in pieces: each number such as `TASK-12` is a piece of its own, and so are the words between. */
+export const splitTextAtWorkNumbers = (text: string): ReadonlyArray<string> =>
+  text.split(WORK_NUMBER_IN_TEXT).filter((piece) => piece !== "")
+
 const numberAfterPrefix = (prefix: string, text: string): number | undefined => {
   const [, digits] = new RegExp(`^${prefix}-([1-9]\\d*)$`, "i").exec(text.trim()) ?? []
   return digits === undefined ? undefined : Number(digits)

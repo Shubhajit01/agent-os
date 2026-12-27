@@ -1,12 +1,12 @@
 import { For, Show } from "solid-js"
 import {
   cutTextAtNumbers,
-  type WorkNumberLink as LinkOfWorkNumber,
   type WorkNumberLinks,
+  type WorkNumberTarget,
 } from "@/lib/work-number-links.ts"
 
 /** The number of a requirement or a task, as a link to it. Its name shows on hover. */
-export function WorkNumberLink(props: { number: string; link: LinkOfWorkNumber }) {
+export function WorkNumberLink(props: { number: string; link: WorkNumberTarget }) {
   return (
     <a
       href={props.link.href}
