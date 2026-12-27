@@ -1,26 +1,23 @@
-import type {
-  MissingMergedCode,
-  ProjectWithMergedCodeToGet,
-} from "../api/projects-with-merged-code-to-get.ts"
+import type { MissingMergedCode } from "../api/missing-merged-code.ts"
 
-/** "3 merged changes of take are not in your folder yet." */
-export const missingMergedCodeText = ({ project, missing }: ProjectWithMergedCodeToGet): string =>
-  missing.missingCommitCount === 1
-    ? `1 merged change of ${project.name} is not in your folder yet.`
-    : `${missing.missingCommitCount} merged changes of ${project.name} are not in your folder yet.`
+/** "3 merged changes are not in your folder yet." */
+export const missingMergedCodeText = ({
+  missingCommitCount,
+}: MissingMergedCode["status"]): string =>
+  missingCommitCount === 1
+    ? "1 merged change is not in your folder yet."
+    : `${missingCommitCount} merged changes are not in your folder yet.`
 
-/** What the user does first, when a press cannot get the code. */
+/** What the user does first, when Agent OS could not get the code. */
 export interface StepBeforeMergedCode {
   readonly reason: string
-  readonly command: string
+  readonly command?: string
 }
 
 export const stepBeforeMergedCodeOf = (
-  missing: MissingMergedCode,
-): StepBeforeMergedCode | undefined => {
+  missing: MissingMergedCode["status"],
+): StepBeforeMergedCode => {
   switch (missing._tag) {
-    case "ReadyToGet":
-      return undefined
     case "AnotherBranchIsOpen":
       return {
         reason:
@@ -34,5 +31,7 @@ export const stepBeforeMergedCodeOf = (
         reason: "Your folder has commits of your own. Merge the two in your folder:",
         command: `git merge ${missing.mergedCodeBranch}`,
       }
+    case "GitDidNotMoveFolder":
+      return { reason: missing.reason }
   }
 }

@@ -435,6 +435,12 @@ const openProjectTab = async (page: Page, tab: string) => {
   await openTabOfOpenProject(page, tab)
 }
 
+/** The user was in another window, such as a terminal. */
+const comeBackToTheWindow = (page: Page) =>
+  page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"))
+  })
+
 const projectTabUrl = (page: Page, tab: string) =>
   new URL(`/projects/${SEEDED_PROJECT}/${tab}`, page.url()).href
 
@@ -716,7 +722,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Tasks says that merged code is not in the folder yet; a press gets it, or says which file is in the way", async () => {
+  test("Tasks says why merged code is not in the folder; the notice goes when the user comes back and it is there", async () => {
     const page = await browser.newPage()
     const mergedCode: FakeMergedCode = {
       status: {
@@ -725,31 +731,26 @@ describe("the GUI in a browser", () => {
         baseBranch: "main",
         openBranch: "idea",
       },
-      failure: undefined,
       forgeHangs: false,
     }
     await answerMergedCodeRequests(page, mergedCode)
     await page.goto(await newSignInLink())
     await page.goto(projectTabUrl(page, "tasks"))
-    await page.getByText("1 merged change of shop-api is not in your folder yet.").waitFor()
+    await page.getByText("1 merged change is not in your folder yet.").waitFor()
     await page.getByText("git switch main").waitFor()
-    const getMergedCode = page.getByRole("button", { name: "Get merged code" })
-    expect(await getMergedCode.count()).toBe(0)
 
-    mergedCode.status = { _tag: "ReadyToGet", missingCommitCount: 2 }
-    mergedCode.failure = "Nothing changed. README.md is in the way."
-    await page.reload()
-    await page.getByText("2 merged changes of shop-api are not in your folder yet.").waitFor()
-    await getMergedCode.click()
-    await page.getByRole("alert").getByText("README.md is in the way").waitFor()
+    mergedCode.status = {
+      _tag: "GitDidNotMoveFolder",
+      missingCommitCount: 2,
+      reason: "README.md is in the way.",
+    }
+    await comeBackToTheWindow(page)
+    await page.getByText("2 merged changes are not in your folder yet.").waitFor()
+    await page.getByText("README.md is in the way.").waitFor()
 
-    mergedCode.failure = undefined
-    await getMergedCode.click()
-    await page
-      .getByRole("status")
-      .getByText(/The merged code is now in .*shop-web/)
-      .waitFor()
-    await getMergedCode.waitFor({ state: "detached" })
+    mergedCode.status = { _tag: "InFolder" }
+    await comeBackToTheWindow(page)
+    await page.getByText("README.md is in the way.").waitFor({ state: "detached" })
 
     const pausedNotice = page.getByRole("region", { name: "shop-api is paused" })
     mergedCode.forgeHangs = true

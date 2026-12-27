@@ -87,16 +87,10 @@ export const ProjectRpcs = RpcGroup.make(
     payload: { project: ProjectId, appearance: ProjectAppearance },
     error: ApiError,
   }),
-  /** The GUI: whether the user's folder has the code merged on the forge. Changes no file of the user. */
-  Rpc.make("project.mergedCodeStatus", {
-    payload: { project: ProjectId },
-    success: MergedCodeStatus,
-    error: ApiError,
-  }),
   /**
-   * The GUI's "Get merged code": moves the open branch of the user's folder forward to the merged
-   * code, and gives the status after it. It never overwrites a file with changes that are not
-   * committed: then it changes nothing and fails with `FilesInTheWay`.
+   * The GUI's Tasks tab: moves the open branch of the user's folder forward to the merged code, as
+   * the daemon does when a task is done, and gives the status after it. It never overwrites a file
+   * with changes that are not committed: then it changes nothing and says `GitDidNotMoveFolder`.
    */
   Rpc.make("project.getMergedCode", {
     payload: { project: ProjectId },

@@ -1,19 +1,22 @@
 import { describe, expect, test } from "bun:test"
-import type { ProjectWithMergedCodeToGet } from "../api/projects-with-merged-code-to-get.ts"
 import { missingMergedCodeText, stepBeforeMergedCodeOf } from "./merged-code-words.ts"
-
-const project = { name: "take" } as ProjectWithMergedCodeToGet["project"]
 
 describe("merged code in words", () => {
   test("how many merged changes the folder misses", () => {
     const textFor = (missingCommitCount: number) =>
-      missingMergedCodeText({ project, missing: { _tag: "ReadyToGet", missingCommitCount } })
-    expect(textFor(1)).toBe("1 merged change of take is not in your folder yet.")
-    expect(textFor(3)).toBe("3 merged changes of take are not in your folder yet.")
+      missingMergedCodeText({ _tag: "GitDidNotMoveFolder", missingCommitCount, reason: "" })
+    expect(textFor(1)).toBe("1 merged change is not in your folder yet.")
+    expect(textFor(3)).toBe("3 merged changes are not in your folder yet.")
   })
 
-  test("a step for the user only when a press cannot get the code", () => {
-    expect(stepBeforeMergedCodeOf({ _tag: "ReadyToGet", missingCommitCount: 1 })).toBeUndefined()
+  test("the step for the user, with a git command when one helps", () => {
+    expect(
+      stepBeforeMergedCodeOf({
+        _tag: "GitDidNotMoveFolder",
+        missingCommitCount: 1,
+        reason: "README.md is in the way.",
+      }),
+    ).toEqual({ reason: "README.md is in the way." })
     expect(
       stepBeforeMergedCodeOf({
         _tag: "AnotherBranchIsOpen",
@@ -30,7 +33,7 @@ describe("merged code in words", () => {
         _tag: "FolderHasItsOwnCommits",
         missingCommitCount: 1,
         mergedCodeBranch: "agent-os/main",
-      })?.command,
+      }).command,
     ).toBe("git merge agent-os/main")
   })
 })

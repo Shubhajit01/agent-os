@@ -1,5 +1,6 @@
 // Public API of the project feature.
 export * from "./Errors.ts"
+export * from "./getMergedCodeOfDoneTasks.ts"
 export * from "./live/ProjectLive.ts"
 export * from "./live/ProjectRegistrySqlite.ts"
 export * from "./live/ProjectsLive.ts"

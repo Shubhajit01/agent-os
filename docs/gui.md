@@ -170,10 +170,10 @@ A project's Tasks tab loads `project.list`, then for each project `task.list`, `
 scheduler that pauses or resumes sends one too (`SchedulerStatusChanged`). It shows only that
 project:
 
-- when a project's folder misses merged code (`project.mergedCodeStatus`): how many changes, the folder,
-  and "Get merged code" (`project.getMergedCode`), or the git command to run first
-  ([projects.md](projects.md), "Get merged code"). It asks the forge when the page opens, when a task
-  is done and when the window gets the focus again; the rest of the page never waits for it;
+- when Agent OS could not get merged code into the project's folder (`project.getMergedCode`): how many
+  changes, the folder, why, and the git command to run if one helps ([projects.md](projects.md),
+  "Merged code in your folder"). It tries when the page opens, when a task is done and when the
+  window gets the focus again; the rest of the page never waits for it;
 - when there is a task: how many agents work now (`inFlight`);
 - a notice when the project is paused (`pausedProjects`): the reason in plain words with the number of the task that met
   the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",

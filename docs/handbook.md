@@ -447,11 +447,11 @@ each task:
 
 Then the same round starts the tasks that the merge made ready.
 
-**Where is the merged code?** On the forge. Your own folder does not change on its own. When it
-misses merged code, the project's Tasks tab in the GUI says so (`project.mergedCodeStatus`), and "Get merged code"
-moves your open branch forward to it (`project.getMergedCode`). Work that you did not commit stays:
-if a file is in the way, nothing changes and the page names the file. If another branch is open, or
-you have commits of your own, the page gives the git command to run.
+**Where is the merged code?** On the forge, and in your own folder. Each time a task merges, Agent OS
+moves your open branch forward to the merged code (`project.getMergedCode`), also when the GUI is
+closed. Work that you did not commit stays. Your folder does not change when a file is in the way,
+when another branch is open, or when you have commits of your own. Then the project's Tasks tab says
+why, and gives the git command if one helps. When you come back to the tab, it tries again.
 
 The decision is pure code: `mergeProblems(facts)` lists what fails, and `nextReviewStep` picks one
 step. `PullRequestSync` only reads the facts and does the step.
@@ -545,7 +545,7 @@ also shows the amount beside each requirement and task; on hover, where it went 
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                                                                     |
 | Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                                                                         |
-| What does Agent OS write in my repo? | Nothing, until you press "Get merged code" (step 11). Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                          |
+| What does Agent OS write in my repo? | The merged code, on your open branch (step 11), and the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                                     |
 | What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                                         |
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round. While the GUI is open, Agent OS starts a stopped managed forge again, with Docker Desktop (Mac). |
 | Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                         |

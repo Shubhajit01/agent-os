@@ -6,20 +6,19 @@ Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 
 ## What the user does
 
-| Command                             | RPC                        | What happens                                                                                                                                                      |
-| ----------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent-os init`                     | `project.init`             | New forge repo named after the folder, remote `agent-os`, push current branch.                                                                                    |
-| `agent-os init --name <name>`       | `project.init`             | Same, with another project and repo name.                                                                                                                         |
-| `agent-os init --forge-repo <name>` | `project.init`             | Use a forge repo that exists (owned by the token user). Push is never forced.                                                                                     |
-| `agent-os init --yes`               | `project.init`             | For scripts: if the name is taken, take the suggested free name, no prompt.                                                                                       |
-| `agent-os init` again               | `project.init`             | Finished: shows the project. Stopped half way: goes on from where it stopped.                                                                                     |
-| `agent-os projects`                 | `project.list`             | ID, name, path, forge repo, status (`missing` if the repo moved).                                                                                                 |
-| `agent-os projects forget <id>`     | `project.forget`           | Deletes the project record and its Core state. The repo and forge repo stay.                                                                                      |
-| GUI: the open folder of the picker  | `project.folderUse`        | What init would do with it: use the repository, make it one, or why not (inside a repository, already a project, holds repositories, too many files). Reads only. |
-| GUI: Add a project (sidebar +)      | `project.init`             | Same as `agent-os init --name <name>` on the picked folder, plus `appearance` and `makeRepositoryAndFirstCommitIfMissing`.                                        |
-| GUI: pick an icon and a color       | `project.setAppearance`    | Saves them in the record (`appearance`, JSON). The sidebar shows them.                                                                                            |
-| GUI: a project's Tasks tab          | `project.mergedCodeStatus` | Says whether your folder has the code merged on the forge. Changes no file or branch of yours.                                                                    |
-| GUI: Get merged code                | `project.getMergedCode`    | Moves your open branch forward to the merged code (below).                                                                                                        |
+| Command                             | RPC                     | What happens                                                                                                                                                      |
+| ----------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-os init`                     | `project.init`          | New forge repo named after the folder, remote `agent-os`, push current branch.                                                                                    |
+| `agent-os init --name <name>`       | `project.init`          | Same, with another project and repo name.                                                                                                                         |
+| `agent-os init --forge-repo <name>` | `project.init`          | Use a forge repo that exists (owned by the token user). Push is never forced.                                                                                     |
+| `agent-os init --yes`               | `project.init`          | For scripts: if the name is taken, take the suggested free name, no prompt.                                                                                       |
+| `agent-os init` again               | `project.init`          | Finished: shows the project. Stopped half way: goes on from where it stopped.                                                                                     |
+| `agent-os projects`                 | `project.list`          | ID, name, path, forge repo, status (`missing` if the repo moved).                                                                                                 |
+| `agent-os projects forget <id>`     | `project.forget`        | Deletes the project record and its Core state. The repo and forge repo stay.                                                                                      |
+| GUI: the open folder of the picker  | `project.folderUse`     | What init would do with it: use the repository, make it one, or why not (inside a repository, already a project, holds repositories, too many files). Reads only. |
+| GUI: Add a project (sidebar +)      | `project.init`          | Same as `agent-os init --name <name>` on the picked folder, plus `appearance` and `makeRepositoryAndFirstCommitIfMissing`.                                        |
+| GUI: pick an icon and a color       | `project.setAppearance` | Saves them in the record (`appearance`, JSON). The sidebar shows them.                                                                                            |
+| A task merges; the Tasks tab opens  | `project.getMergedCode` | Moves your open branch forward to the merged code (below), or says why it could not.                                                                              |
 
 `project.init`, `project.forget` and `project.setAppearance` each publish `ProjectListChanged` on
 `daemon.watch` when they succeed, so an open GUI tab loads the project list again.
@@ -34,21 +33,25 @@ command to run: `agent-os init --name app-2`, or `--yes` to take the suggestion,
 `--forge-repo app` to use the existing repo. Nothing is written before the name is free. The GUI
 puts the free name in the name field and says that the name is taken; the user adds again.
 
-## Get merged code
+## Merged code in your folder
 
-Agents work in their own work trees and merge on the forge, so your folder stays as it is until you
-ask. Both RPCs fetch the base branch, then compare your open branch with it (`mergedCodeStatusOf`):
+Agents work in their own work trees and merge on the forge. Each time a task merges, the daemon gets
+the code into your folder (`getMergedCodeOfDoneTasksWhileTheDaemonRuns`), also with no GUI open. The
+Tasks tab does the same when it opens, when a task is done and when its window gets the focus again,
+so it goes on after you fix what was in the way. `getMergedCode` fetches the base branch, then
+compares your open branch with it:
 
-| Your folder                                | Status                   | "Get merged code"                                    |
-| ------------------------------------------ | ------------------------ | ---------------------------------------------------- |
-| Has all merged code                        | `InFolder`               | Not shown                                            |
-| Only misses commits                        | `ReadyToGet`             | `git merge --ff-only` (`Git.moveOpenBranchForward`)  |
-| Has another branch open, or none           | `AnotherBranchIsOpen`    | Not shown: the page gives `git switch <base branch>` |
-| Has commits of its own and misses some too | `FolderHasItsOwnCommits` | Not shown: the page gives `git merge agent-os/main`  |
+| Your folder                                | What happens                                        | Status                                                             |
+| ------------------------------------------ | --------------------------------------------------- | ------------------------------------------------------------------ |
+| Has all merged code                        | Nothing                                             | `InFolder`                                                         |
+| Only misses commits                        | `git merge --ff-only` (`Git.moveOpenBranchForward`) | `InFolder`, or `GitDidNotMoveFolder` with the reason               |
+| Has another branch open, or none           | Nothing                                             | `AnotherBranchIsOpen`: the page gives `git switch <base branch>`   |
+| Has commits of its own and misses some too | Nothing                                             | `FolderHasItsOwnCommits`: the page gives `git merge agent-os/main` |
 
 Changes that you did not commit stay. If the merged code writes a file with such changes, or one that
-git does not track or ignores (such as `.env`), nothing changes: `FilesInTheWay` names the files.
-No git hook runs, because the merged code may have changed the hooks.
+git does not track or ignores (such as `.env`), nothing changes: `GitDidNotMoveFolder` names the files.
+No git hook runs, because the merged code may have changed the hooks. A forge that does not answer in
+2 minutes counts as down; the next task or the Tasks tab tries again.
 
 ## Where data lives
 
@@ -76,7 +79,7 @@ Core state is in `~/.agent-os/agent-os.sqlite`.
 
 | Service           | Interface                                                                                           | Live Layer                                       |
 | ----------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `Projects`        | `init`, `get`, `list`, `forget`, `setAppearance`, `mergedCodeStatus`, `getMergedCode`               | `ProjectsLive`: use case over the services below |
+| `Projects`        | `init`, `get`, `list`, `forget`, `setAppearance`, `getMergedCode`                                   | `ProjectsLive`: use case over the services below |
 | `ProjectRegistry` | `save`, `forget`, `list`, `setAppearance` (`save` keeps it)                                         | `ProjectRegistrySqlite`: `projects` table        |
 | `Git`             | `repoRoot`, `makeRepositoryWithFirstCommit`, `currentBranch`, `remoteUrl`, `addRemote`; `push` auth | `GitCli`: `git` via Effect `ChildProcessSpawner` |
 | `ForgeApi`        | `getRepo`, `createRepo`, `gitAuth`                                                                  | `GiteaForgeApi`: `@agent-os/gitea-client`        |
