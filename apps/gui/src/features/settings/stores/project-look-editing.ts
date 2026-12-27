@@ -1,28 +1,21 @@
-import type { ProjectAppearance, ProjectId } from "@agent-os/domain"
+import type { ProjectAppearance } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
 
-/** The project whose icon and color Settings edits now, with the look picked so far. */
-export interface ProjectLookDraft {
-  readonly project: ProjectId
-  readonly appearance: ProjectAppearance
-}
-
 export interface ProjectLookEditing {
-  /** `undefined` when no project's look is open. */
-  readonly draft: Accessor<ProjectLookDraft | undefined>
-  readonly start: (project: ProjectId, appearance: ProjectAppearance) => void
-  readonly pick: (appearance: ProjectAppearance) => void
+  /** The look picked so far, or `undefined` when the picker is closed. */
+  readonly pickedLook: Accessor<ProjectAppearance | undefined>
+  readonly start: (savedLook: ProjectAppearance) => void
+  readonly pick: (look: ProjectAppearance) => void
   readonly stop: () => void
 }
 
-/** "Icon and color" in Settings: one project at a time. */
+/** "Change icon and color" on a project's Settings tab: the picker opens with the saved look. */
 export function createProjectLookEditing(): ProjectLookEditing {
-  const [draft, setDraft] = createSignal<ProjectLookDraft | undefined>(undefined)
+  const [pickedLook, setPickedLook] = createSignal<ProjectAppearance | undefined>(undefined)
   return {
-    draft,
-    start: (project, appearance) => setDraft({ project, appearance }),
-    pick: (appearance) =>
-      setDraft((current) => (current === undefined ? undefined : { ...current, appearance })),
-    stop: () => setDraft(undefined),
+    pickedLook,
+    start: (savedLook) => setPickedLook(savedLook),
+    pick: (look) => setPickedLook((current) => (current === undefined ? undefined : look)),
+    stop: () => setPickedLook(undefined),
   }
 }

@@ -42,31 +42,28 @@ export function ProjectSettingsOverview(props: { project: ProjectId }) {
               }
             />
             <SettingRow name="Icon and color" description="How the project shows in the app.">
-              <Show when={lookEditing.draft() === undefined}>
+              <Show when={lookEditing.pickedLook() === undefined}>
                 <Button
                   onClick={() =>
-                    lookEditing.start(
-                      project().id,
-                      project().appearance ?? DEFAULT_PROJECT_APPEARANCE,
-                    )
+                    lookEditing.start(project().appearance ?? DEFAULT_PROJECT_APPEARANCE)
                   }
                 >
                   Change icon and color
                 </Button>
               </Show>
             </SettingRow>
-            <Show when={lookEditing.draft()}>
-              {(draft) => (
+            <Show when={lookEditing.pickedLook()}>
+              {(pickedLook) => (
                 <div class="flex flex-col gap-6 pb-6">
                   <ProjectLookPicker
-                    appearance={draft().appearance}
+                    appearance={pickedLook()}
                     onChange={(appearance) => lookEditing.pick(appearance)}
                   />
                   <div class="flex gap-2">
                     <Button
                       busy={change.changeState()._tag === "Saving"}
                       onClick={() => {
-                        change.setProjectAppearance(project().id, draft().appearance)
+                        change.setProjectAppearance(project().id, pickedLook())
                         lookEditing.stop()
                       }}
                     >

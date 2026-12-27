@@ -1,5 +1,5 @@
 import type { Agent, DeviceSettings, ForgeStatus } from "@agent-os/domain"
-import type { DaemonStatus, ProjectSummary } from "@agent-os/protocol"
+import type { DaemonStatus } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
@@ -12,7 +12,6 @@ export interface SettingsOverview {
   readonly agents: ReadonlyArray<Agent>
   readonly forge: ForgeStatus | undefined
   readonly settings: DeviceSettings
-  readonly projects: ReadonlyArray<typeof ProjectSummary.Type>
 }
 
 const loadSettingsOverview = (daemon: DaemonClient) =>
@@ -22,7 +21,6 @@ const loadSettingsOverview = (daemon: DaemonClient) =>
       agents: daemon["agent.list"](),
       forge: forgeStatusOrNone(daemon),
       settings: daemon["settings.get"]({}),
-      projects: daemon["project.list"](),
     },
     { concurrency: "unbounded" },
   )
