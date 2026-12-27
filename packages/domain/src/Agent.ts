@@ -42,6 +42,20 @@ export const launchName = (launch: AgentLaunch): string => {
   }
 }
 
+/** How an ACP agent is kept from changing anything in a `read-only` session. */
+export interface ReadOnlySessionOfAgent {
+  /**
+   * The permission mode in which the agent asks before each change. An agent that starts in
+   * another mode can decide without asking.
+   */
+  readonly modeThatAsks: string
+  /**
+   * The `_meta` of the session's start. Claude Code gets only tools that read, and none of the
+   * user's MCP servers: the user's own allow rules let other tools run without asking.
+   */
+  readonly sessionMeta?: Readonly<Record<string, unknown>>
+}
+
 /**
  * Known agents: `agent-os agent add <name>` with no `--command` uses the launch of the name.
  * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
@@ -49,8 +63,7 @@ export const launchName = (launch: AgentLaunch): string => {
  * browser). `signIn.command` does the same in a terminal, for when Agent OS cannot.
  * `modelTiers`: the model and effort of each tier for `Auto` (docs/plans/model-routing.md). An agent
  * without it runs its own model in `Auto`.
- * `modeForReadOnly`: the agent's permission mode for a `read-only` session, in which it asks
- * Agent OS before it changes anything. Its own default mode decides without asking.
+ * `readOnlySession`: what stops the agent from changing anything in a `read-only` session.
  */
 export const AGENT_PRESETS: Readonly<
   Record<
@@ -61,7 +74,7 @@ export const AGENT_PRESETS: Readonly<
       readonly npmPackage?: string
       readonly signIn: { readonly acpMethodId: string; readonly command: string }
       readonly modelTiers?: ModelTierTargets
-      readonly modeForReadOnly: string
+      readonly readOnlySession: ReadOnlySessionOfAgent
     }
   >
 > = {
@@ -75,7 +88,12 @@ export const AGENT_PRESETS: Readonly<
       everyday: { modelNameHas: "sonnet", effort: "medium" },
       light: { modelNameHas: "haiku", effort: "low" },
     },
-    modeForReadOnly: "default",
+    readOnlySession: {
+      modeThatAsks: "default",
+      sessionMeta: {
+        claudeCode: { options: { tools: ["Read", "Grep", "Glob"], strictMcpConfig: true } },
+      },
+    },
   },
   codex: {
     displayName: "Codex",
@@ -87,7 +105,7 @@ export const AGENT_PRESETS: Readonly<
       everyday: { effort: "medium" },
       light: { modelNameHas: "mini", effort: "low" },
     },
-    modeForReadOnly: "read-only",
+    readOnlySession: { modeThatAsks: "read-only" },
   },
 }
 

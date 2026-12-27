@@ -10,6 +10,7 @@ import {
   type ModelInUse,
   type ModelTier,
   type ModelTierTargets,
+  type ReadOnlySessionOfAgent,
   type RequestedToolCall,
   type SessionModelRequest,
 } from "@agent-os/domain"
@@ -19,6 +20,7 @@ import {
   type ClientCapabilities,
   type ClientConnection,
   client,
+  type NewSessionRequest,
   ndJsonStream,
   PROTOCOL_VERSION,
   RequestError,
@@ -89,10 +91,12 @@ export interface AgentRuntimeAcpOptions {
    */
   readonly modelTiersOf?: (launch: { readonly command: string }) => ModelTierTargets | undefined
   /**
-   * The mode in which an agent asks before it changes anything. Default: `modeForReadOnly` of the
-   * preset with the same command; an agent with none keeps its own mode.
+   * What stops an agent from changing anything in a `read-only` session. Default:
+   * `readOnlySession` of the preset with the same command; an agent with none keeps its own mode.
    */
-  readonly modeForReadOnlyOf?: (launch: { readonly command: string }) => string | undefined
+  readonly readOnlySessionOf?: (launch: {
+    readonly command: string
+  }) => ReadOnlySessionOfAgent | undefined
 }
 
 const presetOf = (launch: { readonly command: string }) =>
@@ -102,8 +106,8 @@ const presetOf = (launch: { readonly command: string }) =>
 
 const modelTiersOfPreset = (launch: { readonly command: string }) => presetOf(launch)?.modelTiers
 
-const modeForReadOnlyOfPreset = (launch: { readonly command: string }) =>
-  presetOf(launch)?.modeForReadOnly
+const readOnlySessionOfPreset = (launch: { readonly command: string }) =>
+  presetOf(launch)?.readOnlySession
 
 /** The model and effort that a session request wants, before the effort limit. */
 interface WantedModelAndEffort {
@@ -289,7 +293,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const timeout = options.timeout ?? Duration.seconds(30)
       const modelTiersOf = options.modelTiersOf ?? modelTiersOfPreset
-      const modeForReadOnlyOf = options.modeForReadOnlyOf ?? modeForReadOnlyOfPreset
+      const readOnlySessionOf = options.readOnlySessionOf ?? readOnlySessionOfPreset
       const { commandSearchPath } = yield* AgentAdapters
 
       const connect = (
@@ -625,23 +629,27 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           )
 
       /**
-       * Puts a `read-only` session in the mode in which the agent asks before each change, so that
-       * `decideToolCall` can deny it. An agent that cannot do this does not start. Returns the config
-       * options after the change.
+       * Puts the session in the mode in which the agent asks before each change, so that
+       * `decideToolCall` can deny it. An agent that cannot do this does not start. It is set also
+       * when the agent already names this mode: Codex can name it and still have another reviewer.
+       * Returns the config options after the change.
        */
-      const setModeForReadOnly = (opened: OpenedSession) =>
+      const setModeThatAsks = (opened: OpenedSession, modeThatAsks: string) =>
         Effect.gen(function* () {
-          const wantedMode = modeForReadOnlyOf(opened)
           const option = acpModeOptionOf(opened.configOptions)
-          if (wantedMode === undefined || option?.currentMode === wantedMode) {
-            return opened.configOptions
-          }
-          if (option === undefined || !option.offeredModes.includes(wantedMode)) {
+          if (option === undefined || !option.offeredModes.includes(modeThatAsks)) {
             return yield* new AgentProtocolError({
-              reason: `${opened.command} has no mode "${wantedMode}", in which it asks before it changes files. Update it.`,
+              reason: `${opened.command} has no mode "${modeThatAsks}", in which it asks before it changes files. Update it.`,
             })
           }
-          return yield* setConfigOption(opened, option.id, wantedMode)
+          const configOptions = yield* setConfigOption(opened, option.optionId, modeThatAsks)
+          const modeNow = acpModeOptionOf(configOptions)?.currentMode
+          if (modeNow !== modeThatAsks) {
+            return yield* new AgentProtocolError({
+              reason: `${opened.command} did not change to the mode "${modeThatAsks}", in which it asks before it changes files.`,
+            })
+          }
+          return configOptions
         })
 
       /**
@@ -715,14 +723,18 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             if (e.code === QUOTA_EXCEEDED) return usageLimitReachedOf(e)
             return new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
           }
+          const readOnlySession = access === "read-only" ? readOnlySessionOf(launch) : undefined
+          const sessionStart: NewSessionRequest = {
+            cwd,
+            mcpServers: [],
+            ...(readOnlySession?.sessionMeta === undefined
+              ? {}
+              : { _meta: { ...readOnlySession.sessionMeta } }),
+          }
           const canResume = init.agentCapabilities?.sessionCapabilities?.resume != null
 
           const startNewSession = c
-            .request(
-              "session/new",
-              () => c.acp.agent.request("session/new", { cwd, mcpServers: [] }),
-              timeout,
-            )
+            .request("session/new", () => c.acp.agent.request("session/new", sessionStart), timeout)
             .pipe(
               Effect.map(({ sessionId, configOptions }) => ({
                 conversation: "New" as const,
@@ -740,7 +752,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               c.usage.reported = nothingReportedSinceResume(runningTotal)
               const { configOptions } = yield* c.request(
                 "session/resume",
-                () => c.acp.agent.request("session/resume", { sessionId, cwd, mcpServers: [] }),
+                () => c.acp.agent.request("session/resume", { sessionId, ...sessionStart }),
                 timeout,
               )
               return { conversation: "Resumed" as const, sessionId, configOptions }
@@ -766,7 +778,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             : startNewSession
           const opened = { c, sessionId, command: launch.command, configOptions, agentErrorOf }
           const optionsInMode =
-            access === "read-only" ? yield* setModeForReadOnly(opened) : configOptions
+            readOnlySession === undefined
+              ? configOptions
+              : yield* setModeThatAsks(opened, readOnlySession.modeThatAsks)
           const { modelOffer, modelInUse } = yield* applyModelRequest(
             { ...opened, configOptions: optionsInMode },
             input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,

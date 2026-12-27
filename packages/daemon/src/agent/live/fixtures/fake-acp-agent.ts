@@ -6,7 +6,8 @@
 // model and effort in use), models-refuses-effort (the same; setting the effort fails).
 // resumes (can resume the session `ses-1`, and says so when asked `resumed?`; its running total goes on after it).
 // own-mode (starts in the mode `auto`, where it edits without asking; in `default` it asks),
-// own-mode-only (the same, and it offers no other mode).
+// own-mode-only (the same, and it offers no other mode), own-mode-stays (it accepts another mode, but stays).
+// The prompt `session meta` answers with the `_meta` of `session/new`.
 // limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
 // Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
@@ -99,6 +100,7 @@ const configOptions = (): Array<SessionConfigOption> => [
 ]
 
 let isResumed = false
+let sessionMeta: unknown
 
 const cancelled = new Set<string>()
 const waiters = new Map<string, () => void>()
@@ -152,6 +154,7 @@ const app = agent()
   })
   .onRequest("session/new", ({ params }) => {
     if (mode === "auth") throw RequestError.authRequired()
+    sessionMeta = params._meta
     process.stderr.write(`session in ${params.cwd}\n`)
     if (hasModeOption) return { sessionId: "ses-1", configOptions: [modeOption()] }
     return hasModelOptions
@@ -165,7 +168,7 @@ const app = agent()
   })
   .onRequest("session/set_config_option", ({ params }) => {
     if (hasModeOption && params.configId === "mode" && typeof params.value === "string") {
-      chosen.mode = params.value
+      if (mode !== "own-mode-stays") chosen.mode = params.value
       return { configOptions: [modeOption()] }
     }
     if (!hasModelOptions || !("value" in params) || typeof params.value !== "string")
@@ -222,6 +225,13 @@ const app = agent()
         size: 200_000,
         cost: { amount: isResumed ? 0.75 : 0.25, currency: "USD" },
         cumulativeUsage: { totalTokens: isResumed ? 300 : 100 },
+      })
+      return { stopReason: "end_turn" as const }
+    }
+    if (text === "session meta") {
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: JSON.stringify(sessionMeta ?? "none") },
       })
       return { stopReason: "end_turn" as const }
     }

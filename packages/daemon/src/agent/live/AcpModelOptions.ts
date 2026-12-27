@@ -39,7 +39,7 @@ export const acpModeOptionOf = (
   const select = selectOfCategory(configOptions ?? [], "mode")
   if (select === undefined) return undefined
   return {
-    id: select.id,
+    optionId: select.id,
     currentMode: select.currentValue,
     offeredModes: valuesOfSelect(select).map(({ value }) => value),
   }
