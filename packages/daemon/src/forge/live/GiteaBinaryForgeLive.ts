@@ -84,10 +84,37 @@ const sha256Hex = (bytes: Uint8Array): Effect.Effect<string, LocalForgeError> =>
       }),
   })
 
+interface AppIniSecrets {
+  readonly SECRET_KEY?: string
+  readonly INTERNAL_TOKEN?: string
+  readonly JWT_SECRET?: string
+  readonly LFS_JWT_SECRET?: string
+}
+
+const extractIniSecret = (content: string, key: string): string | undefined => {
+  const match = content.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+)$`, "m"))
+  const value = match?.[1]?.trim()
+  return value && value.length > 0 ? value : undefined
+}
+
+const extractDockerIniSecrets = (content: string): AppIniSecrets => {
+  const SECRET_KEY = extractIniSecret(content, "SECRET_KEY")
+  const INTERNAL_TOKEN = extractIniSecret(content, "INTERNAL_TOKEN")
+  const JWT_SECRET = extractIniSecret(content, "JWT_SECRET")
+  const LFS_JWT_SECRET = extractIniSecret(content, "LFS_JWT_SECRET")
+  return {
+    ...(SECRET_KEY !== undefined ? { SECRET_KEY } : {}),
+    ...(INTERNAL_TOKEN !== undefined ? { INTERNAL_TOKEN } : {}),
+    ...(JWT_SECRET !== undefined ? { JWT_SECRET } : {}),
+    ...(LFS_JWT_SECRET !== undefined ? { LFS_JWT_SECRET } : {}),
+  }
+}
+
 const buildAppIni = (opts: {
   readonly port: number
   readonly url: string
   readonly dataDir: string
+  readonly secrets?: AppIniSecrets
 }): string =>
   [
     "APP_NAME = Agent OS Gitea",
@@ -99,6 +126,7 @@ const buildAppIni = (opts: {
     `ROOT_URL = ${opts.url}/`,
     "DISABLE_SSH = true",
     `APP_DATA_PATH = ${opts.dataDir}/data`,
+    ...(opts.secrets?.LFS_JWT_SECRET ? [`LFS_JWT_SECRET = ${opts.secrets.LFS_JWT_SECRET}`] : []),
     "",
     "[database]",
     "DB_TYPE = sqlite3",
@@ -109,7 +137,12 @@ const buildAppIni = (opts: {
     "",
     "[security]",
     "INSTALL_LOCK = true",
+    ...(opts.secrets?.SECRET_KEY ? [`SECRET_KEY = ${opts.secrets.SECRET_KEY}`] : []),
+    ...(opts.secrets?.INTERNAL_TOKEN ? [`INTERNAL_TOKEN = ${opts.secrets.INTERNAL_TOKEN}`] : []),
     "",
+    ...(opts.secrets?.JWT_SECRET
+      ? ["[oauth2]", `JWT_SECRET = ${opts.secrets.JWT_SECRET}`, ""]
+      : []),
     "[service]",
     "DISABLE_REGISTRATION = true",
     "",
@@ -305,13 +338,33 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
             .makeDirectory(dir, { recursive: true, mode: 0o700 })
             .pipe(failAt("configure"))
         }
-        // Never overwrite an existing app.ini: Gitea writes INTERNAL_TOKEN and JWT_SECRET there on first start.
+        // Never overwrite an existing native app.ini (Gitea writes secrets there on first start).
+        // If an old rootless Docker app.ini (/var/lib/gitea) is present, back it up and migrate its secrets.
         const cfgExists = yield* fs.exists(configPath).pipe(Effect.orElseSucceed(() => false))
         if (!cfgExists) {
           yield* fs
             // biome-ignore lint/plugin/fs-write-via-guard: checked with guard.allowWrite(giteaDir) above
             .writeFileString(configPath, buildAppIni({ port, url, dataDir }))
             .pipe(failAt("configure"))
+        } else {
+          const existing = yield* fs.readFileString(configPath).pipe(Effect.orElseSucceed(() => ""))
+          if (existing.includes("/var/lib/gitea")) {
+            const backupPath = `${configPath}.docker-backup`
+            const backupExists = yield* fs
+              .exists(backupPath)
+              .pipe(Effect.orElseSucceed(() => false))
+            if (!backupExists) {
+              yield* fs
+                // biome-ignore lint/plugin/fs-write-via-guard: checked with guard.allowWrite(giteaDir) above
+                .writeFileString(backupPath, existing)
+                .pipe(failAt("configure"))
+            }
+            const secrets = extractDockerIniSecrets(existing)
+            yield* fs
+              // biome-ignore lint/plugin/fs-write-via-guard: checked with guard.allowWrite(giteaDir) above
+              .writeFileString(configPath, buildAppIni({ port, url, dataDir, secrets }))
+              .pipe(failAt("configure"))
+          }
         }
       })
 
@@ -320,7 +373,7 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
           const proc = yield* spawner.spawn(
             ChildProcess.make(binPath, [...args, "--config", configPath, "--work-path", dataDir], {
               stdin: "ignore",
-              env: { GIT_CONFIG_GLOBAL: "/dev/null" },
+              env: { GIT_CONFIG_GLOBAL: undefined },
               extendEnv: true,
             }),
           )
@@ -342,7 +395,12 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
           return stdout
         }).pipe(Effect.scoped, failAt(step))
 
-      const waitReady = (proc: ChildProcessSpawner.ChildProcessHandle) => {
+      const logFilePath = path.join(dataDir, "data", "log", "gitea.log")
+
+      const waitReady = (
+        proc: ChildProcessSpawner.ChildProcessHandle,
+        lastErrorLine: Ref.Ref<Option.Option<string>>,
+      ) => {
         const pollUntilReady = health.check({ provider: "gitea", url, token: Option.none() }).pipe(
           Effect.filterOrFail(
             (h) => h.reachable,
@@ -355,21 +413,13 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
         )
 
         const failIfExitedEarly = Effect.gen(function* () {
-          const [stderr, code] = yield* Effect.all(
-            [
-              Stream.mkString(Stream.decodeText(proc.stderr)).pipe(Effect.orElseSucceed(() => "")),
-              proc.exitCode.pipe(Effect.orElseSucceed(() => 1 as never)),
-            ],
-            { concurrency: "unbounded" },
-          )
-          const lastLine = stderr
-            .split("\n")
-            .map((l) => l.trim())
-            .filter((l) => l.length > 0)
-            .at(-1)
+          const code = yield* proc.exitCode.pipe(Effect.orElseSucceed(() => 1 as never))
+          yield* Effect.sleep("20 millis")
+          const line = yield* Ref.get(lastErrorLine)
+          const detail = Option.getOrElse(line, () => `Gitea exited with code ${Number(code)}`)
           return yield* new LocalForgeError({
             step: "start",
-            reason: lastLine ?? `Gitea exited with code ${Number(code)}`,
+            reason: `${detail} (log: ${logFilePath})`,
           })
         })
 
@@ -377,9 +427,14 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
           Effect.timeoutOrElse({
             duration: options.readyTimeout ?? "60 seconds",
             orElse: () =>
-              Effect.fail(
-                new LocalForgeError({ step: "ready", reason: `Gitea did not answer at ${url}` }),
-              ),
+              Effect.gen(function* () {
+                const line = yield* Ref.get(lastErrorLine)
+                const hint = Option.isSome(line) ? `: ${line.value}` : ""
+                return yield* new LocalForgeError({
+                  step: "ready",
+                  reason: `Gitea did not answer at ${url}${hint} (log: ${logFilePath})`,
+                })
+              }),
           }),
         )
       }
@@ -413,13 +468,32 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
           .spawn(
             ChildProcess.make(binPath, ["web", "--config", configPath, "--work-path", dataDir], {
               stdin: "ignore",
-              stdout: "ignore",
+              stdout: "pipe",
               stderr: "pipe",
-              env: { GIT_CONFIG_GLOBAL: "/dev/null" },
+              env: { GIT_CONFIG_GLOBAL: undefined },
               extendEnv: true,
             }),
           )
           .pipe(Scope.provide(procScope), failAt("start"))
+        const lastErrorLine = yield* Ref.make<Option.Option<string>>(Option.none())
+        const drainOutput = (stream: Stream.Stream<Uint8Array, unknown>) =>
+          stream.pipe(
+            Stream.decodeText(),
+            Stream.splitLines,
+            Stream.runForEach((line) => {
+              const trimmed = line.trim()
+              if (trimmed.length === 0) return Effect.void
+              return Ref.update(lastErrorLine, (prev) =>
+                trimmed.includes("[F]") || trimmed.includes("[E]") || Option.isNone(prev)
+                  ? Option.some(trimmed)
+                  : prev,
+              )
+            }),
+            Effect.ignore,
+            Effect.forkIn(procScope),
+          )
+        yield* drainOutput(proc.stdout)
+        yield* drainOutput(proc.stderr)
         yield* Ref.set(
           runningRef,
           Option.some({
@@ -433,7 +507,7 @@ export const makeGiteaBinaryForge = (options: GiteaBinaryForgeOptions = {}) =>
           // biome-ignore lint/plugin/fs-write-via-guard: inside giteaDir checked with allowWrite in ensureConfig
           .writeFileString(pidPath, String(proc.pid), { mode: 0o600 })
           .pipe(Effect.ignore)
-        yield* waitReady(proc).pipe(Effect.tapError(() => stopProcess))
+        yield* waitReady(proc, lastErrorLine).pipe(Effect.tapError(() => stopProcess))
         return { url }
       }).pipe(Semaphore.withPermits(oneLifecycleChangeAtATime, 1))
 

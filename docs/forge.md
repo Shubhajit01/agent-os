@@ -10,7 +10,7 @@ show at any time that it reaches the forge and that the token works. One forge p
 | `agent-os forge setup`                           | `forge.setup`                   | Managed mode: Agent OS runs Gitea as a local process and makes the token.       |
 | `agent-os forge setup --url <url>`               | `forge.setup`                   | External mode: the CLI asks for the token (hidden input).                       |
 | `agent-os forge setup --url <url> --token-stdin` | `forge.setup`                   | Same, for scripts: `echo $T \| agent-os forge setup ...`.                       |
-| `agent-os forge status`                          | `forge.status`                  | Saved connection, container state, live check.                                  |
+| `agent-os forge status`                          | `forge.status`                  | Saved connection, local process state, live check.                              |
 | `agent-os forge disconnect`                      | `forge.disconnect`              | Forgets the connection and token. Managed mode: stops Gitea and keeps its data. |
 | `agent-os status`                                | `daemon.status`, `forge.status` | Adds one forge line to the daemon status.                                       |
 
@@ -65,7 +65,7 @@ sequenceDiagram
   participant D as Daemon RPC
   participant FS as ForgeConnector
   participant S as Services
-  participant G as Gitea container
+  participant G as Local Gitea
   U->>CLI: agent-os forge setup
   CLI->>D: forge.setup provider gitea, target Managed
   D->>FS: ForgeConnector.connect
@@ -145,12 +145,12 @@ sequenceDiagram
     FS->>S: LocalForge.state
   end
   FS->>S: ForgeHealthCheck.check url, token
-  FS-->>D: ForgeStatus connection, health, container
+  FS-->>D: ForgeStatus connection, health, localForge
   D-->>CLI: ForgeStatus
-  CLI-->>U: url, user, reachable, authenticated, container state, problem if any
+  CLI-->>U: url, user, reachable, authenticated, local process state, problem if any
 ```
 
-Status is read-only: it never starts the container. If the container is stopped, it says so
+Status is read-only: it never starts Gitea. If Gitea is stopped, it says so
 and tells the user to run `agent-os forge setup` again.
 
 ## Disconnect
@@ -253,4 +253,4 @@ sequenceDiagram
 - Secrets: `Bun.secrets` (built into Bun, no extra dependency). Effect has `Redacted` but no
   OS secret manager service.
 
-The managed Gitea listens on `127.0.0.1:3330`. Its container is named `agent-os-gitea`.
+The managed Gitea listens on `127.0.0.1:3330`.

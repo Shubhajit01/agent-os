@@ -53,15 +53,18 @@ jobs:
             files: apps/cli/src/CliProjects.test.ts
           - group: "CLI: agents, refinement"
             files: apps/cli/src/CliRefine.test.ts apps/cli/src/CliAgents.test.ts
+          # Downloads the pinned Gitea binary (verified via SHA-256) and runs the real-binary forge test.
+          - group: "Forge binary"
+            command: sh packages/daemon/src/forge/live/runRealGiteaTest.sh
           # Builds the GUI, starts the daemon and opens the GUI in Chromium.
           - group: "GUI in a browser"
             files: apps/gui/e2e
             needs_browser: true
           # All other test files (a new test file lands here), in two shards.
           - group: "Unit and Layer tests (1 of 2)"
-            files: --shard=1/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='apps/gui/e2e/**'
+            files: --shard=1/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='**/GiteaBinaryForgeLive.test.ts' --path-ignore-patterns='apps/gui/e2e/**'
           - group: "Unit and Layer tests (2 of 2)"
-            files: --shard=2/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='apps/gui/e2e/**'
+            files: --shard=2/2 --path-ignore-patterns='apps/cli/src/Cli*.test.ts' --path-ignore-patterns='**/GiteaBinaryForgeLive.test.ts' --path-ignore-patterns='apps/gui/e2e/**'
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

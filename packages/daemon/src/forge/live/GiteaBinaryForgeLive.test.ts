@@ -4,7 +4,7 @@ import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Deferred, Effect, Fiber, Layer, Redacted, Stream } from "effect"
+import { ConfigProvider, DateTime, Deferred, Effect, Fiber, Layer, Redacted, Stream } from "effect"
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 import { DeviceGuard, Home } from "../../device/index.ts"
@@ -141,6 +141,7 @@ const makeFakeTestEnv = (
   }).pipe(
     Layer.provide([
       BunServices.layer,
+      ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
       Layer.succeed(Home, home),
       Layer.succeed(DeviceGuard, {
         state: Effect.succeed("ready" as const),
@@ -320,45 +321,121 @@ describe("GiteaBinaryForgeLive", () => {
     }
   })
 
-  const realBin = process.env.AGENT_OS_GITEA_BIN
-  test.skipIf(!realBin)("real binary: start, issueToken, second start, stop", async () => {
-    const home = makeTempHome()
+  test("migrates legacy rootless Docker app.ini while keeping secrets and backing it up", async () => {
+    const env = makeFakeTestEnv()
     try {
-      const layer = makeGiteaBinaryForge({
-        ...(realBin !== undefined ? { binaryPath: realBin } : {}),
-        port: 13330,
-        readyTimeout: "30 seconds",
-      }).pipe(
-        Layer.provide([
-          BunServices.layer,
-          FetchHttpClient.layer,
-          Layer.succeed(Home, home),
-          Layer.succeed(DeviceGuard, {
-            state: Effect.succeed("ready" as const),
-            setup: () => Effect.die("unused"),
-            ensureReady: Effect.void,
-            allowWrite: () => Effect.void,
-            removeHome: () => Effect.void,
-          }),
-          ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer)),
-        ]),
+      const cfgPath = path.join(env.home.root, "forge", "gitea", "config", "app.ini")
+      fs.mkdirSync(path.dirname(cfgPath), { recursive: true })
+      fs.writeFileSync(
+        cfgPath,
+        [
+          "RUN_USER = git",
+          "[server]",
+          "HTTP_PORT = 3000",
+          "LFS_JWT_SECRET = lfs-sec",
+          "[database]",
+          "PATH = /var/lib/gitea/data/gitea.db",
+          "[security]",
+          "SECRET_KEY = sec-key",
+          "INTERNAL_TOKEN = int-tok",
+          "[oauth2]",
+          "JWT_SECRET = jwt-sec",
+        ].join("\n"),
       )
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const lf = yield* LocalForge
-            yield* lf.start
-            const tok = yield* lf.issueToken
-            expect(Redacted.value(tok.token)).toMatch(/^[0-9a-f]{40}$/i)
-            yield* lf.start
-            expect(yield* lf.state).toBe("running")
-            yield* lf.stop
-            expect(yield* lf.state).toBe("stopped")
-          }).pipe(Effect.provide(layer)),
-        ),
-      )
+      await env.run((lf) => lf.start)
+      const migrated = fs.readFileSync(cfgPath, "utf8")
+      expect(migrated).not.toContain("/var/lib/gitea")
+      expect(migrated).toContain("HTTP_ADDR = 127.0.0.1")
+      expect(migrated).toContain("SECRET_KEY = sec-key")
+      expect(migrated).toContain("INTERNAL_TOKEN = int-tok")
+      expect(migrated).toContain("JWT_SECRET = jwt-sec")
+      expect(migrated).toContain("LFS_JWT_SECRET = lfs-sec")
+      expect(fs.existsSync(`${cfgPath}.docker-backup`)).toBe(true)
     } finally {
-      fs.rmSync(home.root, { recursive: true, force: true })
+      env.cleanup()
     }
   })
+
+  const realBin = process.env.AGENT_OS_GITEA_BIN
+  test.skipIf(!realBin)(
+    "real binary: start, issueToken, push, second start, push, stop",
+    async () => {
+      const home = makeTempHome()
+      const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "agent-os-gitea-repo-"))
+      try {
+        const layer = makeGiteaBinaryForge({
+          ...(realBin !== undefined ? { binaryPath: realBin } : {}),
+          port: 13330,
+          readyTimeout: "30 seconds",
+        }).pipe(
+          Layer.provide([
+            BunServices.layer,
+            FetchHttpClient.layer,
+            Layer.succeed(Home, home),
+            Layer.succeed(DeviceGuard, {
+              state: Effect.succeed("ready" as const),
+              setup: () => Effect.die("unused"),
+              ensureReady: Effect.void,
+              allowWrite: () => Effect.void,
+              removeHome: () => Effect.void,
+            }),
+            ForgeHealthCheckLive.pipe(Layer.provide(FetchHttpClient.layer)),
+          ]),
+        )
+        const token = await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const lf = yield* LocalForge
+              yield* lf.start
+              const tok = yield* lf.issueToken
+              const tokVal = Redacted.value(tok.token)
+              expect(tokVal).toMatch(/^[0-9a-f]{40}$/i)
+
+              const createRes = yield* Effect.tryPromise(() =>
+                fetch("http://127.0.0.1:13330/api/v1/user/repos", {
+                  method: "POST",
+                  headers: {
+                    Authorization: `token ${tokVal}`,
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({ name: "smoke", auto_init: false }),
+                }),
+              )
+              expect(createRes.status).toBe(201)
+
+              const remoteUrl = `http://${tok.user}:${tokVal}@127.0.0.1:13330/${tok.user}/smoke.git`
+              const runGit = (args: string[]) =>
+                Bun.spawnSync(["git", "-C", repoDir, ...args], {
+                  env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+                })
+              expect(runGit(["init", "-b", "main"]).exitCode).toBe(0)
+              expect(runGit(["config", "user.name", "Test"]).exitCode).toBe(0)
+              expect(runGit(["config", "user.email", "test@example.com"]).exitCode).toBe(0)
+              fs.writeFileSync(path.join(repoDir, "a.txt"), "one\n")
+              expect(runGit(["add", "a.txt"]).exitCode).toBe(0)
+              expect(runGit(["commit", "-m", "one"]).exitCode).toBe(0)
+              expect(runGit(["push", remoteUrl, "HEAD:refs/heads/one"]).exitCode).toBe(0)
+
+              yield* lf.start
+              expect(yield* lf.state).toBe("running")
+
+              fs.writeFileSync(path.join(repoDir, "b.txt"), "two\n")
+              expect(runGit(["add", "b.txt"]).exitCode).toBe(0)
+              expect(runGit(["commit", "-m", "two"]).exitCode).toBe(0)
+              expect(runGit(["push", remoteUrl, "HEAD:refs/heads/two"]).exitCode).toBe(0)
+
+              yield* lf.stop
+              expect(yield* lf.state).toBe("stopped")
+              return tokVal
+            }).pipe(Effect.provide(layer)),
+          ),
+        )
+        expect(token).toHaveLength(40)
+      } finally {
+        fs.rmSync(home.root, { recursive: true, force: true })
+        fs.rmSync(repoDir, { recursive: true, force: true })
+      }
+    },
+    60_000,
+  )
 })
