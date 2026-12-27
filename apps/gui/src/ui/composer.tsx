@@ -9,9 +9,18 @@ const ComposerContext = createContext<{ canSend: Accessor<boolean> }>()
  * A soft gray frame around a `Composer`. `context` is a row on top that says where the message goes,
  * such as the project and its branch.
  */
-export function ComposerFrame(props: { context?: JSX.Element; children: JSX.Element }) {
+export function ComposerFrame(props: {
+  context?: JSX.Element
+  class?: string
+  children: JSX.Element
+}) {
   return (
-    <div class="flex flex-col rounded-[22px] border border-zinc-200/80 bg-zinc-100/70 p-1">
+    <div
+      class={[
+        "flex flex-col rounded-[22px] border border-zinc-200/80 bg-zinc-100/70 p-1",
+        props.class,
+      ]}
+    >
       <Show when={props.context}>
         <div class="flex h-9 items-center gap-4 px-3 text-sm text-zinc-600">{props.context}</div>
       </Show>

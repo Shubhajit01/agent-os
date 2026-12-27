@@ -1,7 +1,7 @@
 import type { Discussion, ProjectId } from "@agent-os/domain"
 import { For, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { ShortReply } from "@/ui/composer.tsx"
+import { ComposerFrame, ShortReply } from "@/ui/composer.tsx"
 import { createQuestionAnswer } from "../stores/question-answer.ts"
 
 function QuestionToAnswer(props: { project: ProjectId; discussion: Discussion }) {
@@ -44,18 +44,19 @@ export function OpenQuestionsToAnswer(props: {
 }) {
   return (
     <Show when={props.discussions.length > 0}>
-      <section
-        aria-labelledby="open-questions-heading"
-        class="flex max-h-80 flex-col overflow-y-auto rounded-[22px] border border-zinc-200/80 bg-zinc-100/70 p-1"
-      >
-        <h3 id="open-questions-heading" class="flex h-8 items-center px-3 text-sm text-zinc-600">
-          Questions for you
-        </h3>
-        <div class="flex flex-col divide-y divide-zinc-200/70">
-          <For each={props.discussions} keyed={(discussion) => discussion.id}>
-            {(discussion) => <QuestionToAnswer project={props.project} discussion={discussion()} />}
-          </For>
-        </div>
+      <section aria-labelledby="open-questions-heading">
+        <ComposerFrame
+          class="max-h-80 overflow-y-auto"
+          context={<h3 id="open-questions-heading">Questions for you</h3>}
+        >
+          <div class="flex flex-col divide-y divide-zinc-200/70">
+            <For each={props.discussions} keyed={(discussion) => discussion.id}>
+              {(discussion) => (
+                <QuestionToAnswer project={props.project} discussion={discussion()} />
+              )}
+            </For>
+          </div>
+        </ComposerFrame>
       </section>
     </Show>
   )

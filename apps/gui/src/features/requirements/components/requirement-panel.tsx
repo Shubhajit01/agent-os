@@ -153,7 +153,7 @@ export function RequirementPanel(props: {
             chat={chat}
             canChat={requirement().status === "draft" && panelData().agent !== undefined}
             agentAndEffort={agentAndEffort()}
-            aboveTheBox={
+            questionsToAnswer={
               <OpenQuestionsToAnswer
                 project={props.project}
                 discussions={panelData().detail.openDiscussions}
