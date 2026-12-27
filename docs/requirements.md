@@ -96,7 +96,7 @@ Rules:
 - One chat is one agent session. Each turn starts the agent, resumes the session of the last reply, and stops the agent at the end. The agent then gets only the new message, and does not read the code again.
 - The stored messages stay the source of the chat. A new session gets all of them (replay). This happens when there is no session to resume: the first turn, after a turn that failed or was stopped, after a change of the default agent, when another message came while the agent wrote, or when the agent no longer has the session.
 - `requirement_chat_sessions` holds the session ID, so a daemon restart loses nothing. A turn stores your message and takes the session out of the table in one transaction, so two turns never continue the same session, and no session misses a stored message. The conversation itself is in the agent's own files.
-- Each turn returns `{ reply, structured? }` from one prompt. No extra agent call on lock.
+- Each turn returns `{ reply, structured? }` from one prompt. No extra agent call on lock. The reply is short, and `structured` comes only when the form is new or changed: the daemon keeps the last one.
 - The store keeps the user's messages and the agent's final reply only. It keeps no reasoning and no tool steps.
 - The form can have `smallWork` (a task title and at most 3 files) when the agent finds that the whole requirement is one small change. The requirement then becomes one task with no planning agent ([planning.md](planning.md#small-work-no-planning-agent)).
 - `requirement.shaped` stores the latest structured form. It works on a `draft` only.

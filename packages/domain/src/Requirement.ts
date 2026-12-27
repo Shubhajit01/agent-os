@@ -133,7 +133,8 @@ export type RequirementMessage = typeof RequirementMessage.Type
 
 /**
  * The answer of one refinement turn. It is also the `outputSchema` of the agent's prompt: the
- * agent replies to the user and, when it can, gives the structured form so far.
+ * agent replies to the user, and gives the whole structured form when it is new or changed. With
+ * none, the requirement keeps the form that it has, if any.
  */
 export const RefinementTurn = Schema.Struct({
   reply: RequirementMessageText,

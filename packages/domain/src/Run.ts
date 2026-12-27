@@ -9,10 +9,11 @@ export const RunOutcome = Schema.Struct({
   /** `changed`: the agent changed files. `no-change`: nothing to do. */
   outcome: Schema.Literals(["changed", "no-change", "failed"]),
   summary: Schema.String,
-  /** One line per acceptance criterion of the task, in the same order. */
-  criteria: Schema.Array(
-    Schema.Struct({ text: Schema.String, met: Schema.Boolean, evidence: Schema.String }),
-  ),
+  /**
+   * One line per acceptance criterion of the task, in the same order. The criterion's text is not in
+   * it: the task has it, and each word that the agent writes costs money.
+   */
+  criteria: Schema.Array(Schema.Struct({ met: Schema.Boolean, evidence: Schema.String })),
   /**
    * The title of the task's PR, as a Conventional Commits subject. With none, or
    * one that is not Conventional Commits, the runner uses the title of the task.

@@ -56,7 +56,7 @@ const turnText = (requirement: Requirement, turn: RefinementTurn) => {
   return [
     `agent> ${turn.reply}`,
     "",
-    turn.structured === undefined
+    turn.structured === undefined && requirement.structured === undefined
       ? `Reply: agent-os req chat ${number} "<text>"`
       : `Structured form stored. Reply: agent-os req chat ${number} "<text>", or lock it: agent-os req lock ${number}`,
   ].join("\n")

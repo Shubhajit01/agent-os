@@ -312,8 +312,10 @@ export const attemptPrompt = (
     ".gitignore does not leave out. Delete files that you made only for a test, and make no git",
     `repository in it. New files that look like secrets are not committed: ${SECRET_FILE_PATTERNS.join(", ")}.`,
     "The work must not need them: a test can make its own key.",
-    "Your final answer is JSON: outcome (changed, no-change or failed), summary, and one",
-    "criteria line per acceptance criterion, in order: text, met, evidence. The outcome is about the",
+    "Keep your text short: while you work, at most one short sentence before a group of tool calls.",
+    "Your final answer is JSON: outcome (changed, no-change or failed), summary (at most three short",
+    "sentences), and one criteria line per acceptance criterion, in the same order: met, and evidence",
+    "in one short sentence. Do not repeat the criterion. The outcome is about the",
     "whole branch: when it has the work already, from you or an earlier attempt, answer changed, not",
     "no-change. For changed, also",
     "pullRequestTitle: a Conventional Commits subject, type(scope): subject, for the commit and the",
@@ -327,9 +329,14 @@ export const pullRequestTitleOf = (task: Task, answer: RunOutcome): string => {
   return title !== undefined && isConventional(title) ? title : `chore: ${task.spec.title}`
 }
 
+/** Each acceptance criterion of the task with the agent's line for it: the same order (D5). */
+const criteriaWithEvidence = (acceptanceCriteria: ReadonlyArray<string>, answer: RunOutcome) =>
+  Arr.zipWith(acceptanceCriteria, answer.criteria, (text, line) => ({ text, ...line }))
+
 /** The PR text: the title, and a body with the agent's summary, each criterion and what is not in the PR. */
 export const pullRequestTextOf = (
   title: string,
+  acceptanceCriteria: ReadonlyArray<string>,
   answer: RunOutcome,
   secretsLeftOut: ReadonlyArray<string>,
 ): PullRequestText => ({
@@ -338,7 +345,9 @@ export const pullRequestTextOf = (
     answer.summary,
     "",
     "Acceptance criteria:",
-    ...answer.criteria.map((criterion) => `- [x] ${criterion.text}: ${criterion.evidence}`),
+    ...criteriaWithEvidence(acceptanceCriteria, answer).map(
+      ({ text, evidence }) => `- [x] ${text}: ${evidence}`,
+    ),
     ...(secretsLeftOut.length === 0
       ? []
       : ["", `Not committed, because the names look like secrets: ${secretsLeftOut.join(", ")}`]),
@@ -569,17 +578,19 @@ export const TaskRunnerLive = Layer.effect(
     /** What the agent's answer says about the work, when it is not good. */
     const problemInAnswer = (task: Task, answer: RunOutcome): CheckedWork | undefined => {
       if (answer.outcome === "failed") return failed(`the agent gave up: ${answer.summary}`)
-      const unmetCriteria = answer.criteria.filter((criterion) => !criterion.met)
-      if (unmetCriteria.length > 0) {
-        return failed(
-          `criteria not met: ${unmetCriteria.map((criterion) => `${criterion.text} (${criterion.evidence})`).join("; ")}`,
+      const { acceptanceCriteria } = task.spec
+      if (answer.criteria.length !== acceptanceCriteria.length) {
+        return needsRepair(
+          `the answer has ${answer.criteria.length} criteria lines, the task has ${acceptanceCriteria.length}`,
         )
       }
-      const criteriaCount = task.spec.acceptanceCriteria.length
-      return answer.criteria.length === criteriaCount
+      const unmetCriteria = criteriaWithEvidence(acceptanceCriteria, answer).filter(
+        ({ met }) => !met,
+      )
+      return unmetCriteria.length === 0
         ? undefined
-        : needsRepair(
-            `the answer has ${answer.criteria.length} criteria lines, the task has ${criteriaCount}`,
+        : failed(
+            `criteria not met: ${unmetCriteria.map(({ text, evidence }) => `${text} (${evidence})`).join("; ")}`,
           )
     }
 
@@ -714,7 +725,12 @@ export const TaskRunnerLive = Layer.effect(
           _tag: "Verified",
           branch: workspace.branch,
           head: headCommit.sha,
-          pullRequest: pullRequestTextOf(title, answer, commit.secretsLeftOut),
+          pullRequest: pullRequestTextOf(
+            title,
+            task.spec.acceptanceCriteria,
+            answer,
+            commit.secretsLeftOut,
+          ),
         })
       })
 
