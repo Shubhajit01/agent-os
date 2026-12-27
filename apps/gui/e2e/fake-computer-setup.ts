@@ -6,14 +6,12 @@ const NOT_INSTALLED: SetupPartState = { _tag: "Missing", canInstall: true }
 
 /** A setup with git ready; `claude` and `codex` are the only agents. */
 export const computerSetupWith = (states: {
-  readonly docker: SetupPartState
   readonly forge: SetupPartState
   readonly claude: SetupPartState
   readonly codex?: SetupPartState
 }): ComputerSetup => ({
   parts: [
     { name: "git", state: READY },
-    { name: "docker", state: states.docker },
     { name: "forge", state: states.forge },
   ],
   agents: [
@@ -22,10 +20,9 @@ export const computerSetupWith = (states: {
   ],
 })
 
-export const READY_COMPUTER = computerSetupWith({ docker: READY, forge: READY, claude: READY })
+export const READY_COMPUTER = computerSetupWith({ forge: READY, claude: READY })
 
 export const NEW_COMPUTER = computerSetupWith({
-  docker: NOT_INSTALLED,
   forge: NOT_INSTALLED,
   claude: NOT_INSTALLED,
 })
@@ -54,7 +51,7 @@ export interface AnswerHolding {
 }
 
 /**
- * The page's `computerSetup` RPCs get these answers, so a test does not depend on the Docker, git
+ * The page's `computerSetup` RPCs get these answers, so a test does not depend on the git
  * and forge of the computer that runs it. Every other RPC goes to the real daemon. With
  * `answerHolding`, it also holds the daemon's answers to that one RPC, so a test can make it slow
  * without a real wait. Call it before the page opens.

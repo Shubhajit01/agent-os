@@ -23,7 +23,7 @@ export type SetupChoices = typeof SetupChoices.Type
 export const ComputerSetupRpcs = RpcGroup.make(
   /**
    * What this computer needs and what the install does now: first the state now, then each change.
-   * While a tab watches, the daemon also sees changes from outside, such as Docker that stopped.
+   * While a tab watches, the daemon also sees changes from outside, such as a managed forge that stopped.
    */
   Rpc.make("computerSetup.watch", { success: ComputerSetup, stream: true }),
   /**

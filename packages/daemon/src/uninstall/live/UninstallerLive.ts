@@ -1,11 +1,6 @@
 import { Effect, FileSystem, Layer, Option, Path } from "effect"
 import { DeviceGuard, Home } from "../../device/index.ts"
-import {
-  CONTAINER_NAME,
-  FORGE_DATA_FOLDER,
-  ForgeConnectionStore,
-  LocalForgeContainer,
-} from "../../forge/index.ts"
+import { FORGE_DATA_FOLDER, ForgeConnectionStore, LocalForge } from "../../forge/index.ts"
 import { Git } from "../../git/index.ts"
 import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
 import { errorText } from "../../state/index.ts"
@@ -21,7 +16,7 @@ export const UninstallerLive = Layer.effect(
     const registry = yield* ProjectRegistry
     const git = yield* Git
     const forgeConnection = yield* ForgeConnectionStore
-    const forgeContainer = yield* LocalForgeContainer
+    const localForge = yield* LocalForge
     const guard = yield* DeviceGuard
     const home = yield* Home
     const path = yield* Path.Path
@@ -69,7 +64,7 @@ export const UninstallerLive = Layer.effect(
         ),
       )
 
-    const removeForgeTokenAndContainer = (noteProblem: NoteProblem) =>
+    const removeForgeTokenAndLocalForge = (noteProblem: NoteProblem) =>
       Effect.gen(function* () {
         const saved = yield* savedForge(noteProblem)
         if (Option.isNone(saved)) return
@@ -78,8 +73,8 @@ export const UninstallerLive = Layer.effect(
           Effect.catch(noteProblem("remove the forge token from the OS keychain by hand")),
         )
         if (managed) {
-          yield* forgeContainer.remove.pipe(
-            Effect.catch(noteProblem(`remove the Docker container ${CONTAINER_NAME} by hand`)),
+          yield* localForge.remove.pipe(
+            Effect.catch(noteProblem("stop and remove the local Gitea binary by hand")),
           )
         }
       })
@@ -92,15 +87,13 @@ export const UninstallerLive = Layer.effect(
             Effect.sync(() => void problems.push(`${what}: ${errorText(error)}`))
           const repos = yield* projectClones(noteProblem)
           const cleanedRepos = yield* removeForgeRemote(noteProblem, repos)
-          yield* removeForgeTokenAndContainer(noteProblem)
+          yield* removeForgeTokenAndLocalForge(noteProblem)
           yield* guard
             .removeHome(removeForgeData ? [] : [FORGE_DATA_FOLDER])
             .pipe(
               Effect.catchTag(
                 "GuardError",
-                noteProblem(
-                  `delete what is left of ${home.root} by hand (files that the forge container wrote can belong to another user, so this can need sudo)`,
-                ),
+                noteProblem(`delete what is left of ${home.root} by hand`),
               ),
             )
           yield* forgetRemovedWorktrees(noteProblem, repos)

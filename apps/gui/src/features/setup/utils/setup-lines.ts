@@ -9,8 +9,6 @@ export interface SetupLineStatus {
 }
 
 const WORK_IN_WORDS: Record<SetupWork["_tag"], string> = {
-  WaitingForDocker: "Waiting for Docker",
-  Downloading: "Downloading",
   Installing: "Installing",
   Starting: "Starting",
   WaitingForUser: "Waiting for you",
@@ -46,8 +44,6 @@ export const statusOfSetupLine = (state: SetupPartState): SetupLineStatus => {
 /** What the user does now in a window that is not ours. */
 const USER_ACTION_IN_WORDS: Record<SetupUserAction, string> = {
   FinishTheGitInstaller: "Press Install in the window that Apple opened.",
-  AcceptTheDockerTerms:
-    "Docker Desktop opens now. If it shows its terms, accept them there. The install then goes on.",
   SignInInTheBrowser: "Sign in on the page that opened in your browser.",
 }
 
@@ -56,21 +52,4 @@ export const userActionInWords = (state: SetupPartState): string | undefined => 
   return state._tag === "InProgress" && state.work._tag === "WaitingForUser"
     ? USER_ACTION_IN_WORDS[state.work.action]
     : undefined
-}
-
-/** A download with a known size, for the progress bar. */
-export interface DownloadProgress {
-  readonly receivedBytes: number
-  readonly totalBytes: number
-  readonly words: string
-}
-
-const inMegabytes = (bytes: number) => Math.round(bytes / 1_000_000)
-
-export const downloadProgressOf = (state: SetupPartState): DownloadProgress | undefined => {
-  if (state._tag !== "InProgress" || state.work._tag !== "Downloading") return undefined
-  const { receivedBytes, totalBytes } = state.work
-  if (totalBytes === undefined) return undefined
-  const words = `${inMegabytes(receivedBytes)} of ${inMegabytes(totalBytes)} MB`
-  return { receivedBytes, totalBytes, words }
 }

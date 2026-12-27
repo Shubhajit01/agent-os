@@ -317,7 +317,7 @@ function WorkInProgress() {
     <Example part="Progress">
       <Spinner label="Installing Claude Code" />
       <div class="flex w-80 flex-col gap-3">
-        <ProgressBar label="Download of Docker Desktop" value={312} max={640} />
+        <ProgressBar label="Download of Gitea" value={312} max={640} />
         <LimitBar label="5-hour limit" left={58} mark={80} note="Resets in 3h 59m" color="orange" />
         <LimitBar label="Weekly limit" left={14} color="indigo" />
         <LimitBar label="Monthly limit" left={0} isReached note="Resets in 2d 4h" />

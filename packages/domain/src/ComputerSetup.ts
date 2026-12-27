@@ -1,19 +1,18 @@
 import { Schema } from "effect"
 import { AgentName } from "./Agent.ts"
+import { ForgeMode } from "./Forge.ts"
 
 // What this computer needs before the first project (docs/setup.md). Sent by
 // `computerSetup.watch`; the setup wizard draws it.
 
-/** The parts, in the order the wizard shows them. The forge needs Docker when Agent OS runs it. */
-export const SetupPartName = Schema.Literals(["git", "docker", "forge"])
+/** The parts, in the order the wizard shows them. */
+export const SetupPartName = Schema.Literals(["git", "forge"])
 export type SetupPartName = typeof SetupPartName.Type
 
 /** What the user must do in a window that is not ours before the install can go on. */
 export const SetupUserAction = Schema.Literals([
   /** Apple's own window for the command line tools, which hold git. */
   "FinishTheGitInstaller",
-  /** Docker Desktop shows its terms at its first start. Only the user can accept them. */
-  "AcceptTheDockerTerms",
   /** The agent opened its sign-in page. */
   "SignInInTheBrowser",
 ])
@@ -21,9 +20,6 @@ export type SetupUserAction = typeof SetupUserAction.Type
 
 /** What the install does for one part or one agent now. */
 export const SetupWork = Schema.TaggedUnion({
-  /** The managed forge starts after Docker runs. */
-  WaitingForDocker: {},
-  Downloading: { receivedBytes: Schema.Int, totalBytes: Schema.optionalKey(Schema.Int) },
   Installing: {},
   Starting: {},
   WaitingForUser: { action: SetupUserAction },
@@ -37,8 +33,8 @@ export const SetupPartState = Schema.TaggedUnion({
   /** `canInstall` false: this system has no install that Agent OS can run; the user does it. */
   Missing: { canInstall: Schema.Boolean },
   /**
-   * It is there, but it does not answer: Docker is not running, or the forge is down. `canStart`
-   * false: Agent OS cannot start it (Docker Engine on Linux, the user's own Gitea).
+   * It is there, but it does not answer: the forge is down. `canStart`
+   * false: Agent OS cannot start it (the user's own Gitea).
    */
   Stopped: { canStart: Schema.Boolean },
   /**
@@ -62,13 +58,12 @@ export type SetupPart = typeof SetupPart.Type
 export const SetupAgent = Schema.Struct({ name: AgentName, state: SetupPartState })
 export type SetupAgent = typeof SetupAgent.Type
 
-/**
- * What this computer needs. No `docker` part when the connected forge is the user's own: nothing
- * needs Docker then.
- */
+/** What this computer needs before the first project. */
 export const ComputerSetup = Schema.Struct({
   parts: Schema.Array(SetupPart),
   agents: Schema.Array(SetupAgent),
+  /** Set when a forge is already connected (`managed` or `external`). */
+  forgeMode: Schema.optionalKey(ForgeMode),
 })
 export type ComputerSetup = typeof ComputerSetup.Type
 

@@ -9,7 +9,7 @@ How Agent OS works today. Each page describes what the code does. Work that is n
 | [overview.md](overview.md)           | Architecture, packages, modules, user journey, device guard, invariants          |
 | [folder-layout.md](folder-layout.md) | Where code goes: feature folders, layer folders, rules that lint checks          |
 | [state.md](state.md)                 | Core state: the SQLite file, tables, changes, task and requirement status        |
-| [setup.md](setup.md)                 | What a computer needs, and how Agent OS installs it: git, Docker, forge, agents  |
+| [setup.md](setup.md)                 | What a computer needs, and how Agent OS installs it: git, forge, agents          |
 | [forge.md](forge.md)                 | Connect a forge (managed or own Gitea), secrets and credentials                  |
 | [projects.md](projects.md)           | `agent-os init`, projects list and forget                                        |
 | [agents.md](agents.md)               | Connect coding agents, the `AgentRuntime` interface, the ACP driver              |

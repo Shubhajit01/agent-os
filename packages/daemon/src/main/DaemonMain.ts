@@ -72,7 +72,7 @@ import {
   SetupDaemonServerWebSocket,
 } from "../rpc/index.ts"
 import { SettingsSqlite } from "../settings/index.ts"
-import { DockerDesktopLive, GitInstallerLive, SetupInstallerLive } from "../setup/index.ts"
+import { GitInstallerLive, SetupInstallerLive } from "../setup/index.ts"
 import { SpendingSqlite } from "../spending/index.ts"
 import { ProjectStateStoreSqlite, StateDatabaseSqlite } from "../state/index.ts"
 import { VERSION } from "../version.ts"
@@ -118,7 +118,7 @@ export const PlatformLive = Layer.unwrap(
         Layer.provideMerge(RunLogFile),
       ),
       DesktopAlertsLive.pipe(Layer.provide(makeDesktopNotifierSystemCommand())),
-      SetupInstallerLive.pipe(Layer.provide([GitInstallerLive, DockerDesktopLive])),
+      SetupInstallerLive.pipe(Layer.provide(GitInstallerLive)),
     ).pipe(
       Layer.provideMerge(ChangeManagerLive),
       Layer.provideMerge(SettingsSqlite),
@@ -169,7 +169,7 @@ const runServersUntilTheRunEnds = Effect.gen(function* () {
   yield* Effect.forkScoped(deleteOldLogEntriesEachMinute)
   yield* Effect.forkScoped(logProjectEventsWhileTheDaemonRuns)
   yield* Effect.forkScoped(getMergedCodeOfDoneTasksWhileTheDaemonRuns)
-  // Start the managed forge container in the background: the daemon never waits for it.
+  // Start the managed local forge in the background: the daemon never waits for it.
   yield* Effect.forkScoped(forge.startConnectedForge)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
   yield* Effect.forkScoped((yield* DesktopAlerts).showAlertsWhileTheDaemonRuns)

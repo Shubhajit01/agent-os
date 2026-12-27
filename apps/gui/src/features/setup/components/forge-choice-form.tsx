@@ -8,7 +8,7 @@ const FORGE_KIND_CHOICES: ReadonlyArray<{ kind: ForgeKind; title: string; detail
   {
     kind: "Managed",
     title: "Managed Gitea",
-    detail: "Agent OS runs Gitea in Docker on this computer. Recommended.",
+    detail: "Agent OS runs Gitea on this computer. Recommended.",
   },
   {
     kind: "External",

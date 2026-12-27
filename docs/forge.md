@@ -7,7 +7,7 @@ show at any time that it reaches the forge and that the token works. One forge p
 
 | Command                                          | RPC                             | What happens                                                                    |
 | ------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------- |
-| `agent-os forge setup`                           | `forge.setup`                   | Managed mode: Agent OS runs Gitea in Docker and makes the token.                |
+| `agent-os forge setup`                           | `forge.setup`                   | Managed mode: Agent OS runs Gitea as a local process and makes the token.       |
 | `agent-os forge setup --url <url>`               | `forge.setup`                   | External mode: the CLI asks for the token (hidden input).                       |
 | `agent-os forge setup --url <url> --token-stdin` | `forge.setup`                   | Same, for scripts: `echo $T \| agent-os forge setup ...`.                       |
 | `agent-os forge status`                          | `forge.status`                  | Saved connection, container state, live check.                                  |
@@ -18,12 +18,12 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 
 ## Where data lives
 
-| Data              | Place                                                        | Mode       | Written by                     |
-| ----------------- | ------------------------------------------------------------ | ---------- | ------------------------------ |
-| `ForgeConnection` | `forge` table of `~/.agent-os/agent-os.sqlite`               | home 0700  | `ForgeConnectionStore`         |
-| Token             | OS secret manager: service `agent-os`, account `forge/gitea` | OS         | `SecretStore`                  |
-| Token (fallback)  | `~/.agent-os/secrets/forge/gitea`, only if the user agreed   | 0600, 0700 | `SecretStore`                  |
-| Local Gitea data  | `~/.agent-os/forge/gitea/` (bind mount)                      | 0700       | Docker; folder via DeviceGuard |
+| Data              | Place                                                        | Mode       | Written by                             |
+| ----------------- | ------------------------------------------------------------ | ---------- | -------------------------------------- |
+| `ForgeConnection` | `forge` table of `~/.agent-os/agent-os.sqlite`               | home 0700  | `ForgeConnectionStore`                 |
+| Token             | OS secret manager: service `agent-os`, account `forge/gitea` | OS         | `SecretStore`                          |
+| Token (fallback)  | `~/.agent-os/secrets/forge/gitea`, only if the user agreed   | 0600, 0700 | `SecretStore`                          |
+| Local Gitea data  | `~/.agent-os/forge/gitea/` & `bin/`                          | 0700       | `GiteaBinaryForgeLive` via DeviceGuard |
 
 ## Secrets and credentials
 
@@ -35,7 +35,7 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
   own: without consent it fails with `SecretStoreUnavailable` and the CLI says what to do.
 - Every secret is `Redacted` in every type, so logs and errors print `<redacted>`.
 - A secret never goes into the Core state, logs, the `forge` row, the forge, a plain CLI flag, or a
-  command argument (the local token is read from `docker exec` stdout).
+  command argument (the local token is read from `gitea admin user generate-access-token` stdout).
 - Least privilege: tokens get only `write:repository` and `write:user`. Gitea needs `write:user` to make a repo
   (`POST /user/repos`).
 - HTTP calls keep `Authorization` in Effect's redacted header names.
@@ -43,16 +43,16 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 
 ## Services
 
-| Service                | Interface                                                | Live Layer                                                           |
-| ---------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
-| `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`         | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile`    |
-| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)             | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`          |
-| `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails           | `ForgeHealthCheckLive`: Effect `HttpClient`                          |
-| `LocalForgeContainer`  | `state`, `start`, `issueToken`, `stop`                   | `GiteaLocalForgeContainerLive`: `docker` CLI via ChildProcessSpawner |
-| `ForgeConnector`       | `connect`, `status`, `startConnectedForge`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`              |
+| Service                | Interface                                                | Live Layer                                                        |
+| ---------------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`         | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile` |
+| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)             | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`       |
+| `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails           | `ForgeHealthCheckLive`: Effect `HttpClient`                       |
+| `LocalForge`           | `state`, `start`, `issueToken`, `stop`, `remove`         | `GiteaBinaryForgeLive`: pinned binary via ChildProcessSpawner     |
+| `ForgeConnector`       | `connect`, `status`, `startConnectedForge`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`           |
 
 Errors (`forge/Errors.ts`): `ForgeConnectionStoreError`, `ForgeAlreadyConnected`, `ForgeNotConnected`,
-`DockerUnavailable`, `LocalForgeContainerError` (with the failed step), `ForgeUnreachable`,
+`LocalForgeError` (with the failed step), `ForgeUnreachable`,
 `ForgeAuthFailed`. The RPC edge maps each to `ApiError` with `code` = the tag; the CLI prints
 the next step for each code.
 
@@ -73,13 +73,9 @@ sequenceDiagram
   alt saved and External
     FS-->>D: ForgeAlreadyConnected
   end
-  FS->>S: ToolProbe.find docker
-  alt no docker
-    FS-->>D: DockerUnavailable
-  end
-  FS->>S: LocalForgeContainer.start
-  S->>S: DeviceGuard.allowWrite ~/.agent-os/forge/gitea, make folder 0700
-  S->>G: docker inspect, then docker run if absent, docker start if stopped
+  FS->>S: LocalForge.start
+  S->>S: DeviceGuard.allowWrite ~/.agent-os/forge, make folders 0700
+  S->>G: download & verify binary if absent, write app.ini, spawn gitea web
   loop until ready or time limit
     S->>G: ForgeHealthCheck.check url, no token: GET /api/v1/version
   end
@@ -87,9 +83,9 @@ sequenceDiagram
     FS->>S: ForgeHealthCheck.check url, saved token
   end
   opt no saved token, or it does not work
-    FS->>S: LocalForgeContainer.issueToken
-    S->>G: docker exec gitea admin user create agent-os, if missing
-    S->>G: docker exec gitea admin user generate-access-token --raw
+    FS->>S: LocalForge.issueToken
+    S->>G: gitea admin user create agent-os, if missing
+    S->>G: gitea admin user generate-access-token --raw
     FS->>S: ForgeHealthCheck.check url, new token: GET /api/v1/user
   end
   FS->>S: ForgeConnectionStore.save connection, token
@@ -146,7 +142,7 @@ sequenceDiagram
     CLI-->>U: No forge. Run: agent-os forge setup
   end
   opt mode managed
-    FS->>S: LocalForgeContainer.state
+    FS->>S: LocalForge.state
   end
   FS->>S: ForgeHealthCheck.check url, token
   FS-->>D: ForgeStatus connection, health, container
@@ -172,7 +168,7 @@ sequenceDiagram
   FS->>S: ForgeConnectionStore.get, else ForgeNotConnected
   FS->>S: ForgeConnectionStore.remove: delete the forge row, then SecretStore.remove forge/gitea from the OS secret manager
   opt mode managed
-    FS->>S: LocalForgeContainer.stop: docker stop agent-os-gitea
+    FS->>S: LocalForge.stop: stop gitea child process
   end
   D-->>CLI: ok
   CLI-->>U: Disconnected. Gitea data is kept in ~/.agent-os/forge/gitea
@@ -200,16 +196,16 @@ sequenceDiagram
 
 ## Who starts the managed Gitea
 
-The daemon owns the Gitea container in managed mode. The user runs only `agent-os daemon start`;
+The daemon owns the local Gitea process in managed mode. The user runs only `agent-os daemon start`;
 there is no `forge start` command.
 
-| Event                          | Managed mode                                                           | External mode                    |
-| ------------------------------ | ---------------------------------------------------------------------- | -------------------------------- |
-| `forge setup`                  | Makes and starts the container (one time)                              | Checks URL and token             |
-| `daemon start`                 | Starts the container if stopped, then checks it                        | Checks the forge only            |
-| It stops while the GUI is open | Starts Docker if it stopped, then the container ([setup.md](setup.md)) | Checks it again every 10 seconds |
-| `daemon stop`                  | Leaves Gitea running, so other tools can use it                        | Nothing                          |
-| `forge disconnect`             | Stops the container, keeps container and data                          | Forgets the connection           |
+| Event                          | Managed mode                                                  | External mode                    |
+| ------------------------------ | ------------------------------------------------------------- | -------------------------------- |
+| `forge setup`                  | Downloads/configures and starts Gitea (one time)              | Checks URL and token             |
+| `daemon start`                 | Starts Gitea if stopped, then checks it                       | Checks the forge only            |
+| It stops while the GUI is open | Starts the managed Gitea process again ([setup.md](setup.md)) | Checks it again every 10 seconds |
+| `daemon stop`                  | Stops the managed Gitea child process                         | Nothing                          |
+| `forge disconnect`             | Stops the Gitea process, keeps data in `~/.agent-os/forge`    | Forgets the connection           |
 
 ## Daemon start with a forge
 
@@ -220,7 +216,7 @@ sequenceDiagram
   participant D as Daemon
   participant FS as ForgeConnector
   participant S as Services
-  participant G as Gitea container
+  participant G as Local Gitea
   U->>CLI: agent-os daemon start, for example after a reboot
   CLI->>D: spawn daemon run, wait for the socket
   D->>S: DeviceGuard.ensureReady, platform Layers, RPC server
@@ -229,9 +225,9 @@ sequenceDiagram
   alt nothing saved
     Note over FS: nothing to do
   else mode managed
-    FS->>S: LocalForgeContainer.start
+    FS->>S: LocalForge.start
     opt stopped or absent
-      S->>G: docker start agent-os-gitea, or docker run with the kept data
+      S->>G: spawn gitea web with the kept data
     end
     S->>G: wait until Gitea answers
     FS->>S: ForgeHealthCheck.check url, token
@@ -251,9 +247,9 @@ sequenceDiagram
   `Schema`. Only the operations we call are generated (`packages/gitea-client/scripts/generate.ts`);
   `ForgeApi` uses it for `repoGet` and `createCurrentUserRepo`, and for the PR calls of the `PullRequestSync` (`repoGetPullRequestByBaseHead`, `repoCreatePullRequest`, `repoGetPullRequest`, `repoGetBranch`, `repoGetCombinedStatusByRef`, `repoListPullReviews`, `repoGetPullReviewComments`, `repoMergePullRequest`, `repoUpdatePullRequest`). `gitea-js` was not chosen: its last release
   (January 2025) matches Gitea 1.23, and it is Promise-based, so no Effect errors or Schema.
-- Docker: the `docker` CLI through Effect `ChildProcessSpawner`. It follows the user's Docker
-  context (Docker Desktop, Colima, OrbStack) with no setup. The other choice is the Engine API
-  over `BunHttpClient` on the Docker socket, but the socket path changes with the context.
+- Local Gitea binary: downloaded from `dl.gitea.com` (verified via SHA-256, or overridden with
+  `AGENT_OS_GITEA_BIN`), configured with SQLite (`app.ini`), and supervised through Effect
+  `ChildProcessSpawner` + Layer `Scope`.
 - Secrets: `Bun.secrets` (built into Bun, no extra dependency). Effect has `Redacted` but no
   OS secret manager service.
 

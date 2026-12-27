@@ -2,7 +2,7 @@ import type { SetupPartState } from "@agent-os/domain"
 import type { ComputerSystem } from "@/lib/computer-system.ts"
 
 /** The parts that the user installs or starts alone, where Agent OS cannot. */
-export type ToolWithHelp = "git" | "docker"
+export type ToolWithHelp = "git"
 
 /** What the user does: one sentence, a command to copy if there is one, the official page. */
 export interface ToolHelp {
@@ -11,7 +11,7 @@ export interface ToolHelp {
   readonly officialPage?: { readonly href: string; readonly label: string }
 }
 
-/** Agent OS installs git and Docker Desktop itself on macOS. */
+/** Agent OS installs git itself on macOS. */
 type SystemWithoutInstall = Exclude<ComputerSystem, "macOS">
 
 const INSTALL_HELP: Record<ToolWithHelp, Record<SystemWithoutInstall, ToolHelp>> = {
@@ -26,25 +26,6 @@ const INSTALL_HELP: Record<ToolWithHelp, Record<SystemWithoutInstall, ToolHelp>>
       officialPage: { href: "https://git-scm.com/downloads/linux", label: "Other systems" },
     },
   },
-  docker: {
-    Windows: {
-      steps: "Download Docker Desktop, open it once, and accept its terms.",
-      officialPage: { href: "https://docs.docker.com/desktop/", label: "Get Docker Desktop" },
-    },
-    Linux: {
-      steps: "Install Docker Engine for your system, then start it:",
-      command: "sudo systemctl start docker",
-      officialPage: {
-        href: "https://docs.docker.com/engine/install/",
-        label: "Install Docker Engine",
-      },
-    },
-  },
-}
-
-const DOCKER_START_HELP: Record<SystemWithoutInstall, ToolHelp> = {
-  Windows: { steps: "Open Docker Desktop." },
-  Linux: { steps: "Start Docker:", command: "sudo systemctl start docker" },
 }
 
 /** What the user does when their own Gitea is down, or `undefined` when Agent OS starts the forge. */
@@ -61,6 +42,5 @@ export const helpForTool = (
 ): ToolHelp | undefined => {
   if (system === "macOS") return undefined
   if (state._tag === "Missing" && !state.canInstall) return INSTALL_HELP[tool][system]
-  if (state._tag === "Stopped" && !state.canStart) return DOCKER_START_HELP[system]
   return undefined
 }

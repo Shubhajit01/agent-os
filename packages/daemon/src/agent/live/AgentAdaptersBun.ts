@@ -12,7 +12,7 @@ import {
   Stream,
 } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
-import { DeviceGuard, Home, searchPathWithDockerDesktop } from "../../device/index.ts"
+import { DeviceGuard, Home } from "../../device/index.ts"
 import { AdapterInstallFailed, AgentAdapters, NoAdapterToInstall } from "../AgentAdapters.ts"
 
 export interface AgentAdaptersBunOptions {
@@ -74,7 +74,7 @@ export const makeAgentAdaptersBun = (options: AgentAdaptersBunOptions = {}) =>
       const toolsFolder = path.join(home.root, "tools")
       const commandFolder = path.join(toolsFolder, "bin")
       const forgetBunBeBunScript = path.join(toolsFolder, "forget-bun-be-bun.js")
-      const commandSearchPath = `${commandFolder}:${searchPathWithDockerDesktop(processPath, home.userHome)}`
+      const commandSearchPath = `${commandFolder}:${processPath}`
       const oneInstallAtATime = yield* Semaphore.make(1)
 
       const presetWithPackage = (name: AgentName) => {

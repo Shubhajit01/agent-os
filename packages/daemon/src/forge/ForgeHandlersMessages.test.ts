@@ -3,13 +3,12 @@ import { ForgeRpcs } from "@agent-os/protocol"
 import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
 import {
-  DockerUnavailable,
   ForgeAlreadyConnected,
   ForgeAuthFailed,
   ForgeConnectionStoreError,
   ForgeNotConnected,
   ForgeUnreachable,
-  LocalForgeContainerError,
+  LocalForgeError,
 } from "./Errors.ts"
 import { type ForgeConnectError, ForgeConnector } from "./ForgeConnector.ts"
 import { ForgeHandlersLive } from "./ForgeHandlers.ts"
@@ -45,8 +44,7 @@ describe("forge handlers: the message of each error", () => {
   test.each([
     [new ForgeAlreadyConnected({ url: "http://127.0.0.1:3330" }), "http://127.0.0.1:3330"],
     [new ForgeNotConnected(), "ForgeNotConnected"],
-    [new DockerUnavailable({ reason: "docker is not running" }), "docker is not running"],
-    [new LocalForgeContainerError({ step: "pull", reason: "no network" }), "pull: no network"],
+    [new LocalForgeError({ step: "download", reason: "no network" }), "download: no network"],
     [new ForgeUnreachable({ url: "http://x", reason: "refused" }), "refused"],
     [new ForgeAuthFailed({ url: "http://x", reason: "401" }), "401"],
     [new ForgeConnectionStoreError({ reason: "token missing" }), "token missing"],

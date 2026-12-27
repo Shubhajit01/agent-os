@@ -5,7 +5,7 @@ import {
   GitCli,
   Home,
   HomeNotOurs,
-  ManagedForgeContainerLive,
+  ManagedLocalForgeLive,
   ProjectRegistrySqlite,
   StateDatabaseSqlite,
   Uninstaller,
@@ -32,12 +32,7 @@ const yes = Flag.Boolean("yes").pipe(
 
 const UninstallerOnThisDevice = UninstallerLive.pipe(
   Layer.provide(
-    Layer.mergeAll(
-      ProjectRegistrySqlite,
-      GitCli,
-      ForgeConnectionStoreLive,
-      ManagedForgeContainerLive,
-    ),
+    Layer.mergeAll(ProjectRegistrySqlite, GitCli, ForgeConnectionStoreLive, ManagedLocalForgeLive),
   ),
   Layer.provide(StateDatabaseSqlite),
 )
@@ -48,7 +43,7 @@ const whatGoes = (root: string, removeForgeData: boolean) =>
     "Agent OS will remove:",
     "- the daemon (it stops; running tasks stop),",
     '- the git remote "agent-os" in each project clone (your branches stay),',
-    "- the forge token in the OS keychain, and the forge container in Docker,",
+    "- the forge token in the OS keychain, and the local Gitea process,",
     removeForgeData
       ? `- ${root}, with the forge data: the code and PRs in the forge are lost.`
       : `- ${root}, except ${root}/forge, which keeps the forge data (code and PRs).`,

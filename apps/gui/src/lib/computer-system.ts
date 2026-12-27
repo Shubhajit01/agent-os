@@ -9,7 +9,3 @@ export const computerSystemOfUserAgent = (userAgent: string): ComputerSystem => 
 }
 
 export const systemOfThisComputer = () => computerSystemOfUserAgent(navigator.userAgent)
-
-/** What the user calls Docker: an app with a window, or only the engine on Linux. */
-export const dockerNameOn = (system: ComputerSystem) =>
-  system === "Linux" ? "Docker" : "Docker Desktop"

@@ -5,7 +5,7 @@ import type { ForgeTarget } from "../forge/index.ts"
 
 /**
  * The guided setup: installs what this computer needs before the first project
- * (docs/setup.md). Use case over `GitInstaller`, `DockerDesktop`, `ForgeConnector`,
+ * (docs/setup.md). Use case over `GitInstaller`, `ForgeConnector`,
  * `AgentAdapters`, `AgentRuntime` and `Agents`.
  *
  * The install belongs to the daemon, not to the tab: a reload or a closed tab does not stop it. It
@@ -17,20 +17,18 @@ export class SetupInstaller extends Context.Service<
   {
     /**
      * The state now, then each change, also one that did not come from the install. While someone
-     * watches, a connected managed forge that stopped starts again on its own, with Docker first
-     * when Docker stopped too. That never installs Docker and never connects another forge. After a
+     * watches, a connected managed forge that stopped starts again on its own. That never connects another forge. After a
      * failure it tries again later; after `stopInstall`, only when the user installs again or the
      * forge was ready again.
      */
     readonly watch: Stream.Stream<ComputerSetup>
     /**
-     * Starts the install in the background: git, each agent, and Docker then the forge, at the
-     * same time. One that fails becomes `Failed` and does not stop the others, except a managed
-     * forge, which needs Docker. One that installs already goes on as it is. With no `forge`, the
-     * connected forge stays: a managed one starts again, the user's own is only checked again, and
-     * when none is connected, the forge stays `Missing`. Docker is installed only for a managed
-     * forge, never for the user's own. An agent with no login also signs in: its sign-in page
-     * opens in the browser, and the line waits for the user.
+     * Starts the install in the background: git, the forge, and each agent, at the
+     * same time. One that fails becomes `Failed` and does not stop the others. One that installs
+     * already goes on as it is. With no `forge`, the connected forge stays: a managed one starts
+     * again, the user's own is only checked again, and when none is connected, the forge stays
+     * `Missing`. An agent with no login also signs in: its sign-in page opens in the browser, and
+     * the line waits for the user.
      */
     readonly install: (choices: {
       readonly forge?: ForgeTarget

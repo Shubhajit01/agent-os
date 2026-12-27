@@ -13,13 +13,13 @@ const missing: SetupPartState = { _tag: "Missing", canInstall: true }
 const installing: SetupPartState = { _tag: "InProgress", work: { _tag: "Installing" } }
 
 const computerWith = (states: {
-  docker: SetupPartState
+  forge: SetupPartState
   claude: SetupPartState
   codex: SetupPartState
 }): ComputerSetup => ({
   parts: [
     { name: "git", state: ready },
-    { name: "docker", state: states.docker },
+    { name: "forge", state: states.forge },
   ],
   agents: [
     { name: AgentName.make("claude"), state: states.claude },
@@ -29,35 +29,33 @@ const computerWith = (states: {
 
 describe("ComputerSetup", () => {
   test("a computer is ready when every part and at least one agent are ready", () => {
-    expect(computerIsReady(computerWith({ docker: ready, claude: ready, codex: missing }))).toBe(
+    expect(computerIsReady(computerWith({ forge: ready, claude: ready, codex: missing }))).toBe(
       true,
     )
-    expect(computerIsReady(computerWith({ docker: ready, claude: ready, codex: failed }))).toBe(
-      true,
-    )
-    expect(computerIsReady(computerWith({ docker: ready, claude: failed, codex: missing }))).toBe(
+    expect(computerIsReady(computerWith({ forge: ready, claude: ready, codex: failed }))).toBe(true)
+    expect(computerIsReady(computerWith({ forge: ready, claude: failed, codex: missing }))).toBe(
       false,
     )
-    expect(computerIsReady(computerWith({ docker: failed, claude: ready, codex: ready }))).toBe(
+    expect(computerIsReady(computerWith({ forge: failed, claude: ready, codex: ready }))).toBe(
       false,
     )
   })
 
   test("an agent with no login does not make the computer ready", () => {
     const signedOut: SetupPartState = { _tag: "SignedOut", canSignIn: true }
-    expect(
-      computerIsReady(computerWith({ docker: ready, claude: signedOut, codex: missing })),
-    ).toBe(false)
+    expect(computerIsReady(computerWith({ forge: ready, claude: signedOut, codex: missing }))).toBe(
+      false,
+    )
   })
 
   test("setup is in progress while one part or one agent installs", () => {
     expect(
-      setupIsInProgress(computerWith({ docker: installing, claude: ready, codex: ready })),
+      setupIsInProgress(computerWith({ forge: installing, claude: ready, codex: ready })),
     ).toBe(true)
     expect(
-      setupIsInProgress(computerWith({ docker: ready, claude: installing, codex: ready })),
+      setupIsInProgress(computerWith({ forge: ready, claude: installing, codex: ready })),
     ).toBe(true)
-    expect(setupIsInProgress(computerWith({ docker: ready, claude: ready, codex: failed }))).toBe(
+    expect(setupIsInProgress(computerWith({ forge: ready, claude: ready, codex: failed }))).toBe(
       false,
     )
   })

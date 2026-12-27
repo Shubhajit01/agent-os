@@ -411,14 +411,13 @@ daemon's client closes and the tab goes to `/setup`.
 `/setup` is like the install wizard of a desktop app: one guide card, one main button, no sidebar. What
 each step means and how the daemon installs it: [setup.md](setup.md).
 
-The card (`SetupStep`) holds Git, Docker, the forge and the coding agents. All agents are one step, because
-one agent is enough. Its top says how many steps are ready (`countSetupSteps`; Docker does not count when it
-is not needed). A step that asks something, runs or failed is a white card; the others are one line.
+The card (`SetupStep`) holds Git, the forge and the coding agents. All agents are one step, because
+one agent is enough. Its top says how many steps are ready (`countSetupSteps`). A step that asks something, runs or failed is a white card; the others are one line.
 
 Setup, and each page that shows when the tab is not connected (consent, sign-in, restart, stopped), is a
 `PageBesideColorPanel`: a panel with an indigo glow and a short message on the left, the page on the right.
 The message fits what the page shows. On Setup it follows the state (`panelMessageOfSetup`), such as "Look for
-the Docker window" while Docker waits for the user.
+the sign-in page" while an agent waits for the user.
 
 ```mermaid
 stateDiagram-v2
@@ -436,18 +435,18 @@ every "Add a project" see each change at once. `phaseOfSetup` gives the page's p
   ("Managed Gitea", or "My own Gitea" with its address and a token, which stays in memory and goes out
   `Redacted`), the agents (Claude Code is picked at first when there is none) and desktop alerts (on at
   first). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
-  `computerSetup.install`. With their own Gitea, the forge says "Will be connected" and Docker "Not needed". When only Docker or the forge
-  stopped, the button is "Start Docker Desktop" or "Start the forge". When only the login of an agent is
+  `computerSetup.install`. With their own Gitea, the forge says "Will be connected". When only the forge
+  stopped, the button is "Start the forge". When only the login of an agent is
   missing, it is "Sign in".
 - **Installing.** The same lines show a spinner, what runs now, and a bar with megabytes for a download.
-  A line says so when the user must act in Docker's or Apple's window. A closed window stops nothing.
+  A line says so when the user must act in Apple's window or the browser. A closed window stops nothing.
 - **Finished.** "Add a project" is the main button.
 
 A failed line shows the daemon's reason, and the button is "Try again". An own Gitea that refuses its token
 asks for the address and a new token. An own Gitea that is down has no button: only the user can start it, and
 the line says so.
 
-On Linux and Windows, Agent OS cannot install git or Docker (it never asks for admin rights). The line
+On Linux and Windows, Agent OS cannot install git (it never asks for admin rights). The line
 then shows the command or the official page (`helpForTool`), and "Install" is off until the tool is there. The
 daemon looks again every 10 seconds, so the page needs no "Check again".
 
@@ -457,9 +456,8 @@ daemon looks again every 10 seconds, so the page needs no "Check again".
   the rest later" works);
 - the empty pages and the sidebar show "Finish setup" in the place of "Add a project"
   (`FirstProjectStepButton`), and the + in the sidebar goes to Setup;
-- with projects, the sidebar says what is wrong (`SetupProblemNotice`). When Docker or the managed
-  forge stops, the daemon starts it again on its own, and the sidebar says "Starting Docker Desktop" or
-  "Starting the forge". "Open setup" shows only when the user can do something
+- with projects, the sidebar says what is wrong (`SetupProblemNotice`). When the managed
+  forge stops, the daemon starts it again on its own, and the sidebar says "Starting the forge". "Open setup" shows only when the user can do something
   (`agentOsSolvesTheProblem` is false).
 
 ## Desktop alerts

@@ -54,7 +54,7 @@ These stay files, on purpose:
 | `secrets/<key>`              | Token fallback (Linux without libsecret). Secrets never go in the database.                                   |
 | `daemon.pid`, `daemon.sock`  | Process lock and socket. They must work when the database is locked or bad.                                   |
 | `daemon.log`                 | The CLI shows it when the daemon does not start. The database can be why. See [daemon-log.md](daemon-log.md). |
-| `forge/gitea/`               | Gitea's own data, mounted into the container.                                                                 |
+| `forge/gitea/`               | Gitea's own data (SQLite DB, repositories, config, logs).                                                     |
 | `agent-os.sqlite.before-<n>` | The copy made before a migration.                                                                             |
 | `runs/<project>/`            | Agent run logs and ACP traces: large streamed text, deleted by age, not state.                                |
 

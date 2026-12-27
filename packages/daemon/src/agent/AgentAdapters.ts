@@ -40,9 +40,8 @@ export class AgentAdapters extends Context.Service<
   AgentAdapters,
   {
     /**
-     * The folder of start scripts (`<home>/tools/bin`), then the PATH of this process, then the
-     * folders of Docker Desktop: where the ACP driver, the tool check and `needsInstall` look for a
-     * command.
+     * The folder of start scripts (`<home>/tools/bin`), then the PATH of this process: where the
+     * ACP driver, the tool check and `needsInstall` look for a command.
      */
     readonly commandSearchPath: string
     /** The preset has an npm package and its command is neither in `commandFolder` nor on the PATH. */

@@ -12,7 +12,7 @@ export type ForgeProvider = typeof ForgeProvider.Type
 
 /**
  * Who runs the forge server.
- * - `managed`: Agent OS runs Gitea in a Docker container on this device and made its token.
+ * - `managed`: Agent OS runs Gitea as a local process on this device and made its token.
  * - `external`: the user runs the server (on this device or not) and gave a URL and a token.
  */
 export const ForgeMode = Schema.Literals(["managed", "external"])
@@ -52,19 +52,19 @@ export const ForgeHealth = Schema.Struct({
 })
 export type ForgeHealth = typeof ForgeHealth.Type
 
-/** The state of the forge container that Agent OS runs in managed mode. */
-export const LocalForgeContainerState = Schema.Literals([
-  "absent", // Agent OS has not made the container yet
-  "stopped", // the container exists and is not running
+/** The state of the local Gitea forge that Agent OS runs in managed mode. */
+export const LocalForgeState = Schema.Literals([
+  "absent", // Agent OS has not downloaded/configured it yet
+  "stopped", // configured on disk and not running
   "running",
 ])
-export type LocalForgeContainerState = typeof LocalForgeContainerState.Type
+export type LocalForgeState = typeof LocalForgeState.Type
 
 /** What `agent-os forge status` shows: the saved connection and its live health. */
 export const ForgeStatus = Schema.Struct({
   connection: ForgeConnection,
   health: ForgeHealth,
   /** Only in managed mode. */
-  container: Schema.optionalKey(LocalForgeContainerState),
+  localForge: Schema.optionalKey(LocalForgeState),
 })
 export type ForgeStatus = typeof ForgeStatus.Type

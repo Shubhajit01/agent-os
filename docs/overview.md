@@ -14,7 +14,7 @@ flowchart LR
 ```
 
 - The **daemon** owns all Core state: requirements, tasks, questions, agents, projects. See [state.md](state.md).
-- The **forge** (Gitea) holds code and PRs only. It runs in Docker (managed) or is the user's own. See [forge.md](forge.md).
+- The **forge** (Gitea) holds code and PRs only. It runs as a daemon-managed local binary or is the user's own. See [forge.md](forge.md).
 - The **CLI** is thin: it parses a command, calls one RPC, prints the answer and the next step.
 - A **coding agent** is any program that speaks ACP. See [agents.md](agents.md).
 
@@ -34,7 +34,7 @@ flowchart LR
 | --- | -------------------- | -------------------------------------------------------------- | ---------------------------------- |
 | 1   | Install, check tools | one binary `agent-os`; `agent-os doctor`                       | here                               |
 | 2   | Start the daemon     | `agent-os open`, `setup`, `daemon start`, `status`, `stop`     | here                               |
-| 3   | Connect a forge      | `agent-os forge setup` (local Gitea in Docker)                 | [forge.md](forge.md)               |
+| 3   | Connect a forge      | `agent-os forge setup` (managed local Gitea)                   | [forge.md](forge.md)               |
 | 4   | Init a project       | `agent-os init` in a git repo                                  | [projects.md](projects.md)         |
 | 5   | Connect an agent     | `agent-os agent add claude` (ACP handshake)                    | [agents.md](agents.md)             |
 | 6   | Give a requirement   | `agent-os req add`, `req chat`, `req lock`                     | [requirements.md](requirements.md) |
@@ -61,7 +61,7 @@ disk writes.
 | settings    | `Settings`                                               | infra (device settings)                     |
 | forge       | `ForgeConnector`                                         | use case                                    |
 | forge       | `ForgeConnectionStore`                                   | infra (`forge` row and token)               |
-| forge       | `ForgeHealthCheck`, `LocalForgeContainer`                | ports (Gitea HTTP API, docker CLI)          |
+| forge       | `ForgeHealthCheck`, `LocalForge`                         | ports (Gitea HTTP API, local binary)        |
 | forge       | `ForgeApi`                                               | port (Gitea; a fake for tests)              |
 | git         | `Git`                                                    | port (git CLI)                              |
 | state       | `ProjectStateStore`                                      | infra (one SQLite file)                     |
@@ -116,7 +116,7 @@ sequenceDiagram
   participant D as Daemon RPC
   participant S as Services
   U->>CLI: agent-os doctor
-  CLI->>S: ToolProbe.find git, docker, claude-agent-acp, codex-acp
+  CLI->>S: ToolProbe.find git, claude-agent-acp, codex-acp
   U->>CLI: agent-os setup
   CLI-->>U: Agent OS will create ~/.agent-os. Continue? y/N
   CLI->>S: DeviceGuard.setup: folder mode 0700 and marker
@@ -152,7 +152,7 @@ calls the daemon restarts a daemon of another version first (see the handbook, s
 The daemon never changes the user's real home without consent. Interface: `DeviceGuard` in `device/`.
 
 1. `Home` only computes paths. It never creates or writes anything.
-2. Only setup makes the home folder, after a yes: at the prompt of `agent-os setup`, `--yes`, or a click on "Create the folder" in a GUI page that signed in with a one-time code (`daemon run --setup`, D7). With no TTY and no `--yes`, `agent-os setup` refuses. A folder that is not ours is adopted only after its own yes: the adopt prompt, `--yes --adopt`, or "Use this folder" on a GUI page that lists what is in it. Before the yes, a setup daemon writes only its socket and pid lock, in a private temp folder (`agent-os-setup-<uid>`, mode 0700). Outside the home folder Agent OS adds only `Docker.app` in Applications, after a yes to its install ([setup.md](setup.md)).
+2. Only setup makes the home folder, after a yes: at the prompt of `agent-os setup`, `--yes`, or a click on "Create the folder" in a GUI page that signed in with a one-time code (`daemon run --setup`, D7). With no TTY and no `--yes`, `agent-os setup` refuses. A folder that is not ours is adopted only after its own yes: the adopt prompt, `--yes --adopt`, or "Use this folder" on a GUI page that lists what is in it. Before the yes, a setup daemon writes only its socket and pid lock, in a private temp folder (`agent-os-setup-<uid>`, mode 0700). Agent OS writes nowhere outside the home folder ([setup.md](setup.md)).
 3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not ours: setup refuses unless the user confirms to adopt it.
 4. `daemon start` calls `DeviceGuard.ensureReady` first.
 5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes nothing in a repo clone. Git itself adds the `agent-os` remote.
