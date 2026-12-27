@@ -43,13 +43,13 @@ The token is never a plain flag value, so it is not in the shell history or `ps`
 
 ## Services
 
-| Service                | Interface                                          | Live Layer                                                           |
-| ---------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
-| `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`   | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile`    |
-| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)       | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`          |
-| `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails     | `ForgeHealthCheckLive`: Effect `HttpClient`                          |
-| `LocalForgeContainer`  | `state`, `start`, `issueToken`, `stop`             | `GiteaLocalForgeContainerLive`: `docker` CLI via ChildProcessSpawner |
-| `ForgeConnector`       | `connect`, `status`, `ensureOnStart`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`              |
+| Service                | Interface                                                | Live Layer                                                           |
+| ---------------------- | -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `SecretStore`          | `backend`, `set`, `get`, `remove` by `SecretKey`         | `SecretStoreKeychain` (`Bun.secrets`); fallback `SecretStoreFile`    |
+| `ForgeConnectionStore` | `get`, `save`, `remove` (connection + token)             | `ForgeConnectionStoreSqlite`: `forge` table + `SecretStore`          |
+| `ForgeHealthCheck`     | `check({ provider, url, token })`, never fails           | `ForgeHealthCheckLive`: Effect `HttpClient`                          |
+| `LocalForgeContainer`  | `state`, `start`, `issueToken`, `stop`                   | `GiteaLocalForgeContainerLive`: `docker` CLI via ChildProcessSpawner |
+| `ForgeConnector`       | `connect`, `status`, `startConnectedForge`, `disconnect` | `ForgeConnectorLive`: uses the four above + `ToolProbe`              |
 
 Errors (`forge/Errors.ts`): `ForgeConnectionStoreError`, `ForgeAlreadyConnected`, `ForgeNotConnected`,
 `DockerUnavailable`, `LocalForgeContainerError` (with the failed step), `ForgeUnreachable`,
@@ -203,12 +203,13 @@ sequenceDiagram
 The daemon owns the Gitea container in managed mode. The user runs only `agent-os daemon start`;
 there is no `forge start` command.
 
-| Event              | Managed mode                                    | External mode          |
-| ------------------ | ----------------------------------------------- | ---------------------- |
-| `forge setup`      | Makes and starts the container (one time)       | Checks URL and token   |
-| `daemon start`     | Starts the container if stopped, then checks it | Checks the forge only  |
-| `daemon stop`      | Leaves Gitea running, so other tools can use it | Nothing                |
-| `forge disconnect` | Stops the container, keeps container and data   | Forgets the connection |
+| Event                          | Managed mode                                                           | External mode                    |
+| ------------------------------ | ---------------------------------------------------------------------- | -------------------------------- |
+| `forge setup`                  | Makes and starts the container (one time)                              | Checks URL and token             |
+| `daemon start`                 | Starts the container if stopped, then checks it                        | Checks the forge only            |
+| It stops while the GUI is open | Starts Docker if it stopped, then the container ([setup.md](setup.md)) | Checks it again every 10 seconds |
+| `daemon stop`                  | Leaves Gitea running, so other tools can use it                        | Nothing                          |
+| `forge disconnect`             | Stops the container, keeps container and data                          | Forgets the connection           |
 
 ## Daemon start with a forge
 
@@ -223,16 +224,16 @@ sequenceDiagram
   U->>CLI: agent-os daemon start, for example after a reboot
   CLI->>D: spawn daemon run, wait for the socket
   D->>S: DeviceGuard.ensureReady, platform Layers, RPC server
-  D->>FS: ForgeConnector.ensureOnStart, in the background
+  D->>FS: ForgeConnector.startConnectedForge, in the background
   FS->>S: ForgeConnectionStore.get
   alt nothing saved
     Note over FS: nothing to do
   else mode managed
-    FS->>S: LocalForgeContainer.state
+    FS->>S: LocalForgeContainer.start
     opt stopped or absent
-      FS->>S: LocalForgeContainer.start
       S->>G: docker start agent-os-gitea, or docker run with the kept data
     end
+    S->>G: wait until Gitea answers
     FS->>S: ForgeHealthCheck.check url, token
   else mode external
     FS->>S: ForgeHealthCheck.check url, token

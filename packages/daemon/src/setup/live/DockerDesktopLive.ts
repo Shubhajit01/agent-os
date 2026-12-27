@@ -27,7 +27,10 @@ export interface DockerDesktopOptions {
   readonly searchPath?: string
   /** Time between two asks to the engine while it starts. Default: 2 seconds. */
   readonly timeBetweenChecks?: Duration.Input
-  /** How long an installed Docker may start before we say that it can wait for the user. Default: 30 seconds. */
+  /**
+   * How long an installed Docker may start before we say that it can wait for the user, and open it
+   * again. Default: 30 seconds.
+   */
   readonly usualStartTime?: Duration.Input
   /** How long the engine has to answer after Docker Desktop opened. Default: 20 minutes. */
   readonly longestStartTime?: Duration.Input
@@ -206,6 +209,14 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
 
       const openDockerDesktop = runOrFail("Could not open Docker Desktop", "open", "-a", dockerApp)
 
+      const openDockerDesktopBehindOtherWindows = runOrFail(
+        "Could not open Docker Desktop",
+        "open",
+        "-g",
+        "-a",
+        dockerApp,
+      )
+
       const waitUntilTheEngineAnswers = engineAnswers.pipe(
         Effect.repeat({
           until: (answers) => answers,
@@ -214,34 +225,67 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
         Effect.asVoid,
       )
 
-      const sayThatDockerCanWaitForTheUser = (showWork: ShowWork) =>
-        Effect.sleep(options.usualStartTime ?? "30 seconds").pipe(
+      const waitForTheUsualStartTime = Effect.sleep(options.usualStartTime ?? "30 seconds")
+
+      /** macOS ignores an `open` of an app that is still closing, so one `open` is not enough. */
+      const openAgainUntilItRuns = openDockerDesktopBehindOtherWindows.pipe(
+        Effect.ignore,
+        Effect.andThen(waitForTheUsualStartTime),
+        Effect.forever,
+      )
+
+      const helpASlowStart = (showWork: ShowWork) =>
+        waitForTheUsualStartTime.pipe(
           Effect.andThen(showWork(ACCEPT_THE_TERMS)),
-          Effect.andThen(Effect.never),
+          Effect.andThen(openAgainUntilItRuns),
         )
 
-      const start = (showWork: ShowWork, firstWork: SetupWork) =>
+      const openAndWaitForTheEngine = (
+        open: Effect.Effect<void, DockerNotReady>,
+        showWork: ShowWork,
+        firstWork: SetupWork,
+      ) =>
         Effect.gen(function* () {
-          yield* openDockerDesktop
+          yield* open
           yield* showWork(firstWork)
-          yield* Effect.raceFirst(
-            waitUntilTheEngineAnswers,
-            sayThatDockerCanWaitForTheUser(showWork),
-          ).pipe(
+          yield* Effect.raceFirst(waitUntilTheEngineAnswers, helpASlowStart(showWork)).pipe(
             Effect.timeoutOrElse({
               duration: options.longestStartTime ?? "20 minutes",
               orElse: () =>
                 Effect.fail(
                   new DockerNotReady({
-                    reason: "Docker Desktop did not start. Open it, then try again.",
+                    reason: "Docker Desktop did not start. Look for a question in its window.",
                   }),
                 ),
             }),
           )
         })
 
+      const startStopped = (
+        stopped: Extract<DockerState, { _tag: "Stopped" }>,
+        open: Effect.Effect<void, DockerNotReady>,
+        showWork: ShowWork,
+      ) =>
+        stopped.canStart
+          ? openAndWaitForTheEngine(open, showWork, { _tag: "Starting" })
+          : Effect.fail(
+              new DockerNotReady({ reason: "Start Docker with: sudo systemctl start docker" }),
+            )
+
       return DockerDesktop.of({
         state,
+        startInstalled: (showWork) =>
+          Effect.gen(function* () {
+            const now = yield* state
+            switch (now._tag) {
+              case "Ready":
+                return
+              case "Stopped":
+                return yield* startStopped(now, openDockerDesktopBehindOtherWindows, showWork)
+              case "Missing":
+                return yield* new DockerNotReady({ reason: "Docker is not installed." })
+            }
+          }).pipe(Effect.withSpan("DockerDesktop.startInstalled")),
         installAndStart: (showWork) =>
           Effect.gen(function* () {
             const now = yield* state
@@ -249,11 +293,7 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
               case "Ready":
                 return
               case "Stopped":
-                return now.canStart
-                  ? yield* start(showWork, { _tag: "Starting" })
-                  : yield* new DockerNotReady({
-                      reason: "Start Docker with: sudo systemctl start docker",
-                    })
+                return yield* startStopped(now, openDockerDesktop, showWork)
               case "Missing":
                 if (!now.canInstall) {
                   return yield* new DockerNotReady({
@@ -261,7 +301,7 @@ export const makeDockerDesktop = (options: DockerDesktopOptions = {}) =>
                   })
                 }
                 yield* install(showWork)
-                return yield* start(showWork, ACCEPT_THE_TERMS)
+                return yield* openAndWaitForTheEngine(openDockerDesktop, showWork, ACCEPT_THE_TERMS)
             }
           }).pipe(Effect.withSpan("DockerDesktop.installAndStart")),
       })

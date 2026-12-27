@@ -169,7 +169,7 @@ const runServersUntilTheRunEnds = Effect.gen(function* () {
   yield* Effect.forkScoped(deleteOldLogEntriesEachMinute)
   yield* Effect.forkScoped(logProjectEventsWhileTheDaemonRuns)
   // Start the managed forge container in the background: the daemon never waits for it.
-  yield* Effect.forkScoped(forge.ensureOnStart)
+  yield* Effect.forkScoped(forge.startConnectedForge)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
   yield* Effect.forkScoped((yield* DesktopAlerts).showAlertsWhileTheDaemonRuns)
   const ending = yield* lifecycle.awaitEndOfRun

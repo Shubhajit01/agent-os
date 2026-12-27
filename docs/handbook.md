@@ -134,7 +134,7 @@ port, and the tab signs in again and loads on its own).
 5. For each known project, it gives back the tasks that a crashed daemon left `claimed` or
    `running` (`task.released`), and removes the work trees of ended tasks. Then it starts one
    **project run machine** for the project (see step 9).
-6. It starts the managed Gitea if it is stopped (`ForgeConnector.ensureOnStart`), in the background.
+6. It starts the managed Gitea if it is stopped (`ForgeConnector.startConnectedForge`), in the background.
 7. It listens for RPC calls on `~/.agent-os/daemon.sock`.
 8. It listens for the local GUI on `http://127.0.0.1:<free port>`: a WebSocket at `/rpc` with the
    same handlers, less the forge token and the sign-in link. A tab gets in only with a one-time
@@ -187,7 +187,10 @@ alerts, then press "Install" (`computerSetup.install`). Agent OS installs git an
 a Mac, then the managed Gitea, and the agents. The page shows what it does now
 (`computerSetup.watch`). The install runs in the daemon, so a closed window does not stop it. You
 accept Docker's terms in Docker's own window, and you sign in to the agent on its page in your browser.
-The computer is ready only when one agent is installed, starts and is signed in. Full rules: [setup.md](setup.md).
+The computer is ready only when one agent is installed, starts and is signed in.
+
+While the GUI is open, the daemon looks every 10 seconds. If Docker Desktop or the managed Gitea
+stopped, it starts them again on its own (`startForgeIfItStopped`), and the sidebar says so. Full rules: [setup.md](setup.md).
 
 **Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForgeContainer`, `ForgeHealthCheck`,
 `ForgeConnectionStore` (`forge/`), `SecretStore` (`secrets/`). Full rules: [forge.md](forge.md).
@@ -535,7 +538,7 @@ also shows the amount beside each requirement and task; on hover, where it went 
 | Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                                                                         |
 | What does Agent OS write in my repo? | Nothing, until you press "Get merged code" (step 11). Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                          |
 | What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                                         |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                                                                  |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round. While the GUI is open, Agent OS starts a stopped managed forge again, with Docker Desktop (Mac). |
 | Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                         |
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                             |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                   |
