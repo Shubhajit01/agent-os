@@ -138,9 +138,11 @@ shows:
   plans the tasks, how many tasks are done, or that work is paused. Replaced, cancelled and discarded ones are not shown. A row links to the requirement
   panel. The three dots at its end open "Rename" and, for a draft, "Discard draft";
 - the tool calls that the project's agents wait on, with the answer buttons;
-- a box for a new requirement of this project, always at the bottom of the page: the text and the
-  default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
-  the text as its first chat message.
+- a box for a new requirement of this project, always at the bottom of the page (`ComposerFrame`):
+  on top the branch that the work merges into, then the text, then the default agent (`agent.list`)
+  with the effort select (see the requirement panel). Send calls `requirement.add` with the text and
+  the chosen effort (`effortLimit`, in the same write), and opens the new draft's panel with the text
+  as its first chat message. The chosen effort stays for the next requirement.
 
 ## Requirements
 
@@ -294,8 +296,11 @@ panel closes.
 The pencil beside the title opens "Rename requirement" (`requirement.rename`). The name shows
 everywhere in the place of the first text; the chat and the form stay.
 
-Beside the agent's name, a quiet select sets the highest reasoning effort of this requirement
-(`requirement.changeEffortLimit`): "Effort as in Settings (<the agent's limit>)", each effort that the
+The reply box of a draft has the agent's name at the start of its actions (a locked requirement has
+them in the header), and beside it a quiet select that sets the highest reasoning effort of this requirement
+(`requirement.changeEffortLimit`). The box that changes a locked requirement has its own select, for
+the effort of the new draft: it starts with the old requirement's effort and goes with
+`requirement.change` (`effortLimit`). The choices: "Effort as in Settings (<the agent's limit>)", each effort that the
 agent offers ("High effort"), and "No effort limit". Its efforts come from `agent.modelOffer`
 (`lib/agent-model-offer.ts`, shared with Settings), which loads apart from the panel.
 

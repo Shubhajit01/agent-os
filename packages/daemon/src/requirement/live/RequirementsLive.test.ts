@@ -117,6 +117,18 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
     expect(result.error).toMatchObject({ _tag: "RequirementNotFound" })
   })
 
+  test("add with an effort limit: the new draft has that limit in the same write", async () => {
+    const result = await run(
+      Effect.gen(function* () {
+        const r = yield* Requirements
+        const added = yield* r.add(P, text("Login"), { _tag: "NoLimit" })
+        return { added, list: yield* r.list(P) }
+      }),
+    )
+    expect(result.added.effortLimit).toEqual({ _tag: "NoLimit" })
+    expect(result.list).toEqual([result.added])
+  })
+
   test("add to an unknown project: ProjectNotFound, nothing written", async () => {
     const result = await run(
       Effect.gen(function* () {

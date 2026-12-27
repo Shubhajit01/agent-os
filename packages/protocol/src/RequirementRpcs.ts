@@ -22,18 +22,31 @@ export const DiscardedWork = Schema.Struct({ discarded: Schema.Array(TaskId) })
 export type DiscardedWork = typeof DiscardedWork.Type
 
 export const RequirementRpcs = RpcGroup.make(
-  /** `agent-os req add "<text>"`. */
+  /**
+   * `agent-os req add "<text>"`. `effortLimit` (only in the GUI): the highest reasoning effort the
+   * new draft starts with; none: the agent's limit.
+   */
   Rpc.make("requirement.add", {
-    payload: { project: ProjectId, text: RequirementText },
+    payload: {
+      project: ProjectId,
+      text: RequirementText,
+      effortLimit: Schema.optionalKey(AgentEffortLimit),
+    },
     success: Requirement,
     error: ApiError,
   }),
   /**
    * `agent-os req change <old> "<change>"`: a new draft that replaces `requirement` when it is
-   * locked. The CLI then sends the text as the first chat turn.
+   * locked. The CLI then sends the text as the first chat turn. `effortLimit` (only in the GUI):
+   * the highest reasoning effort the new draft starts with; none: the agent's limit.
    */
   Rpc.make("requirement.change", {
-    payload: { project: ProjectId, requirement: RequirementId, text: RequirementText },
+    payload: {
+      project: ProjectId,
+      requirement: RequirementId,
+      text: RequirementText,
+      effortLimit: Schema.optionalKey(AgentEffortLimit),
+    },
     success: Requirement,
     error: ApiError,
   }),

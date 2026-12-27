@@ -21,13 +21,20 @@ export const RequirementsLive = Layer.effect(
     const actor = { kind: "daemon", id: device.deviceId } as const
 
     return Requirements.of({
-      add: (project, text) =>
+      add: (project, text, effortLimit) =>
         Effect.gen(function* () {
           yield* projects.get(project)
           const id = RequirementId.make(yield* ids.make("requirement"))
           yield* state.applyChange(
             project,
-            { type: "requirement.created", payload: { requirement: id, text } },
+            {
+              type: "requirement.created",
+              payload: {
+                requirement: id,
+                text,
+                ...(effortLimit === undefined ? {} : { effortLimit }),
+              },
+            },
             actor,
           )
           return yield* state.requirement(project, id).pipe(

@@ -404,7 +404,7 @@ const ProjectStateStoreOnly = Layer.effect(
       return Effect.gen(function* () {
         switch (change.type) {
           case "requirement.created": {
-            const { requirement, text, replaces } = change.payload
+            const { requirement, text, replaces, effortLimit } = change.payload
             if ((yield* requirementRow(project, requirement)) !== undefined) {
               return yield* invalid(`requirement ${requirement} exists`)
             }
@@ -417,6 +417,7 @@ const ProjectStateStoreOnly = Layer.effect(
                 text,
                 status: "draft",
                 ...(replaces === undefined ? {} : { replaces }),
+                ...(effortLimit === undefined ? {} : { effortLimit }),
               }),
             )
             return

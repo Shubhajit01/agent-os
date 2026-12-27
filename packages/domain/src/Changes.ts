@@ -28,11 +28,15 @@ const def = <const T extends string, P extends Schema.Struct.Fields>(type: T, pa
 /** The closed set of changes. A task is never deleted: it is set to `discarded`. */
 export const Change = Schema.Union([
   // Requirement
-  /** A new draft. With `replaces`, it replaces that requirement when it is locked (slice 8). */
+  /**
+   * A new draft. With `replaces`, it replaces that requirement when it is locked (slice 8). With
+   * `effortLimit`, the draft starts with that highest reasoning effort.
+   */
   def("requirement.created", {
     requirement: RequirementId,
     text: RequirementText,
     replaces: Schema.optionalKey(RequirementId),
+    effortLimit: Schema.optionalKey(AgentEffortLimit),
   }),
   /** One chat message (draft only). The Store gives `seq` and `at`. */
   def("requirement.message", {

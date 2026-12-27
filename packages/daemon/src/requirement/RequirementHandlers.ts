@@ -17,11 +17,11 @@ export const RequirementHandlersLive = RequirementRpcs.toLayer(
     const discussions = yield* Discussions
     const changes = yield* ChangeManager
     return {
-      "requirement.add": ({ project, text }) =>
-        requirements.add(project, text).pipe(Effect.mapError(toRequirementApiError)),
-      "requirement.change": ({ project, requirement, text }) =>
+      "requirement.add": ({ project, text, effortLimit }) =>
+        requirements.add(project, text, effortLimit).pipe(Effect.mapError(toRequirementApiError)),
+      "requirement.change": ({ project, requirement, text, effortLimit }) =>
         changes
-          .startChange(project, requirement, text)
+          .startChange(project, requirement, text, effortLimit)
           .pipe(Effect.mapError(toRequirementApiError)),
       "requirement.cancel": ({ project, requirement }) =>
         changes.cancel(project, requirement).pipe(Effect.mapError(toRequirementApiError)),

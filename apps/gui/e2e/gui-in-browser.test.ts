@@ -566,10 +566,19 @@ describe("the GUI in a browser", () => {
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    const effortOfTheNewRequirement = page.getByRole("combobox", {
+      name: "Highest reasoning effort of fake for this requirement",
+    })
+    await effortOfTheNewRequirement.click()
+    await page.getByRole("option", { name: "No effort limit" }).click()
     await page.getByRole("textbox", { name: "Say what you want built" }).fill("Log in by email")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Log in by email" })
     await panel.getByText("Password or magic link?").waitFor()
+    await panel
+      .getByRole("combobox", { name: "Highest reasoning effort of fake for this requirement" })
+      .getByText("No effort limit")
+      .waitFor()
     await panel.getByRole("textbox", { name: "Reply" }).fill("Magic link")
     await page.mouse.click(5, 5)
     await page.keyboard.press("Enter")
