@@ -18,17 +18,17 @@ Feature folders, as in [bulletproof-react](https://github.com/alan2207/bulletpro
 adapted to Solid. Code flows one way: `ui/`, then other shared code, then features, then
 `app/`.
 
-| Folder                | Holds                                                               |
-| --------------------- | ------------------------------------------------------------------- |
-| `app/`                | The app: `app.tsx`, `router.tsx`, `layout/` (sidebar), `routes/`    |
-| `features/<feature>/` | One feature: `api/`, `components/`, `stores/`, `utils/` when needed |
-| `ui/`                 | The design system: buttons, tabs, inputs, dialogs (see below)       |
-| `components/`         | Shared components that know Agent OS (project icon, project tabs)   |
-| `lib/`                | Shared code set up for the app (`daemon-client.ts`)                 |
-| `assets/`             | Static data (Solar icon drawings)                                   |
-| `styles/`             | `app.css`: Tailwind and the theme                                   |
-| `../gallery/`         | A page with every part of the design system, for people and tests   |
-| `../e2e/`             | Playwright tests: build the app, start a daemon, open Chromium      |
+| Folder                | Holds                                                                    |
+| --------------------- | ------------------------------------------------------------------------ |
+| `app/`                | The app: `app.tsx`, `router.tsx`, `layout/` (sidebar), `routes/`         |
+| `features/<feature>/` | One feature: `api/`, `components/`, `stores/`, `utils/` when needed      |
+| `ui/`                 | The design system: buttons, tabs, inputs, dialogs (see below)            |
+| `components/`         | Shared components that know Agent OS (project icon, project look picker) |
+| `lib/`                | Shared code set up for the app (`daemon-client.ts`)                      |
+| `assets/`             | Static data (Solar icon drawings)                                        |
+| `styles/`             | `app.css`: Tailwind and the theme                                        |
+| `../gallery/`         | A page with every part of the design system, for people and tests        |
+| `../e2e/`             | Playwright tests: build the app, start a daemon, open Chromium           |
 
 Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 

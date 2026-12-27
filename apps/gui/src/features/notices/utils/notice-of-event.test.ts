@@ -63,13 +63,13 @@ describe("noticeOf", () => {
       kind: "GoodNews",
       title: "1 task planned",
       description: "Log in by email",
-      link: { label: "See the tasks", href: "/tasks/prj_1/req_1" },
+      link: { label: "See the tasks", href: "/projects/prj_1/tasks/req_1" },
     })
     expect(noticeOf({ _tag: "TaskFailed", project, task }, names)).toEqual({
       kind: "Problem",
       title: "A task failed",
       description: "Login form",
-      link: { label: "See why", href: "/tasks/prj_1/req_1/tsk_1" },
+      link: { label: "See why", href: "/projects/prj_1/tasks/req_1/tsk_1" },
     })
   })
 })
@@ -77,16 +77,17 @@ describe("noticeOf", () => {
 describe("pageShowsSubject", () => {
   test("no notice of a plan on its requirement's panel or graph", () => {
     const planned: NoticeSubject = { _tag: "TasksPlanned", project, requirement, taskCount: 2 }
-    expect(pageShowsSubject("/requirements/prj_1/req_1", planned)).toBe(true)
-    expect(pageShowsSubject("/tasks/prj_1/req_1/tsk_1", planned)).toBe(true)
-    expect(pageShowsSubject("/requirements/prj_1/req_2", planned)).toBe(false)
+    expect(pageShowsSubject("/projects/prj_1/requirements/req_1", planned)).toBe(true)
+    expect(pageShowsSubject("/projects/prj_1/tasks/req_1/tsk_1", planned)).toBe(true)
+    expect(pageShowsSubject("/projects/prj_1/requirements/req_2", planned)).toBe(false)
     expect(pageShowsSubject("/", planned)).toBe(false)
   })
 
-  test("the Tasks page shows a paused project, and so do the graphs of that project", () => {
+  test("the Tasks tab of a paused project shows it, and so do the graphs of that project", () => {
     const paused: NoticeSubject = { _tag: "WorkPausedByError", project }
-    expect(pageShowsSubject("/tasks", paused)).toBe(true)
-    expect(pageShowsSubject("/tasks/prj_1/req_1", paused)).toBe(true)
-    expect(pageShowsSubject("/tasks/prj_2/req_9", paused)).toBe(false)
+    expect(pageShowsSubject("/projects/prj_1/tasks", paused)).toBe(true)
+    expect(pageShowsSubject("/projects/prj_2/tasks", paused)).toBe(false)
+    expect(pageShowsSubject("/projects/prj_1/tasks/req_1", paused)).toBe(true)
+    expect(pageShowsSubject("/projects/prj_2/tasks/req_9", paused)).toBe(false)
   })
 })

@@ -16,7 +16,7 @@ export interface PermissionSettingsChange {
   readonly revokeRule: (rule: PermissionRuleId) => void
 }
 
-/** The level radios and the Revoke buttons of the Permissions page. */
+/** The level radios and the Revoke buttons of a project's Permissions tab. */
 export function createPermissionSettingsChange(): PermissionSettingsChange {
   const daemon = useDaemonClient()
   const [changeState, setChangeState] = createSignal<PermissionSettingsChangeState>({

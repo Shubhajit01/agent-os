@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "@solidjs/router"
 import { WaitingToolCallsSection } from "@/features/permissions/components/waiting-tool-calls-section.tsx"
 import { HomeOverview } from "@/features/requirements/components/home-overview.tsx"
 import { NewRequirementComposerBox } from "@/features/requirements/components/new-requirement-composer-box.tsx"
-import { requirementPanelPath } from "@/lib/screen-paths.ts"
+import { homeRequirementPanelPath } from "@/lib/screen-paths.ts"
 
 /** The history state that opens a new requirement's panel with the first chat message. */
 export interface NewRequirementOpening {
@@ -13,6 +13,7 @@ export interface NewRequirementOpening {
 /** The history state that opens Home with the cursor in the box for a new requirement. */
 export interface HomeOpening {
   readonly focusNewRequirementBox: boolean
+  readonly projectPickedAtStart?: ProjectId
 }
 
 /** Home: what needs the user, how each requirement goes, and the box for a new requirement. */
@@ -24,7 +25,7 @@ export function HomePage() {
     requirement: RequirementId,
     firstMessage: string,
   ) =>
-    navigate(requirementPanelPath(project, requirement), {
+    navigate(homeRequirementPanelPath(project, requirement), {
       state: { firstMessage } satisfies NewRequirementOpening,
     })
   return (
@@ -33,6 +34,7 @@ export function HomePage() {
       <NewRequirementComposerBox
         openNewRequirement={openNewRequirement}
         focusAtStart={location.state?.focusNewRequirementBox === true}
+        projectPickedAtStart={location.state?.projectPickedAtStart}
         onFocusedAtStart={() => navigate(location.pathname, { replace: true, state: {} })}
       />
     </main>

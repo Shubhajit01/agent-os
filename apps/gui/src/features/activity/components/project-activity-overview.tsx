@@ -1,11 +1,7 @@
-import type { AttentionLevel } from "@agent-os/domain"
+import type { AttentionLevel, ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { TimeLineDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
-import { ProjectTabs } from "@/components/project-tabs.tsx"
-import { createProjectChoiceTabs, projectIsShown } from "@/lib/project-choice.ts"
 import { Button } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
@@ -30,12 +26,9 @@ function ActivityRowView(props: { row: ActivityRow }) {
       <span class="font-mono text-xs text-zinc-500">{timeOfDayOf(props.row.entry.at)}</span>
       <StatusDot tone={ATTENTION_DOT_TONE[props.row.attention]} />
       <span class="flex min-w-0 flex-col">
-        <span class="flex items-center gap-2 text-sm font-medium">
-          <ProjectIcon appearance={props.row.project.appearance} />
-          <span class="truncate">{props.row.sentence.title}</span>
-        </span>
+        <span class="truncate text-sm font-medium">{props.row.sentence.title}</span>
         <Show when={props.row.sentence.detail}>
-          {(detail) => <span class="truncate pl-6 text-xs text-zinc-500">{detail()}</span>}
+          {(detail) => <span class="truncate text-xs text-zinc-500">{detail()}</span>}
         </Show>
       </span>
       <span class="text-xs whitespace-nowrap text-zinc-500">
@@ -45,41 +38,35 @@ function ActivityRowView(props: { row: ActivityRow }) {
   )
 }
 
-/** Activity: every project's history, newest first, in days, with project tabs. */
-export function ActivityPageOverview() {
+/** A project's Activity tab: its history, newest first, in days. */
+export function ProjectActivityOverview(props: { project: ProjectId }) {
   const limit = createEntriesPerProjectLimit()
   const feed = createActivityFeed(limit.entriesPerProject)
-  const tabs = createProjectChoiceTabs()
-  const shownProjects = () =>
-    feed().filter((loaded) => projectIsShown(tabs.projectChoice(), loaded.project.id))
+  const shownProjects = () => feed().filter((loaded) => loaded.project.id === props.project)
   const shownRows = () => mergeRowsWithNoGap(shownProjects(), (row) => row.entry.at)
   const shownProjectsHaveOlderHistory = () =>
     shownProjects().some((loaded) => loaded.oldestLoadedAtWhenMoreIsOlder !== undefined)
   return (
     <Loading fallback={<GroupedListLoading label="Loading activity" groupCount={2} />}>
-      <Show when={feed().length > 0} fallback={<NoProjectYetState />}>
-        <ProjectTabs projects={feed().map((loaded) => loaded.project)} tabs={tabs}>
-          <Show
-            when={shownRows().length > 0}
-            fallback={<EmptyState drawing={<TimeLineDrawing />} title="Nothing happened yet" />}
-          >
-            <div class="flex flex-col gap-6">
-              <For each={groupRowsByDay(shownRows(), (row) => row.entry.at, new Date())}>
-                {(day) => (
-                  <section aria-label={day.name} class="flex flex-col">
-                    <h2 class="py-2 text-sm font-semibold text-zinc-600">{day.name}</h2>
-                    <For each={day.rows}>{(row) => <ActivityRowView row={row} />}</For>
-                  </section>
-                )}
-              </For>
-            </div>
-          </Show>
-          <Show when={shownProjectsHaveOlderHistory() && limit.canShowOlder()}>
-            <Button class="self-start" onClick={() => limit.showOlder()}>
-              Show older
-            </Button>
-          </Show>
-        </ProjectTabs>
+      <Show
+        when={shownRows().length > 0}
+        fallback={<EmptyState drawing={<TimeLineDrawing />} title="Nothing happened yet" />}
+      >
+        <div class="flex flex-col gap-6">
+          <For each={groupRowsByDay(shownRows(), (row) => row.entry.at, new Date())}>
+            {(day) => (
+              <section aria-label={day.name} class="flex flex-col">
+                <h2 class="py-2 text-sm font-semibold text-zinc-600">{day.name}</h2>
+                <For each={day.rows}>{(row) => <ActivityRowView row={row} />}</For>
+              </section>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={shownProjectsHaveOlderHistory() && limit.canShowOlder()}>
+        <Button class="self-start" onClick={() => limit.showOlder()}>
+          Show older
+        </Button>
       </Show>
     </Loading>
   )

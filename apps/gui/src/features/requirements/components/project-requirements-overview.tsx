@@ -1,20 +1,14 @@
-import { requirementDisplayName } from "@agent-os/domain"
-import type { ProjectSummary } from "@agent-os/protocol"
+import { type ProjectId, requirementDisplayName } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
-import { For, Loading, Match, Show, Switch } from "solid-js"
+import { For, Loading, Show } from "solid-js"
 import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
-import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
 import { requirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
-import { PageHeader } from "@/ui/page-header.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
@@ -24,7 +18,7 @@ import {
   requirementProgress,
 } from "../utils/requirement-groups.ts"
 import {
-  groupRequirementsForPage,
+  groupRequirementsOfProject,
   type RequirementsPageGroup,
   type RequirementsPageGroupName,
 } from "../utils/requirements-page-groups.ts"
@@ -54,7 +48,7 @@ const GROUP_DOT_TONE: Record<RequirementsPageGroupName, StatusDotTone> = {
   Done: "blue",
 }
 
-const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_140px_100px]"
+const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_100px]"
 
 function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTone }) {
   return (
@@ -69,10 +63,6 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
           {requirementDisplayName(props.row.requirement)}
         </span>
         <span class="truncate text-xs text-zinc-500">{requirementNote(props.row)}</span>
-      </span>
-      <span class="flex items-center gap-2 text-sm text-zinc-700">
-        <ProjectIcon appearance={props.row.project.appearance} />
-        {props.row.project.name}
       </span>
       <span class="text-sm whitespace-nowrap text-zinc-600">{requirementProgress(props.row)}</span>
       <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
@@ -101,7 +91,6 @@ function RequirementsPageGroupSection(props: {
         <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
           <span />
           <span>Name</span>
-          <span>Project</span>
           <span>Tasks</span>
           <span class="text-right">Spent</span>
         </div>
@@ -114,56 +103,42 @@ function RequirementsPageGroupSection(props: {
 }
 
 /**
- * The Requirements page: its header, then every requirement, grouped by what happens next, with
- * tabs to show one project. `newRequirementButton` shows only when there is a project, so the
- * page never has two main actions.
+ * A project's Requirements tab: its requirements, grouped by what happens next, and
+ * `newRequirementButton`, the tab's one main action.
  */
-export function RequirementsPageOverview(props: { newRequirementButton: JSX.Element }) {
+export function ProjectRequirementsOverview(props: {
+  project: ProjectId
+  newRequirementButton: JSX.Element
+}) {
   const overview = createRequirementOverview()
-  const tabs = createProjectChoiceTabs()
   const folding = createGroupFolding<RequirementsPageGroupName>(["Done"])
-  const projectsWithRequirements = () => {
-    const seen = new Map<string, typeof ProjectSummary.Type>()
-    for (const row of overview().rows) seen.set(row.project.id, row.project)
-    return [...seen.values()]
-  }
+  const projectHasRequirements = () =>
+    overview().rows.some((row) => row.project.id === props.project)
   return (
     <>
-      <PageHeader
-        title="Requirements"
-        actions={
-          <Loading>
-            <Show when={overview().readableProjectCount > 0}>{props.newRequirementButton}</Show>
-          </Loading>
-        }
-      />
+      <div class="flex justify-end">{props.newRequirementButton}</div>
       <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>
-        <Switch>
-          <Match when={overview().readableProjectCount === 0}>
-            <NoProjectYetState />
-          </Match>
-          <Match when={overview().rows.length === 0}>
+        <Show
+          when={projectHasRequirements()}
+          fallback={
             <EmptyState drawing={<MessageToRequirementDrawing />} title="No requirement yet" />
-          </Match>
-          <Match when={overview().rows.length > 0}>
-            <ProjectTabs projects={projectsWithRequirements()} tabs={tabs}>
-              <div class="flex flex-col gap-4">
-                <For
-                  each={groupRequirementsForPage(overview().rows, tabs.projectChoice())}
-                  keyed={(group) => group.name}
-                >
-                  {(group) => (
-                    <RequirementsPageGroupSection
-                      group={group()}
-                      folded={folding.isFolded(group().name)}
-                      toggleFolding={() => folding.toggleFolding(group().name)}
-                    />
-                  )}
-                </For>
-              </div>
-            </ProjectTabs>
-          </Match>
-        </Switch>
+          }
+        >
+          <div class="flex flex-col gap-4">
+            <For
+              each={groupRequirementsOfProject(overview().rows, props.project)}
+              keyed={(group) => group.name}
+            >
+              {(group) => (
+                <RequirementsPageGroupSection
+                  group={group()}
+                  folded={folding.isFolded(group().name)}
+                  toggleFolding={() => folding.toggleFolding(group().name)}
+                />
+              )}
+            </For>
+          </div>
+        </Show>
       </Loading>
     </>
   )

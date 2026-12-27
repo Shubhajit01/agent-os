@@ -10,7 +10,7 @@ import type { ProjectSummary } from "@agent-os/protocol"
 import { DateTime } from "effect"
 import type { RequirementRow } from "./requirement-groups.ts"
 import type { RequirementPlanning } from "./requirement-planning.ts"
-import { groupRequirementsForPage, pageGroupOfRequirement } from "./requirements-page-groups.ts"
+import { groupRequirementsOfProject, pageGroupOfRequirement } from "./requirements-page-groups.ts"
 
 const projectNamed = (id: string, name: string) =>
   ({ id, name, path: `/code/${name}`, status: "ok" }) as typeof ProjectSummary.Type
@@ -72,14 +72,14 @@ describe("pageGroupOfRequirement", () => {
   })
 })
 
-describe("groupRequirementsForPage", () => {
+describe("groupRequirementsOfProject", () => {
   const rows = [rowWith("draft"), rowWith("planned", { project: blog }), rowWith("done")]
 
-  test("all projects: every group in order, empty ones too", () => {
-    const groups = groupRequirementsForPage(rows, { _tag: "AllProjects" })
+  test("every group in order, empty ones too", () => {
+    const groups = groupRequirementsOfProject(rows, "prj_1" as ProjectId)
     expect(groups.map((group) => [group.name, group.rows.length])).toEqual([
       ["WaitingForYou", 0],
-      ["Building", 1],
+      ["Building", 0],
       ["Draft", 1],
       ["BeingPlanned", 0],
       ["Done", 1],
@@ -87,10 +87,7 @@ describe("groupRequirementsForPage", () => {
   })
 
   test("one project: only its rows", () => {
-    const groups = groupRequirementsForPage(rows, {
-      _tag: "OneProject",
-      project: "prj_2" as ProjectId,
-    })
+    const groups = groupRequirementsOfProject(rows, "prj_2" as ProjectId)
     expect(groups.flatMap((group) => group.rows.map((row) => row.project.name))).toEqual(["blog"])
   })
 })

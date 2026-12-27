@@ -41,7 +41,7 @@ import { DaemonServedRpcs, SetupDaemonServedRpcs } from "@agent-os/protocol"
 import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
-import { type Browser, chromium } from "playwright"
+import { type Browser, chromium, type Page } from "playwright"
 import {
   computerSetupWith,
   fakeComputerSetup,
@@ -379,21 +379,31 @@ const waitUntil = async (isTrue: () => boolean) => {
   while (!isTrue()) await Bun.sleep(10)
 }
 
+const mainNavigation = (page: Page) => page.getByRole("navigation", { name: "Main" })
+
+/** The tab of the open project's page that shows `tab`, once it is the open tab. */
+const openProjectTabLink = (page: Page, tab: string) =>
+  page.locator('nav[aria-label="Project"] a[data-active]', { hasText: tab })
+
+/** Opens the seeded project's page from the sidebar, then one of its tabs. */
+const openProjectTab = async (page: Page, tab: string) => {
+  await mainNavigation(page).getByRole("link", { name: "shop-api" }).click()
+  await page.getByRole("heading", { name: "shop-api", level: 1 }).waitFor()
+  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: tab }).click()
+  await openProjectTabLink(page, tab).waitFor()
+}
+
+const projectTabUrl = (page: Page, tab: string) =>
+  new URL(`/projects/${SEEDED_PROJECT}/${tab}`, page.url()).href
+
 describe("the GUI in a browser", () => {
   test("a sign-in link opens the app, then the code leaves the address", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Requirements" })
-      .waitFor()
+    await mainNavigation(page).getByRole("link", { name: "Home" }).waitFor()
     await page.getByRole("img", { name: "Agent OS running" }).waitFor()
     expect(new URL(page.url()).hash).toBe("")
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Tasks" })
-      .click()
-    await page.getByRole("heading", { name: "Tasks" }).waitFor()
+    await openProjectTab(page, "Tasks")
     await page.reload()
     await page.getByRole("img", { name: "Agent OS running" }).waitFor()
     await page.close()
@@ -566,13 +576,10 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Requirements groups every requirement by what happens next", async () => {
+  test("a project's Requirements tab groups its requirements by what happens next", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Requirements" })
-      .click()
+    await openProjectTab(page, "Requirements")
     await page
       .getByRole("region", { name: "ON TRACK" })
       .getByRole("link", { name: /Log in by email/ })
@@ -581,30 +588,21 @@ describe("the GUI in a browser", () => {
       .getByRole("region", { name: "DRAFT" })
       .getByRole("link", { name: /Rate-limit the public API/ })
       .waitFor()
-    await page.getByRole("tab", { name: "shop-api" }).click()
     for (const round of [1, 2]) {
       await page.getByRole("button", { name: "New requirement" }).click()
       await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
       await page.waitForFunction(
         () => document.activeElement?.getAttribute("aria-label") === "Say what you want built",
       )
-      if (round === 1) {
-        await page
-          .getByRole("navigation", { name: "Main" })
-          .getByRole("link", { name: "Requirements" })
-          .click()
-      }
+      if (round === 1) await openProjectTab(page, "Requirements")
     }
     await page.close()
   }, 30_000)
 
-  test("Tasks lists the planned tasks and says why a project is paused; they group by status on request", async () => {
+  test("a project's Tasks tab lists the planned tasks and says why the project is paused; they group by status on request", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Tasks" })
-      .click()
+    await openProjectTab(page, "Tasks")
     await page.getByText("Add the login API", { exact: true }).waitFor()
     await page.getByText("Starts after Add the login API").waitFor()
     await page.getByText("Add the login form").waitFor()
@@ -633,7 +631,7 @@ describe("the GUI in a browser", () => {
     }
     await answerMergedCodeRequests(page, mergedCode)
     await page.goto(await newSignInLink())
-    await page.goto(new URL("/tasks", page.url()).href)
+    await page.goto(projectTabUrl(page, "tasks"))
     await page.getByText("1 merged change of shop-api is not in your folder yet.").waitFor()
     await page.getByText("git switch main").waitFor()
     const getMergedCode = page.getByRole("button", { name: "Get merged code" })
@@ -668,10 +666,7 @@ describe("the GUI in a browser", () => {
   test("a task row opens its requirement's graph with the task's detail", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Tasks" })
-      .click()
+    await openProjectTab(page, "Tasks")
     await page.getByRole("link", { name: /Add the login form/ }).click()
     await page.getByRole("heading", { name: "Log in by email" }).waitFor()
     await page.getByRole("link", { name: /Add the login API/ }).waitFor()
@@ -684,18 +679,13 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Permissions shows the project's level and changes it", async () => {
+  test("a project's Permissions tab shows the project's level and changes it", async () => {
     await callOverUnixSocket((client) =>
       client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Permissions" })
-      .click()
-    await page.getByRole("heading", { name: "Permissions", level: 1 }).waitFor()
-    await page.getByRole("tab", { name: "shop-api" }).waitFor()
+    await openProjectTab(page, "Permissions")
     const careful = page.getByRole("radio", { name: /Careful/ })
     const handsOff = page.getByRole("radio", { name: /Hands-off/ })
     expect(await careful.isChecked()).toBe(true)
@@ -709,13 +699,10 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Activity lists what happened, newest first, in days", async () => {
+  test("a project's Activity tab lists what happened, newest first, in days", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Activity" })
-      .click()
+    await openProjectTab(page, "Activity")
     const today = page.getByRole("region", { name: "Today" })
     await today.getByText("New requirement: Export tasks as CSV").waitFor()
     await today.getByText("The agent asked a question on Export tasks as CSV").waitFor()
@@ -753,7 +740,7 @@ describe("the GUI in a browser", () => {
     await panel.getByText("$1.25 spent").waitFor()
     await panel.getByRole("button", { name: "About the amount" }).hover()
     await page.getByText("2M tokens in 2 agent runs. 1 of them gave no cost.").waitFor()
-    await page.goto(new URL("/requirements", page.url()).href)
+    await page.goto(projectTabUrl(page, "requirements"))
     await page.getByRole("link", { name: /Export tasks as CSV.*\$1\.25/ }).waitFor()
     await page.close()
   }, 30_000)
@@ -767,13 +754,10 @@ describe("the GUI in a browser", () => {
       await page.getByText("Export tasks as CSV").first().waitFor()
       const timeForTheAmountsToFail = 300
       await Bun.sleep(timeForTheAmountsToFail)
-      for (const screen of ["Requirements", "Tasks"]) {
-        await page
-          .getByRole("navigation", { name: "Main" })
-          .getByRole("link", { name: screen })
-          .click()
-        await page.getByRole("heading", { name: screen, level: 1 }).waitFor({ timeout: 5000 })
-      }
+      await openProjectTab(page, "Requirements")
+      await page.getByRole("link", { name: /Rate-limit the public API/ }).waitFor({ timeout: 5000 })
+      await openProjectTab(page, "Tasks")
+      await page.getByText("Add the login API", { exact: true }).waitFor({ timeout: 5000 })
       await page.close()
     } finally {
       makeAgentRunsReadable()
@@ -795,8 +779,8 @@ describe("the GUI in a browser", () => {
     expect(await pageArea.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
     expect((await sidebar.boundingBox())?.y).toBe(0)
-    await sidebar.getByRole("link", { name: "Tasks" }).click()
-    await page.getByRole("heading", { name: "Tasks", level: 1 }).waitFor()
+    await sidebar.getByRole("link", { name: "shop-api" }).click()
+    await page.getByRole("heading", { name: "shop-api", level: 1 }).waitFor()
     expect(await pageArea.evaluate((element) => element.scrollTop)).toBe(0)
     await page.close()
   })
@@ -814,11 +798,8 @@ describe("the GUI in a browser", () => {
     const startedPageFades = () =>
       page.evaluate(() => Number(document.documentElement.dataset.startedPageFades ?? 0))
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Tasks" })
-      .click()
-    await page.getByRole("heading", { name: "Tasks", level: 1 }).waitFor()
+    await mainNavigation(page).getByRole("link", { name: "shop-api" }).click()
+    await page.getByRole("heading", { name: "shop-api", level: 1 }).waitFor()
     expect(await startedPageFades()).toBe(1)
     await page.goBack()
     await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
@@ -838,13 +819,10 @@ describe("the GUI in a browser", () => {
       }) as typeof document.startViewTransition
     })
     await page.goto(await newSignInLink())
-    const sidebar = page.getByRole("navigation", { name: "Main" })
-    for (const name of ["Requirements", "Tasks"]) {
-      await sidebar.getByRole("link", { name }).click()
-      await page.getByRole("heading", { name, level: 1 }).waitFor()
-    }
+    await openProjectTab(page, "Requirements")
+    await openProjectTab(page, "Tasks")
     await page.goBack()
-    await page.getByRole("heading", { name: "Requirements", level: 1 }).waitFor({ timeout: 2_000 })
+    await openProjectTabLink(page, "Requirements").waitFor({ timeout: 2_000 })
     await page.close()
   }, 30_000)
 
@@ -1353,10 +1331,7 @@ describe("the GUI in a browser", () => {
     await discardDialog.getByRole("button", { name: "Discard draft" }).click()
     await panel.waitFor({ state: "detached" })
     await page.getByRole("link", { name: /A draft for the panel/ }).waitFor({ state: "detached" })
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Requirements" })
-      .click()
+    await openProjectTab(page, "Requirements")
     await page.getByRole("button", { name: "Actions of A draft for the list" }).click()
     await page.getByRole("menuitem", { name: "Discard draft" }).click()
     await discardDialog.getByText("A draft for the list").waitFor()
@@ -1450,10 +1425,7 @@ describe("the GUI in a browser", () => {
     await Effect.runPromise(seedRunningTask(requirement, task))
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Tasks" })
-      .click()
+    await openProjectTab(page, "Tasks")
     const taskRow = page.getByRole("link", { name: /Print the total/ })
     await taskRow.getByText("Running", { exact: true }).waitFor()
     await writeAgentUpdate(task, { _tag: "Message", text: "I read the " })
@@ -1472,7 +1444,7 @@ describe("the GUI in a browser", () => {
     await steps.getByText("bun test").waitFor()
     expect(await steps.getByRole("listitem").first().innerText()).toContain("bun test")
     await Effect.runPromise(seedQuestionThatBlocks(requirement, task))
-    await page.goto(new URL("/tasks", page.url()).href)
+    await page.goto(projectTabUrl(page, "tasks"))
     await taskRow.getByText("Question: Which currency?").waitFor()
     await page.close()
     await callOverUnixSocket((client) =>
@@ -1610,8 +1582,6 @@ const describeSetupFromTheGui = (homeBeforeSetup: HomeBeforeSetup) =>
       await page
         .getByRole("dialog", { name: "Choose a project folder" })
         .waitFor({ state: "hidden" })
-      await page.goto(new URL("/tasks", page.url()).href)
-      await main.getByText("No project yet").waitFor()
       const sidebar = page.getByRole("navigation", { name: "Main" })
       await sidebar.getByText("Your projects show here").waitFor()
       await sidebar.getByRole("button", { name: "Add a project", exact: true }).last().click()

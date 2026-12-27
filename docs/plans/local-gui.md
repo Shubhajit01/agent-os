@@ -55,9 +55,9 @@ stay, because the user must see the whole state at a glance.
 Setup, Activity and Settings are not drawn in the accepted style yet. Each one is drawn and shown to
 Shubhajit before it is built.
 
-Sidebar: Home, Requirements, Tasks, Permissions, Activity, Spending; then Projects (each with its own icon and
-color, and a `/RUNNING` or `/IDLE` tag); then spend this month, Handbook and Settings; then the user
-row. Agents live in Settings.
+Sidebar (changed 2026-12-27, the dashboard is based on projects): Home; then Projects (each with its own
+icon and color), where a project opens its page with the tabs Requirements, Tasks, Activity and
+Permissions; then Spending and Settings; then the device row. Agents live in Settings.
 
 ## Design rules
 

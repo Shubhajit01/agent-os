@@ -1,8 +1,8 @@
-import { type ProjectChoice, projectIsShown } from "@/lib/project-choice.ts"
+import type { ProjectId } from "@agent-os/domain"
 import { groupOfRequirement, type RequirementRow } from "./requirement-groups.ts"
 
 /**
- * The groups of the Requirements page: what happens next, in the order the page shows them.
+ * The groups of a project's Requirements tab: what happens next, in the order the tab shows them.
  * Home's `OnTrack` splits here into `Draft`, `BeingPlanned` (locked) and `Building` (planned, tasks at work).
  */
 export type RequirementsPageGroupName =
@@ -37,12 +37,12 @@ export const pageGroupOfRequirement = (
   }
 }
 
-/** Every group of the page, with the rows of the chosen project; empty groups stay, with no rows. */
-export const groupRequirementsForPage = (
+/** Every group of the tab, with the rows of `project`; empty groups stay, with no rows. */
+export const groupRequirementsOfProject = (
   rows: ReadonlyArray<RequirementRow>,
-  choice: ProjectChoice,
+  project: ProjectId,
 ): ReadonlyArray<RequirementsPageGroup> => {
-  const shownRows = rows.filter((row) => projectIsShown(choice, row.project.id))
+  const shownRows = rows.filter((row) => row.project.id === project)
   return PAGE_GROUP_ORDER.map((name) => ({
     name,
     rows: shownRows.filter((row) => pageGroupOfRequirement(row) === name),

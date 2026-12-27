@@ -1,13 +1,10 @@
-import { For, Loading, Match, Show, Switch } from "solid-js"
+import type { ProjectId } from "@agent-os/domain"
+import { For, Loading, Show } from "solid-js"
 import { TaskPlanDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
-import { ProjectTabs } from "@/components/project-tabs.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { createProjectChoiceTabs } from "@/lib/project-choice.ts"
-import { taskGraphPath } from "@/lib/screen-paths.ts"
+import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -24,7 +21,6 @@ import { taskStatusWords } from "../utils/task-detail.ts"
 import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
 import {
   agentWorksOnTask,
-  everySchedulerIsPaused,
   groupOfTask,
   groupTasks,
   type ProjectScheduler,
@@ -39,36 +35,23 @@ import {
 import { NewestAgentActivity } from "./agent-activity-log.tsx"
 import { PausedProjectNotice } from "./paused-project-notice.tsx"
 
-const ROW_COLUMNS = "grid-cols-[112px_minmax(0,1fr)_200px_120px_100px]"
+const ROW_COLUMNS = "grid-cols-[112px_minmax(0,1fr)_200px_100px]"
 
-/** "Pause all", or "Resume all" for two or more projects: one paused project has its own "Resume". */
-function PauseAllButton(props: {
-  schedulers: ReadonlyArray<ProjectScheduler>
-  pausing: SchedulerPausing
-}) {
-  const projects = () => props.schedulers.map((scheduler) => scheduler.project)
-  const everyProjectIsPaused = () => everySchedulerIsPaused(props.schedulers)
-  const stateIs = (tag: "Pausing" | "Resuming") => props.pausing.pausingState()._tag === tag
+/** "Pause project" while the project's tasks may start; a paused project has its own "Resume". */
+function PauseProjectButton(props: { scheduler: ProjectScheduler; pausing: SchedulerPausing }) {
   return (
     <>
       <Show when={props.pausing.pausingState()._tag === "Failed"}>
-        <AlertText>Not every project changed. Try again.</AlertText>
+        <AlertText>The project did not change. Try again.</AlertText>
       </Show>
-      <Switch>
-        <Match when={!everyProjectIsPaused()}>
-          <Button busy={stateIs("Pausing")} onClick={() => props.pausing.pauseProjects(projects())}>
-            Pause all
-          </Button>
-        </Match>
-        <Match when={props.schedulers.length > 1}>
-          <Button
-            busy={stateIs("Resuming")}
-            onClick={() => props.pausing.resumeProjects(projects())}
-          >
-            Resume all
-          </Button>
-        </Match>
-      </Switch>
+      <Show when={!props.scheduler.status.paused}>
+        <Button
+          busy={props.pausing.pausingState()._tag === "Pausing"}
+          onClick={() => props.pausing.pauseProjects([props.scheduler.project])}
+        >
+          Pause project
+        </Button>
+      </Show>
     </>
   )
 }
@@ -110,10 +93,6 @@ function TaskTableRow(props: { row: TaskRow }) {
         </span>
       </span>
       <span class="truncate text-sm text-zinc-600">{props.row.requirementName}</span>
-      <span class="flex items-center gap-2 text-sm text-zinc-700">
-        <ProjectIcon appearance={props.row.project.appearance} />
-        {props.row.project.name}
-      </span>
       <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
         <SpentAmount on={{ task: props.row.task.id }} />
       </span>
@@ -128,7 +107,6 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
         <span>Status</span>
         <span>Task</span>
         <span>Requirement</span>
-        <span>Project</span>
         <span class="text-right">Spent</span>
       </div>
       <For each={props.rows} keyed={(row) => row.task.id}>
@@ -172,13 +150,13 @@ function TaskGroupSection(props: { group: TaskGroup; folded: boolean; toggleFold
   )
 }
 
-function NoTaskYetState() {
+function NoTaskYetState(props: { project: ProjectId }) {
   return (
     <EmptyState
       drawing={<TaskPlanDrawing />}
       title="No task yet"
       action={
-        <ButtonLink variant="outline" href="/requirements">
+        <ButtonLink variant="outline" href={projectTabPath(props.project, "requirements")}>
           Open requirements
         </ButtonLink>
       }
@@ -186,65 +164,52 @@ function NoTaskYetState() {
   )
 }
 
-/** The Tasks page under its title: agents at work, "Pause all", paused projects, and the tasks. */
-export function TasksPageOverview() {
+/** A project's Tasks tab: agents at work, "Pause project", why work is paused, and the tasks. */
+export function ProjectTasksOverview(props: { project: ProjectId }) {
   const pausing = createSchedulerPausing()
   const overview = createTaskOverview()
-  const tabs = createProjectChoiceTabs()
   const grouping = createTaskListGrouping()
   const folding = createGroupFolding<TaskGroupName>(["Done"])
-  const projectsWithTasks = () => [
-    ...new Map(overview().rows.map((row) => [row.project.id, row.project])).values(),
-  ]
+  const projectScheduler = () =>
+    overview().schedulers.filter((scheduler) => scheduler.project === props.project)
+  const projectRows = () => overview().rows.filter((row) => row.project.id === props.project)
   return (
     <Loading fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}>
-      <Switch>
-        <Match when={overview().readableProjectCount === 0}>
-          <NoProjectYetState />
-        </Match>
-        <Match when={overview().readableProjectCount > 0}>
-          <Show when={overview().rows.length > 0} fallback={<NoTaskYetState />}>
-            <div class="flex flex-wrap items-center gap-3">
-              <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
-                <StatusDot tone={workingAgentCount(overview().schedulers) > 0 ? "green" : "gray"} />
-                {workingAgentsText(overview().schedulers)}
-              </span>
-              <span class="grow" />
-              <GroupByStatusSwitch grouping={grouping} />
-              <PauseAllButton schedulers={overview().schedulers} pausing={pausing} />
-            </div>
-            <For
-              each={pausedProjects(overview().schedulers, overview().rows)}
-              keyed={(paused) => paused.project}
-            >
-              {(paused) => <PausedProjectNotice paused={paused()} pausing={pausing} />}
+      <Show when={projectRows().length > 0} fallback={<NoTaskYetState project={props.project} />}>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
+            <StatusDot tone={workingAgentCount(projectScheduler()) > 0 ? "green" : "gray"} />
+            {workingAgentsText(projectScheduler())}
+          </span>
+          <span class="grow" />
+          <GroupByStatusSwitch grouping={grouping} />
+          <For each={projectScheduler()} keyed={(scheduler) => scheduler.project}>
+            {(scheduler) => <PauseProjectButton scheduler={scheduler()} pausing={pausing} />}
+          </For>
+        </div>
+        <For
+          each={pausedProjects(projectScheduler(), projectRows())}
+          keyed={(paused) => paused.project}
+        >
+          {(paused) => <PausedProjectNotice paused={paused()} pausing={pausing} />}
+        </For>
+        <Show
+          when={grouping.taskListGrouping() === "GroupedByStatus"}
+          fallback={<TaskTable rows={tasksInOneList(overview().rows, props.project)} />}
+        >
+          <div class="flex flex-col gap-4">
+            <For each={groupTasks(overview().rows, props.project)} keyed={(group) => group.name}>
+              {(group) => (
+                <TaskGroupSection
+                  group={group()}
+                  folded={folding.isFolded(group().name)}
+                  toggleFolding={() => folding.toggleFolding(group().name)}
+                />
+              )}
             </For>
-            <ProjectTabs projects={projectsWithTasks()} tabs={tabs}>
-              <Show
-                when={grouping.taskListGrouping() === "GroupedByStatus"}
-                fallback={
-                  <TaskTable rows={tasksInOneList(overview().rows, tabs.projectChoice())} />
-                }
-              >
-                <div class="flex flex-col gap-4">
-                  <For
-                    each={groupTasks(overview().rows, tabs.projectChoice())}
-                    keyed={(group) => group.name}
-                  >
-                    {(group) => (
-                      <TaskGroupSection
-                        group={group()}
-                        folded={folding.isFolded(group().name)}
-                        toggleFolding={() => folding.toggleFolding(group().name)}
-                      />
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </ProjectTabs>
-          </Show>
-        </Match>
-      </Switch>
+          </div>
+        </Show>
+      </Show>
     </Loading>
   )
 }
