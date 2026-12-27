@@ -144,7 +144,11 @@ const app = agent()
         sessionUpdate: "agent_message_chunk",
         content: { type: "text", text: `model: ${chosen.model}, effort: ${chosen.effort}` },
       })
-      await update({ sessionUpdate: "token_usage", usage: { totalTokens: 1 } })
+      await update({
+        sessionUpdate: "token_usage",
+        ...(chosen.model === "default" ? { model: "claude-sonnet-5" } : {}),
+        usage: { totalTokens: 1 },
+      })
       return { stopReason: "end_turn" as const }
     }
     if (text === "env") {

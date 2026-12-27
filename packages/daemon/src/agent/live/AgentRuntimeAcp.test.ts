@@ -465,6 +465,10 @@ describe.concurrent("AgentRuntimeAcp", () => {
         effortLimit: { _tag: "UpTo", effort: "medium" },
       })
       expect(Exit.isSuccess(exit) && exit.value.said).toBe("model: default, effort: medium")
+      expect(Exit.isSuccess(exit) && exit.value.recordedModels.at(-1)).toEqual({
+        model: "claude-sonnet-5",
+        effort: "medium",
+      })
     })
 
     test("a model that the agent does not offer leaves its own model", async () => {

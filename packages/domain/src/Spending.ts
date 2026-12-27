@@ -49,7 +49,10 @@ export const AgentRun = Schema.Struct({
   work: AgentWork,
   startedAt: Schema.DateTimeUtcFromString,
   usage: AgentUsage,
-  /** Absent for a run from before it was saved. */
+  /**
+   * `model` is the real name if the agent gives it, else the value of its model option. Absent
+   * for a run from before it was saved.
+   */
   modelInUse: Schema.optionalKey(ModelInUse),
 })
 export type AgentRun = typeof AgentRun.Type

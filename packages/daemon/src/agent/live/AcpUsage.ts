@@ -1,5 +1,7 @@
 import { type AgentUsage, NO_USAGE } from "@agent-os/domain"
-import type { SessionUpdate, Usage } from "@agentclientprotocol/sdk/unstable"
+import type { ModelUsage, SessionUpdate, Usage } from "@agentclientprotocol/sdk/unstable"
+
+type TokensByModel = Readonly<Record<string, number>>
 
 /** What the agent of one ACP session reported about its usage until now. */
 export interface ReportedUsage {
@@ -7,6 +9,9 @@ export interface ReportedUsage {
   readonly tokensOfCalls: AgentUsage
   /** The agent's own running total (`usage_update.cumulativeUsage`), if it gives one. */
   readonly tokensOfRunningTotal: AgentUsage
+  /** The total tokens of each model by its real name, if the agent names its models. */
+  readonly tokensByModelOfCalls: TokensByModel
+  readonly tokensByModelOfRunningTotal: TokensByModel
   /** The agent's own running cost (`usage_update.cost`), if it gives one. */
   readonly cost?: AgentUsage["cost"]
 }
@@ -14,6 +19,8 @@ export interface ReportedUsage {
 export const NOTHING_REPORTED: ReportedUsage = {
   tokensOfCalls: NO_USAGE,
   tokensOfRunningTotal: NO_USAGE,
+  tokensByModelOfCalls: {},
+  tokensByModelOfRunningTotal: {},
 }
 
 const tokensOf = (usage: Usage): AgentUsage => ({
@@ -40,6 +47,18 @@ const addTokens = (a: AgentUsage, b: AgentUsage): AgentUsage => {
   }
 }
 
+const withTokensOfCall = (
+  tokensByModel: TokensByModel,
+  model: string | null | undefined,
+  tokens: number,
+): TokensByModel =>
+  model == null
+    ? tokensByModel
+    : { ...tokensByModel, [model]: (tokensByModel[model] ?? 0) + tokens }
+
+const tokensByModelOf = (models: ReadonlyArray<ModelUsage> | null | undefined): TokensByModel =>
+  Object.fromEntries((models ?? []).map(({ model, usage }) => [model, usage.totalTokens]))
+
 /**
  * The report with one more ACP update in it, or the same report when the update says nothing about
  * usage. A running total that goes down is not used: an agent that crashes can report 0 at the end.
@@ -49,7 +68,16 @@ export const withUsageOfUpdate = (
   update: SessionUpdate,
 ): ReportedUsage => {
   if (update.sessionUpdate === "token_usage") {
-    return { ...reported, tokensOfCalls: addTokens(reported.tokensOfCalls, tokensOf(update.usage)) }
+    const { model, usage } = update
+    return {
+      ...reported,
+      tokensOfCalls: addTokens(reported.tokensOfCalls, tokensOf(usage)),
+      tokensByModelOfCalls: withTokensOfCall(
+        reported.tokensByModelOfCalls,
+        model,
+        usage.totalTokens,
+      ),
+    }
   }
   if (update.sessionUpdate !== "usage_update") return reported
   const { cost, cumulativeUsage } = update
@@ -60,7 +88,12 @@ export const withUsageOfUpdate = (
   if (!tokensWentUp && !costWentUp) return reported
   return {
     ...reported,
-    ...(tokensWentUp ? { tokensOfRunningTotal: tokensOf(cumulativeUsage) } : {}),
+    ...(tokensWentUp
+      ? {
+          tokensOfRunningTotal: tokensOf(cumulativeUsage),
+          tokensByModelOfRunningTotal: tokensByModelOf(cumulativeUsage.models),
+        }
+      : {}),
     ...(costWentUp ? { cost: { amount: cost.amount, currency: cost.currency } } : {}),
   }
 }
@@ -79,3 +112,18 @@ export const usageSoFar = ({
     : tokensOfCalls),
   ...(cost === undefined ? {} : { cost }),
 })
+
+/**
+ * The real name of the model that used the most tokens. A session can use several: the agent may
+ * change to another model, and its subagents may have their own. Nothing when the agent names none.
+ */
+export const modelThatUsedMostTokens = ({
+  tokensByModelOfCalls,
+  tokensByModelOfRunningTotal,
+}: ReportedUsage): string | undefined => {
+  const agentSplitsItsTotal = Object.keys(tokensByModelOfRunningTotal).length > 0
+  const tokensByModel = agentSplitsItsTotal ? tokensByModelOfRunningTotal : tokensByModelOfCalls
+  return Object.entries(tokensByModel)
+    .sort(([, tokens], [, otherTokens]) => otherTokens - tokens)
+    .at(0)?.[0]
+}
