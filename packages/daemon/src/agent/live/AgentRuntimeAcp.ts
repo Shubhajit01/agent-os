@@ -68,7 +68,13 @@ import {
   turnResult,
   withOutputSchema,
 } from "./AcpUpdates.ts"
-import { NOTHING_REPORTED, type ReportedUsage, usageSoFar, withUsageOfUpdate } from "./AcpUsage.ts"
+import {
+  modelThatUsedMostTokens,
+  NOTHING_REPORTED,
+  type ReportedUsage,
+  usageSoFar,
+  withUsageOfUpdate,
+} from "./AcpUsage.ts"
 
 export interface AgentRuntimeAcpOptions {
   /** Time limit for `initialize` and for `session/new`. Default 30 s (a first `npx` run is slow). */
@@ -214,8 +220,16 @@ interface Connection {
 interface SessionUsage {
   reported: ReportedUsage
   endedTurns: number
+  /** What `open` chose. Empty until the session has its model. */
+  chosenModel: ModelInUse
   /** Has an item when `reported` changed and is not recorded yet. */
   readonly changes: Queue.Queue<void>
+}
+
+/** The agent's real model name wins: the chosen one can be an alias such as `default`. */
+const modelThatRan = ({ reported, chosenModel }: SessionUsage): ModelInUse => {
+  const model = modelThatUsedMostTokens(reported)
+  return model === undefined ? chosenModel : { ...chosenModel, model }
 }
 
 interface Turn {
@@ -311,6 +325,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const usage: SessionUsage = {
             reported: NOTHING_REPORTED,
             endedTurns: 0,
+            chosenModel: {},
             changes: yield* Queue.sliding<void>(1),
           }
           const tools: ToolCalls = new Map()
@@ -552,7 +567,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       /** Records the usage while the session lives, and once more when its last turn is over. */
       const recordUsageUntilSessionCloses = (usage: SessionUsage, recordUsage: UsageRecorder) =>
         Effect.gen(function* () {
-          const recordUsageSoFar = Effect.suspend(() => recordUsage(usageSoFar(usage.reported)))
+          const recordUsageSoFar = Effect.suspend(() =>
+            recordUsage(usageSoFar(usage.reported), modelThatRan(usage)),
+          )
           yield* Effect.addFinalizer(() =>
             usage.endedTurns > 0 || usage.reported !== NOTHING_REPORTED
               ? recordUsageSoFar
@@ -678,6 +695,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             request: input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,
             agentErrorOf,
           })
+          c.usage.chosenModel = modelInUse
           yield* Effect.logInfo(
             `Agent ${launch.command} started in ${cwd}${modelInUseInWords(modelInUse)}`,
           )

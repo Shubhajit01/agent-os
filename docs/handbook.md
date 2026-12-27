@@ -540,7 +540,7 @@ Any unfinished task can become `discarded`, not only a `planned` one. `done`, `f
 ## What the agents cost
 
 Each time an agent works for you (a chat reply, a plan, an attempt of a task), Agent OS saves how
-many tokens it used and what it cost. A failed attempt counts too. The numbers come from the agent.
+many tokens it used, what it cost, and the model and effort it ran with. A failed attempt counts too. The numbers come from the agent.
 Claude Code gives an estimate in US dollars at API prices: with a subscription, that is not what you
 pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
 `spending.ofProject` from the `agent_runs` table. The GUI's Spending page shows it: the total, a chart by

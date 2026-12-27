@@ -219,13 +219,13 @@ const seedAgentRuns = () =>
       agent: AgentName.make("claude"),
       work,
     })
-    yield* recordClaude({ totalTokens: 40_000, cost: { amount: 1.25, currency: "USD" } })
+    yield* recordClaude({ totalTokens: 40_000, cost: { amount: 1.25, currency: "USD" } }, {})
     const recordCodex = yield* spending.recorderForNewRun({
       project: SEEDED_PROJECT,
       agent: AgentName.make("codex"),
       work: { _tag: "Planning", requirement: CSV_EXPORT },
     })
-    yield* recordCodex({ totalTokens: 2_000_000 })
+    yield* recordCodex({ totalTokens: 2_000_000 }, {})
   }).pipe(Effect.provide(SpendingSqlite.pipe(Layer.provideMerge(stateDatabaseForSeeding()))))
 
 const changeAgentRuns = (change: string) => {
