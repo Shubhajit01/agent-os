@@ -3,16 +3,17 @@ import { Loading, Show } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE } from "@/components/icons/project-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
-import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
-import { createSettingsOverview } from "../api/settings-overview.ts"
+import { createProjectOfSettings } from "../api/project-of-settings.ts"
 import { createConfirmation } from "../stores/confirmation.ts"
 import { createProjectLookEditing } from "../stores/project-look-editing.ts"
-import { createSettingsChange, type SettingsChangeState } from "../stores/settings-change.ts"
-import { ConfirmedButton, SettingRow, SettingsSection } from "./setting-parts.tsx"
-
-const reasonOfFailedSave = (state: SettingsChangeState) =>
-  state._tag === "SaveFailed" ? state.reason : undefined
+import { createSettingsChange } from "../stores/settings-change.ts"
+import {
+  ChangeNotSavedAlert,
+  ConfirmedButton,
+  SettingRow,
+  SettingsSection,
+} from "./setting-parts.tsx"
 
 /**
  * A project's Settings tab: its folder, its icon and color, and Forget. After Forget, the project's
@@ -22,13 +23,10 @@ export function ProjectSettingsOverview(props: { project: ProjectId }) {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
   const lookEditing = createProjectLookEditing()
-  const overview = createSettingsOverview(change.savedChangeCount)
-  const shownProject = () => overview().projects.find((project) => project.id === props.project)
+  const shownProject = createProjectOfSettings(props.project, change.savedChangeCount)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={1} />}>
-      <Show when={reasonOfFailedSave(change.changeState())}>
-        {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
-      </Show>
+      <ChangeNotSavedAlert change={change} />
       <Show when={shownProject()}>
         {(project) => (
           <SettingsSection title="Project">
@@ -90,7 +88,7 @@ export function ProjectSettingsOverview(props: { project: ProjectId }) {
                 confirmation={confirmation}
                 change={change}
                 confirmationKey={`project:${project().id}`}
-                label="Forget project"
+                label="Forget"
                 askAgain="Forget it?"
                 onConfirmed={() => change.forgetProject(project().id)}
               />

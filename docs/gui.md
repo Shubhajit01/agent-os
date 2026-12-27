@@ -313,8 +313,8 @@ that the agent offers by its name ("Medium", "High"), and "No limit". Its effort
 A project's Settings tab (`/projects/<project>/settings`, `ProjectSettingsOverview` in the settings
 feature, centered like Settings) has one section, "Project": the folder (with "Folder missing" when
 it is gone), "Change icon and color", which opens the same picker as Add a project ("Save icon and
-color": `project.setAppearance`), and "Forget project" (`project.forget`), which asks once more
-("Forget it?"). After Forget, the project's page says that the project is not in Agent OS.
+color": `project.setAppearance`), and the row "Forget project", whose Forget button
+(`project.forget`) asks once more ("Forget it?"). After Forget, the project's page says that the project is not in Agent OS.
 
 ## Add a project
 

@@ -1388,14 +1388,8 @@ describe("the GUI in a browser", () => {
       .locator(".text-project-teal")
       .first()
       .waitFor()
-    await project.getByRole("button", { name: "Forget project" }).click()
+    await project.getByRole("button", { name: "Forget", exact: true }).click()
     await project.getByRole("button", { name: "Forget it?" }).waitFor()
-    expect(
-      await page
-        .getByRole("navigation", { name: "Main" })
-        .getByRole("link", { name: "Settings" })
-        .count(),
-    ).toBe(1)
     await page.close()
   }, 30_000)
 

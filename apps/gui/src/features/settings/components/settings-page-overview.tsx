@@ -12,7 +12,6 @@ import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { effortLimitOfValue, effortLimitValue } from "@/lib/effort-limit-choices.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
-import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
@@ -24,11 +23,7 @@ import { Switch } from "@/ui/switch.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
-import {
-  createSettingsChange,
-  type SettingsChange,
-  type SettingsChangeState,
-} from "../stores/settings-change.ts"
+import { createSettingsChange, type SettingsChange } from "../stores/settings-change.ts"
 import {
   effortLimitItems,
   modelChoiceItems,
@@ -36,7 +31,12 @@ import {
   modelChoiceValue,
 } from "../utils/model-choice-words.ts"
 import { durationInWords, startedAgo } from "../utils/settings-words.ts"
-import { ConfirmedButton, SettingRow, SettingsSection } from "./setting-parts.tsx"
+import {
+  ChangeNotSavedAlert,
+  ConfirmedButton,
+  SettingRow,
+  SettingsSection,
+} from "./setting-parts.tsx"
 
 const LOG_KEPT_FOR_CHOICES = DaemonLogKeptForMinutes.literals.map((minutes) => ({
   value: String(minutes),
@@ -360,9 +360,6 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
   )
 }
 
-const reasonOfFailedSave = (state: SettingsChangeState) =>
-  state._tag === "SaveFailed" ? state.reason : undefined
-
 /**
  * The Settings page: this computer, its agents, its forge, how tasks run, and at the bottom
  * restart and stop. Each project's own settings are on its Settings tab.
@@ -373,9 +370,7 @@ export function SettingsPageOverview() {
   const overview = createSettingsOverview(change.savedChangeCount)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={4} />}>
-      <Show when={reasonOfFailedSave(change.changeState())}>
-        {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
-      </Show>
+      <ChangeNotSavedAlert change={change} />
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <ThisComputer overview={overview()} change={change} />
       <CodingAgents overview={overview()} change={change} confirmation={confirmation} />

@@ -1,11 +1,12 @@
 import type { JSX } from "@solidjs/web"
 import { Show } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
+import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import type { Confirmation } from "../stores/confirmation.ts"
-import type { SettingsChange } from "../stores/settings-change.ts"
+import type { SettingsChange, SettingsChangeState } from "../stores/settings-change.ts"
 
 /** One section of a settings page, with its heading and an optional line under it. */
 export function SettingsSection(props: {
@@ -74,5 +75,17 @@ export function ConfirmedButton(props: {
         ? props.askAgain
         : props.label}
     </Button>
+  )
+}
+
+const reasonOfFailedSave = (state: SettingsChangeState) =>
+  state._tag === "SaveFailed" ? state.reason : undefined
+
+/** Says why the last change on a settings page was not saved. Shows nothing before that. */
+export function ChangeNotSavedAlert(props: { change: SettingsChange }) {
+  return (
+    <Show when={reasonOfFailedSave(props.change.changeState())}>
+      {(reason) => <AlertText>The change was not saved: {reason()}</AlertText>}
+    </Show>
   )
 }
