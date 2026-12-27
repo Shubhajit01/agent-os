@@ -267,4 +267,11 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       commands TEXT NOT NULL
     ) STRICT`,
   ]),
+  // Auto is the default model choice (cost plan step 4). Agents with the agent's own choice get it
+  // too: that was the default, and the row cannot tell a chosen value from the default. The user
+  // can choose the agent's own choice again in Settings.
+  "21_agent_model_auto": statements([
+    `UPDATE agents SET model_settings = json_set(model_settings, '$.modelChoice', json('{"_tag":"Auto"}'))
+      WHERE json_extract(model_settings, '$.modelChoice._tag') = 'AgentsOwnChoice'`,
+  ]),
 }

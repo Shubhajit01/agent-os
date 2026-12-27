@@ -44,11 +44,11 @@ export type AgentModelSettings = typeof AgentModelSettings.Type
 
 /**
  * The settings of a new agent. Effort: up to Medium (owner, 2026-12-27), so even the `best` tier
- * runs at Medium until the user chooses High. Model: the agent's own choice; `Auto` becomes the
- * default after a check with a real sign-in (coordinator, 2026-12-27).
+ * runs at Medium until the user chooses High. Model: `Auto` (cost plan, approved 2026-12-27). It was
+ * not tried with a real sign-in: a tier that the agent does not offer leaves the agent's own model.
  */
 export const DEFAULT_AGENT_MODEL_SETTINGS: AgentModelSettings = {
-  modelChoice: { _tag: "AgentsOwnChoice" },
+  modelChoice: { _tag: "Auto" },
   effortLimit: { _tag: "UpTo", effort: "medium" },
 }
 

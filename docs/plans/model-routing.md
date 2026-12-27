@@ -9,17 +9,18 @@ highest effort. This is the first step of cost control. Owner's ask: 2026-12-27.
 For each agent, in Settings (GUI) or with an RPC. Saved on the agent's row (`agents.model_settings`,
 `Agent.modelSettings`), because each agent has its own models:
 
-| Setting                  | Values                                                           | Default        |
-| ------------------------ | ---------------------------------------------------------------- | -------------- |
-| Model                    | Auto, the agent's own choice, or one model that the agent offers | Agent's choice |
-| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | Medium         |
+| Setting                  | Values                                                           | Default |
+| ------------------------ | ---------------------------------------------------------------- | ------- |
+| Model                    | Auto, the agent's own choice, or one model that the agent offers | Auto    |
+| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | Medium  |
 
 - **The agent's own choice**: Agent OS sets no model, as before this plan.
 - **Auto**: Agent OS chooses a tier for each session (below).
 - **The effort limit** applies to every choice: Auto, one model, a retry, planning, chat, and also
   the agent's own choice. The effort is tied directly to the price.
-- Default model: the agent's own choice. Auto becomes the default for new installs after a check
-  with a real Claude Code and Codex sign-in.
+- Default model: Auto (cost plan step 4, 2026-12-27; migration 21 also changes agents that had the agent's
+  own choice). Not tried with a real Claude Code and Codex sign-in: a tier that the agent does not offer
+  leaves the agent's own model, with a log line.
 - Default effort limit: Medium (owner, 2026-12-27). The best tier wants High, so it runs at Medium
   until the user chooses High or No limit. Migration 14 gives Medium to every agent that had no
   limit: the setting shipped the same day, so no user chose No limit yet.
