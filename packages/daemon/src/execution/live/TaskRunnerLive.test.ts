@@ -16,6 +16,7 @@ import {
   type RequirementText,
   type RequirementVersion,
   type RunOutcome,
+  type SessionModelRequest,
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
@@ -123,6 +124,7 @@ const setUp = (
   log: Array<AgentUpdate>,
   heartbeatSeconds = 60,
   runs: Array<AgentWork> = [],
+  modelRequests: Array<SessionModelRequest | undefined> = [],
 ) =>
   TaskRunnerLive.pipe(
     Layer.provide(
@@ -194,6 +196,7 @@ const setUp = (
           launch: { _tag: "Acp", command: "fake", args: [] },
           addedAt: DateTime.makeUnsafe(0),
           isDefault: true,
+          modelSettings: { modelChoice: { _tag: "Auto" }, effortLimit: { _tag: "NoLimit" } },
         } as never),
       }),
       Layer.succeed(AgentRuntime, {
@@ -203,7 +206,7 @@ const setUp = (
         open: (input) =>
           (input.answerToolCall === undefined
             ? Effect.die("the task runner opened a session with no answerer")
-            : Effect.void
+            : Effect.sync(() => void modelRequests.push(input.model))
           ).pipe(
             Effect.as({
               sessionId: "s",
@@ -280,6 +283,7 @@ const run = <A, E>(
 ) => {
   const log: Array<AgentUpdate> = []
   const runs: Array<AgentWork> = []
+  const modelRequests: Array<SessionModelRequest | undefined> = []
   return Effect.runPromiseExit(
     Effect.gen(function* () {
       const store = yield* ProjectStateStore
@@ -308,8 +312,8 @@ const run = <A, E>(
         })
       }
       yield* store.claim(P, T(1), "10 minutes")
-      return { value: yield* body(yield* TaskRunner, store), log, runs }
-    }).pipe(Effect.provide(setUp(behaviour, log, heartbeatSeconds, runs))),
+      return { value: yield* body(yield* TaskRunner, store), log, runs, modelRequests }
+    }).pipe(Effect.provide(setUp(behaviour, log, heartbeatSeconds, runs, modelRequests))),
   )
 }
 
@@ -343,6 +347,9 @@ describe("TaskRunnerLive", () => {
     expect(task.status).toBe("running")
     expect(exit.value.runs).toEqual([
       { _tag: "TaskAttempt", requirement: R, task: T(1), attempt: 1 },
+    ])
+    expect(exit.value.modelRequests).toEqual([
+      { model: { _tag: "Tier", tier: "everyday" }, effortLimit: { _tag: "NoLimit" } },
     ])
     expect(exit.value.log.map((u) => u._tag)).toEqual(["Message", "TurnEnded"])
     expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")

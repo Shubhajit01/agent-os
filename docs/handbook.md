@@ -241,8 +241,11 @@ In the GUI, the Setup page adds the agents you pick (see step 4), and Settings a
 Each agent also keeps which model you want (Auto, the agent's own choice, or one model) and the
 highest reasoning effort. `agent.modelOffer` asks the agent which models and efforts it has (it
 starts the agent, sends no prompt, so it costs nothing); `agent.changeModelSettings` saves your
-choice. Until the routing is built ([plans/model-routing.md](plans/model-routing.md)), every
-session runs the agent's own model.
+choice. Each session (chat, planning, a task attempt) uses them. With Auto, planning and chat get the
+best model, and a task gets the model of how hard it is: light, everyday or best. A second
+attempt or a rework round goes one tier up. The effort never goes above your limit, also with the
+agent's own choice. The daemon log says which model and effort each session runs. Rules:
+[plans/model-routing.md](plans/model-routing.md).
 
 **Code:** `commands/Agents.ts`, `Agents`, `AgentAdapters`, `AgentRuntime` (`agent/`). Full rules:
 [agents.md](agents.md).
@@ -304,7 +307,7 @@ any other page, a notice says that the tasks are planned, or that planning faile
 2. It checks that the requirement is `locked` (else `RequirementNotLocked`).
 3. It reads the open work: unfinished tasks of other requirements.
 4. It asks the default agent, with read-only access, for a list of tasks with their facts
-   (`PlanDraft`).
+   (`PlanDraft`). Each task also says how hard it is: `small`, `usual` or `hard`.
 5. **Code, not the agent, makes the graph.** `TaskGraph.deriveDependenciesAndConflicts` finds the
    dependencies (B needs what A provides) and the conflicts (same files). It checks the rules V1 to
    V8: for example, no loop, and each need has one provider. A bad plan gives `InvalidPlan` and

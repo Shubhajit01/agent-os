@@ -12,8 +12,10 @@ import {
   RepoPath,
   type ReworkRequest,
   RunOutcome,
+  sessionModelRequestFor,
   type Task,
   type TaskSpec,
+  type WorkForModel,
 } from "@agent-os/domain"
 import { Duration, Effect, Layer, Option, Schedule, Schema, Stream } from "effect"
 import {
@@ -359,12 +361,30 @@ export const TaskRunnerLive = Layer.effect(
         ? Effect.undefined
         : Effect.map(store.history(project, task.id), lastReworkRequest)
 
+    /** The facts of the attempt that choose the tier in Auto (`chooseModelTier`). */
+    const workForModelOf = (project: ProjectId, task: Task) =>
+      Effect.map(
+        store.tasks(project),
+        (tasks): WorkForModel => ({
+          _tag: "TaskAttempt",
+          spec: task.spec,
+          attempt: task.attempts,
+          reworkRounds: task.reworkRounds,
+          tasksThatNeedItsContracts: tasks.filter(
+            (other) =>
+              other.id !== task.id &&
+              other.spec.needs.some((contract) => task.spec.provides.includes(contract)),
+          ).length,
+        }),
+      )
+
     /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
     const runAgentTurn = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
         const reworkRequest = yield* reworkRequestOf(project, task)
         const settingsNow = yield* settings.get
         const agent = yield* agents.default
+        const work = yield* workForModelOf(project, task)
         const session = yield* openSession({
           launch: agent.launch,
           cwd: workspace.path,
@@ -385,6 +405,7 @@ export const TaskRunnerLive = Layer.effect(
             task: task.id,
             attempt: task.attempts,
           }),
+          model: sessionModelRequestFor(agent.modelSettings, work),
         })
         yield* store.applyChange(
           project,

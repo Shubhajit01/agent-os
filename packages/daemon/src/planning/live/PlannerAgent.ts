@@ -70,6 +70,8 @@ export const planningPrompt = (
     '  Relative, such as "packages/domain/src/Task.ts". A folder ends with "/" and covers all',
     "  under it; give a folder only when it is new, or at least 3 levels deep. A task with no",
     '  file change must provide a "step:" contract.',
+    '- "complexity": "small", "usual" or "hard". It chooses the model for the task. Small: one or',
+    "  two files and clear steps. Hard: a new design, many files, or a tricky change. Else usual.",
     "",
     `Requirement: ${requirement.text}`,
     ...(requirement.structured === undefined
@@ -101,13 +103,22 @@ export const PlannerAgent = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     return Planner.of({
-      askAgentForTasks: ({ launch, recordUsage, repo, requirement, openWork, replacement }) =>
+      askAgentForTasks: ({
+        launch,
+        recordUsage,
+        model,
+        repo,
+        requirement,
+        openWork,
+        replacement,
+      }) =>
         Effect.gen(function* () {
           const draft = yield* agentJsonTurn({
             launch,
             cwd: repo,
             access: "read-only",
             recordUsage,
+            model,
             prompt: planningPrompt(requirement, openWork, replacement),
             schema: PlanAnswer,
             what: "a plan",
