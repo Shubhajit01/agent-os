@@ -78,6 +78,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Hear of news from another page        | `NoticeRegion` with a `createNoticeQueue`                      |
 | Know where they are                   | `PageTop` (beside the sidebar), `PageHeader`, `SectionHeading` |
 | Read a secondary explanation          | `InfoTip`                                                      |
+| See what a number is made of          | `DetailsTip`                                                   |
 
 Rules (lint checks the first three):
 

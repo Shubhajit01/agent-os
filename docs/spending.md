@@ -62,7 +62,7 @@ only. `agent-os uninstall` deletes them with the database.
 | RPC                  | Gives                                                                                                                                                                    |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, one interval per day (or month), and totals by work, agent, project and requirement, not ranked |
-| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) and of each task, from the first run                                                                            |
+| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt, from the first run                          |
 
 - `timeZone` in `spending.overview` is the reader's. It decides when a day starts. A run counts in the
   day in which it started.
@@ -75,8 +75,10 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
 
 - It is the total from the first run until now, from `spending.ofProject`: the chat, the plans and every
   attempt for a requirement; every attempt for a task.
-- It shows the cost, or tokens when no agent gave one. The tip beside "$3.25 spent" says that it is an
-  estimate, and how many runs gave no cost. With no agent work yet, nothing shows.
+- It shows the cost, or tokens when no agent gave one. With no agent work yet, nothing shows.
+- On hover (and on focus for "$3.25 spent"), a tip shows where the amount went (`DetailsTip`): for a
+  requirement, its requirement chats, planning and tasks; for a task, each attempt. Each line has its
+  cost and its tokens, then the total, then that the cost is an estimate and how many runs gave no cost.
 - The app layout holds one `AgentSpending` for all of them. It loads apart from the pages, so a page never
   waits for an amount and never loads again for one. When the amounts cannot be read, they do not show
   and the pages still work.

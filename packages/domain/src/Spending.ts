@@ -79,12 +79,23 @@ export const spendingTotalOf = (runs: ReadonlyArray<AgentRun>): SpendingTotal =>
   return { runs: runs.length, runsWithoutCost, tokens, costs: costs.sort(largestAmountFirst) }
 }
 
+/** What each kind of agent work used. */
+const SpendingByWork = Schema.Array(Schema.Struct({ work: AgentWorkKind, total: SpendingTotal }))
+
 /** What one project's requirements and tasks used, from the first run until now. */
 export const ProjectSpending = Schema.Struct({
-  /** The chat, the plans and every task attempt of the requirement. */
-  requirements: Schema.Array(Schema.Struct({ requirement: RequirementId, total: SpendingTotal })),
-  /** Every attempt of the task, the failed ones too. */
-  tasks: Schema.Array(Schema.Struct({ task: TaskId, total: SpendingTotal })),
+  /** The chat, the plans and every task attempt of the requirement, and what each kind used. */
+  requirements: Schema.Array(
+    Schema.Struct({ requirement: RequirementId, total: SpendingTotal, byWork: SpendingByWork }),
+  ),
+  /** Every attempt of the task, the failed ones too, and what each attempt used, the first first. */
+  tasks: Schema.Array(
+    Schema.Struct({
+      task: TaskId,
+      total: SpendingTotal,
+      byAttempt: Schema.Array(Schema.Struct({ attempt: Schema.Int, total: SpendingTotal })),
+    }),
+  ),
 })
 export type ProjectSpending = typeof ProjectSpending.Type
 
@@ -96,7 +107,7 @@ export const SpendingInterval = Schema.Struct({
   /** The first day of the interval in the reader's time zone: `2026-12-26`. */
   firstDay: Schema.String,
   total: SpendingTotal,
-  byWork: Schema.Array(Schema.Struct({ work: AgentWorkKind, total: SpendingTotal })),
+  byWork: SpendingByWork,
 })
 export type SpendingInterval = typeof SpendingInterval.Type
 
@@ -105,7 +116,7 @@ export const SpendingOverview = Schema.Struct({
   total: SpendingTotal,
   /** Every day (or month) of the period, oldest first, the ones with no run too. */
   intervals: Schema.Array(SpendingInterval),
-  byWork: Schema.Array(Schema.Struct({ work: AgentWorkKind, total: SpendingTotal })),
+  byWork: SpendingByWork,
   byAgent: Schema.Array(Schema.Struct({ agent: AgentName, total: SpendingTotal })),
   /** No `name`: the project was removed from Agent OS, and its spending stays in the totals. */
   byProject: Schema.Array(
@@ -127,11 +138,11 @@ export const SpendingOverview = Schema.Struct({
 })
 export type SpendingOverview = typeof SpendingOverview.Type
 
-/** The groups of `runs` by `keyOf`, each with its total. */
-export const spendingBy = <K extends string>(
+/** The groups of `runs` by `keyOf`, in the order of their first run. A run with no key is left out. */
+export const groupRunsBy = <K>(
   runs: ReadonlyArray<AgentRun>,
   keyOf: (run: AgentRun) => K | undefined,
-): ReadonlyArray<{ readonly key: K; readonly total: SpendingTotal }> => {
+): ReadonlyArray<{ readonly key: K; readonly runs: ReadonlyArray<AgentRun> }> => {
   const runsByKey = new Map<K, Array<AgentRun>>()
   for (const run of runs) {
     const key = keyOf(run)
@@ -140,11 +151,24 @@ export const spendingBy = <K extends string>(
     if (group === undefined) runsByKey.set(key, [run])
     else group.push(run)
   }
-  return [...runsByKey].map(([key, group]) => ({ key, total: spendingTotalOf(group) }))
+  return [...runsByKey].map(([key, group]) => ({ key, runs: group }))
 }
+
+/** The groups of `runs` by `keyOf`, each with its total. */
+export const spendingBy = <K>(
+  runs: ReadonlyArray<AgentRun>,
+  keyOf: (run: AgentRun) => K | undefined,
+): ReadonlyArray<{ readonly key: K; readonly total: SpendingTotal }> =>
+  groupRunsBy(runs, keyOf).map(({ key, runs: group }) => ({ key, total: spendingTotalOf(group) }))
 
 export const spendingByWork = (runs: ReadonlyArray<AgentRun>) =>
   spendingBy(runs, (run) => run.work._tag).map(({ key, total }) => ({ work: key, total }))
+
+/** What each attempt of a task used, the first attempt first. Runs that are no attempt are left out. */
+export const spendingByAttempt = (runs: ReadonlyArray<AgentRun>) =>
+  spendingBy(runs, ({ work }) => (work._tag === "TaskAttempt" ? work.attempt : undefined))
+    .map(({ key, total }) => ({ attempt: key, total }))
+    .sort((first, second) => first.attempt - second.attempt)
 
 const INTERVALS_OF_PERIOD = {
   Last7Days: { unit: "day", count: 7 },
