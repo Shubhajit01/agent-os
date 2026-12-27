@@ -14,7 +14,14 @@ export const SETTINGS_PATH = "/settings"
 export const SPENDING_PATH = "/spending"
 
 /** The tabs of a project's page, in the order they show. */
-export const PROJECT_TABS = ["home", "requirements", "tasks", "activity", "permissions"] as const
+export const PROJECT_TABS = [
+  "home",
+  "requirements",
+  "tasks",
+  "activity",
+  "permissions",
+  "settings",
+] as const
 
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 

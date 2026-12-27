@@ -5,6 +5,7 @@ import {
   requirementNumberText,
   type TaskId,
 } from "@agent-os/domain"
+import { useNavigate } from "@solidjs/router"
 import { For, Loading, Show } from "solid-js"
 import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
@@ -27,6 +28,8 @@ export function RequirementTaskGraphView(props: {
   const graph = createRequirementTaskGraph(props.project, props.requirement)
   const pausing = createSchedulerPausing()
   const chosenRow = () => graph().rows.find((row) => row.task.id === props.chosenTask)
+  const navigate = useNavigate()
+  const pathOfTask = (task: TaskId) => taskGraphPath(props.project, props.requirement, task)
   const requirementTasks = () => graph().rows.map((row) => row.task)
   return (
     <Loading fallback={<p class="late-appearance p-8 text-zinc-500">Loading</p>}>
@@ -74,9 +77,17 @@ export function RequirementTaskGraphView(props: {
         <TaskGraphCanvas
           rows={graph().rows}
           chosenTask={props.chosenTask}
-          hrefOfTask={(task) => taskGraphPath(props.project, props.requirement, task)}
+          hrefOfTask={pathOfTask}
         />
-        <Show when={chosenRow()}>{(row) => <TaskDetailAside row={row()} />}</Show>
+        <Show when={chosenRow()}>
+          {(row) => (
+            <TaskDetailAside
+              row={row()}
+              requirementRows={graph().rows}
+              openTask={(task) => navigate(pathOfTask(task))}
+            />
+          )}
+        </Show>
       </div>
     </Loading>
   )

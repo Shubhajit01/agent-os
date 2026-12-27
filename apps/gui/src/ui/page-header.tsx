@@ -41,11 +41,12 @@ export const PAGE_TOP_ROW_HEIGHT = "h-15"
 /**
  * The top of a page beside the sidebar: the title in a row as high as the sidebar's logo row, so that
  * the two line up, and under it the page's `tabs`. It goes from edge to edge, with a thin line under it.
- * The page's content under it starts at the same left edge as the title.
+ * The page's content under it starts at the same left edge as the title, and scrolls under it: the top
+ * stays in place.
  */
 export function PageTop(props: { title: string; icon?: JSX.Element; tabs?: JSX.Element }) {
   return (
-    <header class="flex flex-col border-b border-line px-8">
+    <header class="sticky top-0 z-10 flex shrink-0 flex-col border-b border-line bg-white px-8">
       <div class={["flex min-w-0 items-center gap-3", PAGE_TOP_ROW_HEIGHT]}>
         {props.icon}
         <h1 class="min-w-0 truncate text-2xl font-semibold tracking-tight">{props.title}</h1>

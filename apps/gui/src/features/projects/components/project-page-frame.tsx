@@ -17,6 +17,7 @@ const TAB_LABEL: Record<ProjectTab, string> = {
   tasks: "Tasks",
   activity: "Activity",
   permissions: "Permissions",
+  settings: "Settings",
 }
 
 function ProjectHeaderLoading() {

@@ -18,6 +18,12 @@ export const taskStatusWords = (row: TaskRow): string => {
 /** Where the task works: the first path it writes, or nothing. */
 export const taskWorkPlace = (task: Task): string | undefined => task.spec.writes[0]
 
+/** "2 of 5": the place of the task in `requirementTasks`. */
+export const taskPositionText = (task: Task, requirementTasks: ReadonlyArray<Task>): string => {
+  const position = requirementTasks.findIndex((candidate) => candidate.id === task.id) + 1
+  return `${position} of ${requirementTasks.length}`
+}
+
 const whenPlannedTaskStarts = (row: TaskRow): string => {
   const [firstNeeded, ...otherNeeded] = row.unfinishedDependencyNumbers
   if (firstNeeded !== undefined) {

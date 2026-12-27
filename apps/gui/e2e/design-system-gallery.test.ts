@@ -272,8 +272,20 @@ describe("the design system in a browser", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
     await page.getByRole("dialog").waitFor({ state: "detached" })
     await page.getByRole("button", { name: /ON TRACK/ }).click()
-    await page.locator('[data-slot="collapsible-panel"]').waitFor({ state: "detached" })
+    await part("Collapsible group")
+      .locator('[data-slot="collapsible-panel"]')
+      .waitFor({ state: "detached" })
     expect([...moving]).toEqual(["opacity"])
+  })
+
+  test("a press on the title of a card folds its content, and a second press shows it", async () => {
+    const card = part("Collapsible card").getByRole("region", { name: "Done when" })
+    const content = card.getByText("The form shows a sent message")
+    await content.waitFor()
+    await card.getByRole("button", { name: "Done when" }).click()
+    await content.waitFor({ state: "detached" })
+    await card.getByRole("button", { name: "Done when" }).click()
+    await content.waitFor()
   })
 
   test("a list row is a link only when it opens a page", async () => {

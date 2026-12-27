@@ -1,5 +1,5 @@
 import { type TaskId, taskNumberText } from "@agent-os/domain"
-import { For } from "solid-js"
+import { createEffect, For } from "solid-js"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
 import { taskStatusWords, taskWorkPlace } from "../utils/task-detail.ts"
@@ -9,11 +9,19 @@ import { groupOfTask, type TaskRow } from "../utils/task-groups.ts"
 
 function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; href: string }) {
   const group = () => groupOfTask(props.row)
+  let card: HTMLAnchorElement | undefined
+  const scrollToTheChosenCard = (isChosen: boolean) => {
+    if (isChosen) card?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }
+  createEffect(() => props.chosen, scrollToTheChosenCard)
   return (
     <a
+      ref={(element) => {
+        card = element
+      }}
       href={props.href}
       aria-current={props.chosen ? "true" : "false"}
-      class={`absolute flex items-center gap-3 rounded-xl bg-white pr-3 pl-4 shadow-md ${
+      class={`absolute flex scroll-m-8 items-center gap-3 rounded-xl bg-white pr-3 pl-4 shadow-md ${
         props.chosen ? "border-[1.5px] border-zinc-900" : "border border-zinc-900/5"
       }`}
       style={{

@@ -1,4 +1,5 @@
 import { For, Match, Show, Switch } from "solid-js"
+import { CollapsibleCard } from "@/ui/collapsible-group.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
 import { createTaskLiveLog } from "../stores/task-live-log.ts"
 import type { AgentActivity } from "../utils/agent-activity.ts"
@@ -36,18 +37,25 @@ function ActivityRow(props: { activity: AgentActivity }) {
 }
 
 /** What the agent does in the task's current attempt, newest first; live while it works. */
-export function AgentActivityLog(props: { row: TaskRow }) {
+export function AgentActivityLog(props: {
+  row: TaskRow
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const log = createTaskLiveLog(() => props.row)
   const agentWorks = () => agentWorksOnTask(props.row.task)
   const hasNoActivity = () => log.activities().length === 0
   return (
-    <section aria-label="Agent activity" class="flex flex-col gap-2">
-      <h3 class="flex items-center gap-2 text-sm font-medium">
-        <Show when={agentWorks()} fallback="What the agent did">
+    <CollapsibleCard
+      title={agentWorks() ? "What the agent does now" : "What the agent did"}
+      titleIcon={
+        <Show when={agentWorks()}>
           <Spinner label="The agent works" />
-          What the agent does now
         </Show>
-      </h3>
+      }
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+    >
       <Switch>
         <Match when={log.liveLogState()._tag === "LogUnavailable" && hasNoActivity()}>
           <p class="text-sm text-zinc-500">The agent's steps cannot be read now.</p>
@@ -64,7 +72,7 @@ export function AgentActivityLog(props: { row: TaskRow }) {
           <div
             role="log"
             aria-label="Steps of the agent, newest first"
-            class="max-h-120 overflow-y-auto rounded-lg border border-line px-4 py-2"
+            class="-mx-4 -my-3 max-h-120 overflow-y-auto px-4 py-1"
           >
             <ol class="flex flex-col">
               <For each={log.activities().slice(0, SHOWN_ACTIVITY_COUNT)} keyed={false}>
@@ -74,7 +82,7 @@ export function AgentActivityLog(props: { row: TaskRow }) {
           </div>
         </Match>
       </Switch>
-    </section>
+    </CollapsibleCard>
   )
 }
 
