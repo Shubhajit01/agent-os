@@ -24,15 +24,11 @@ export function UsagePage() {
             <PeriodControl choice={periodChoice} />
           </Show>
         </div>
-        {/* Hidden and not removed: a new one waits for the daemon, which holds the switch back. */}
-        <div class={showsTokens() ? "flex grow flex-col" : "hidden"}>
+        <Show when={showsTokens()} fallback={<PlanLimitsSection planLimits={planLimits} />}>
           <UsageInPeriod
             periodChoice={periodChoice}
             agentsWithoutPlanLimits={planLimits.agentsWithoutPlanLimits()}
           />
-        </div>
-        <Show when={!showsTokens()}>
-          <PlanLimitsSection planLimits={planLimits} />
         </Show>
       </div>
     </main>

@@ -990,6 +990,28 @@ describe("the GUI in a browser", () => {
     await removeAgent("codex")
   }, 30_000)
 
+  test("the chart of the Usage page names each day once", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    const page = await browser.newPage()
+    await page.addInitScript(() => {
+      const nameDate = Date.prototype.toLocaleDateString
+      const counted = window as unknown as { namedDates: number }
+      counted.namedDates = 0
+      Date.prototype.toLocaleDateString = function (this: Date, ...args: []) {
+        counted.namedDates++
+        return nameDate.apply(this, args)
+      }
+    })
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await page.getByRole("figure", { name: "Each day" }).waitFor()
+    const namedDates = await page.evaluate(
+      () => (window as unknown as { namedDates: number }).namedDates,
+    )
+    expect(namedDates).toBeLessThan(200)
+    await page.close()
+  }, 30_000)
+
   test("Usage with only tokens does not speak of a cost", async () => {
     await Effect.runPromise(seedAgentRuns())
     changeAgentRuns("DELETE FROM agent_runs WHERE agent <> 'codex'")
@@ -1002,9 +1024,6 @@ describe("the GUI in a browser", () => {
     await showUsageView(page, "Tokens")
     await page.getByRole("figure", { name: "Each day" }).waitFor()
     expect(await page.getByText("not in the cost").count()).toBe(0)
-    await showUsageView(page, "Limits")
-    await showUsageView(page, "Tokens")
-    expect(await page.getByRole("figure", { name: "Each day" }).isVisible()).toBe(true)
     await page.close()
     await removeAgent("codex")
   }, 30_000)

@@ -39,11 +39,7 @@ export function UsageInPeriod(props: {
   return (
     <Loading fallback={<UsageLoading />}>
       <div class="flex grow flex-col gap-10">
-        <Show when={measuresOf(shownOverview().total).length > 1}>
-          <div class="flex justify-end">
-            <MeasureControl choice={measureChoice} measures={measuresOf(shownOverview().total)} />
-          </div>
-        </Show>
+        <MeasureControl choice={measureChoice} measures={measuresOf(shownOverview().total)} />
         <Show
           when={overview().total.runs > 0}
           fallback={
