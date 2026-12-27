@@ -271,7 +271,8 @@ message (`requirement.add`, then `requirement.chatTurn`).
 
 1. It stores your message (`requirement.message`).
 2. It starts the default agent in your repo with **read-only** access.
-3. It sends the instructions and the whole chat so far, and asks for a reply in a fixed shape
+3. The agent continues its session of the last reply, so it gets only your new message. In a new
+   session it gets the instructions and the whole chat so far. It must reply in a fixed shape
    (`RefinementTurn`: a reply, and maybe a structured form).
 4. While the agent writes, the reply so far goes to the caller (`requirement.chatTurn` streams
    `AgentWritingReply`). The GUI shows it as it grows; the CLI waits for the end.
@@ -284,7 +285,9 @@ In the GUI, press "Sign in" (`computerSetup.signIn`): the agent's own page opens
 In the CLI, sign in with the agent's own command (such as `claude auth login`).
 If the agent reached its usage limit, the turn stops with `AgentUsageLimitReached`. Send your message again after the limit resets.
 
-The daemon keeps no agent running between turns. The stored chat is the memory.
+The daemon keeps no agent running between turns. It saves which session to continue
+(`RequirementChatSessions`), so the agent does not pay to read your chat and code again. If the
+agent cannot continue the session, a new one starts from the stored chat. You see no difference.
 
 **In the GUI you can also** give the requirement another name (the pencil in its panel, or "Rename"
 behind the three dots of its row: `requirement.rename`). Only people see the name: the chat and the

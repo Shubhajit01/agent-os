@@ -1,4 +1,5 @@
 import {
+  type AgentName,
   type ChatTurnUpdate,
   modelSettingsForRequirement,
   NotStructured,
@@ -11,19 +12,21 @@ import {
   type RequirementMessageText,
   sessionModelRequestFor,
 } from "@agent-os/domain"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer, Option, Stream } from "effect"
 import {
   type AgentJsonTurnProgress,
   AgentRuntime,
   Agents,
   agentJsonTurnProgress,
   jsonSchemaOf,
+  type ResumableSession,
 } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ChangeManager } from "../../planning/index.ts"
 import { Projects } from "../../project/index.ts"
 import { Spending } from "../../spending/index.ts"
-import { type ChangeError, ProjectStateStore } from "../../state/index.ts"
+import { ProjectStateStore } from "../../state/index.ts"
+import { RequirementChatSessions } from "../RequirementChatSessions.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
 import { replyWrittenSoFar } from "./ReplyWrittenSoFar.ts"
 
@@ -44,10 +47,13 @@ const replacedRequirementLines = (replaced: Requirement): ReadonlyArray<string> 
   "",
 ]
 
+const chatLine = ({ role, text }: RequirementMessage) =>
+  `${role === "user" ? "User" : "You"}: ${text}`
+
 /**
- * The prompt of one turn: the instructions, the requirement's first text and the whole chat
- * so far (the last message is the user's new one). Each turn is a new agent session, so the
- * stored messages are the agent's only memory of the chat.
+ * The prompt for a new agent session: the instructions, the requirement's first text and the whole
+ * chat so far (the last message is the user's new one). The stored messages are all that the agent
+ * knows of the chat.
  */
 export const refinementPrompt = (
   requirement: Requirement,
@@ -71,8 +77,27 @@ export const refinementPrompt = (
       : [`Structured form so far: ${JSON.stringify(requirement.structured)}`]),
     "",
     "Chat so far:",
-    ...messages.map((m) => `${m.role === "user" ? "User" : "You"}: ${m.text}`),
+    ...messages.map(chatLine),
   ].join("\n")
+
+/** The prompt for the agent session of the last reply, which knows the chat until then. */
+export const nextMessagePrompt = (newText: RequirementMessageText): string =>
+  [
+    "Files may have changed since your last reply. Read a file again only if your reply needs it.",
+    "Answer as JSON with the same fields as before.",
+    "",
+    `User: ${newText}`,
+  ].join("\n")
+
+/** A reply that the agent finished, and what the next one needs to continue its session. */
+interface FinishedReply {
+  readonly project: ProjectId
+  readonly requirement: RequirementId
+  readonly agent: AgentName
+  readonly turn: RefinementTurn
+  readonly resumableSession: ResumableSession | undefined
+  readonly messagesThatAgentKnows: number
+}
 
 /**
  * The chat updates of one step of the agent's turn: the reply when it grew (the state is the
@@ -92,11 +117,12 @@ const chatUpdatesOfTurnProgress = (
 
 /**
  * `RequirementRefinement` on the Core state and the default agent
- * (docs/requirements.md). One agent session per turn, `read-only`, in the project's
- * repo; it stops when the turn ends. Changes are made by this daemon for the local user.
+ * (docs/requirements.md). Each turn starts the agent `read-only` in the project's repo and stops
+ * it at the end; the next turn resumes the same session (`RequirementChatSessions`).
+ * Changes are made by this daemon for the local user.
  * A change (`replaces`) is locked in one transaction with the discard of the old work.
  * Needs `Projects`, `Agents`, `AgentRuntime`, `Spending`, `ProjectStateStore`,
- * `ChangeManager` and `DeviceIdentity`.
+ * `ChangeManager`, `RequirementChatSessions` and `DeviceIdentity`.
  */
 export const RequirementRefinementLive = Layer.effect(
   RequirementRefinement,
@@ -108,6 +134,7 @@ export const RequirementRefinementLive = Layer.effect(
     const state = yield* ProjectStateStore
     const changes = yield* ChangeManager
     const device = yield* DeviceIdentity
+    const chatSessions = yield* RequirementChatSessions
     const actor = { kind: "daemon", id: device.deviceId } as const
 
     const saveUserMessage = (project: ProjectId, id: RequirementId, text: RequirementMessageText) =>
@@ -117,21 +144,38 @@ export const RequirementRefinementLive = Layer.effect(
         actor,
       )
 
-    /** The prompt of the turn, with the user's new message, which is saved already. */
-    const promptWithChatSoFar = (project: ProjectId, id: RequirementId) =>
+    const promptWithWholeChat = (
+      project: ProjectId,
+      requirement: Requirement,
+      messages: ReadonlyArray<RequirementMessage>,
+    ) =>
       Effect.gen(function* () {
-        const requirement = yield* draft(project, id)
         const replaced =
           requirement.replaces === undefined
             ? undefined
             : yield* state.requirement(project, requirement.replaces)
-        return refinementPrompt(requirement, yield* state.messages(project, id), replaced)
+        return refinementPrompt(requirement, messages, replaced)
       })
 
-    /** The agent's reply and, when there is one, the structured form: one transaction. */
-    const saveAgentTurn = (project: ProjectId, id: RequirementId, turn: RefinementTurn) =>
-      state.transaction(
+    const saveSessionForNextReply = (reply: FinishedReply) =>
+      Effect.gen(function* () {
+        const { project, requirement, agent, messagesThatAgentKnows, resumableSession } = reply
+        const messages = yield* state.messages(project, requirement)
+        // Not when another message came while the agent wrote. A session that another reply saved
+        // since then does not know this reply either.
+        const agentKnowsWholeChat = messages.length === messagesThatAgentKnows
+        if (resumableSession === undefined || !agentKnowsWholeChat) {
+          return yield* chatSessions.forget(project, requirement)
+        }
+        yield* chatSessions.save(project, requirement, agent, resumableSession)
+      })
+
+    /** The agent's reply, the structured form if there is one, and its session: one transaction. */
+    const saveFinishedReply = (reply: FinishedReply) => {
+      const { project, requirement: id, turn } = reply
+      return state.transaction(
         Effect.gen(function* () {
+          yield* saveSessionForNextReply(reply)
           yield* state.applyChange(
             project,
             {
@@ -152,16 +196,7 @@ export const RequirementRefinementLive = Layer.effect(
           }
         }),
       )
-
-    /** Passes each update on; the last one, `ChatTurnFinished`, after its turn is saved. */
-    const saveTurnWhenFinished = (
-      project: ProjectId,
-      id: RequirementId,
-      update: ChatTurnUpdate,
-    ): Effect.Effect<ChatTurnUpdate, ChangeError> =>
-      update._tag === "ChatTurnFinished"
-        ? Effect.as(saveAgentTurn(project, id, update.turn), update)
-        : Effect.succeed(update)
+    }
 
     /** The requirement, if it is a draft. */
     const draft = (project: ProjectId, id: RequirementId) =>
@@ -182,7 +217,8 @@ export const RequirementRefinementLive = Layer.effect(
             // Before the user's message is stored: no agent means no turn at all.
             const agent = yield* agents.default
             yield* saveUserMessage(project, id, text)
-            const prompt = yield* promptWithChatSoFar(project, id)
+            const messages = yield* state.messages(project, id)
+            const lastSession = yield* chatSessions.take(project, id, agent.name)
             return agentJsonTurnProgress({
               launch: agent.launch,
               cwd: path,
@@ -196,13 +232,27 @@ export const RequirementRefinementLive = Layer.effect(
                 modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
                 { _tag: "RequirementChat" },
               ),
-              prompt,
+              prompt: yield* promptWithWholeChat(project, requirement, messages),
+              ...(Option.isNone(lastSession)
+                ? {}
+                : { resume: { session: lastSession.value, prompt: nextMessagePrompt(text) } }),
               schema: RefinementTurn,
               what: "a refinement turn",
             }).pipe(
               Stream.provideService(AgentRuntime, runtime),
+              Stream.tap((progress) =>
+                progress._tag === "AnswerDecoded"
+                  ? saveFinishedReply({
+                      project,
+                      requirement: id,
+                      agent: agent.name,
+                      turn: progress.answer,
+                      resumableSession: progress.resumableSession,
+                      messagesThatAgentKnows: messages.length,
+                    })
+                  : Effect.void,
+              ),
               Stream.mapAccum(() => "", chatUpdatesOfTurnProgress),
-              Stream.mapEffect((update) => saveTurnWhenFinished(project, id, update)),
             )
           }),
         ),

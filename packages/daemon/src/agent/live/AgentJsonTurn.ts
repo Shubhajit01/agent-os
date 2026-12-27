@@ -1,6 +1,6 @@
 import type { AgentAccess, AgentLaunch, AgentUpdate, SessionModelRequest } from "@agent-os/domain"
 import { Data, Effect, Schema, Stream } from "effect"
-import { AgentRuntime, type UsageRecorder } from "../AgentRuntime.ts"
+import { AgentRuntime, type ResumableSession, type UsageRecorder } from "../AgentRuntime.ts"
 import { AgentProtocolError } from "../Errors.ts"
 import { repairPrompt } from "../repairPrompt.ts"
 
@@ -13,6 +13,11 @@ export interface AgentJsonTurnInput<S extends Schema.Top, E = never> {
   /** The model and effort for the session (`sessionModelRequestFor`). */
   readonly model: SessionModelRequest
   readonly prompt: string
+  /**
+   * An earlier session to continue. Its agent gets `prompt` from here, which says only what is
+   * new. An agent that can no longer continue it gets the full `prompt`.
+   */
+  readonly resume?: { readonly session: ResumableSession; readonly prompt: string }
   readonly schema: S
   /** What the answer is, for the error text: "a refinement turn", "a plan". */
   readonly what: string
@@ -27,11 +32,16 @@ class AnswerNotUsable<E> extends Data.TaggedError("AnswerNotUsable")<{
 
 /**
  * What a JSON turn shows while it runs: the agent's answer text so far (the whole text, not
- * only the new part), and at the end the decoded answer.
+ * only the new part), and at the end the decoded answer, with the session to continue later if the
+ * agent can do that.
  */
 export type AgentJsonTurnProgress<A> =
   | { readonly _tag: "AnswerTextSoFar"; readonly text: string }
-  | { readonly _tag: "AnswerDecoded"; readonly answer: A }
+  | {
+      readonly _tag: "AnswerDecoded"
+      readonly answer: A
+      readonly resumableSession?: ResumableSession
+    }
 
 type TurnEnded = Extract<AgentUpdate, { readonly _tag: "TurnEnded" }>
 
@@ -67,7 +77,7 @@ const stepsOfUpdate = (
 }
 
 /**
- * One prompt in a new agent session whose final answer is JSON of `schema` (the prompt's
+ * One prompt in an agent session, new or resumed, whose final answer is JSON of `schema` (the prompt's
  * `outputSchema`), as a stream: the answer text while the agent writes it, then the decoded
  * answer. The session stops when the stream ends. The turn must end with `end_turn` and a
  * `result`, else `AgentProtocolError`. When the `result` does not decode or breaks `checkAnswer`,
@@ -91,7 +101,12 @@ export const agentJsonTurnProgress = <
         access: input.access,
         recordUsage: input.recordUsage,
         model: input.model,
+        ...(input.resume === undefined ? {} : { resume: input.resume.session }),
       })
+      const firstPrompt =
+        input.resume !== undefined && session.conversation === "Resumed"
+          ? input.resume.prompt
+          : input.prompt
       const decodeAnswer = Schema.decodeEffect(Schema.fromJsonString(input.schema))
 
       const answerOfTurnEnd = (end: TurnEnded) =>
@@ -125,10 +140,15 @@ export const agentJsonTurnProgress = <
         if (step._tag === "TurnDidNotEnd") {
           return Effect.fail(new AgentProtocolError({ reason: "the turn did not end" }))
         }
-        return Effect.map(answerOfTurnEnd(step), (answer) => ({
-          _tag: "AnswerDecoded" as const,
-          answer,
-        }))
+        return Effect.gen(function* () {
+          const answer = yield* answerOfTurnEnd(step)
+          const resumableSession = yield* session.resumableSession ?? Effect.undefined
+          return {
+            _tag: "AnswerDecoded" as const,
+            answer,
+            ...(resumableSession === undefined ? {} : { resumableSession }),
+          }
+        })
       }
 
       const progressOfPrompt = (prompt: string) =>
@@ -146,7 +166,7 @@ export const agentJsonTurnProgress = <
           Stream.catchTag("AnswerNotUsable", ({ error }) => Stream.fail(error)),
         )
 
-      return progressOfPrompt(input.prompt).pipe(
+      return progressOfPrompt(firstPrompt).pipe(
         Stream.catchTag("AnswerNotUsable", progressOfRepair),
       )
     }),

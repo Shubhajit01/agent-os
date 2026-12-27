@@ -1,18 +1,18 @@
-import type {
-  AgentAccess,
-  AgentHandshake,
-  AgentLaunch,
-  AgentModelOffer,
-  AgentSignInState,
-  AgentUpdate,
+import {
+  type AgentAccess,
+  type AgentHandshake,
+  type AgentLaunch,
+  type AgentModelOffer,
+  type AgentSignInState,
+  type AgentUpdate,
   AgentUsage,
-  ModelInUse,
-  PlanLimits,
-  RequestedToolCall,
-  SessionModelRequest,
-  ToolCallVerdict,
+  type ModelInUse,
+  type PlanLimits,
+  type RequestedToolCall,
+  type SessionModelRequest,
+  type ToolCallVerdict,
 } from "@agent-os/domain"
-import { Context, type Effect, type Scope, type Stream } from "effect"
+import { Context, type Effect, Schema, type Scope, type Stream } from "effect"
 import type {
   AgentAuthRequired,
   AgentProtocolError,
@@ -46,8 +46,32 @@ export type ToolCallAnswerer = (toolCall: RequestedToolCall) => Effect.Effect<To
  */
 export type UsageRecorder = (usageSoFar: AgentUsage, modelInUse: ModelInUse) => Effect.Effect<void>
 
+/**
+ * A session that a new agent process can continue. The conversation itself is in the agent's own
+ * files.
+ */
+export const ResumableSession = Schema.Struct({
+  sessionId: Schema.String,
+  /**
+   * The agent's running total for the session. After a resume the agent counts on from it, so the
+   * driver subtracts it: each run is saved with only what it used itself.
+   */
+  runningTotal: AgentUsage,
+})
+export type ResumableSession = typeof ResumableSession.Type
+
 export interface AgentSession {
   readonly sessionId: string
+  /**
+   * `Resumed`: the agent knows the conversation of `open`'s `resume`. `New`: it knows nothing yet,
+   * also when it could not resume the session.
+   */
+  readonly conversation: "New" | "Resumed"
+  /**
+   * What a later `open` needs to continue the conversation as it is now. Absent: the agent
+   * cannot resume. ACP: the capability `session.resume`.
+   */
+  readonly resumableSession?: Effect.Effect<ResumableSession>
   /**
    * The models and efforts that the agent offers in this session. Absent: the driver does not
    * read them yet, or the agent has no model option.
@@ -142,6 +166,11 @@ export class AgentRuntime extends Context.Service<
        * `AgentsOwnChoice` with `NoLimit`.
        */
       readonly model?: SessionModelRequest
+      /**
+       * Continue this session. An agent that no longer has it starts a new one: look at
+       * `AgentSession.conversation` before the first prompt.
+       */
+      readonly resume?: ResumableSession
     }) => Effect.Effect<
       AgentSession,
       AgentStartError | AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached,

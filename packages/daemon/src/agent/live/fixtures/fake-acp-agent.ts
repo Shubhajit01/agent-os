@@ -4,6 +4,7 @@
 // turn: two tasks, the second needs the first's contract), models (a model and an effort select,
 // as claude-agent-acp: `haiku` offers only low and medium; the prompt `model` answers with the
 // model and effort in use), models-refuses-effort (the same; setting the effort fails).
+// resumes (can resume the session `ses-1`, and says so when asked `resumed?`; its running total goes on after it).
 // limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
 // Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
@@ -83,6 +84,8 @@ const configOptions = (): Array<SessionConfigOption> => [
   },
 ]
 
+let isResumed = false
+
 const cancelled = new Set<string>()
 const waiters = new Map<string, () => void>()
 
@@ -95,6 +98,7 @@ const app = agent()
           agentCapabilities: {
             ...(loginFile === undefined ? {} : { auth: { status: {} } }),
             ...(mode === "limits" ? { quota: {} } : {}),
+            ...(mode === "resumes" ? { sessionCapabilities: { resume: {} } } : {}),
           },
           authMethods: mode.startsWith("auth")
             ? [{ id: "fake-login", name: "Log in" }]
@@ -139,6 +143,11 @@ const app = agent()
       ? { sessionId: "ses-1", configOptions: configOptions() }
       : { sessionId: "ses-1" }
   })
+  .onRequest("session/resume", ({ params }) => {
+    if (params.sessionId !== "ses-1") throw RequestError.resourceNotFound(params.sessionId)
+    isResumed = true
+    return {}
+  })
   .onRequest("session/set_config_option", ({ params }) => {
     if (!hasModelOptions || !("value" in params) || typeof params.value !== "string")
       throw RequestError.invalidParams()
@@ -179,6 +188,21 @@ const app = agent()
         sessionUpdate: "token_usage",
         ...(chosen.model === "default" ? { model: "claude-sonnet-5" } : {}),
         usage: { totalTokens: 1 },
+      })
+      return { stopReason: "end_turn" as const }
+    }
+    if (text === "resumed?") {
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: isResumed ? "resumed" : "new" },
+      })
+      await update({ sessionUpdate: "token_usage", usage: { totalTokens: 100 } })
+      await update({
+        sessionUpdate: "usage_update",
+        used: 100,
+        size: 200_000,
+        cost: { amount: isResumed ? 0.75 : 0.25, currency: "USD" },
+        cumulativeUsage: { totalTokens: isResumed ? 300 : 100 },
       })
       return { stopReason: "end_turn" as const }
     }

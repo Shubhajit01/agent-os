@@ -27,8 +27,9 @@ import type { ChangeError, StateError } from "../state/index.ts"
  * changes (a change is a new requirement). Use case over `Projects`, `Agents`, `AgentRuntime`
  * and `ProjectStateStore`. Flows: docs/requirements.md.
  *
- * Each turn opens a new agent session and closes it at the end: the stored messages give the
- * agent the context, so a draft resumes at any time, also after a daemon restart. Only the
+ * Each turn starts the agent and stops it at the end. The next turn resumes the agent's session, so
+ * the agent does not read the chat and the code again. When it cannot, a new session starts from the
+ * stored messages, so a draft goes on at any time, also after a daemon restart. Only the
  * user's messages and the agent's final replies are stored: no reasoning, no tool steps.
  */
 export class RequirementRefinement extends Context.Service<
@@ -41,12 +42,13 @@ export class RequirementRefinement extends Context.Service<
      * 1. ProjectStateStore.apply requirement.message (role user).
      * 2. Agents.default (none: `AgentNotFound`); AgentRuntime.open in the project's repo with
      *    access `read-only`.
-     * 3. prompt: the refinement instructions, the requirement text and all messages so far,
-     *    with `outputSchema` = `RefinementTurn`. While the agent writes, the `reply` field so
+     * 3. prompt: the new message in the session of the last reply (`RequirementChatSessions`);
+     *    in a new session, the refinement instructions, the requirement text and all messages so far.
+     *    With `outputSchema` = `RefinementTurn`. While the agent writes, the `reply` field so
      *    far goes out. Decode `TurnEnded.result` (bad JSON: the agent repairs it
      *    once, then `AgentProtocolError`; the user message stays, so the user can send again).
      * 4. One transaction: requirement.message (role agent, the reply), and requirement.shaped
-     *    when the turn has a structured form.
+     *    when the turn has a structured form, and the session for the next turn.
      * 5. `ChatTurnFinished`, after the commit. The agent stops when the stream ends.
      */
     readonly chat: (

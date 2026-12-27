@@ -93,6 +93,7 @@ const plan = (
         )
         return {
           sessionId: "s1",
+          conversation: "New",
           prompt: (text, promptOptions) => {
             seen.prompts.push({ text, outputSchema: promptOptions?.outputSchema })
             const resultOfTurn =

@@ -46,6 +46,7 @@ import {
   AgentRuntime,
   type AgentSession,
   type PromptOptions,
+  type ResumableSession,
   type ToolCallAnswer,
   type ToolCallAnswerer,
   type UsageRecorder,
@@ -69,15 +70,18 @@ import {
   withOutputSchema,
 } from "./AcpUpdates.ts"
 import {
+  hasReportedUsage,
   modelThatUsedMostTokens,
   NOTHING_REPORTED,
+  nothingReportedSinceResume,
   type ReportedUsage,
+  runningTotalOfSession,
   usageSoFar,
   withUsageOfUpdate,
 } from "./AcpUsage.ts"
 
 export interface AgentRuntimeAcpOptions {
-  /** Time limit for `initialize` and for `session/new`. Default 30 s (a first `npx` run is slow). */
+  /** Time limit for `initialize`, `session/new` and `session/resume`. Default 30 s (a first `npx` run is slow). */
   readonly timeout?: Duration.Input
   /**
    * What each model tier means for an agent. Default: `modelTiers` of the preset with the same
@@ -571,7 +575,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             recordUsage(usageSoFar(usage.reported), modelThatRan(usage)),
           )
           yield* Effect.addFinalizer(() =>
-            usage.endedTurns > 0 || usage.reported !== NOTHING_REPORTED
+            usage.endedTurns > 0 || hasReportedUsage(usage.reported)
               ? recordUsageSoFar
               : Effect.void,
           )
@@ -582,7 +586,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
         })
 
       /**
-       * Sets the model and the effort of a new session (docs/plans/model-routing.md): first the
+       * Sets the model and the effort of a session that starts or resumes (docs/plans/model-routing.md): first the
        * model, because the efforts depend on it; then the effort, never above the limit. A model
        * that the agent refuses or does not offer leaves its own, with a log line. An effort that it
        * refuses fails the session: the limit is about price.
@@ -675,18 +679,55 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             if (e.code === QUOTA_EXCEEDED) return usageLimitReachedOf(e)
             return new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
           }
-          const { sessionId, configOptions } = yield* c
+          const canResume = init.agentCapabilities?.sessionCapabilities?.resume != null
+
+          const startNewSession = c
             .request(
               "session/new",
               () => c.acp.agent.request("session/new", { cwd, mcpServers: [] }),
               timeout,
             )
             .pipe(
+              Effect.map(({ sessionId, configOptions }) => ({
+                conversation: "New" as const,
+                sessionId,
+                configOptions,
+              })),
               Effect.catchIf(
                 (e): e is RequestError => e instanceof RequestError,
                 (e) => Effect.fail(agentErrorOf("session/new", e)),
               ),
             )
+
+          const resumeSession = ({ sessionId, runningTotal }: ResumableSession) =>
+            Effect.gen(function* () {
+              c.usage.reported = nothingReportedSinceResume(runningTotal)
+              const { configOptions } = yield* c.request(
+                "session/resume",
+                () => c.acp.agent.request("session/resume", { sessionId, cwd, mcpServers: [] }),
+                timeout,
+              )
+              return { conversation: "Resumed" as const, sessionId, configOptions }
+            }).pipe(
+              Effect.catchIf(
+                (e): e is RequestError => e instanceof RequestError,
+                (e) => Effect.fail(agentErrorOf("session/resume", e)),
+              ),
+              Effect.catchTag("AgentProtocolError", ({ reason }) =>
+                Effect.gen(function* () {
+                  yield* Effect.logInfo(
+                    `Agent ${launch.command} starts a new session, because it cannot continue the last one: ${reason}`,
+                  )
+                  c.usage.reported = NOTHING_REPORTED
+                  return yield* startNewSession
+                }),
+              ),
+            )
+
+          const { conversation, sessionId, configOptions } = yield* input.resume !== undefined &&
+          canResume
+            ? resumeSession(input.resume)
+            : startNewSession
           const { modelOffer, modelInUse } = yield* applyModelRequest({
             c,
             sessionId,
@@ -791,9 +832,18 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
 
           const session: AgentSession = {
             sessionId,
+            conversation,
             prompt,
             modelOffer,
             modelInUse,
+            ...(canResume
+              ? {
+                  resumableSession: Effect.sync(() => ({
+                    sessionId,
+                    runningTotal: runningTotalOfSession(c.usage.reported),
+                  })),
+                }
+              : {}),
             ...(init.agentCapabilities?.quota ? { planLimits } : {}),
           }
           return session

@@ -13,9 +13,9 @@ import {
   type SessionModelRequest,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Deferred, Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
+import { DateTime, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect"
 import { AgentAdapters } from "../AgentAdapters.ts"
-import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
+import { AgentRuntime, type PromptOptions, type ResumableSession } from "../AgentRuntime.ts"
 import { agentJsonTurn } from "./AgentJsonTurn.ts"
 import { installHint, makeAgentRuntimeAcp } from "./AgentRuntimeAcp.ts"
 
@@ -279,6 +279,68 @@ describe.concurrent("AgentRuntimeAcp", () => {
     expect(await usageRecordedFor("env", (updates) => Stream.runDrain(updates))).toEqual([
       { totalTokens: 0 },
     ])
+  })
+
+  /** Opens a session, with `resume` if given, and asks the fake agent whether it is resumed. */
+  const askWhetherResumed = async (mode: string, resume?: ResumableSession) => {
+    const recorded: Array<AgentUsage> = []
+    const exit = await run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* AgentRuntime
+          const session = yield* runtime.open({
+            launch: fake(mode),
+            cwd: import.meta.dir,
+            access: "read-only",
+            recordUsage: (usageSoFar) => Effect.sync(() => recorded.push(usageSoFar)),
+            ...(resume === undefined ? {} : { resume }),
+          })
+          const end = yield* Stream.runLast(session.prompt("resumed?"))
+          return {
+            conversation: session.conversation,
+            end,
+            resumableSession: yield* session.resumableSession ?? Effect.undefined,
+          }
+        }),
+      ),
+    )
+    if (Exit.isFailure(exit)) throw new Error(String(exit.cause))
+    const { end, ...rest } = exit.value
+    const said = Option.isSome(end) && end.value._tag === "TurnEnded" ? end.value.result : undefined
+    return { ...rest, said, usage: recorded.at(-1) }
+  }
+  const costOf = (amount: number) => ({ amount, currency: "USD" })
+
+  test("resume: the agent goes on, and the run is saved without the usage of the runs before", async () => {
+    const first = await askWhetherResumed("resumes")
+    expect(first).toEqual({
+      conversation: "New",
+      said: "new",
+      usage: { totalTokens: 100, cost: costOf(0.25) },
+      resumableSession: {
+        sessionId: "ses-1",
+        runningTotal: { totalTokens: 100, cost: costOf(0.25) },
+      },
+    })
+    const runningTotal = { totalTokens: 200, cost: costOf(0.5) }
+    expect(await askWhetherResumed("resumes", { sessionId: "ses-1", runningTotal })).toEqual({
+      conversation: "Resumed",
+      said: "resumed",
+      usage: { totalTokens: 100, cost: costOf(0.25) },
+      resumableSession: {
+        sessionId: "ses-1",
+        runningTotal: { totalTokens: 300, cost: costOf(0.75) },
+      },
+    })
+  })
+
+  test("resume: an agent that lost the session, or cannot resume, starts a new one", async () => {
+    const lostSession = { sessionId: "ses-0", runningTotal: { totalTokens: 200 } }
+    const lost = await askWhetherResumed("resumes", lostSession)
+    expect(lost).toMatchObject({ conversation: "New", said: "new", usage: { totalTokens: 100 } })
+    const cannotResume = await askWhetherResumed("ok", lostSession)
+    expect(cannotResume).toMatchObject({ conversation: "New", said: "new" })
+    expect(cannotResume.resumableSession).toBeUndefined()
   })
 
   test("open: the given answerer decides each tool call, and gets what the agent asks", async () => {

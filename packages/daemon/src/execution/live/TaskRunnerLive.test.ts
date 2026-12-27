@@ -220,6 +220,7 @@ const setUp = (
           ).pipe(
             Effect.as({
               sessionId: "s",
+              conversation: "New",
               prompt: (prompt) =>
                 Stream.unwrap(
                   Effect.map(behaviour(input.cwd, prompt), (answer) =>

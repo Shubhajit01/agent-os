@@ -21,7 +21,7 @@ import {
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Layer, Option, Ref, Stream } from "effect"
-import { AgentNotFound, AgentRuntime, Agents } from "../../agent/index.ts"
+import { AgentNotFound, AgentRuntime, Agents, type ResumableSession } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { ChangeManager, ChangeManagerLive } from "../../planning/index.ts"
@@ -32,10 +32,14 @@ import {
   ProjectStateStore,
   ProjectStateStoreSqlite,
 } from "../../state/index.ts"
-import { RequirementRefinementLive, RequirementsLive } from "../index.ts"
+import {
+  RequirementChatSessionsSqlite,
+  RequirementRefinementLive,
+  RequirementsLive,
+} from "../index.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
 import { Requirements } from "../Requirements.ts"
-import { REFINEMENT_OUTPUT_SCHEMA } from "./RequirementRefinementLive.ts"
+import { nextMessagePrompt, REFINEMENT_OUTPUT_SCHEMA } from "./RequirementRefinementLive.ts"
 
 const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
@@ -66,13 +70,20 @@ interface Turn {
 }
 
 interface Seen {
-  readonly opens: Array<{ launch: AgentLaunch; cwd: string; access: AgentAccess }>
+  readonly opens: Array<{
+    launch: AgentLaunch
+    cwd: string
+    access: AgentAccess
+    resume?: ResumableSession
+  }>
   readonly prompts: Array<{ text: string; outputSchema: unknown }>
   readonly runs: Array<{ agent: AgentName; work: AgentWork }>
   closed: number
 }
 
-/** A fake agent: each prompt takes the next scripted turn. */
+const SESSION: ResumableSession = { sessionId: "s1", runningTotal: { totalTokens: 100 } }
+
+/** A fake agent that can resume: each prompt takes the next scripted turn. */
 const fakeRuntime = (script: Ref.Ref<ReadonlyArray<Turn>>, seen: Seen) =>
   Layer.succeed(AgentRuntime, {
     signInState: () => Effect.die("not used"),
@@ -80,7 +91,8 @@ const fakeRuntime = (script: Ref.Ref<ReadonlyArray<Turn>>, seen: Seen) =>
     handshake: () => Effect.die("not used"),
     open: (input) =>
       Effect.gen(function* () {
-        seen.opens.push({ launch: input.launch, cwd: input.cwd, access: input.access })
+        const { launch, cwd, access, resume } = input
+        seen.opens.push({ launch, cwd, access, ...(resume === undefined ? {} : { resume }) })
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             seen.closed++
@@ -88,6 +100,8 @@ const fakeRuntime = (script: Ref.Ref<ReadonlyArray<Turn>>, seen: Seen) =>
         )
         return {
           sessionId: "s1",
+          conversation: resume === undefined ? "New" : "Resumed",
+          resumableSession: Effect.succeed(SESSION),
           prompt: (text, options) =>
             Stream.unwrap(
               Effect.gen(function* () {
@@ -126,6 +140,7 @@ const run = <A, E>(
     const result = yield* body.pipe(
       Effect.provide(
         Layer.mergeAll(RequirementRefinementLive, RequirementsLive).pipe(
+          Layer.provide(RequirementChatSessionsSqlite),
           Layer.provideMerge(ChangeManagerLive),
           Layer.provideMerge(ProjectStateStoreSqlite),
           Layer.provide([
@@ -262,7 +277,7 @@ describe("RequirementRefinementLive", () => {
     ])
     expect(seen.opens).toEqual([
       { launch, cwd: "/work/app", access: "read-only" },
-      { launch, cwd: "/work/app", access: "read-only" },
+      { launch, cwd: "/work/app", access: "read-only", resume: SESSION },
     ])
     expect(seen.closed).toBe(2)
     const chat = {
@@ -274,12 +289,55 @@ describe("RequirementRefinementLive", () => {
       REFINEMENT_OUTPUT_SCHEMA,
       REFINEMENT_OUTPUT_SCHEMA,
     ])
-    // The second turn replays the whole chat: a new session has no memory.
-    const second = seen.prompts[1]?.text ?? ""
-    expect(second).toContain("Requirement (the user's first text): Add login")
-    expect(second).toContain(
-      "User: Add login with email\nYou: Password or magic link?\nUser: Magic link, 30 days",
+    expect(seen.prompts[0]?.text).toContain("Requirement (the user's first text): Add login")
+    expect(seen.prompts[1]?.text).toBe(nextMessagePrompt(msg("Magic link, 30 days")))
+  })
+
+  test("chat: after a reply that failed, a new session gets the whole chat", async () => {
+    const { seen } = await run(
+      [
+        { result: turnJson("Password or magic link?") },
+        { stopReason: "cancelled" },
+        { result: turnJson("Clear.") },
+      ],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const id = yield* draft
+        yield* finishedTurn(f, P, id, msg("Add login with email"))
+        yield* Effect.flip(finishedTurn(f, P, id, msg("Magic link")))
+        yield* finishedTurn(f, P, id, msg("Magic link, 30 days"))
+      }),
     )
+    expect(seen.opens.map(({ resume }) => resume)).toEqual([undefined, SESSION, undefined])
+    expect(seen.prompts[2]?.text).toContain(
+      "User: Add login with email\nYou: Password or magic link?\nUser: Magic link\nUser: Magic link, 30 days",
+    )
+  })
+
+  test("chat: a session that missed a message is not continued", async () => {
+    const { seen } = await run(
+      [
+        { result: turnJson("Password or magic link?") },
+        { result: turnJson("Clear.") },
+        { result: turnJson("Ok.") },
+      ],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const id = yield* draft
+        const replyWhileAnotherMessageComes = f.chat(P, id, msg("Add login")).pipe(
+          Stream.zipWithIndex,
+          Stream.tap(([, i]) =>
+            i === 0 ? Effect.asVoid(finishedTurn(f, P, id, msg("With email"))) : Effect.void,
+          ),
+          Stream.runDrain,
+        )
+        yield* replyWhileAnotherMessageComes
+        yield* finishedTurn(f, P, id, msg("Magic link"))
+      }),
+    )
+    expect(seen.opens).toHaveLength(3)
+    expect(seen.prompts[2]?.text).toContain("User: Add login")
+    expect(seen.prompts[2]?.text).toContain("User: With email")
   })
 
   test("chat: the reply goes out while the agent writes it, then the finished turn", async () => {

@@ -55,13 +55,18 @@ sequenceDiagram
   F->>S: requirement: draft? else RequirementLocked
   F->>S: apply requirement.message role user
   F->>A: Agents.default, else AgentNotFound
-  F->>R: open launch, cwd = repo, access read-only (scope of this turn)
-  F->>R: prompt: instructions + all messages so far, outputSchema = RefinementTurn
+  F->>F: RequirementChatSessions.take: the session of the last reply, if there is one
+  F->>R: open launch, cwd = repo, access read-only, resume that session (scope of this turn)
+  alt the agent resumed the session
+    F->>R: prompt: only the new message, outputSchema = RefinementTurn
+  else new session (first turn, or the agent cannot resume)
+    F->>R: prompt: instructions + all messages so far, outputSchema = RefinementTurn
+  end
   R-->>F: Message chunks (the JSON answer as it is written)
   F-->>CLI: AgentWritingReply textSoFar (the reply field so far)
   R-->>F: TurnEnded.result JSON
   F->>F: decode RefinementTurn { reply, structured? }, else one repair prompt in the same session, then AgentProtocolError (no login: AgentAuthRequired)
-  F->>S: transaction: requirement.message role agent; requirement.shaped if structured
+  F->>S: transaction: requirement.message role agent; requirement.shaped if structured; save the session for the next turn
   F->>R: close the scope (agent stops)
   D-->>CLI: ChatTurnFinished turn (the last item)
   CLI-->>U: the agent's reply (and "structured form stored")
@@ -88,7 +93,9 @@ flowchart TD
 
 Rules:
 
-- Each turn opens a new agent session and closes it at the end. The stored messages give the agent its context (replay). The daemon holds no session in memory, so a restart loses nothing.
+- One chat is one agent session. Each turn starts the agent, resumes the session of the last reply, and stops the agent at the end. The agent then gets only the new message, and does not read the code again.
+- The stored messages stay the source of the chat. A new session gets all of them (replay). This happens when there is no session to resume: the first turn, after a turn that failed or was stopped, after a change of the default agent, when another message came while the agent wrote, or when the agent no longer has the session.
+- `requirement_chat_sessions` holds the session ID, so a daemon restart loses nothing. A turn takes the session out of the table before it starts, so two turns never continue the same one. The conversation itself is in the agent's own files.
 - Each turn returns `{ reply, structured? }` from one prompt. No extra agent call on lock.
 - The store keeps the user's messages and the agent's final reply only. It keeps no reasoning and no tool steps.
 - `requirement.shaped` stores the latest structured form. It works on a `draft` only.
