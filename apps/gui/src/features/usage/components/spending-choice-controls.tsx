@@ -41,12 +41,14 @@ export function MeasureControl(props: {
 }) {
   return (
     <Show when={props.measures.length > 1}>
-      <SegmentedControl
-        label="Show"
-        items={measureItemsOf(props.measures)}
-        value={nameOfMeasure(props.choice.measure())}
-        onValueChange={(name) => props.choice.showMeasure(name)}
-      />
+      <div class="flex justify-end">
+        <SegmentedControl
+          label="Show"
+          items={measureItemsOf(props.measures)}
+          value={nameOfMeasure(props.choice.measure())}
+          onValueChange={(name) => props.choice.showMeasure(name)}
+        />
+      </div>
     </Show>
   )
 }

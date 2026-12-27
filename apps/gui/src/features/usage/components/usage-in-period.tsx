@@ -6,11 +6,11 @@ import { EmptyState } from "@/ui/empty-state.tsx"
 import { createSpendingOverview } from "../api/spending-overview.ts"
 import {
   createSpendingMeasureChoice,
-  createSpendingPeriodChoice,
+  type SpendingPeriodChoice,
 } from "../stores/spending-choices.ts"
 import { costsAreOnlyOf, withTotalsInTokens } from "../utils/shown-costs.ts"
 import { SpendingBreakdown } from "./spending-breakdown.tsx"
-import { MeasureControl, PeriodControl } from "./spending-choice-controls.tsx"
+import { MeasureControl } from "./spending-choice-controls.tsx"
 import { SpendingOverTime } from "./spending-over-time.tsx"
 import { SpendingTotals } from "./spending-totals.tsx"
 import { TopRequirements } from "./top-requirements.tsx"
@@ -26,9 +26,11 @@ const NO_RUN_TITLES: Record<SpendingPeriod, string> = {
  * What the agents used in one period: totals, the chart, and what used the most. Money shows only when no
  * agent with plan limits gave a cost: with a plan, it is not what the user pays.
  */
-export function UsageInPeriod(props: { agentsWithoutPlanLimits: ReadonlySet<AgentName> }) {
-  const periodChoice = createSpendingPeriodChoice()
-  const overview = createSpendingOverview(periodChoice.period)
+export function UsageInPeriod(props: {
+  periodChoice: SpendingPeriodChoice
+  agentsWithoutPlanLimits: ReadonlySet<AgentName>
+}) {
+  const overview = createSpendingOverview(() => props.periodChoice.period())
   const shownOverview = () =>
     costsAreOnlyOf(overview().byAgent, props.agentsWithoutPlanLimits)
       ? overview()
@@ -37,23 +39,20 @@ export function UsageInPeriod(props: { agentsWithoutPlanLimits: ReadonlySet<Agen
   return (
     <Loading fallback={<UsageLoading />}>
       <div class="flex grow flex-col gap-10">
-        <div class="flex flex-wrap justify-between gap-4">
-          <PeriodControl choice={periodChoice} />
-          <MeasureControl choice={measureChoice} measures={measuresOf(shownOverview().total)} />
-        </div>
+        <MeasureControl choice={measureChoice} measures={measuresOf(shownOverview().total)} />
         <Show
           when={overview().total.runs > 0}
           fallback={
             <EmptyState
               drawing={<CoinOverChartDrawing />}
-              title={NO_RUN_TITLES[periodChoice.period()]}
+              title={NO_RUN_TITLES[props.periodChoice.period()]}
             />
           }
         >
           <SpendingTotals overview={shownOverview()} />
           <SpendingOverTime
             overview={overview()}
-            period={periodChoice.period()}
+            period={props.periodChoice.period()}
             measure={measureChoice.measure()}
           />
           <SpendingBreakdown overview={overview()} measure={measureChoice.measure()} />
