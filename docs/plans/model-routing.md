@@ -103,7 +103,7 @@ Rules:
 1. Interfaces and this plan.
 2. `AgentRuntimeAcp` applies `model` and fills `modelOffer`; the fake ACP agent gets model and effort
    options. A check with a real sign-in of both adapters.
-3. `Agents.modelOfferOf` (opens a session in an empty Agent OS folder, no prompt, as `add` uses
+3. `Agents.modelOffer` (opens a session in the Agent OS home folder, no prompt, as `add` uses
    `handshake`); RPCs `agent.changeModelSettings`, `agent.modelOffer`.
 4. The planner states `complexity`; refinement, planning and the task runner call `sessionModelRequestFor`. The
    run log and the task detail show the model in use. Handbook and KB pages.

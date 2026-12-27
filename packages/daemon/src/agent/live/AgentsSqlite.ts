@@ -41,9 +41,8 @@ const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
  *   `AgentRuntime.handshake`; only after it: one insert, default when it is the first agent.
  * - `remove`: one transaction; a removed default passes to the oldest agent left.
  * - `changeModelSettings`: one update of the `model_settings` JSON column.
- * - `modelOfferOf`: a session in the Agent OS home folder, with no prompt.
- * Needs `Home` too.
- * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime` and `IdGenerator`.
+ * - `modelOffer`: a session in the Agent OS home folder, with no prompt.
+ * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime`, `IdGenerator` and `Home`.
  */
 export const AgentsSqlite = Layer.effect(
   Agents,
@@ -164,7 +163,7 @@ export const AgentsSqlite = Layer.effect(
           ),
         ),
 
-      modelOfferOf: (name) =>
+      modelOffer: (name) =>
         Effect.gen(function* () {
           const agent = yield* get(name)
           const session = yield* openAgentSession({

@@ -193,6 +193,17 @@ describe("chooseEffortWithinLimit", () => {
     ).toBe(undefined)
   })
 
+  test("with no limit, changes nothing when the wanted effort already runs", () => {
+    expect(
+      chooseEffortWithinLimit({
+        efforts: codexEfforts,
+        currentEffort: "high",
+        wanted: "high",
+        limit: noLimit,
+      }),
+    ).toBe(undefined)
+  })
+
   test("lowers a wanted effort above the limit to the limit", () => {
     expect(
       chooseEffortWithinLimit({

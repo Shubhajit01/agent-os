@@ -223,7 +223,7 @@ describe("AgentsSqlite", () => {
       await run((agents) =>
         Effect.gen(function* () {
           yield* agents.add({ name: name("claude"), launch: undefined })
-          return yield* agents.modelOfferOf(name("claude"))
+          return yield* agents.modelOffer(name("claude"))
         }),
       ),
     )

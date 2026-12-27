@@ -57,7 +57,7 @@ const withClient = <A, E>(
               remove: (name) =>
                 name === "claude" ? Effect.void : Effect.fail(new AgentNotFound({ agent: name })),
               changeModelSettings: () => Effect.die("unused"),
-              modelOfferOf: () => Effect.die("unused"),
+              modelOffer: () => Effect.die("unused"),
             }),
           ),
           Layer.provide(

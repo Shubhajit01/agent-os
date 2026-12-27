@@ -187,7 +187,7 @@ const setUp = (
         get: () => Effect.die("unused"),
         remove: () => Effect.die("unused"),
         changeModelSettings: () => Effect.die("unused"),
-        modelOfferOf: () => Effect.die("unused"),
+        modelOffer: () => Effect.die("unused"),
         default: Effect.succeed({
           id: "agt_1",
           name: "fake",

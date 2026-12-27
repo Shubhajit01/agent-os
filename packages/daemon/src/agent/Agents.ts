@@ -61,7 +61,7 @@ export class Agents extends Context.Service<
      * then stops the agent, in the same way that `add` uses `handshake`. Not saved: the agent's
      * list can change at any time.
      */
-    readonly modelOfferOf: (
+    readonly modelOffer: (
       name: AgentName,
     ) => Effect.Effect<
       AgentModelOffer,
