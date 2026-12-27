@@ -197,6 +197,17 @@ export class Git extends Context.Service<
     }) => Effect.Effect<{ readonly filesInConflict: ReadonlyArray<string> }, GitError>
     /** A merge was started in the work tree, and no commit has ended it yet. */
     readonly mergeWasStarted: (worktree: string) => Effect.Effect<boolean, GitError>
+    /** The files in the work tree that git does not track or ignore. */
+    readonly newFiles: (worktree: string) => Effect.Effect<ReadonlyArray<string>, GitError>
+    /**
+     * Undoes what a command changed in the work tree: tracked files are again as they are staged (so
+     * a merge that was started stays), and new files go, but not `newFilesToKeep` and not files that
+     * git ignores.
+     */
+    readonly undoChangesNotStaged: (input: {
+      readonly worktree: string
+      readonly newFilesToKeep: ReadonlyArray<string>
+    }) => Effect.Effect<void, GitError>
     /** No change, staged or not, and no file that git does not track or ignore. */
     readonly isClean: (worktree: string) => Effect.Effect<boolean, GitError>
     /** The paths that `HEAD` adds, changes or deletes against `base`; a rename gives both paths. */

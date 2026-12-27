@@ -9,11 +9,13 @@ Projects on this device: `agent-os init`, the project list, forget.
   user's folder forward to the merged code.
 - `ProjectRegistry`: infra. the `projects` table of `~/.agent-os/agent-os.sqlite`, the local project record. Nothing in
   the repo clone.
+- `CommandsOfProjects`: the install command and the checks that the user confirmed for a project, or
+  the ones that `live/findCommandsInFolder.ts` finds in `package.json`. `TaskRunner` runs them.
 - `Errors.ts`: init errors, each with the next step for the user.
 - `ProjectHandlers.ts`: handlers for `project.*` RPCs (transport-free).
-- `live/`: `ProjectsLive`, `ProjectRegistrySqlite`, and `ProjectLive` (wired on `GitCli`).
+- `live/`: `ProjectsLive`, `ProjectRegistrySqlite`, `CommandsOfProjectsSqlite`, and `ProjectLive` (wired on `GitCli`).
 
 - Docs: [docs/projects.md](../../../../docs/projects.md).
-- Writes to disk: only through SQLite: `ProjectRegistrySqlite` writes the `projects` table
+- Writes to disk: only through SQLite: `ProjectRegistrySqlite` writes the `projects` table, `CommandsOfProjectsSqlite` the `project_commands` table
   (`StateDatabaseSqlite` checks `DeviceGuard.allowWrite` when it opens the file).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

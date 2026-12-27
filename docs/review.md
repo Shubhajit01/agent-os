@@ -121,7 +121,7 @@ forge cannot give does not stop the rework.
 
 For a conflict, the runner first fetches the base branch and merges it into the work tree, with no
 commit (`mergeWithoutCommit`). The prompt names only the files with a conflict, and the agent
-resolves them. When no file has a conflict and the rework has no other problem, no agent runs: the
+resolves them. When no file has a conflict, the rework has no other problem and the checks of the project pass ([execution.md](execution.md), D13), no agent runs: the
 runner commits the merge (`chore: merge <base>`), pushes it and records `task.verified` with the PR
 text of the last time.
 

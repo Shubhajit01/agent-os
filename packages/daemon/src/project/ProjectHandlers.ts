@@ -8,6 +8,7 @@ import {
 } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { DaemonEvents } from "../state/index.ts"
+import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import { ForgeRepoNameTaken as NameTaken } from "./Errors.ts"
 import { type Project, Projects } from "./Projects.ts"
 
@@ -41,13 +42,14 @@ export const toSummary = (p: Project) => ({
 })
 
 /**
- * Handlers for `project.init`, `project.folderUse`, `project.list`, `project.forget`, `project.setAppearance`
- * and `project.getMergedCode`. Transport-free: every
+ * Handlers for `project.init`, `project.folderUse`, `project.list`, `project.forget`, `project.setAppearance`,
+ * `project.getMergedCode`, `project.commands` and `project.confirmCommands`. Transport-free: every
  * server Layer shares them. Each change of the list publishes `ProjectListChanged` on `daemon.watch`.
  */
 export const ProjectHandlersLive = ProjectRpcs.toLayer(
   Effect.gen(function* () {
     const projects = yield* Projects
+    const commandsOfProjects = yield* CommandsOfProjects
     const daemonEvents = yield* DaemonEvents
     const announceProjectListChanged = (project: ProjectId) =>
       daemonEvents.publish({ _tag: "ProjectListChanged", project })
@@ -85,6 +87,10 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
         ),
       "project.getMergedCode": ({ project }) =>
         projects.getMergedCode(project).pipe(Effect.mapError(toProjectApiError)),
+      "project.commands": ({ project }) =>
+        commandsOfProjects.stateOf(project).pipe(Effect.mapError(toProjectApiError)),
+      "project.confirmCommands": ({ project, commands }) =>
+        commandsOfProjects.confirm(project, commands).pipe(Effect.mapError(toProjectApiError)),
     }
   }),
 )

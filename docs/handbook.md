@@ -386,27 +386,31 @@ Each claim starts one **attempt** in the background, outside the machine.
 
 1. It makes a git worktree of your clone on branch `agent-os/<task>`, in
    `~/.agent-os/work/<project>/<task>/` (`TaskWorktrees.prepare`). Your own folder is not touched.
-2. It starts the agent in the worktree with **workspace-write** access, and records `task.started`.
+2. It runs the install command of the project in the worktree, if you confirmed one (`project.confirmCommands`).
+   If the install fails, the agent gets the last lines of it. Until you confirm the commands of a project, Agent OS
+   runs none, and the agent installs and tests on its own.
+3. It starts the agent in the worktree with **workspace-write** access, and records `task.started`.
    Each tool call the agent asks for is answered in code (`decideToolCall`): reading and work in
    the worktree are allowed, a rule you gave decides next, and anything else (network access, for
    example) waits for your answer under "Agents wait for your answer" on the Permissions tab (a row on Home opens it). The
    agent waits too. At Hands-off, network access needs no question. Rules:
    [permissions.md](permissions.md).
-3. It renews the claim (heartbeat) while the agent works. If the claim is lost, the attempt stops.
-4. It sends the task, its facts and its acceptance criteria. The agent writes code. It does
+4. It renews the claim (heartbeat) while the agent works and while a command runs. If the claim is lost, the attempt stops.
+5. It sends the task, its facts and its acceptance criteria. The agent writes code. It does
    not commit or push. For a PR with a conflict, Agent OS first merges the base branch into the
    worktree, and the agent gets only the names of the files with a conflict. The agent can get a
    token from `agent-os git-credential` only while this device holds the claim.
-5. The agent ends with a fixed answer (`RunOutcome`): `changed`, `no-change` or `failed`, one line
+6. The agent ends with a fixed answer (`RunOutcome`): `changed`, `no-change` or `failed`, one line
    per criterion, and a PR title.
-6. The runner commits the work and pushes the branch, also when the agent gave up. So the next
+7. The runner commits the work and pushes the branch, also when the agent gave up. So the next
    attempt can go on from it. New files that look like secrets (`.env`) stay out, and the PR says so. Then it checks the
    answer, and that every changed
    file is inside the task's `writes`. A small extra file is allowed if no other running task holds
    it (`task.footprint.grown`).
-   A small mistake (a wrong answer format, a conflict that is still open) goes back to the agent once, in
+   Last, it runs the checks that you confirmed for the project, such as `bun run test`. Rule D13: [execution.md](execution.md).
+   A small mistake (a wrong answer format, a conflict that is still open) or a failed check goes back to the agent once, in
    the same session. This costs much less than a new attempt. Rule D12: [execution.md](execution.md).
-7. It removes the worktree. Every line the agent sent is in a run log file
+8. It removes the worktree. Every line the agent sent is in a run log file
    (`~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`).
 
 **How the attempt ends:**

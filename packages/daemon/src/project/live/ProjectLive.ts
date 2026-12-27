@@ -1,14 +1,15 @@
 import { Layer } from "effect"
 import { GitCli } from "../../git/index.ts"
+import { CommandsOfProjectsSqlite } from "./CommandsOfProjectsSqlite.ts"
 import { ProjectRegistrySqlite } from "./ProjectRegistrySqlite.ts"
 import { ProjectsLive } from "./ProjectsLive.ts"
 
 /**
  * The project services of slice 3 part 1, wired: `Projects` on the git CLI and the `projects`
- * table. It also gives `Git` and `ProjectRegistry` to the Layers built on it (task runs).
+ * table, and `CommandsOfProjects`. It also gives `Git` and `ProjectRegistry` to the Layers built on it (task runs).
  * Needs `ForgeApi` and `ForgeConnectionStore` (from `ForgeLive`), `IdGenerator`, `SqlClient`
  * (`StateDatabaseSqlite`), and the platform (FileSystem, Path, ChildProcessSpawner).
  */
-export const ProjectLive = ProjectsLive.pipe(
+export const ProjectLive = Layer.mergeAll(ProjectsLive, CommandsOfProjectsSqlite).pipe(
   Layer.provideMerge(Layer.mergeAll(GitCli, ProjectRegistrySqlite)),
 )

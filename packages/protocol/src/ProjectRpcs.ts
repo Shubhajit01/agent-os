@@ -1,4 +1,11 @@
-import { FolderUse, MergedCodeStatus, ProjectAppearance, ProjectId } from "@agent-os/domain"
+import {
+  FolderUse,
+  MergedCodeStatus,
+  ProjectAppearance,
+  ProjectCommands,
+  ProjectCommandsState,
+  ProjectId,
+} from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -95,6 +102,20 @@ export const ProjectRpcs = RpcGroup.make(
   Rpc.make("project.getMergedCode", {
     payload: { project: ProjectId },
     success: MergedCodeStatus,
+    error: ApiError,
+  }),
+  /**
+   * The GUI: the install command and the checks that Agent OS runs for each task, or, until the
+   * user confirmed them, the ones it found in the project's files.
+   */
+  Rpc.make("project.commands", {
+    payload: { project: ProjectId },
+    success: ProjectCommandsState,
+    error: ApiError,
+  }),
+  /** The user's yes to exactly these commands. It replaces the commands confirmed before. */
+  Rpc.make("project.confirmCommands", {
+    payload: { project: ProjectId, commands: ProjectCommands },
     error: ApiError,
   }),
 )

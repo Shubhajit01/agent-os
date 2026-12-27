@@ -6,6 +6,7 @@ import { RpcTest } from "effect/rpc"
 import { ForgeApiError, ForgeConnectionStoreError, ForgeNotConnected } from "../forge/index.ts"
 import { GitError, PushRejected } from "../git/index.ts"
 import { DaemonEventsPubSub } from "../state/index.ts"
+import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import {
   DetachedHead,
   GitRemoteTaken,
@@ -31,6 +32,7 @@ const apiErrorOf = (error: InitError | ProjectNotFound) =>
           Layer.provide(
             Layer.mergeAll(
               DaemonEventsPubSub,
+              Layer.mock(CommandsOfProjects)({}),
               Layer.succeed(Projects, {
                 init: () => Effect.fail(error as InitError),
                 get: () => Effect.fail(new ProjectNotFound({ project: id })),

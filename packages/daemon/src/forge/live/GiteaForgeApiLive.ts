@@ -1,10 +1,11 @@
-import type {
-  FailedCheckLog,
-  LatestReview,
-  PullRequestState,
-  PullRequestText,
-  RequiredCheck,
-  TaskPr,
+import {
+  type FailedCheckLog,
+  type LatestReview,
+  MAX_OUTPUT_BYTES,
+  type PullRequestState,
+  type PullRequestText,
+  type RequiredCheck,
+  type TaskPr,
 } from "@agent-os/domain"
 import type { Gitea } from "@agent-os/gitea-client"
 import { Duration, Effect, Layer, Option, Schedule } from "effect"
@@ -18,12 +19,7 @@ import {
 } from "../ForgeApi.ts"
 import { ForgeConnectionStore, savedConnection } from "../ForgeConnectionStore.ts"
 import { giteaClient, giteaFailure, readEndOfJobLog } from "./Gitea.ts"
-import {
-  jobOfTargetUrl,
-  type LinkedJob,
-  lastLinesOfJobLog,
-  MAX_JOB_LOG_BYTES,
-} from "./giteaJobLog.ts"
+import { jobOfTargetUrl, type LinkedJob, lastLinesOfJobLog } from "./giteaJobLog.ts"
 
 /** Time limit for one HTTP call to the forge. */
 export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
@@ -346,7 +342,7 @@ export const GiteaForgeApiLive = Layer.effect(
           readEndOfJobLog(http, connection.url, token, {
             ...repo,
             jobId,
-            maxBytes: MAX_JOB_LOG_BYTES,
+            maxBytes: MAX_OUTPUT_BYTES,
           }),
         )
         return Option.liftPredicate(lastLinesOfJobLog(log), (lastLines) => lastLines !== "")

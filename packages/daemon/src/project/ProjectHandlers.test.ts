@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import type { DaemonEvent, ProjectId } from "@agent-os/domain"
+import { type DaemonEvent, type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { ProjectRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer, Stream } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
 import { DaemonEvents, StateError } from "../state/index.ts"
+import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import { ForgeRepoNameTaken, NotAGitRepo } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
 import { type Project, Projects } from "./Projects.ts"
@@ -40,6 +41,12 @@ const fake = (
     setAppearance: () => Effect.void,
   })
 
+const commandsOfProjects = Layer.succeed(CommandsOfProjects, {
+  stateOf: () => Effect.succeed({ _tag: "WaitingForUserToConfirm", found: { checks: [] } }),
+  confirm: (unknown) => Effect.fail(new ProjectNotFound({ project: unknown })),
+  confirmedCommandsOf: () => Effect.die("unused"),
+})
+
 const eventsPublishedInto = (published: Array<DaemonEvent>) =>
   Layer.succeed(DaemonEvents, {
     publish: (event) => Effect.sync(() => published.push(event)),
@@ -58,7 +65,7 @@ const withClient = <A, E>(
       Effect.scoped,
       Effect.provide(
         ProjectHandlersLive.pipe(
-          Layer.provide(Layer.mergeAll(layer, eventsPublishedInto(published))),
+          Layer.provide(Layer.mergeAll(layer, commandsOfProjects, eventsPublishedInto(published))),
         ),
       ),
     ),
@@ -83,6 +90,19 @@ describe("ProjectHandlersLive", () => {
       { _tag: "ProjectListChanged", project: id },
       { _tag: "ProjectListChanged", project: id },
     ])
+  })
+
+  test("commands gives the state; confirmCommands of an unknown project is ApiError ProjectNotFound", async () => {
+    const [state, error] = await withClient(
+      fake(() => Effect.succeed(project)),
+      (c) =>
+        Effect.all([
+          c["project.commands"]({ project: id }),
+          Effect.flip(c["project.confirmCommands"]({ project: id, commands: { checks: [] } })),
+        ]),
+    )
+    expect(state).toEqual({ _tag: "WaitingForUserToConfirm", found: { checks: [] } })
+    expect(error).toMatchObject({ _tag: "ApiError", code: "ProjectNotFound" })
   })
 
   test("init and list give ProjectSummary", async () => {
