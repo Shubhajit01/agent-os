@@ -53,7 +53,8 @@ name and an effort. Agent OS never stores a model id: model lists change often.
 
 | Work                                                                  | Tier                          |
 | --------------------------------------------------------------------- | ----------------------------- |
-| Planning, requirement chat                                            | `best`                        |
+| Planning                                                              | `best`                        |
+| Requirement chat                                                      | `everyday`                    |
 | A task: `complexity` `small` / `usual` (or absent) / `hard`           | `light` / `everyday` / `best` |
 | The task `alters` a contract on `main`, or 3 tasks need its contracts | at least `everyday`           |
 | After a failed attempt, a retry by the user, or a rework round        | one tier up                   |
