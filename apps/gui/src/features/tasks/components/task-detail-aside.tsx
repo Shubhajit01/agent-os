@@ -1,6 +1,6 @@
 import { type TaskId, taskNumberText } from "@agent-os/domain"
 import { For, Show } from "solid-js"
-import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
+import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { ButtonLink, IconButton } from "@/ui/button.tsx"
 import { CollapsibleCard } from "@/ui/collapsible-group.tsx"
@@ -88,7 +88,7 @@ export function TaskDetailAside(props: {
           <Show when={task().attempts > 1}>
             <span>Attempt {task().attempts}</span>
           </Show>
-          <SpentAmountWithDetails on={{ task: task().id }} />
+          <TokensUsedWithDetails on={{ task: task().id }} />
         </span>
       </div>
       <CollapsibleCard title="Why it is here" {...foldingOf("WhyItIsHere")}>

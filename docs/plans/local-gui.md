@@ -57,7 +57,7 @@ Shubhajit before it is built.
 
 Sidebar (changed 2026-12-27, the dashboard is based on projects): Home; then Projects (each with its own
 icon and color), where a project opens its page with the tabs Requirements, Tasks, Activity and
-Permissions; then Spending and Settings; then the device row. Agents live in Settings.
+Permissions; then Usage (Spending until 2026-12-27) and Settings; then the device row. Agents live in Settings.
 
 ## Design rules
 

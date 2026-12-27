@@ -10,7 +10,7 @@ import {
 import { Schema } from "effect"
 import { Loading, onSettled, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
+import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { Button, IconButton } from "@/ui/button.tsx"
 import { Dialog, DialogCloseButton, DialogTitle } from "@/ui/dialog.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
@@ -145,7 +145,7 @@ export function RequirementPanel(props: {
           </span>
           <span class="grow" />
           <span class="shrink-0 text-xs text-zinc-500">
-            <SpentAmountWithDetails on={{ requirement: props.requirement }} />
+            <TokensUsedWithDetails on={{ requirement: props.requirement }} />
           </span>
           <DialogCloseButton />
         </header>

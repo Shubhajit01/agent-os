@@ -1,6 +1,6 @@
 import { type TaskId, taskNumberText } from "@agent-os/domain"
 import { createEffect, For } from "solid-js"
-import { SpentAmount } from "@/components/spent-amount.tsx"
+import { TokensUsed } from "@/components/tokens-used.tsx"
 import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
 import { taskStatusWords, taskWorkPlace } from "../utils/task-detail.ts"
 import { TASK_CARD_HEIGHT, TASK_CARD_WIDTH } from "../utils/task-graph-layout.ts"
@@ -39,7 +39,7 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
           </span>
           <span class="grow truncate">{taskWorkPlace(props.row.task)}</span>
           <span class="shrink-0">
-            <SpentAmount on={{ task: props.row.task.id }} />
+            <TokensUsed on={{ task: props.row.task.id }} />
           </span>
         </span>
         <span class="truncate text-base font-medium">{props.row.task.spec.title}</span>

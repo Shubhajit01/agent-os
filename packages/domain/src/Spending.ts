@@ -121,7 +121,7 @@ export const SpendingInterval = Schema.Struct({
 })
 export type SpendingInterval = typeof SpendingInterval.Type
 
-/** What the Spending page shows: all agent work on this device in one period. No group is ranked. */
+/** What the Usage page shows: all agent work on this device in one period. No group is ranked. */
 export const SpendingOverview = Schema.Struct({
   total: SpendingTotal,
   /** Part of `total`: the attempts that failed (`failedAttemptsIn`). */

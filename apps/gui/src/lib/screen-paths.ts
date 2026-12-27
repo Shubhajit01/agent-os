@@ -11,7 +11,7 @@ export const SETUP_PATH = "/setup"
 
 export const SETTINGS_PATH = "/settings"
 
-export const SPENDING_PATH = "/spending"
+export const USAGE_PATH = "/usage"
 
 /** The tabs of a project's page, in the order they show. */
 export const PROJECT_TABS = [

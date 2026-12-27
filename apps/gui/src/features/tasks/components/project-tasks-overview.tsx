@@ -3,7 +3,7 @@ import { For, Loading, Show } from "solid-js"
 import { TaskPlanDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
-import { SpentAmount } from "@/components/spent-amount.tsx"
+import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
@@ -112,7 +112,7 @@ function TaskTableRow(props: { row: TaskRow; hasRetryColumn: boolean }) {
         </span>
       </span>
       <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
-        <SpentAmount on={{ task: props.row.task.id }} />
+        <TokensUsed on={{ task: props.row.task.id }} />
       </span>
     </ListRow>
   )
@@ -127,7 +127,7 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
           <span>Number</span>
           <span>Status</span>
           <span>Task</span>
-          <span class="text-right">Spent</span>
+          <span class="text-right">Used</span>
         </div>
         <span class={REQUIREMENT_COLUMN}>Requirement</span>
         <Show when={hasRetryColumn()}>

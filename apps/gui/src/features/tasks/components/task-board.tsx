@@ -1,6 +1,6 @@
 import { taskNumberText } from "@agent-os/domain"
 import { For, Show } from "solid-js"
-import { SpentAmount } from "@/components/spent-amount.tsx"
+import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { Board, BoardCard, BoardColumn } from "@/ui/board.tsx"
@@ -44,7 +44,7 @@ function TaskBoardCard(props: { row: TaskRow; column: TaskGroupName }) {
         <span class="shrink-0">{taskNumberText(props.row.task)}</span>
         <StatusBesideColumnName row={props.row} column={props.column} />
         <span class="ml-auto shrink-0 tabular-nums">
-          <SpentAmount on={{ task: props.row.task.id }} />
+          <TokensUsed on={{ task: props.row.task.id }} />
         </span>
       </span>
       <span class="line-clamp-2 text-sm font-medium">{props.row.task.spec.title}</span>

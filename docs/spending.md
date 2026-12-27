@@ -96,32 +96,48 @@ With a subscription, the money is not what the user pays. What counts is how muc
 
 ## Where the GUI shows it
 
-**Beside each requirement and task** (`SpentAmount`, `SpentAmountWithDetails`): the rows of Home,
+**Beside each requirement and task** (`TokensUsed`, `TokensUsedWithDetails`): the rows of Home,
 Requirements and Tasks, the requirement panel, the task graph with its cards, and a task's detail.
 
 - It is the total from the first run until now, from `spending.ofProject`: the chat, the plans and every
   attempt for a requirement; every attempt for a task.
-- It shows the cost, or tokens when no agent gave one. With no agent work yet, nothing shows.
-- On hover (and on focus for "$3.25 spent"), a tip shows where the amount went (`DetailsTip`): for a
-  requirement, its requirement chats, planning and tasks; for a task, each attempt. Each line has its
-  cost and its tokens, then the total, then that the cost is an estimate and how many runs gave no cost.
+- It shows tokens, never money: with a subscription, the cost is not what the user pays, and no agent says
+  how much of the plan one task used. With no agent work yet, nothing shows.
+- On hover (and on focus for "2M tokens used"), a tip shows where the tokens went (`DetailsTip`): for a
+  requirement, its requirement chats, planning and tasks; for a task, each attempt; then the total.
 - The app layout holds one `AgentSpending` for all of them. It loads apart from the pages, so a page never
   waits for an amount and never loads again for one. When the amounts cannot be read, they do not show
   and the pages still work.
 
-**The Spending page** (`features/spending`, `/spending`) shows one period: the last 7 days, 30 days (at the
-start) or 12 months.
+**The Usage page** (`features/usage`, `/usage`) shows the plan limits of each agent first
+(`PlanLimitsSection`):
 
-- The chart, the bars and the list count one thing at a time, which the user picks: a currency, or
-  tokens. At the start it is money. With no cost at all there is no choice, only tokens.
+- A bar for each limit, the percentage used and when it resets. The bar is amber from 80 percent, or when
+  the agent warns, and red when the limit is reached. A limit in money or credits shows its amount.
+- Each agent shows as soon as it answers. One answer counts as new for a minute, and an open page asks
+  again every 5 minutes, and when the user comes back to the tab. A hidden tab asks nothing, because each question starts the agent.
+- A group with nothing to count is left out: Codex calls the credits of a user who bought none "used up",
+  while the plan still works.
+- An agent with no limits says "No plan limits given. An API key has none." An agent that is not
+  signed in has "Sign in", which opens Setup. Another agent that cannot answer shows the reason.
+
+Under it, what the agents used in one period: the last 7 days, 30 days (at the start) or 12 months.
+
+- The chart, the bars and the list count one thing at a time: tokens (at the start), or a currency that
+  the user picks.
+- The limits and the money read the same answers (`createPlanLimitsOfAgents`), so they always agree.
+- Money shows only when each agent that gave a cost has answered that it has no plan limits
+  (`costsAreOnlyOf`). One agent with a plan hides it, because the total would mix money that the user pays
+  with money that they do not. An agent that cannot answer, or that was removed, hides it too.
 - **Each merged task** is all agent work of the period, with chats, planning and failed attempts, divided by the
   tasks that were merged in the period. A removed project has no history any more, so its merged tasks do not
   count, but its spending does.
 - **Failed attempts** is what went into attempts that the agent or the checks failed (`failedAttemptsIn`, from the
   task's history, so it also works for older runs). A stopped attempt is not in it.
+  Both show money only when the page shows money, else tokens.
 - The daemon ranks nothing, because amounts in two currencies cannot be compared. The page ranks by
   what the user looks at.
-- Work whose agents gave no cost shows "No cost given" everywhere, also in the chart. `$0.00` means that no
+- In money, work whose agents gave no cost shows "No cost given" everywhere, also in the chart. `$0.00` means that no
   agent did such work. A cost below one cent shows
   `<$0.01`.
 - The spending of a removed project shows as "Removed project".

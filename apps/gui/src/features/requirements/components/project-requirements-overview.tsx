@@ -4,7 +4,7 @@ import { For, Loading, Show } from "solid-js"
 import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
-import { SpentAmount } from "@/components/spent-amount.tsx"
+import { TokensUsed } from "@/components/tokens-used.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -73,7 +73,7 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
       </span>
       <span class="text-sm whitespace-nowrap text-zinc-600">{requirementProgress(props.row)}</span>
       <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
-        <SpentAmount on={{ requirement: props.row.requirement.id }} />
+        <TokensUsed on={{ requirement: props.row.requirement.id }} />
       </span>
     </ListRow>
   )
@@ -87,7 +87,7 @@ function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
         <span>Number</span>
         <span>Name</span>
         <span>Tasks</span>
-        <span class="text-right">Spent</span>
+        <span class="text-right">Used</span>
       </div>
       <For each={props.rows} keyed={(row) => row.requirement.id}>
         {(row) => (
