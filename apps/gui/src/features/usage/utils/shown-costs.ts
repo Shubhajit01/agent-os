@@ -9,9 +9,15 @@ export const costsAreOnlyOf = (
   return withCost.length > 0 && withCost.every(({ agent }) => agents.has(agent))
 }
 
-/** The same work, counted in tokens only: no run is then "without a cost". */
-export const withoutCosts = (total: SpendingTotal): SpendingTotal => ({
+const withoutCosts = (total: SpendingTotal): SpendingTotal => ({
   ...total,
   costs: [],
   runsWithoutCost: 0,
+})
+
+/** The numbers at the top of the page, in tokens only: no run is then "without a cost". */
+export const withTotalsInTokens = (overview: SpendingOverview): SpendingOverview => ({
+  ...overview,
+  total: withoutCosts(overview.total),
+  failedAttempts: withoutCosts(overview.failedAttempts),
 })

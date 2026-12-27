@@ -3,11 +3,14 @@ import type { SpendingTotal } from "@agent-os/domain"
 import {
   amountInWords,
   amountOf,
+  averageSpending,
   axisAmountInWords,
   costInWords,
   measuresOf,
+  nothingIsSpent,
   partsOfRequirementSpending,
   partsOfTaskSpending,
+  spentInWords,
   TOKENS,
 } from "./spending-amounts.ts"
 
@@ -30,6 +33,13 @@ test("an agent that gives no cost has no amount in dollars, not zero dollars", (
 test("the user can read a total in each of its currencies, and in tokens", () => {
   expect(measuresOf(claudeAndCodex)).toEqual([TOKENS, DOLLARS])
   expect(measuresOf(onlyCodex)).toEqual([TOKENS])
+})
+
+test("the average has the money of each currency and whole tokens", () => {
+  expect(averageSpending(claudeAndCodex, 3)).toEqual({
+    tokens: 1667,
+    costs: [{ currency: "USD", amount: 0.5 }],
+  })
 })
 
 describe("amounts in words", () => {
@@ -69,6 +79,23 @@ describe("amounts in words", () => {
     expect(axisAmountInWords(20, 10, DOLLARS)).toBe("$20")
     expect(axisAmountInWords(0.002, 0.002, DOLLARS)).toBe("$0.002")
     expect(axisAmountInWords(20_000, 10_000, TOKENS)).toBe("20K")
+  })
+})
+
+describe("money, or tokens without it", () => {
+  test("shows the cost, or the tokens when there is none", () => {
+    expect(spentInWords(claudeAndCodex)).toBe("$1.50")
+    expect(spentInWords(onlyCodex)).toBe("1.2K tokens")
+  })
+
+  test("never adds two currencies", () => {
+    const costs = [...claudeAndCodex.costs, { currency: "credits", amount: 5 }]
+    expect(spentInWords({ ...claudeAndCodex, costs })).toBe("$1.50 + 5 credits")
+  })
+
+  test("an agent that stopped at once spent nothing", () => {
+    expect(nothingIsSpent({ runs: 1, runsWithoutCost: 1, tokens: 0, costs: [] })).toBe(true)
+    expect(nothingIsSpent(onlyCodex)).toBe(false)
   })
 })
 

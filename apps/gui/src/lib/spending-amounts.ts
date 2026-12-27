@@ -79,6 +79,29 @@ export const axisAmountInWords = (
   })
 }
 
+/** An agent that stopped at once, such as one that is not signed in, used nothing. */
+export const nothingIsSpent = (total: SpendingTotal): boolean =>
+  total.tokens === 0 && total.costs.every(({ amount }) => amount === 0)
+
+/** `$3.25`, or tokens when no agent gave a cost. Two currencies stay apart: `$3.25 + 5 credits`. */
+export const spentInWords = (total: SpentAmounts): string =>
+  total.costs.length === 0 ? amountInWords(total.tokens, TOKENS) : costsInWords(total)
+
+/** The money of one amount, without tokens: `$3.25`, `$3.25 + 5 credits`, or "No cost given". */
+const costsInWords = (total: Pick<SpendingTotal, "costs">): string =>
+  total.costs.length === 0
+    ? NO_COST_GIVEN
+    : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
+
+/** The amounts of a total, without how many runs it has. */
+type SpentAmounts = Pick<SpendingTotal, "tokens" | "costs">
+
+/** What one of `count` equal parts of `total` used. */
+export const averageSpending = (total: SpentAmounts, count: number): SpentAmounts => ({
+  tokens: Math.round(total.tokens / count),
+  costs: total.costs.map(({ amount, currency }) => ({ amount: amount / count, currency })),
+})
+
 /** One line of what an amount is made of. */
 export interface SpendingPart {
   readonly name: string

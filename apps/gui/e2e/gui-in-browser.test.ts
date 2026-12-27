@@ -284,6 +284,7 @@ const seedPlannedTask = (
   requirement: RequirementId,
   task: TaskId,
   provides: ReadonlyArray<Contract> = [],
+  written = "src/receipt.ts" as RepoPath,
 ) =>
   Effect.gen(function* () {
     yield* (yield* ProjectStateStore).applyChange(
@@ -302,7 +303,7 @@ const seedPlannedTask = (
             needs: [],
             uses: [],
             alters: [],
-            writes: ["src/receipt.ts" as RepoPath],
+            writes: [written],
           },
         },
       },
@@ -333,6 +334,39 @@ const failRunningTask = (task: TaskId, note: string) =>
       { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+/** A task whose first attempt failed for $0.75, and whose second attempt was merged for $0.25. */
+const seedTaskMergedAfterFailedAttempt = (requirement: RequirementId, task: TaskId) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    const spending = yield* Spending
+    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
+    const apply = (change: Parameters<typeof state.applyChange>[1]) =>
+      state.applyChange(SEEDED_PROJECT, change, actor)
+    const startAttemptThatCosts = (attempt: number, amount: number) =>
+      Effect.gen(function* () {
+        yield* state.claim(SEEDED_PROJECT, task, Duration.minutes(5))
+        yield* apply({ type: "task.started", payload: { task, attempt } })
+        const record = yield* spending.recorderForNewRun({
+          project: SEEDED_PROJECT,
+          agent: AgentName.make("claude"),
+          work: { _tag: "TaskAttempt", requirement, task, attempt },
+        })
+        yield* record({ totalTokens: 1_000, cost: { amount, currency: "USD" } }, {})
+      })
+    yield* startAttemptThatCosts(1, 0.75)
+    yield* apply({ type: "task.attempt.failed", payload: { task, note: "bad answer" } })
+    yield* startAttemptThatCosts(2, 0.25)
+    yield* apply({
+      type: "task.verified",
+      payload: { task, pullRequest: { title: "feat: print the total", body: "" } },
+    })
+    yield* apply({ type: "pr.linked", payload: { task, pr: 1, url: "http://forge/pulls/1" } })
+    yield* apply({
+      type: "task.done",
+      payload: { task, result: { kind: "merged", commit: "abc" } },
+    })
+  }).pipe(Effect.provide(SpendingSqlite.pipe(Layer.provideMerge(stateDatabaseForSeeding()))))
 
 const seedQuestionThatBlocks = (requirement: RequirementId, task: TaskId) =>
   Effect.gen(function* () {
@@ -1997,6 +2031,27 @@ describe("the GUI in a browser", () => {
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
     )
+  }, 30_000)
+
+  test("Usage shows the cost of each merged task and of failed attempts", async () => {
+    const requirement = "req_01JGQ5000000000000000000S7" as RequirementId
+    const task = "tsk_01JGQ5000000000000000000S7" as TaskId
+    await Effect.runPromise(seedLockedRequirement(requirement))
+    await Effect.runPromise(seedPlannedTask(requirement, task, [], "src/total.ts" as RepoPath))
+    await Effect.runPromise(seedTaskMergedAfterFailedAttempt(requirement, task))
+    await addFakeAgentAs("claude")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await page.getByRole("radio", { name: "Cost" }).waitFor()
+    const amountCalled = (name: string) =>
+      page
+        .locator("dl > div", { has: page.getByRole("button", { name: `About ${name}` }) })
+        .locator("dd")
+    expect(await amountCalled("Failed attempts").textContent()).toBe("$0.75")
+    expect(await amountCalled("Each merged task").textContent()).toMatch(/^\$\d+\.\d\d$/)
+    await page.close()
+    await removeAgent("claude")
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {

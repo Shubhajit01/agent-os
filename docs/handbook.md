@@ -545,7 +545,7 @@ many tokens it used, what it cost, and the model and effort it ran with. A faile
 Claude Code gives an estimate in US dollars at API prices: with a subscription, that is not what you
 pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
 `spending.ofProject` from the `agent_runs` table. The GUI's Usage page shows it: first how much of
-your plan with each agent is used, then the tokens, a chart by day or month, and which projects, agents and
+your plan with each agent is used, then the tokens, what each merged task and the failed attempts used, a chart by day or month, and which projects, agents and
 requirements used the most. It shows money only when no agent that gave a cost has a plan. The GUI
 also shows the tokens beside each requirement and task; on hover, where they went (chat, planning, tasks, or each attempt). Details: [spending.md](spending.md).
 

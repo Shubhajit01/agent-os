@@ -1,5 +1,6 @@
 import {
   type Actor,
+  ATTEMPT_CHANGES,
   type Change,
   ClaimedTaskStatus,
   ClaimLost,
@@ -264,6 +265,13 @@ const ProjectStateStoreOnly = Layer.effect(
       Result: HistoryFromRow,
       execute: (r) => sql`SELECT * FROM history
           WHERE project_id = ${r.project} AND subject = ${r.id} ORDER BY seq`,
+    })
+    const listAttemptHistorySince = SqlSchema.findAll({
+      Request: Schema.DateTimeUtcFromString,
+      Result: HistoryFromRow,
+      execute: (since) => sql`SELECT * FROM history
+          WHERE at >= ${since} AND json_extract(change, '$.type') IN ${sql.in(ATTEMPT_CHANGES)}
+          ORDER BY seq`,
     })
 
     /**
@@ -945,6 +953,8 @@ const ProjectStateStoreOnly = Layer.effect(
               : { entries }
           },
         ),
+
+      attemptHistorySince: (since) => run(listAttemptHistorySince(since)),
     })
   }),
 )

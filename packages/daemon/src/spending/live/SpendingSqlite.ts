@@ -3,12 +3,15 @@ import {
   AgentRunId,
   AgentUsage,
   AgentWork,
+  countMergedTasksIn,
+  failedAttemptsIn,
   groupRunsBy,
   intervalStartsOf,
   ModelInUse,
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
+  runsOfAttempts,
   spendingBy,
   spendingByAttempt,
   spendingByWork,
@@ -113,8 +116,11 @@ export const SpendingSqlite = Layer.effect(
           const periodStart = intervalStarts[0] as DateTime.Zoned
           const runs = yield* runsStartedSince(DateTime.toUtc(periodStart))
           const nameOf = yield* projectNames
+          const attemptHistory = yield* store.attemptHistorySince(DateTime.toUtc(periodStart))
           return {
             total: spendingTotalOf(runs),
+            failedAttempts: spendingTotalOf(runsOfAttempts(runs, failedAttemptsIn(attemptHistory))),
+            mergedTasks: countMergedTasksIn(attemptHistory),
             intervals: spendingIntervalsOf(runs, intervalStarts),
             byWork: spendingByWork(runs),
             byAgent: spendingBy(runs, (run) => run.agent).map(({ key, total }) => ({

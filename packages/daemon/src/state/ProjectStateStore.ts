@@ -18,7 +18,7 @@ import type {
   TaskNotClaimable,
   TaskNotFound,
 } from "@agent-os/domain"
-import { Context, type Duration, type Effect } from "effect"
+import { Context, type DateTime, type Duration, type Effect } from "effect"
 import type { ChangeError } from "./ChangeError.ts"
 import type { StateError } from "./Errors.ts"
 
@@ -126,5 +126,9 @@ export class ProjectStateStore extends Context.Service<
       project: ProjectId,
       page: { readonly before: HistoryPosition | undefined; readonly limit: number },
     ) => Effect.Effect<HistoryPage, StateError>
+    /** The `ATTEMPT_CHANGES` in the `history` of all projects since then, oldest first. */
+    readonly attemptHistorySince: (
+      since: DateTime.Utc,
+    ) => Effect.Effect<ReadonlyArray<HistoryEntry>, StateError>
   }
 >()("@agent-os/daemon/state/ProjectStateStore") {}
