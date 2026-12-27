@@ -214,6 +214,9 @@ const migrationIds = () => {
   return ids
 }
 
+const migrationsUpTo = (last: number) =>
+  Object.fromEntries(Object.entries(MIGRATIONS).filter(([id]) => Number.parseInt(id, 10) <= last))
+
 describe("ProjectStateStoreSqlite: file and migrations", () => {
   test("makes ~/.agent-os/agent-os.sqlite with every migration; a second open changes nothing", async () => {
     await run((s) => s.requirements(P))
@@ -318,7 +321,7 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
       '{"modelChoice":{"_tag":"Auto"},"effortLimit":{"_tag":"UpTo","effort":"high"}}',
     )
     before.close()
-    await run((s) => s.requirements(P))
+    await run((s) => s.requirements(P), migrationsUpTo(20))
     const after = new Database(join(home, STATE_FILE), { readonly: true })
     const settings = after
       .query("SELECT id, json(model_settings) AS settings FROM agents ORDER BY id")
@@ -336,6 +339,32 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
           effortLimit: { _tag: "UpTo", effort: "medium" },
         },
       },
+    ])
+  })
+
+  test("migration 21 gives Auto to an agent with the agent's own choice, and keeps one model", async () => {
+    await run((s) => s.requirements(P), migrationsUpTo(20))
+    const before = new Database(join(home, STATE_FILE))
+    const addAgent = (id: string, modelChoice: string) =>
+      before.run(
+        `INSERT INTO agents (id, name, launch, added_at, is_default, model_settings)
+         VALUES (?, ?, '{"_tag":"Acp","command":"x","args":[]}', '2026-12-27T00:00:00Z', 0, ?)`,
+        [id, id, `{"modelChoice":${modelChoice},"effortLimit":{"_tag":"UpTo","effort":"medium"}}`],
+      )
+    addAgent("agent_own_choice", '{"_tag":"AgentsOwnChoice"}')
+    addAgent("agent_one_model", '{"_tag":"OneModel","model":"sonnet"}')
+    before.close()
+    await run((s) => s.requirements(P))
+    const after = new Database(join(home, STATE_FILE), { readonly: true })
+    const choices = after
+      .query(
+        "SELECT id, json_extract(model_settings, '$.modelChoice._tag') AS tag FROM agents ORDER BY id",
+      )
+      .all()
+    after.close()
+    expect(choices).toEqual([
+      { id: "agent_one_model", tag: "OneModel" },
+      { id: "agent_own_choice", tag: "Auto" },
     ])
   })
 
