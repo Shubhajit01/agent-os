@@ -580,14 +580,14 @@ describe("the GUI in a browser", () => {
       name: "Highest reasoning effort of fake for this requirement",
     })
     await effortOfTheNewRequirement.click()
-    await page.getByRole("option", { name: "No effort limit" }).click()
+    await page.getByRole("option", { name: "No limit" }).click()
     await page.getByRole("textbox", { name: "Say what you want built" }).fill("Log in by email")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Log in by email" })
     await panel.getByText("Password or magic link?").waitFor()
     await panel
       .getByRole("combobox", { name: "Highest reasoning effort of fake for this requirement" })
-      .getByText("No effort limit")
+      .getByText("No limit")
       .waitFor()
     await panel.getByRole("textbox", { name: "Reply" }).fill("Magic link")
     await page.mouse.click(5, 5)
@@ -1505,7 +1505,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("the effort of one requirement starts as in Settings, and a choice in its panel is saved", async () => {
+  test("the effort of one requirement starts as the agent's limit, and a choice in its panel is saved", async () => {
     const draft = await callOverUnixSocket((client) =>
       client["requirement.add"]({
         project: SEEDED_PROJECT,
@@ -1520,10 +1520,10 @@ describe("the GUI in a browser", () => {
     const effort = panel.getByRole("combobox", {
       name: "Highest reasoning effort of fake for this requirement",
     })
-    await effort.getByText("Effort as in Settings (medium)").waitFor()
+    await effort.getByText("medium").waitFor()
     await effort.click()
-    await page.getByRole("option", { name: "No effort limit" }).click()
-    await effort.getByText("No effort limit").waitFor()
+    await page.getByRole("option", { name: "No limit" }).click()
+    await effort.getByText("No limit").waitFor()
     const savedLimit = async () =>
       (
         await callOverUnixSocket((client) =>
@@ -1532,9 +1532,9 @@ describe("the GUI in a browser", () => {
       ).requirement.effortLimit
     expect(await savedLimit()).toEqual({ _tag: "NoLimit" })
     await effort.click()
-    await page.getByRole("option", { name: "Effort as in Settings (medium)" }).click()
-    await effort.getByText("Effort as in Settings (medium)").waitFor()
-    expect(await savedLimit()).toBeUndefined()
+    await page.getByRole("option", { name: "medium" }).click()
+    await effort.getByText("medium").waitFor()
+    expect(await savedLimit()).toEqual({ _tag: "UpTo", effort: "medium" })
     await page.close()
   }, 30_000)
 

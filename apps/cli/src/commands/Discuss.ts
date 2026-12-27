@@ -1,5 +1,5 @@
 import { DaemonClient } from "@agent-os/daemon"
-import { DiscussionAnswer, DiscussionId } from "@agent-os/domain"
+import { DiscussionAnswer, DiscussionId, requirementNumberText } from "@agent-os/domain"
 import { Console, Effect, Schema } from "effect"
 import { Argument, Command } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
@@ -7,11 +7,18 @@ import { currentProject } from "./CurrentProject.ts"
 
 const list = Effect.gen(function* () {
   const project = yield* currentProject
-  const open = yield* (yield* DaemonClient).discussionList(project)
+  const client = yield* DaemonClient
+  const open = yield* client.discussionList(project)
   if (open.length === 0) return yield* Console.log("No open questions.")
+  const numberByRequirement = new Map(
+    (yield* client.requirementList(project)).map((r) => [r.id, requirementNumberText(r)]),
+  )
   yield* Console.log(
     [
-      ...open.map((q) => `${q.id}  (${q.requirementId})  ${q.question}`),
+      ...open.map(
+        (q) =>
+          `${q.id}  (${numberByRequirement.get(q.requirementId) ?? q.requirementId})  ${q.question}`,
+      ),
       'Answer one: agent-os discuss answer <id> "<text>"',
     ].join("\n"),
   )

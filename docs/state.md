@@ -69,13 +69,23 @@ computed columns (`TASK_COLUMNS`). The tables are plain DDL in `state/live/migra
 The code uses pure Effect, not Drizzle: `@effect/sql-drizzle` is Effect 3 only, and drizzle-kit would
 add generated SQL and snapshots. A change to Drizzle touches only `ProjectStateStoreSqlite`.
 
-- `requirements`: `project_id`, `id`, `version` (always 1), `text`, `name` (what the user calls it, NULL at first), `status`, `structured` (JSON), `locked_at`, `replaces`, `replaced_by`.
+- `requirements`: `project_id`, `id`, `number`, `version` (always 1), `text`, `name` (what the user calls it, NULL at first), `status`, `structured` (JSON), `locked_at`, `replaces`, `replaced_by`.
 - `requirement_messages`: `project_id`, `requirement_id`, `seq`, `role` (`user` or `agent`), `text`, `at`. The refinement chat.
-- `tasks`: `project_id`, `id`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `pr_closed_at`, `note`.
+- `tasks`: `project_id`, `id`, `number`, `requirement_id`, `requirement_version`, `parent`, `spec` (JSON, the task facts), `status`, `claimed_by`, `lease_until`, `attempts`, `pr_number`, `pr_url`, `pull_request_text` (JSON, from `task.verified`), `rework_rounds`, `pr_closed_at`, `note`.
 - `edges`: `project_id`, `from`, `to` (`from` waits for `to`). A cache, written only from `TaskGraph.deriveDependenciesAndConflicts`.
 - `discussions`: `project_id`, `id`, `requirement_id`, `question`, `blocks` (JSON), `status`, `answer`.
 - `history`: `project_id`, `subject` (task, requirement or discussion ID), `at`, `actor`, `change` (JSON). Append-only: triggers refuse UPDATE and DELETE. Only `ProjectRegistry.forget` deletes rows, for the whole project in one transaction. `history` is a record for people, not a source of state.
 - `projects`, `device`, `forge`, `file_secrets_consent`, `agents`, `settings`: see above.
+
+### Numbers
+
+People call a requirement `REQ-3` and a task `TASK-12` (`requirementNumberText`, `taskNumberText` in
+`domain/WorkNumbers.ts`). The store gives the number when it adds the row: 1, 2, 3 and so on in each
+project, one count for requirements and one for tasks. A number never changes and is never used again,
+because no row is deleted while its project stays. The ID stays the key in the code, the tables and
+the branch names.
+
+### Writes
 
 One write path: `ProjectStateStore.applyChange(project, change, actor)` runs one transaction. It checks the
 change against the current rows, updates the tables, and appends one `history` row. A crash leaves

@@ -176,6 +176,18 @@ describe("the design system in a browser", () => {
     expect(await sendButton.isDisabled()).toBe(true)
   })
 
+  test("a short reply sends with Enter or its button, and never empty", async () => {
+    const reply = part("Short reply")
+    const answer = reply.getByRole("textbox", { name: "Your answer" })
+    expect(await reply.getByRole("button", { name: "Answer" }).isDisabled()).toBe(true)
+    await answer.fill("Keep it")
+    await answer.press("Enter")
+    await reply.locator("output", { hasText: "Keep it" }).waitFor()
+    await answer.fill("Delete it")
+    await reply.getByRole("button", { name: "Answer" }).click()
+    await reply.locator("output", { hasText: "Delete it" }).waitFor()
+  })
+
   test("arrow keys move in a radio group, a segmented control and tabs", async () => {
     const balanced = page.getByRole("radio", { name: /Balanced/ })
     await page.getByRole("radio", { name: /Careful/ }).focus()
@@ -283,11 +295,12 @@ describe("the design system in a browser", () => {
     expect(await rows.getByRole("link", { name: "A row with nothing to open" }).count()).toBe(0)
   })
 
-  test("a card link is one link, named by its text, and opens its page", async () => {
-    const card = part("Card link").getByRole("link", { name: /A card that opens a page/ })
-    await card.focus()
+  test("each row of a link stack is one link, named by its text, and opens its page", async () => {
+    const stack = part("Link stack").getByRole("navigation", { name: "Things that wait" })
+    expect(await stack.getByRole("link").count()).toBe(2)
+    await stack.getByRole("link", { name: "A row that opens a page" }).focus()
     await page.keyboard.press("Enter")
-    await page.waitForURL(/#card-link$/)
+    await page.waitForURL(/#link-stack$/)
   })
 
   test("a group folds, and says so to a screen reader", async () => {

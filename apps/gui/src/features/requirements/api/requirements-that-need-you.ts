@@ -1,6 +1,6 @@
 import { type ProjectId, requirementDisplayName } from "@agent-os/domain"
 import { type Accessor, createMemo } from "solid-js"
-import type { NeedsYouItem } from "@/components/needs-you-cards.tsx"
+import type { NeedsYouItem } from "@/components/needs-you-rows.tsx"
 import { projectHomeRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { groupOfRequirement, requirementNote } from "../utils/requirement-groups.ts"
 import { createRequirementOverview } from "./requirement-overview.ts"

@@ -2,19 +2,19 @@ import { type Agent, type AgentEffortLimit, agentDisplayName } from "@agent-os/d
 import { Loading, Show } from "solid-js"
 import { AgentIconAsName } from "@/components/icons/agent-icon.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
+import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Select } from "@/ui/select.tsx"
 import { Skeleton } from "@/ui/skeleton.tsx"
 import {
   requirementEffortItems,
-  requirementEffortLimitOfValue,
   requirementEffortValue,
 } from "../utils/requirement-effort-choices.ts"
 
 /**
  * The agent of a requirement and its highest reasoning effort, in the actions of a composer. The
  * efforts come from the agent itself, which takes a few seconds to start, so the list loads apart.
- * `effortLimit` undefined: the agent's limit from Settings.
+ * `effortLimit` undefined: the agent's limit from Settings, which the select then names.
  */
 export function AgentAndEffortChoice(props: {
   agent: Agent
@@ -36,15 +36,17 @@ export function AgentAndEffortChoice(props: {
       </span>
       <Loading fallback={<Skeleton class="h-7 w-32" />}>
         <Select
-          look="quiet"
           label={`Highest reasoning effort of ${agentDisplayName(props.agent.name)} for ${props.effortOf ?? "this requirement"}`}
           items={requirementEffortItems({
             agentLimit: props.agent.modelSettings.effortLimit,
             offer: offer(),
             saved: props.effortLimit,
           })}
-          value={requirementEffortValue(props.effortLimit)}
-          onValueChange={(value) => props.chooseEffortLimit(requirementEffortLimitOfValue(value))}
+          value={requirementEffortValue({
+            agentLimit: props.agent.modelSettings.effortLimit,
+            saved: props.effortLimit,
+          })}
+          onValueChange={(value) => props.chooseEffortLimit(effortLimitOfValue(value))}
         />
       </Loading>
       <Show when={props.saveFailure}>

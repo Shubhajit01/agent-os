@@ -38,6 +38,7 @@ flowchart LR
 | Requirement | What you want, in words plus a structured form. It starts as a `draft`. When `locked`, it never changes.       |
 | Task        | One small piece of a requirement. One task gives one branch `agent-os/<task>` and at most one PR.              |
 | Task facts  | What the planning agent says about a task: which files it `writes`, which contracts it `provides` and `needs`. |
+| Number      | What people call a requirement (`REQ-3`) or a task (`TASK-12`). Each project counts from 1.                    |
 | Contract    | A named thing that one task makes and another task uses, such as `service:RunLog` or `rpc:task.list`.          |
 | Dependency  | Task B `needs` a contract that task A `provides`. So B waits until A is merged.                                |
 | Conflict    | Two tasks touch the same files, or one changes what the other uses. They never run at the same time.           |
@@ -58,7 +59,7 @@ sequenceDiagram
   participant H as Handler (daemon)
   participant UC as Use case service
   participant S as ProjectStateStore
-  You->>CLI: agent-os req plan req_1
+  You->>CLI: agent-os req plan REQ-1
   CLI->>RPC: requirement.plan
   RPC->>H: PlanningHandlers
   H->>UC: Planning.planRequirement
@@ -256,7 +257,8 @@ agent's own choice. The limit starts at Medium: High only runs when you choose i
 ### Step 7. Say what you want
 
 **You:** `agent-os req add "Add login with email"`, then `agent-os req chat <id> "<more>"` as many
-times as you like. `agent-os req log <id>` shows the chat. In the GUI: write in the box at the
+times as you like. `<id>` is the number that `req add` prints, such as `REQ-3`.
+`agent-os req log <id>` shows the chat. In the GUI: write in the box at the
 bottom of the project's Home. The new draft opens in its panel, and your text is the first
 message (`requirement.add`, then `requirement.chatTurn`).
 
@@ -284,7 +286,7 @@ text that the agent gets stay. If you no longer want a draft, press "Discard dra
 `requirement.discardDraft`). It asks first. Then the draft is `discarded` and leaves your lists.
 You can also choose the highest reasoning effort for this one requirement (the select beside the
 agent's name in the box at the bottom of Home, which `requirement.add` saves with the text, and in
-the reply box of its panel: `requirement.changeEffortLimit`). Until you do, it uses the agent's limit
+the reply box of a draft's panel: `requirement.changeEffortLimit`). Until you do, it uses the agent's limit
 from Settings. Your choice counts for its chat, its planning and its tasks, also when it is above the
 agent's limit. A session that runs keeps its effort; the next one uses the new choice.
 
@@ -320,7 +322,7 @@ any other page, a notice says that the tasks are planned, or that planning faile
    dependencies (B needs what A provides) and the conflicts (same files). It checks the rules V1 to
    V8: for example, no loop, and each need has one provider. A bad plan gives `InvalidPlan` and
    nothing is stored.
-6. It gives each task an ID and stores all tasks and edges in one transaction (`task.planned`,
+6. It gives each task an ID and a number (`TASK-12`) and stores all tasks and edges in one transaction (`task.planned`,
    `task.edge.added`). The requirement becomes `planned`. If the project is **Careful**, the same
    transaction makes it `waiting_for_approval` (`requirement.plan.approval.asked`).
 7. It wakes the scheduler of the project. Work starts now, except at Careful: no task starts
@@ -382,7 +384,7 @@ Each claim starts one **attempt** in the background, outside the machine.
 2. It starts the agent in the worktree with **workspace-write** access, and records `task.started`.
    Each tool call the agent asks for is answered in code (`decideToolCall`): reading and work in
    the worktree are allowed, a rule you gave decides next, and anything else (network access, for
-   example) waits for your answer under "Agents wait for your answer" on the Permissions tab (a card on Home opens it). The
+   example) waits for your answer under "Agents wait for your answer" on the Permissions tab (a row on Home opens it). The
    agent waits too. At Hands-off, network access needs no question. Rules:
    [permissions.md](permissions.md).
 3. It renews the claim (heartbeat) while the agent works. If the claim is lost, the attempt stops.
@@ -542,10 +544,10 @@ also shows the amount beside each requirement and task; on hover, where it went 
 | Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                         |
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                             |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                   |
-| Where are the questions for me?      | `agent-os discuss`, or a card on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready. |
+| Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready.  |
 | Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                  |
 | What do my agents cost?              | The GUI's Spending page: the agents' own estimate at API prices.                                                                                                  |
-| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a card on Home opens it).                |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                 |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                           |
 
 ## Where to look in the code

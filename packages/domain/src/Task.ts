@@ -3,6 +3,7 @@ import { Contract, RepoPath } from "./Contract.ts"
 import { DeviceId, RequirementId, TaskId } from "./Ids.ts"
 import { RequirementVersion } from "./Requirement.ts"
 import { PullRequestText } from "./Review.ts"
+import { TaskNumber } from "./WorkNumbers.ts"
 
 /**
  * Task lifecycle: the `status` column of the `tasks` table. Each move is one `Change`
@@ -84,6 +85,7 @@ export type TaskPr = typeof TaskPr.Type
  */
 export const Task = Schema.Struct({
   id: TaskId,
+  number: TaskNumber,
   requirementId: RequirementId,
   requirementVersion: RequirementVersion, // invariant 3: one version of one requirement
   parent: Schema.optionalKey(TaskId),

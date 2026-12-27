@@ -11,6 +11,7 @@ import {
   type RequirementId,
   type RequirementName,
   RequirementNotFound,
+  RequirementNumber,
   type RequirementText,
   type RequirementVersion,
   type TaskId,
@@ -31,6 +32,7 @@ const T = `tsk_${ulid(1)}` as TaskId
 
 const requirement: Requirement = {
   id: R,
+  number: RequirementNumber.make(1),
   version: 1 as RequirementVersion,
   text: "Login" as RequirementText,
   status: "draft",

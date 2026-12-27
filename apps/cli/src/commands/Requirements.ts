@@ -3,28 +3,39 @@ import {
   type ProjectId,
   type RefinementTurn,
   type Requirement,
-  RequirementId,
+  type RequirementId,
   RequirementMessageText,
   RequirementText,
   requirementDisplayName,
+  requirementNumberText,
   type StructuredRequirement,
+  taskNumberText,
 } from "@agent-os/domain"
 import { Console, Effect, Schema } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { userError, withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
+import { findRequirement } from "./FindByNumber.ts"
 import { taskLine } from "./Tasks.ts"
 
+/** The number of the requirement with this ID, or the ID when `requirements` does not have it. */
+const numberTextOf = (id: RequirementId, requirements: ReadonlyArray<Requirement>) => {
+  const found = requirements.find((requirement) => requirement.id === id)
+  return found === undefined ? id : requirementNumberText(found)
+}
+
 /** How a requirement links to the one it replaces, or to the one that replaced it. */
-const replacementLinks = (r: Requirement) =>
+const replacementLinks = (r: Requirement, requirements: ReadonlyArray<Requirement>) =>
   [
-    ...(r.replaces === undefined ? [] : [`replaces ${r.replaces}`]),
-    ...(r.replacedBy === undefined ? [] : [`replaced by ${r.replacedBy}`]),
+    ...(r.replaces === undefined ? [] : [`replaces ${numberTextOf(r.replaces, requirements)}`]),
+    ...(r.replacedBy === undefined
+      ? []
+      : [`replaced by ${numberTextOf(r.replacedBy, requirements)}`]),
   ].join(", ")
 
-const line = (r: Requirement) => {
-  const links = replacementLinks(r)
-  return `${r.id}  ${r.status}  v${r.version}  ${requirementDisplayName(r)}${links === "" ? "" : `  (${links})`}`
+const line = (r: Requirement, requirements: ReadonlyArray<Requirement>) => {
+  const links = replacementLinks(r, requirements)
+  return `${requirementNumberText(r)}  ${r.status}  ${requirementDisplayName(r)}${links === "" ? "" : `  (${links})`}`
 }
 
 /** The structured form, one item per line. */
@@ -40,19 +51,21 @@ const structuredLines = (form: StructuredRequirement) => {
 }
 
 /** One refinement turn: the agent's reply, and the next step. */
-const turnText = (id: RequirementId, turn: RefinementTurn) =>
-  [
+const turnText = (requirement: Requirement, turn: RefinementTurn) => {
+  const number = requirementNumberText(requirement)
+  return [
     `agent> ${turn.reply}`,
     "",
     turn.structured === undefined
-      ? `Reply: agent-os req chat ${id} "<text>"`
-      : `Structured form stored. Reply: agent-os req chat ${id} "<text>", or lock it: agent-os req lock ${id}`,
+      ? `Reply: agent-os req chat ${number} "<text>"`
+      : `Structured form stored. Reply: agent-os req chat ${number} "<text>", or lock it: agent-os req lock ${number}`,
   ].join("\n")
+}
 
-const chatTurn = (project: ProjectId, id: RequirementId, text: RequirementMessageText) =>
+const chatTurn = (project: ProjectId, requirement: Requirement, text: RequirementMessageText) =>
   Effect.gen(function* () {
-    const turn = yield* (yield* DaemonClient).requirementChat(project, id, text)
-    yield* Console.log(turnText(id, turn))
+    const turn = yield* (yield* DaemonClient).requirementChat(project, requirement.id, text)
+    yield* Console.log(turnText(requirement, turn))
   })
 
 const noChat = Flag.Boolean("no-chat").pipe(
@@ -67,16 +80,18 @@ const add = Command.make("add", { text: Argument.String("text"), noChat }, ({ te
       if (!Schema.is(RequirementText)(text)) return yield* userError("The requirement is empty.")
       const project = yield* currentProject
       const added = yield* (yield* DaemonClient).requirementAdd(project, text)
-      yield* Console.log(`Added ${added.id} (${added.status}).`)
+      yield* Console.log(`Added ${requirementNumberText(added)} (${added.status}).`)
       if (noChat) {
         return yield* Console.log(
-          `Refine it with the agent: agent-os req chat ${added.id} "<text>"`,
+          `Refine it with the agent: agent-os req chat ${requirementNumberText(added)} "<text>"`,
         )
       }
       // The draft stays when the turn fails: the user can resume with req chat.
-      yield* chatTurn(project, added.id, text as string as RequirementMessageText).pipe(
+      yield* chatTurn(project, added, text as string as RequirementMessageText).pipe(
         Effect.tapError(() =>
-          Console.error(`The draft is saved. Try again: agent-os req chat ${added.id} "<text>"`),
+          Console.error(
+            `The draft is saved. Try again: agent-os req chat ${requirementNumberText(added)} "<text>"`,
+          ),
         ),
       )
     }),
@@ -87,11 +102,6 @@ const add = Command.make("add", { text: Argument.String("text"), noChat }, ({ te
   ),
 )
 
-const requirementId = (id: string) =>
-  Schema.is(RequirementId)(id)
-    ? Effect.succeed(id)
-    : Effect.fail(userError(`Not a requirement ID: ${id}`))
-
 // agent-os req change <id> "<what changes>" [--no-chat]
 const change = Command.make(
   "change",
@@ -99,21 +109,24 @@ const change = Command.make(
   ({ id, text, noChat }) =>
     withExplain(
       Effect.gen(function* () {
-        const old = yield* requirementId(id)
         if (!Schema.is(RequirementText)(text)) return yield* userError("The change is empty.")
         const project = yield* currentProject
-        const draft = yield* (yield* DaemonClient).requirementChange(project, old, text)
+        const old = yield* findRequirement(project, id)
+        const oldNumber = requirementNumberText(old)
+        const draft = yield* (yield* DaemonClient).requirementChange(project, old.id, text)
         yield* Console.log(
-          `Added ${draft.id} (${draft.status}). It replaces ${old} when you lock it; until then ${old} runs on.`,
+          `Added ${requirementNumberText(draft)} (${draft.status}). It replaces ${oldNumber} when you lock it; until then ${oldNumber} runs on.`,
         )
         if (noChat) {
           return yield* Console.log(
-            `Refine it with the agent: agent-os req chat ${draft.id} "<text>"`,
+            `Refine it with the agent: agent-os req chat ${requirementNumberText(draft)} "<text>"`,
           )
         }
-        yield* chatTurn(project, draft.id, text as string as RequirementMessageText).pipe(
+        yield* chatTurn(project, draft, text as string as RequirementMessageText).pipe(
           Effect.tapError(() =>
-            Console.error(`The draft is saved. Try again: agent-os req chat ${draft.id} "<text>"`),
+            Console.error(
+              `The draft is saved. Try again: agent-os req chat ${requirementNumberText(draft)} "<text>"`,
+            ),
           ),
         )
       }),
@@ -128,13 +141,11 @@ const change = Command.make(
 const cancel = Command.make("cancel", { id: Argument.String("id") }, ({ id }) =>
   withExplain(
     Effect.gen(function* () {
-      const valid = yield* requirementId(id)
-      const { discarded } = yield* (yield* DaemonClient).requirementCancel(
-        yield* currentProject,
-        valid,
-      )
+      const project = yield* currentProject
+      const requirement = yield* findRequirement(project, id)
+      const { discarded } = yield* (yield* DaemonClient).requirementCancel(project, requirement.id)
       yield* Console.log(
-        `Cancelled ${valid}. Discarded ${discarded.length} unfinished ${discarded.length === 1 ? "task" : "tasks"}; done tasks stay.`,
+        `Cancelled ${requirementNumberText(requirement)}. Discarded ${discarded.length} unfinished ${discarded.length === 1 ? "task" : "tasks"}; done tasks stay.`,
       )
     }),
   ),
@@ -147,10 +158,10 @@ const chat = Command.make(
   ({ id, text }) =>
     withExplain(
       Effect.gen(function* () {
-        const valid = yield* requirementId(id)
         if (!Schema.is(RequirementMessageText)(text))
           return yield* userError("The message is empty.")
-        yield* chatTurn(yield* currentProject, valid, text)
+        const project = yield* currentProject
+        yield* chatTurn(project, yield* findRequirement(project, id), text)
       }),
     ),
 ).pipe(Command.withDescription("Send one message to the agent about a draft requirement."))
@@ -159,13 +170,13 @@ const chat = Command.make(
 const log = Command.make("log", { id: Argument.String("id") }, ({ id }) =>
   withExplain(
     Effect.gen(function* () {
-      const valid = yield* requirementId(id)
-      const messages = yield* (yield* DaemonClient).requirementMessages(
-        yield* currentProject,
-        valid,
-      )
+      const project = yield* currentProject
+      const requirement = yield* findRequirement(project, id)
+      const messages = yield* (yield* DaemonClient).requirementMessages(project, requirement.id)
       if (messages.length === 0) {
-        return yield* Console.log(`No messages yet. Start: agent-os req chat ${valid} "<text>"`)
+        return yield* Console.log(
+          `No messages yet. Start: agent-os req chat ${requirementNumberText(requirement)} "<text>"`,
+        )
       }
       yield* Console.log(
         messages.map((m) => `${m.role === "user" ? "you" : "agent"}> ${m.text}`).join("\n"),
@@ -178,15 +189,21 @@ const log = Command.make("log", { id: Argument.String("id") }, ({ id }) =>
 const lock = Command.make("lock", { id: Argument.String("id") }, ({ id }) =>
   withExplain(
     Effect.gen(function* () {
-      const valid = yield* requirementId(id)
-      const locked = yield* (yield* DaemonClient).requirementLock(yield* currentProject, valid)
+      const project = yield* currentProject
+      const draft = yield* findRequirement(project, id)
+      const client = yield* DaemonClient
+      const locked = yield* client.requirementLock(project, draft.id)
+      const requirements = yield* client.requirementList(project)
+      const number = requirementNumberText(locked)
       yield* Console.log(
         [
-          `Locked ${locked.id}. It never changes now. For a change: agent-os req change ${locked.id} "<what changes>"`,
+          `Locked ${number}. It never changes now. For a change: agent-os req change ${number} "<what changes>"`,
           ...(locked.replaces === undefined
             ? []
-            : [`It replaces ${locked.replaces}: its unfinished tasks are discarded.`]),
-          `Plan it: agent-os req plan ${locked.id}`,
+            : [
+                `It replaces ${numberTextOf(locked.replaces, requirements)}: its unfinished tasks are discarded.`,
+              ]),
+          `Plan it: agent-os req plan ${number}`,
         ].join("\n"),
       )
     }),
@@ -197,13 +214,16 @@ const lock = Command.make("lock", { id: Argument.String("id") }, ({ id }) =>
 const plan = Command.make("plan", { id: Argument.String("id") }, ({ id }) =>
   withExplain(
     Effect.gen(function* () {
-      const valid = yield* requirementId(id)
+      const project = yield* currentProject
+      const requirement = yield* findRequirement(project, id)
       yield* Console.error("The agent is planning. This can take some minutes.")
-      const tasks = yield* (yield* DaemonClient).requirementPlan(yield* currentProject, valid)
+      const client = yield* DaemonClient
+      const tasks = yield* client.requirementPlan(project, requirement.id)
+      const projectTasks = yield* client.taskList(project)
       yield* Console.log(
         [
-          `Planned ${valid}: ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}.`,
-          ...tasks.map(taskLine),
+          `Planned ${requirementNumberText(requirement)}: ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}.`,
+          ...tasks.map((task) => taskLine(task, projectTasks)),
           "",
           "See all tasks: agent-os tasks",
         ].join("\n"),
@@ -218,7 +238,7 @@ const list = Effect.gen(function* () {
   if (all.length === 0) {
     return yield* Console.log('No requirements. Add one: agent-os req add "<text>"')
   }
-  yield* Console.log(all.map(line).join("\n"))
+  yield* Console.log(all.map((requirement) => line(requirement, all)).join("\n"))
 })
 
 // agent-os req list
@@ -230,14 +250,15 @@ const listCommand = Command.make("list", {}, () => withExplain(list)).pipe(
 const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
   withExplain(
     Effect.gen(function* () {
-      const valid = yield* requirementId(id)
       const project = yield* currentProject
-      const d = yield* (yield* DaemonClient).requirementGet(project, valid)
+      const client = yield* DaemonClient
+      const d = yield* client.requirementGet(project, (yield* findRequirement(project, id)).id)
       const r = d.requirement
+      const links = replacementLinks(r, yield* client.requirementList(project))
       yield* Console.log(
         [
-          `${r.id} (${r.status}, version ${r.version})`,
-          ...(replacementLinks(r) === "" ? [] : [replacementLinks(r)]),
+          `${requirementNumberText(r)} (${r.status})`,
+          ...(links === "" ? [] : [links]),
           ...(r.name === undefined ? [] : [`Name: ${r.name}`]),
           r.text,
           ...(r.structured === undefined ? [] : structuredLines(r.structured)),
@@ -251,7 +272,7 @@ const show = Command.make("show", { id: Argument.String("id") }, ({ id }) =>
                 "Tasks:",
                 ...d.tasks.map(
                   (t) =>
-                    `  ${t.id}  ${t.status}  ${t.spec.title}${t.pr === undefined ? "" : `  ${t.pr.url}`}`,
+                    `  ${taskNumberText(t)}  ${t.status}  ${t.spec.title}${t.pr === undefined ? "" : `  ${t.pr.url}`}`,
                 ),
               ]),
         ].join("\n"),

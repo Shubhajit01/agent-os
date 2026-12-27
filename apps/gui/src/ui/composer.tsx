@@ -9,9 +9,18 @@ const ComposerContext = createContext<{ canSend: Accessor<boolean> }>()
  * A soft gray frame around a `Composer`. `context` is a row on top that says where the message goes,
  * such as the project and its branch.
  */
-export function ComposerFrame(props: { context?: JSX.Element; children: JSX.Element }) {
+export function ComposerFrame(props: {
+  context?: JSX.Element
+  class?: string
+  children: JSX.Element
+}) {
   return (
-    <div class="flex flex-col rounded-[22px] border border-zinc-200/80 bg-zinc-100/70 p-1">
+    <div
+      class={[
+        "flex flex-col rounded-[22px] border border-zinc-200/80 bg-zinc-100/70 p-1",
+        props.class,
+      ]}
+    >
       <Show when={props.context}>
         <div class="flex h-9 items-center gap-4 px-3 text-sm text-zinc-600">{props.context}</div>
       </Show>
@@ -108,5 +117,61 @@ export function ComposerSendButton() {
         <path d="M12 19V5M6 11l6-6 6 6" />
       </svg>
     </UnstyledButton>
+  )
+}
+
+/**
+ * A short answer in one compact row: the text box, then a small round send button. It looks like a
+ * `Composer` in a smaller size, for a reply inside a list, such as the answer to a question. Enter
+ * sends; while `canSend` is false, nothing is sent.
+ */
+export function ShortReply(props: {
+  label: string
+  placeholder: string
+  /** The name of the send button, such as "Answer". */
+  sendLabel: string
+  value: string
+  onValueChange: (value: string) => void
+  canSend: boolean
+  onSend: () => void
+}) {
+  return (
+    <form
+      class="flex items-end gap-2 rounded-[14px] border border-zinc-200 bg-white py-1 pr-1 pl-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (props.canSend) props.onSend()
+      }}
+    >
+      <UnstyledTextarea
+        rows={1}
+        autoResize
+        aria-label={props.label}
+        placeholder={props.placeholder}
+        class="max-h-32 grow resize-none bg-transparent py-1 text-sm leading-5 text-zinc-900 outline-none placeholder:text-zinc-400"
+        value={props.value}
+        onValueChange={(value) => props.onValueChange(value)}
+        submitShortcut="enter"
+      />
+      <UnstyledButton
+        type="submit"
+        aria-label={props.sendLabel}
+        disabled={!props.canSend}
+        class="focus-ring press-feedback flex size-7 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-40"
+      >
+        <svg
+          aria-hidden="true"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        >
+          <path d="M12 19V5M6 11l6-6 6 6" />
+        </svg>
+      </UnstyledButton>
+    </form>
   )
 }

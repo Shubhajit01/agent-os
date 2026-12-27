@@ -52,11 +52,12 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                           |
 | Read a list, one row each             | `ListRow`; a link with `href`                                  |
 | Act on one row of a list              | `ActionsMenu` in the `actions` of the `ListRow`                |
-| Open a page from a small card         | `CardLink`                                                     |
+| Open a page from one of a few rows    | `LinkStack` with `LinkStackRow`                                |
 | Read a long log                       | `LineList`                                                     |
 | Open or choose a row of a list        | `RowButton`                                                    |
 | Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`        |
 | Write a message                       | `Composer`                                                     |
+| Answer briefly inside a list          | `ShortReply`                                                   |
 | Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)       |
 | Pick one of two or three, in a row    | `SegmentedControl`                                             |
 | Pick one from a long list             | `Select`                                                       |
