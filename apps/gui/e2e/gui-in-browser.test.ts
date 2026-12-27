@@ -894,7 +894,7 @@ describe("the GUI in a browser", () => {
     await page.goto(await newSignInLink())
     const sidebar = page.getByRole("navigation", { name: "Main" })
     await sidebar.getByRole("link", { name: "Settings" }).click()
-    await page.getByRole("main").getByRole("region", { name: "Projects" }).waitFor()
+    await page.getByRole("main").getByRole("region", { name: "Restart and stop" }).waitFor()
     const pageArea = page.locator("main").locator("..")
     await page.mouse.move(800, 240)
     await page.mouse.wheel(0, 2000)
@@ -962,7 +962,7 @@ describe("the GUI in a browser", () => {
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Settings" })
       .click()
-    await page.getByRole("main").getByRole("region", { name: "Projects" }).waitFor()
+    await page.getByRole("main").getByRole("region", { name: "Restart and stop" }).waitFor()
     const spaceUnderTheLastSection = await page.evaluate(() => {
       const main = document.querySelector("main") as HTMLElement
       const pageArea = main.parentElement as HTMLElement
@@ -1158,9 +1158,6 @@ describe("the GUI in a browser", () => {
     expect(await desktopAlerts.getAttribute("aria-checked")).toBe("false")
     await desktopAlerts.click()
     await running.locator('[role="switch"][aria-checked="true"]').waitFor()
-    const projects = page.getByRole("region", { name: "Projects" })
-    await projects.getByRole("button", { name: "Forget" }).first().click()
-    await projects.getByRole("button", { name: "Forget it?" }).waitFor()
     await page
       .getByRole("region", { name: "Forge" })
       .getByRole("link", { name: "Set up a forge" })
@@ -1421,27 +1418,21 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Settings changes a project's icon and color, and the sidebar shows it", async () => {
+  test("a project's Settings tab changes its icon and color, and Forget asks first", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page
-      .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Settings" })
-      .click()
-    const projects = page.getByRole("region", { name: "Projects" })
-    await projects.getByRole("button", { name: "Icon and color" }).first().click()
-    await projects.getByRole("radio", { name: "teal" }).click()
-    await projects.getByRole("button", { name: "Save icon and color" }).click()
-    await page
-      .getByRole("region", { name: "Projects" })
-      .locator(".text-project-teal")
-      .first()
-      .waitFor()
+    await openProjectTab(page, "Settings")
+    const project = page.getByRole("region", { name: "Project" })
+    await project.getByRole("button", { name: "Change icon and color" }).click()
+    await project.getByRole("radio", { name: "teal" }).click()
+    await project.getByRole("button", { name: "Save icon and color" }).click()
     await page
       .getByRole("navigation", { name: "Main" })
       .locator(".text-project-teal")
       .first()
       .waitFor()
+    await project.getByRole("button", { name: "Forget", exact: true }).click()
+    await project.getByRole("button", { name: "Forget it?" }).waitFor()
     await page.close()
   }, 30_000)
 

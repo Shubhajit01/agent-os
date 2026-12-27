@@ -108,7 +108,7 @@ the title; the content of Settings is in the middle of the page.
 The sidebar has the projects, then what is about all projects and this computer: Spending, Settings
 and the device row. There is no Home of all projects: each project has its own. A project row opens
 the project's Home, and stays marked on every tab of it. The project's page has its icon and name,
-then the tabs Home, Requirements, Tasks, Activity and Permissions, each with its own address
+then the tabs Home, Requirements, Tasks, Activity, Permissions and Settings, each with its own address
 (`/projects/<project>/<tab>`; `/projects/<project>` shows Home too). Every tab shows only that project.
 
 The app opens at `/` (`StartPage`): it goes on to the first project's Home. With no project yet, it
@@ -242,9 +242,8 @@ for the presets not added (`agent.add`, `agent.remove`; a missing adapter opens 
 adapter?", `AdapterInstallDialog`, whose "Install adapter" sends `agent.add` with `installAdapter`). Under each agent, "Model" (Auto, "Same as in <agent>", or one of its models) and "Highest reasoning effort" (No limit, or one of its efforts; Medium at first) save with `agent.changeModelSettings`. Their lists come from `agent.modelOffer`, which starts the agent: it loads once for each agent row, apart from the page (`createAgentModelOffer`), and the row is keyed by name so a reload of the page does not ask again. When the agent cannot answer (for example, it is not signed in), the row says why and keeps Auto, the agent's own choice and the saved values. Then the forge with Open and Disconnect
 (`forge.disconnect`), "Agents at once" (`settings.set execution.parallel`), who merges
 (`settings.set review.merge`), the "Desktop alerts" switch (`settings.set alerts.desktop` `on` or
-`off`; off while not chosen), and the projects with Forget (`project.forget`). Remove, Disconnect
-and Forget ask once more before they run. "Icon and color" opens the same picker as Add a project
-under the project's row; "Save icon and color" calls `project.setAppearance`. The last section,
+`off`; off while not chosen). Remove and Disconnect ask once more before they run. Settings has
+no project rows: each project's own settings are on its Settings tab (below). The last section,
 "Restart and stop", has "Restart Agent OS" and "Stop Agent OS", each with a button that asks once
 more ("Restart now", "Stop now"). Stop calls `daemon.shutdown`: the daemon stops after its reply,
 the socket closes, and the tab shows "Agent OS stopped". Restart is a full reload in the same tab:
@@ -311,6 +310,14 @@ requirement's effort and goes with `requirement.change` (`effortLimit`). The sel
 that counts: the requirement's own, else the agent's limit from Settings. The choices: each effort
 that the agent offers by its name ("Medium", "High"), and "No limit". Its efforts come from `agent.modelOffer`
 (`lib/agent-model-offer.ts`, shared with Settings), which loads apart from the panel.
+
+## Project settings
+
+A project's Settings tab (`/projects/<project>/settings`, `ProjectSettingsOverview` in the settings
+feature, centered like Settings) has one section, "Project": the folder (with "Folder missing" when
+it is gone), "Change icon and color", which opens the same picker as Add a project ("Save icon and
+color": `project.setAppearance`), and the row "Forget project", whose Forget button
+(`project.forget`) asks once more ("Forget it?"). After Forget, the project's page says that the project is not in Agent OS.
 
 ## Add a project
 
@@ -455,7 +462,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | CLI                                                         | GUI                                                                               |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `setup`, `doctor`                                           | Setup from the GUI, Setup page (it also installs)                                 |
-| `init`, `projects list`, `projects forget`                  | Add a project; sidebar; Settings, Projects                                        |
+| `init`, `projects list`, `projects forget`                  | Add a project; sidebar; a project's Settings tab                                  |
 | `forge setup`, `forge status`, `forge disconnect`, `status` | Setup; Settings                                                                   |
 | `agent add`, `agent list`, `agent remove`                   | Settings, Agents (installs a missing adapter after a yes); Setup                  |
 | `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                                     |

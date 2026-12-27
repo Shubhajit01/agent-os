@@ -5,6 +5,7 @@ import { ProjectHomeTab } from "./routes/project-home-tab.tsx"
 import { ProjectPage } from "./routes/project-page.tsx"
 import { ProjectPermissionsTab } from "./routes/project-permissions-tab.tsx"
 import { ProjectRequirementsTab } from "./routes/project-requirements-tab.tsx"
+import { ProjectSettingsTab } from "./routes/project-settings-tab.tsx"
 import { ProjectTasksTab } from "./routes/project-tasks-tab.tsx"
 import {
   ProjectHomeRequirementPanelPage,
@@ -36,6 +37,7 @@ export const Router = createRouter({
         { path: "/tasks/:requirement/:task?", component: TaskGraphPage },
         { path: "/activity", component: ProjectActivityTab },
         { path: "/permissions", component: ProjectPermissionsTab },
+        { path: "/settings", component: ProjectSettingsTab },
       ],
     },
     { path: "/spending", component: SpendingPage },
