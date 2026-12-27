@@ -2,6 +2,7 @@ import type { AgentEffortLimit, ProjectId, RequirementId, RequirementText } from
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
+import { effortLimitField } from "../utils/requirement-effort-choices.ts"
 
 /** Where "Say what should change" is. */
 export type ReplacementState =
@@ -26,9 +27,6 @@ export interface RequirementReplacement {
 type EffortChoice =
   | { readonly _tag: "SameAsTheOldRequirement" }
   | { readonly _tag: "Chosen"; readonly effortLimit: AgentEffortLimit | undefined }
-
-const effortLimitField = (effortLimit: AgentEffortLimit | undefined) =>
-  effortLimit === undefined ? {} : { effortLimit }
 
 /**
  * The box that changes a locked requirement (a requirement never changes after the lock). The new

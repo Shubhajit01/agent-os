@@ -20,6 +20,8 @@ export function AgentAndEffortChoice(props: {
   effortLimit: AgentEffortLimit | undefined
   chooseEffortLimit: (effortLimit: AgentEffortLimit | undefined) => void
   saveFailure?: string | undefined
+  /** What the effort is for, at the end of the select's label. */
+  effortOf?: "this requirement" | "the new draft"
 }) {
   const offerState = createAgentModelOffer(() => props.agent.name)
   const offer = () => {
@@ -34,7 +36,7 @@ export function AgentAndEffortChoice(props: {
       <Loading fallback={<Skeleton class="h-7 w-32" />}>
         <Select
           look="quiet"
-          label={`Highest reasoning effort of ${agentDisplayName(props.agent.name)} for this requirement`}
+          label={`Highest reasoning effort of ${agentDisplayName(props.agent.name)} for ${props.effortOf ?? "this requirement"}`}
           items={requirementEffortItems({
             agentLimit: props.agent.modelSettings.effortLimit,
             offer: offer(),

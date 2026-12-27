@@ -18,6 +18,7 @@ change is a new requirement. The daemon plans only locked requirements ([plannin
 | `agent-os req cancel <id>`              | `requirement.cancel`                         | Discards the unfinished tasks; status `cancelled`                                |
 | (GUI only)                              | `requirement.rename`                         | Another name in lists and titles, at any status. Nothing else changes            |
 | (GUI only)                              | `requirement.changeEffortLimit`              | The highest reasoning effort for its chat, planning and tasks, at any status     |
+| (GUI only)                              | `requirement.add`, `requirement.change`      | With `effortLimit`: the new `draft` starts with that effort, in the same write   |
 | (GUI only)                              | `requirement.discardDraft`                   | A `draft` becomes `discarded` and leaves the lists. Its chat is over             |
 | `agent-os discuss`                      | `discussion.list`                            | The open questions, with their requirement                                       |
 | `agent-os discuss answer <id> "<text>"` | `discussion.answer`                          | Resolves the question; the requirement leaves `blocked`                          |

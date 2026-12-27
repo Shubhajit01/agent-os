@@ -45,3 +45,7 @@ export const requirementEffortItems = (input: {
     noLimitItem("No effort limit"),
   ]
 }
+
+/** The optional `effortLimit` of `requirement.add` and `requirement.change`: none for the agent's limit. */
+export const effortLimitField = (effortLimit: AgentEffortLimit | undefined) =>
+  effortLimit === undefined ? {} : { effortLimit }

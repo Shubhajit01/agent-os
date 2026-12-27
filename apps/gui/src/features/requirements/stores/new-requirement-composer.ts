@@ -1,6 +1,7 @@
 import type { AgentEffortLimit, ProjectId, RequirementId, RequirementText } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
+import { effortLimitField } from "../utils/requirement-effort-choices.ts"
 
 /** Where the chat box of a project's Home is. */
 export type ComposerState =
@@ -21,9 +22,6 @@ export interface NewRequirementComposer {
   /** Adds the draft text as a new requirement of the project. */
   readonly createRequirement: () => void
 }
-
-const effortLimitField = (effortLimit: AgentEffortLimit | undefined) =>
-  effortLimit === undefined ? {} : { effortLimit }
 
 /**
  * The chat box of a project's Home: "say what you want built". It adds a draft requirement to
