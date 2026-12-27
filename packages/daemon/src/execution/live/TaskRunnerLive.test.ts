@@ -385,15 +385,57 @@ describe("TaskRunnerLive", () => {
     })
   })
 
-  test("no title, or one that is not Conventional Commits: the title of the task", async () => {
-    const titleAfter = async (pullRequestTitle: string | undefined) => {
-      const answer: Behaviour = (cwd) =>
-        Effect.map(work(["src/e.ts"])(cwd), ({ pullRequestTitle: _, ...rest }) =>
-          pullRequestTitle === undefined ? rest : { ...rest, pullRequestTitle },
-        )
-      return await outcomeOf(answer)
-    }
+  const titleAfter = (pullRequestTitle: string | undefined) =>
+    outcomeOf((cwd) =>
+      Effect.map(work(["src/e.ts"])(cwd), ({ pullRequestTitle: _, ...answer }) =>
+        pullRequestTitle === undefined ? answer : { ...answer, pullRequestTitle },
+      ),
+    )
+
+  test("a title that is not Conventional Commits becomes the title of the task", async () => {
     expect(await titleAfter("stuff")).toMatchObject({ pullRequest: { title: "chore: Add it" } })
+  })
+
+  test("no title becomes the title of the task", async () => {
+    expect(await titleAfter(undefined)).toMatchObject({ pullRequest: { title: "chore: Add it" } })
+  })
+
+  test("check: a merge conflict that the agent did not resolve fails", async () => {
+    const leavesConflict: Behaviour = (cwd) =>
+      Effect.promise(async () => {
+        const other = join(dir, "other")
+        sh(dir, "clone", "-q", bare, other)
+        await writeFile(join(other, "README.md"), "theirs")
+        sh(other, "commit", "-q", "-am", "docs: theirs")
+        sh(other, "push", "-q", "origin", "main")
+        await writeFile(join(cwd, "README.md"), "ours")
+        sh(cwd, "commit", "-q", "-am", "docs: ours")
+        sh(cwd, "fetch", "-q", FORGE_REMOTE, "main")
+        expect(() => sh(cwd, "merge", "--no-commit", "FETCH_HEAD")).toThrow()
+        return met()
+      })
+    expect(await outcomeOf(leavesConflict, [["README.md"]])).toEqual({
+      _tag: "Failed",
+      reason: "The merge conflict is not resolved in README.md",
+    })
+  })
+
+  test("check: a git repository inside the work tree fails the attempt, not the project", async () => {
+    const nested: Behaviour = (cwd) =>
+      Effect.tap(work(["src/a.ts", "src/app/b.ts"])(cwd), () =>
+        Effect.sync(() => sh(join(cwd, "src/app"), "init", "-q")),
+      )
+    expect(await outcomeOf(nested)).toMatchObject({
+      _tag: "Failed",
+      reason: expect.stringContaining("src/app"),
+    })
+  })
+
+  test("the pull request says which files are not in it, because they look like secrets", async () => {
+    const outcome = await outcomeOf(work(["src/a.ts", "src/test/server.key"]))
+    expect(outcome).toMatchObject({
+      pullRequest: { body: expect.stringContaining("look like secrets: src/test/server.key") },
+    })
   })
 
   test("the work of an agent that gave up is on the branch for the next attempt", async () => {

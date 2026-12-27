@@ -2,6 +2,7 @@ import { Effect, FileSystem, Layer, Option, Redacted, Schedule, Stream } from "e
 import { Base64 } from "effect/encoding"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import {
+  ConflictNotResolved,
   FIRST_COMMIT_FILE_LIMIT,
   FilesInTheWay,
   FolderHoldsRepositories,
@@ -90,13 +91,7 @@ const filesInTheWay = (files: ReadonlyArray<string>) => {
 }
 
 /** A template such as `.env.example` has the name of a secret file, but holds no secret. */
-const splitTemplatesFromSecrets = (files: ReadonlyArray<string>) => {
-  const isTemplate = (file: string) => /\.(example|sample|template)$/.test(file)
-  return {
-    templates: files.filter(isTemplate),
-    secrets: files.filter((file) => !isTemplate(file)),
-  }
-}
+const isTemplateOfSecrets = (file: string) => /\.(example|sample|template)$/.test(file)
 
 /** `!` lines of `git push --porcelain`: `!\t<from>:<to>\t[rejected] (reason)`. */
 export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
@@ -198,9 +193,6 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
       const authorOfCommitsIn = (folder: string) =>
         Effect.map(hasGitIdentity(folder), (known) => (known ? [] : AGENT_OS_AS_AUTHOR))
 
-      const newFilesNotAdded = (worktree: string) =>
-        Effect.map(mustRaw(worktree, ["ls-files", "--others", "--exclude-standard", "-z"]), nulList)
-
       const mergeWasStarted = (worktree: string) =>
         Effect.map(
           optional(worktree, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]),
@@ -214,14 +206,72 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         )
       }
 
+      const failWhenItHoldsRepositories = (worktree: string) =>
+        Effect.gen(function* () {
+          const newFiles = nulList(
+            yield* mustRaw(worktree, ["ls-files", "--others", "--exclude-standard", "-z"]),
+          )
+          const repositories = newFiles
+            .filter((file) => file.endsWith("/"))
+            .map((file) => file.slice(0, -1))
+          if (repositories.length > 0) {
+            return yield* new FolderHoldsRepositories({
+              folder: worktree,
+              repositories,
+              reason: `It holds other git repositories: ${repositories.join(", ")}. Their files cannot be committed.`,
+            })
+          }
+        })
+
+      /** Of the files that had a conflict in this merge, the ones that still have its marks. */
+      const failWhenConflictMarksAreLeft = (worktree: string) =>
+        Effect.gen(function* () {
+          const conflicts = nulList(
+            yield* mustRaw(worktree, ["ls-files", "--resolve-undo", "-z"]),
+          ).map((line) => line.slice(line.indexOf("\t") + 1))
+          if (conflicts.length === 0) return
+          const marked = yield* optional(worktree, [
+            ...["grep", "--cached", "--files-with-matches", "-z", "-e", "^<<<<<<< ", "--"],
+            ...new Set(conflicts),
+          ])
+          if (Option.isNone(marked)) return
+          const files = nulList(marked.value)
+          return yield* new ConflictNotResolved({
+            files,
+            reason: `The merge conflict is not resolved in ${files.join(", ")}`,
+          })
+        })
+
+      /** Staged files that `commit` does not have, and whose names look like secrets. */
+      const stagedSecretsNotIn = (worktree: string, commit: string) =>
+        Effect.map(
+          mustRaw(worktree, [
+            ...["diff", "--cached", "--name-only", "--diff-filter=A", "--no-renames", "-z"],
+            ...[commit, "--", ...SECRET_FILE_PATTERNS.map((pattern) => `:(glob)**/${pattern}`)],
+          ]),
+          (out) => nulList(out).filter((file) => !isTemplateOfSecrets(file)),
+        )
+
+      /** New here: a secret file that the other side of a merge has already is not. */
+      const takeOutNewSecrets = (worktree: string) =>
+        Effect.gen(function* () {
+          const notInHead = yield* stagedSecretsNotIn(worktree, "HEAD")
+          const notInMergedCommit = (yield* mergeWasStarted(worktree))
+            ? yield* stagedSecretsNotIn(worktree, "MERGE_HEAD")
+            : notInHead
+          const secrets = notInHead.filter((file) => notInMergedCommit.includes(file))
+          if (secrets.length > 0) {
+            yield* must(worktree, ["rm", "--cached", "--force", "--quiet", "--", ...secrets])
+          }
+          return secrets
+        })
+
       const commitAllChanges: Git["Service"]["commitAllChanges"] = ({ worktree, message }) =>
         Effect.gen(function* () {
-          yield* must(worktree, ["add", "--update"])
-          yield* must(worktree, ["add", "--all", ...EVERY_FILE_BUT_SECRETS])
-          const { templates, secrets } = splitTemplatesFromSecrets(
-            yield* newFilesNotAdded(worktree),
-          )
-          if (templates.length > 0) yield* must(worktree, ["add", "--", ...templates])
+          yield* failWhenItHoldsRepositories(worktree)
+          yield* must(worktree, ["add", "--all"])
+          yield* failWhenConflictMarksAreLeft(worktree)
+          const secretsLeftOut = yield* takeOutNewSecrets(worktree)
           if ((yield* hasStagedChanges(worktree)) || (yield* mergeWasStarted(worktree))) {
             yield* must(worktree, [
               ...(yield* authorOfCommitsIn(worktree)),
@@ -233,7 +283,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               message,
             ])
           }
-          return { secretsLeftOut: secrets }
+          return { secretsLeftOut }
         })
 
       /**
@@ -366,12 +416,13 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
 
         pruneWorktrees: (repo) => Effect.asVoid(must(repo, ["worktree", "prune"])),
 
-        push: ({ repo, remote, refspecs, auth }) =>
+        push: ({ repo, remote, refspecs, auth, gitHooks }) =>
           Effect.gen(function* () {
             if (refspecs.some((r) => r.startsWith("+"))) {
               return yield* Effect.die(new Error("Git.push: a forced refspec is not allowed"))
             }
-            const args = [...NO_HOOKS, "push", "--porcelain", "--", remote, ...refspecs]
+            const hooks = gitHooks === "Skip" ? NO_HOOKS : []
+            const args = [...hooks, "push", "--porcelain", "--", remote, ...refspecs]
             const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
             if (r.code === 0) return
             const rejected = rejectedRefs(r.stdout)

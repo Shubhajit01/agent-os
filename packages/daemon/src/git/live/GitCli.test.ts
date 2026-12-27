@@ -168,6 +168,7 @@ describe("GitCli: push", () => {
     sh(repo, "remote", "add", "agent-os", bare)
     await withGit((g) =>
       g.push({
+        gitHooks: "Run",
         repo,
         remote: "agent-os",
         refspecs: ["refs/heads/main:refs/heads/main"],
@@ -192,6 +193,7 @@ describe("GitCli: push", () => {
     await commit(repo, "c.txt")
     const exit = await withGitExit((g) =>
       g.push({
+        gitHooks: "Run",
         repo,
         remote: "agent-os",
         refspecs: ["refs/heads/main:refs/heads/main"],
@@ -210,6 +212,7 @@ describe("GitCli: push", () => {
     const repo = await newRepo("force")
     const exit = await withGitExit((g) =>
       g.push({
+        gitHooks: "Run",
         repo,
         remote: "x",
         refspecs: ["+refs/heads/main:refs/heads/main"],
@@ -231,6 +234,7 @@ describe("GitCli: push", () => {
     await withGit(
       (g) =>
         g.push({
+          gitHooks: "Run",
           repo: dir,
           remote: "agent-os",
           refspecs: ["refs/heads/main:refs/heads/main"],
@@ -240,7 +244,7 @@ describe("GitCli: push", () => {
     )
     const text = await readFile(out, "utf8")
     expect(text).toContain(
-      `ARGS -C ${dir} -c core.hooksPath=/dev/null push --porcelain -- agent-os refs/heads/main:refs/heads/main`,
+      `ARGS -C ${dir} push --porcelain -- agent-os refs/heads/main:refs/heads/main`,
     )
     expect(text).not.toMatch(/ARGS.*s3cret/)
     expect(text).toContain("COUNT 1")
@@ -281,6 +285,27 @@ describe("GitCli: commitAllChanges", () => {
     expect(filesOfLastCommit(repo)).toEqual([".env.example", ".npmrc"])
   })
 
+  test("a new secret file that is staged already stays out", async () => {
+    const repo = await newRepo("commit-staged-secret")
+    await commit(repo, "a.txt")
+    await writeFile(join(repo, ".env"), "TOKEN=1")
+    sh(repo, "add", "-A")
+    expect(await commitAll(repo)).toEqual({ secretsLeftOut: [".env"] })
+    expect(sh(repo, "ls-files")).toBe("a.txt")
+  })
+
+  test("a secret file that the other side of a merge has goes in", async () => {
+    const repo = await newRepo("commit-merged-secret")
+    await commit(repo, "a.txt")
+    sh(repo, "checkout", "-q", "-b", "side")
+    await commit(repo, ".npmrc")
+    sh(repo, "checkout", "-q", "main")
+    await commit(repo, "b.txt")
+    sh(repo, "merge", "-q", "--no-commit", "side")
+    expect(await commitAll(repo)).toEqual({ secretsLeftOut: [] })
+    expect(sh(repo, "ls-files").split("\n")).toEqual([".npmrc", "a.txt", "b.txt"])
+  })
+
   test("ends a merge that was started, also when the files are as before", async () => {
     const repo = await newRepo("commit-merge")
     await commit(repo, "a.txt")
@@ -304,6 +329,7 @@ describe("GitCli: commitAllChanges", () => {
     await commitAll(repo)
     await withGit((g) =>
       g.push({
+        gitHooks: "Skip",
         repo,
         remote: join(dir, "hooks.git"),
         refspecs: ["HEAD:refs/heads/main"],

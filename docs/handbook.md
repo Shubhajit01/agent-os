@@ -398,7 +398,7 @@ Each claim starts one **attempt** in the background, outside the machine.
 5. The agent ends with a fixed answer (`RunOutcome`): `changed`, `no-change` or `failed`, one line
    per criterion, and a PR title.
 6. The runner commits the work and pushes the branch, also when the agent gave up. So the next
-   attempt can go on from it. New files that look like secrets (`.env`) stay out. Then it checks the
+   attempt can go on from it. New files that look like secrets (`.env`) stay out, and the PR says so. Then it checks the
    answer, and that every changed
    file is inside the task's `writes`. A small extra file is allowed if no other running task holds
    it (`task.footprint.grown`).

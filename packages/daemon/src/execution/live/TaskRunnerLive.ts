@@ -28,7 +28,7 @@ import {
 } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
-import { Git } from "../../git/index.ts"
+import { Git, SECRET_FILE_PATTERNS } from "../../git/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { FORGE_REMOTE } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
@@ -161,7 +161,9 @@ export const attemptPrompt = (
     `Contracts on main you change: ${listOrNone(spec.alters)}.`,
     ...earlierWorkPrompt(task, workspace, earlierWork),
     "Do not commit and do not push: Agent OS commits and pushes every file in this folder that",
-    ".gitignore does not leave out. Delete files that you made only for a test.",
+    ".gitignore does not leave out. Delete files that you made only for a test, and make no git",
+    `repository in it. New files that look like secrets are not committed: ${SECRET_FILE_PATTERNS.join(", ")}.`,
+    "The work must not need them: a test can make its own key.",
     "Your final answer is JSON: outcome (changed, no-change or failed), summary, and one",
     "criteria line per acceptance criterion, in order: text, met, evidence. For changed, also",
     "pullRequestTitle: a Conventional Commits subject, type(scope): subject, for the commit and the",
@@ -175,16 +177,30 @@ export const pullRequestTitleOf = (task: Task, answer: RunOutcome): string => {
   return title !== undefined && isConventional(title) ? title : `chore: ${task.spec.title}`
 }
 
-/** The PR text: the title, and a body with the agent's summary and each criterion. */
-export const pullRequestTextOf = (title: string, answer: RunOutcome): PullRequestText => ({
+/** The PR text: the title, and a body with the agent's summary, each criterion and what is not in the PR. */
+export const pullRequestTextOf = (
+  title: string,
+  answer: RunOutcome,
+  secretsLeftOut: ReadonlyArray<string>,
+): PullRequestText => ({
   title,
   body: [
     answer.summary,
     "",
     "Acceptance criteria:",
     ...answer.criteria.map((criterion) => `- [x] ${criterion.text}: ${criterion.evidence}`),
+    ...(secretsLeftOut.length === 0
+      ? []
+      : ["", `Not committed, because the names look like secrets: ${secretsLeftOut.join(", ")}`]),
   ].join("\n"),
 })
+
+/** The commit of the agent's changes. `Refused`: the agent left something that git cannot commit. */
+type CommitOfWork =
+  | { readonly _tag: "Done"; readonly secretsLeftOut: ReadonlyArray<string> }
+  | { readonly _tag: "Refused"; readonly reason: string }
+
+const NOTHING_TO_COMMIT: CommitOfWork = { _tag: "Done", secretsLeftOut: [] }
 
 const decodeOutcome = Schema.decodeEffect(Schema.fromJsonString(RunOutcome))
 const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
@@ -267,18 +283,14 @@ export const TaskRunnerLive = Layer.effect(
       return `criteria not met: ${unmetCriteria.map((criterion) => `${criterion.text} (${criterion.evidence})`).join("; ")}`
     }
 
-    const commitWork = (task: Task, workspace: TaskWorktree, message: string) =>
-      Effect.gen(function* () {
-        const { secretsLeftOut } = yield* git.commitAllChanges({
-          worktree: workspace.path,
-          message,
-        })
-        if (secretsLeftOut.length > 0) {
-          yield* Effect.logWarning(
-            `Task ${task.id}: not committed, because they look like secrets: ${secretsLeftOut.join(", ")}`,
-          )
-        }
-      })
+    const commitWork = (workspace: TaskWorktree, message: string) => {
+      const refused = ({ reason }: { readonly reason: string }): Effect.Effect<CommitOfWork> =>
+        Effect.succeed({ _tag: "Refused", reason })
+      return git.commitAllChanges({ worktree: workspace.path, message }).pipe(
+        Effect.map(({ secretsLeftOut }): CommitOfWork => ({ _tag: "Done", secretsLeftOut })),
+        Effect.catchTags({ ConflictNotResolved: refused, FolderHoldsRepositories: refused }),
+      )
+    }
 
     /** Puts the commits on the task's branch in the forge. Gives why the forge refused, if it did. */
     const pushCommits = (workspace: TaskWorktree) =>
@@ -288,11 +300,12 @@ export const TaskRunnerLive = Layer.effect(
           remote: FORGE_REMOTE,
           refspecs: [`HEAD:refs/heads/${workspace.branch}`],
           auth: yield* forge.gitAuth,
+          gitHooks: "Skip",
         })
         return undefined
       }).pipe(
         Effect.catchTag("PushRejected", () =>
-          Effect.succeed(`the forge refused the push: ${workspace.branch} has other commits there`),
+          Effect.succeed(`the forge refused the push to ${workspace.branch}`),
         ),
       )
 
@@ -339,7 +352,7 @@ export const TaskRunnerLive = Layer.effect(
       })
 
     /** Commits and pushes the work, then checks it. A failed check is a `Failed` outcome, not an error. */
-    const pushAndCheckAgentWork = (
+    const commitPushAndCheckAgentWork = (
       project: ProjectId,
       task: Task,
       workspace: TaskWorktree,
@@ -347,13 +360,16 @@ export const TaskRunnerLive = Layer.effect(
     ) =>
       Effect.gen(function* () {
         const title = pullRequestTitleOf(task, answer)
-        if (answer.outcome !== "no-change") yield* commitWork(task, workspace, title)
+        const answerProblem = problemInAnswer(task, answer)
+        const commit =
+          answer.outcome === "no-change" ? NOTHING_TO_COMMIT : yield* commitWork(workspace, title)
+        if (commit._tag === "Refused") return failed(answerProblem ?? commit.reason)
         const commitWhereBranchStarted = yield* forkPointFromBaseBranchNow(workspace)
         const commits = yield* git.log(workspace.path, commitWhereBranchStarted)
         const changedPaths = yield* git.diffNames(workspace.path, commitWhereBranchStarted)
         // Before the answer is checked: after a failure the next attempt goes on from this work.
         const pushProblem = commits.length === 0 ? undefined : yield* pushCommits(workspace)
-        const problem = problemInAnswer(task, answer) ?? pushProblem
+        const problem = answerProblem ?? pushProblem
         if (problem !== undefined) return failed(problem)
         if (answer.outcome === "no-change") {
           return changedPaths.length === 0 && (yield* git.isClean(workspace.path))
@@ -370,7 +386,7 @@ export const TaskRunnerLive = Layer.effect(
           _tag: "Verified",
           branch: workspace.branch,
           head: headCommit.sha,
-          pullRequest: pullRequestTextOf(title, answer),
+          pullRequest: pullRequestTextOf(title, answer, commit.secretsLeftOut),
         } as const
       })
 
@@ -492,7 +508,9 @@ export const TaskRunnerLive = Layer.effect(
             ),
           ])
           return yield* runAgentTurn(project, task, workspace).pipe(
-            Effect.flatMap((answer) => pushAndCheckAgentWork(project, task, workspace, answer)),
+            Effect.flatMap((answer) =>
+              commitPushAndCheckAgentWork(project, task, workspace, answer),
+            ),
             Effect.scoped,
             Effect.ensuring(finishRunLogAndRemoveWorkspace),
           )

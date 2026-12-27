@@ -164,6 +164,7 @@ export const ProjectsLive = Layer.effect(
 
         const branch = record.forge.branch
         yield* git.push({
+          gitHooks: "Run",
           repo,
           remote: FORGE_REMOTE,
           refspecs: [`refs/heads/${branch}:refs/heads/${branch}`],
