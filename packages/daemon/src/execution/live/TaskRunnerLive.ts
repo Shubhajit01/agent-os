@@ -200,6 +200,11 @@ type CommitOfWork =
   | { readonly _tag: "Done"; readonly secretsLeftOut: ReadonlyArray<string> }
   | { readonly _tag: "Refused"; readonly reason: string }
 
+const noFileChangedInWords = (secretsLeftOut: ReadonlyArray<string>) =>
+  secretsLeftOut.length === 0
+    ? "the answer says changed, but no file changed"
+    : `only files that look like secrets changed, and they are not committed: ${secretsLeftOut.join(", ")}`
+
 const NOTHING_TO_COMMIT: CommitOfWork = { _tag: "Done", secretsLeftOut: [] }
 
 const decodeOutcome = Schema.decodeEffect(Schema.fromJsonString(RunOutcome))
@@ -378,7 +383,7 @@ export const TaskRunnerLive = Layer.effect(
         }
         const headCommit = commits.at(-1)
         if (headCommit === undefined || changedPaths.length === 0) {
-          return failed("the answer says changed, but no file changed")
+          return failed(noFileChangedInWords(commit.secretsLeftOut))
         }
         const footprintOutcome = yield* checkChangedPathsAreAllowed(project, task, changedPaths)
         if (footprintOutcome !== undefined) return footprintOutcome

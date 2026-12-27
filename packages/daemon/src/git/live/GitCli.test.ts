@@ -285,6 +285,23 @@ describe("GitCli: commitAllChanges", () => {
     expect(filesOfLastCommit(repo)).toEqual([".env.example", ".npmrc"])
   })
 
+  test("a repository inside, staged already or not, fails and commits nothing", async () => {
+    for (const [name, stagedByTheAgent] of [
+      ["holds-new", false],
+      ["holds-staged", true],
+    ] as const) {
+      const repo = await newRepo(name)
+      const first = await commit(repo, "a.txt")
+      await mkdir(join(repo, "app"))
+      sh(join(repo, "app"), "init", "-q")
+      await commit(join(repo, "app"), "b.txt")
+      if (stagedByTheAgent) sh(repo, "add", "-A")
+      const exit = await withGitExit((g) => g.commitAllChanges({ worktree: repo, message: "x" }))
+      expect(String(exit)).toContain("FolderHoldsRepositories")
+      expect(sh(repo, "rev-parse", "HEAD")).toBe(first)
+    }
+  })
+
   test("a new secret file that is staged already stays out", async () => {
     const repo = await newRepo("commit-staged-secret")
     await commit(repo, "a.txt")

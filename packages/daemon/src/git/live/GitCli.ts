@@ -90,6 +90,15 @@ const filesInTheWay = (files: ReadonlyArray<string>) => {
   })
 }
 
+/** In `git diff --raw -z`, a path whose new mode is 160000 (a link to a commit) and whose old mode is not. */
+export const pathsThatBecameLinks = (rawDiff: string): ReadonlyArray<string> => {
+  const parts = rawDiff.split("\0")
+  return parts.flatMap((part, index) => {
+    const becameLink = /^:(?!160000)\d+ 160000 /.test(part)
+    return becameLink ? [parts[index + 1] ?? ""] : []
+  })
+}
+
 /** A template such as `.env.example` has the name of a secret file, but holds no secret. */
 const isTemplateOfSecrets = (file: string) => /\.(example|sample|template)$/.test(file)
 
@@ -206,22 +215,52 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         )
       }
 
-      const failWhenItHoldsRepositories = (worktree: string) =>
+      const failWithRepositories = (worktree: string, repositories: ReadonlyArray<string>) =>
+        repositories.length === 0
+          ? Effect.void
+          : Effect.fail(
+              new FolderHoldsRepositories({
+                folder: worktree,
+                repositories,
+                reason: `It holds other git repositories: ${repositories.join(", ")}. Their files cannot be committed.`,
+              }),
+            )
+
+      const failWhenNewFilesAreRepositories = (worktree: string) =>
         Effect.gen(function* () {
           const newFiles = nulList(
             yield* mustRaw(worktree, ["ls-files", "--others", "--exclude-standard", "-z"]),
           )
-          const repositories = newFiles
-            .filter((file) => file.endsWith("/"))
-            .map((file) => file.slice(0, -1))
-          if (repositories.length > 0) {
-            return yield* new FolderHoldsRepositories({
-              folder: worktree,
-              repositories,
-              reason: `It holds other git repositories: ${repositories.join(", ")}. Their files cannot be committed.`,
-            })
-          }
+          const repositories = newFiles.filter((file) => file.endsWith("/"))
+          yield* failWithRepositories(
+            worktree,
+            repositories.map((file) => file.slice(0, -1)),
+          )
         })
+
+      /** What `list` gives against `HEAD` and, in a merge, also against the commit that is merged in. */
+      const newAgainstEveryParent = (
+        worktree: string,
+        list: (commit: string) => Effect.Effect<ReadonlyArray<string>, GitError>,
+      ) =>
+        Effect.gen(function* () {
+          const newAgainstHead = yield* list("HEAD")
+          if (!(yield* mergeWasStarted(worktree))) return newAgainstHead
+          const newAgainstMergedCommit = yield* list("MERGE_HEAD")
+          return newAgainstHead.filter((file) => newAgainstMergedCommit.includes(file))
+        })
+
+      /** Git keeps a repository inside the work tree as a link to its commit, without the files. */
+      const failWhenRepositoriesAreStaged = (worktree: string) =>
+        Effect.flatMap(
+          newAgainstEveryParent(worktree, (commit) =>
+            Effect.map(
+              mustRaw(worktree, ["diff", "--cached", "--raw", "--no-renames", "-z", commit]),
+              pathsThatBecameLinks,
+            ),
+          ),
+          (repositories) => failWithRepositories(worktree, repositories),
+        )
 
       /** Of the files that had a conflict in this merge, the ones that still have its marks. */
       const failWhenConflictMarksAreLeft = (worktree: string) =>
@@ -231,7 +270,16 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           ).map((line) => line.slice(line.indexOf("\t") + 1))
           if (conflicts.length === 0) return
           const marked = yield* optional(worktree, [
-            ...["grep", "--cached", "--files-with-matches", "-z", "-e", "^<<<<<<< ", "--"],
+            ...[
+              "grep",
+              "--basic-regexp",
+              "--cached",
+              "--files-with-matches",
+              "-z",
+              "-e",
+              "^<<<<<<< ",
+              "--",
+            ],
             ...new Set(conflicts),
           ])
           if (Option.isNone(marked)) return
@@ -252,14 +300,11 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           (out) => nulList(out).filter((file) => !isTemplateOfSecrets(file)),
         )
 
-      /** New here: a secret file that the other side of a merge has already is not. */
       const takeOutNewSecrets = (worktree: string) =>
         Effect.gen(function* () {
-          const notInHead = yield* stagedSecretsNotIn(worktree, "HEAD")
-          const notInMergedCommit = (yield* mergeWasStarted(worktree))
-            ? yield* stagedSecretsNotIn(worktree, "MERGE_HEAD")
-            : notInHead
-          const secrets = notInHead.filter((file) => notInMergedCommit.includes(file))
+          const secrets = yield* newAgainstEveryParent(worktree, (commit) =>
+            stagedSecretsNotIn(worktree, commit),
+          )
           if (secrets.length > 0) {
             yield* must(worktree, ["rm", "--cached", "--force", "--quiet", "--", ...secrets])
           }
@@ -268,8 +313,9 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
 
       const commitAllChanges: Git["Service"]["commitAllChanges"] = ({ worktree, message }) =>
         Effect.gen(function* () {
-          yield* failWhenItHoldsRepositories(worktree)
+          yield* failWhenNewFilesAreRepositories(worktree)
           yield* must(worktree, ["add", "--all"])
+          yield* failWhenRepositoriesAreStaged(worktree)
           yield* failWhenConflictMarksAreLeft(worktree)
           const secretsLeftOut = yield* takeOutNewSecrets(worktree)
           if ((yield* hasStagedChanges(worktree)) || (yield* mergeWasStarted(worktree))) {
