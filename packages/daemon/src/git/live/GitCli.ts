@@ -113,7 +113,7 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
  * (a new repo in a plain folder), `addRemote` (repo
- * config), `commitAllChanges` (the work tree's branch), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
+ * config), `mergeWithoutCommit` and `commitAllChanges` (the work tree's branch), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
  * and its files, when a task is merged), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
@@ -332,6 +332,23 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           return { secretsLeftOut }
         })
 
+      const mergeWithoutCommit: Git["Service"]["mergeWithoutCommit"] = ({ worktree, commit }) =>
+        Effect.gen(function* () {
+          const args = [
+            ...(yield* authorOfCommitsIn(worktree)),
+            ...[...NO_HOOKS, "-c", "rerere.enabled=false"],
+            ...["merge", "--no-commit", "--no-ff", "--no-squash", "--no-verify-signatures"],
+            commit,
+          ]
+          const merge = yield* run(worktree, args)
+          const unmergedFiles = yield* mustRaw(worktree, [
+            ...["diff", "--name-only", "--diff-filter=U", "-z"],
+          ])
+          const filesInConflict = nulList(unmergedFiles)
+          if (merge.code !== 0 && filesInConflict.length === 0) return yield* fail(args, merge)
+          return { filesInConflict }
+        })
+
       /**
        * Up to `firstCommitFileLimit + 1` paths that the first commit would take, from a git
        * folder in the temp folder, so nothing is written in `folder`. A path that ends in `/` is a
@@ -417,6 +434,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         checkFolderCanBecomeRepository,
         makeRepositoryWithFirstCommit,
         commitAllChanges,
+        mergeWithoutCommit,
         mergeWasStarted,
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(

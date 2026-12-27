@@ -186,6 +186,15 @@ export class Git extends Context.Service<
       { readonly secretsLeftOut: ReadonlyArray<string> },
       GitError | ConflictNotResolved | FolderHoldsRepositories
     >
+    /**
+     * Merges `commit` into the branch of the work tree and does not commit (`git merge --no-commit
+     * --no-ff`): `commitAllChanges` ends the merge. Gives the files with a conflict. With nothing
+     * to merge it does nothing. Runs no git hook.
+     */
+    readonly mergeWithoutCommit: (input: {
+      readonly worktree: string
+      readonly commit: string
+    }) => Effect.Effect<{ readonly filesInConflict: ReadonlyArray<string> }, GitError>
     /** A merge was started in the work tree, and no commit has ended it yet. */
     readonly mergeWasStarted: (worktree: string) => Effect.Effect<boolean, GitError>
     /** No change, staged or not, and no file that git does not track or ignore. */

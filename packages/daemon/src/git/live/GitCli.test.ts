@@ -357,6 +357,44 @@ describe("GitCli: commitAllChanges", () => {
   })
 })
 
+describe("GitCli: mergeWithoutCommit", () => {
+  const mergeSide = (worktree: string) =>
+    withGit((g) => g.mergeWithoutCommit({ worktree, commit: "side" }))
+
+  const newRepoWithSideBranch = async (name: string, fileOnSide: string) => {
+    const repo = await newRepo(name)
+    await commit(repo, "a.txt")
+    sh(repo, "checkout", "-q", "-b", "side")
+    await writeFile(join(repo, fileOnSide), "theirs")
+    sh(repo, "add", "-A")
+    sh(repo, "commit", "-q", "-m", "theirs")
+    sh(repo, "checkout", "-q", "main")
+    return repo
+  }
+
+  test("with no conflict, the merge waits for its commit and no file is named", async () => {
+    const repo = await newRepoWithSideBranch("merge-clean", "side.txt")
+    const head = sh(repo, "rev-parse", "HEAD")
+    expect(await mergeSide(repo)).toEqual({ filesInConflict: [] })
+    expect(sh(repo, "rev-parse", "HEAD")).toBe(head)
+    expect(sh(repo, "rev-parse", "MERGE_HEAD")).toBe(sh(repo, "rev-parse", "side"))
+  })
+
+  test("with a conflict, it names the files", async () => {
+    const repo = await newRepoWithSideBranch("merge-conflict", "a.txt")
+    await writeFile(join(repo, "a.txt"), "ours")
+    sh(repo, "commit", "-q", "-am", "ours")
+    expect(await mergeSide(repo)).toEqual({ filesInConflict: ["a.txt"] })
+  })
+
+  test("a commit that is not there is a GitError", async () => {
+    const repo = await newRepo("merge-nothing")
+    await commit(repo, "a.txt")
+    const exit = await withGitExit((g) => g.mergeWithoutCommit({ worktree: repo, commit: "side" }))
+    expect(String(exit)).toContain("GitError")
+  })
+})
+
 describe("GitCli: work trees for task attempts", () => {
   /** A bare forge with `main`, and the user's clone of it. */
   const setUp = async (name: string) => {

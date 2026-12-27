@@ -110,9 +110,14 @@ second PR (invariant 9).
 ## Back to the agent
 
 The next attempt reads the reason and the details from the task's last `task.rework.needed`
-(`lastReworkRequest`). The prompt gives the round, the reason and what to fix. For a conflict, the
-agent merges the base branch with the message `chore: merge <base>`. The reasons are
+(`lastReworkRequest`). The prompt gives the round, the reason and what to fix. The reasons are
 `ReworkReason`: `conflict`, `checks-failed`, `changes-requested`.
+
+For a conflict, the runner first fetches the base branch and merges it into the work tree, with no
+commit (`mergeWithoutCommit`). The prompt names only the files with a conflict, and the agent
+resolves them. When no file has a conflict and the rework has no other problem, no agent runs: the
+runner commits the merge (`chore: merge <base>`), pushes it and records `task.verified` with the PR
+text of the last time.
 
 ## Crash windows
 

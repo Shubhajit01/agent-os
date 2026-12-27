@@ -394,8 +394,9 @@ Each claim starts one **attempt** in the background, outside the machine.
    [permissions.md](permissions.md).
 3. It renews the claim (heartbeat) while the agent works. If the claim is lost, the attempt stops.
 4. It sends the task, its facts and its acceptance criteria. The agent writes code. It does
-   not commit or push. For a PR with a conflict it fetches the base branch, with a token from
-   `agent-os git-credential`, only while this device holds the claim.
+   not commit or push. For a PR with a conflict, Agent OS first merges the base branch into the
+   worktree, and the agent gets only the names of the files with a conflict. The agent can get a
+   token from `agent-os git-credential` only while this device holds the claim.
 5. The agent ends with a fixed answer (`RunOutcome`): `changed`, `no-change` or `failed`, one line
    per criterion, and a PR title.
 6. The runner commits the work and pushes the branch, also when the agent gave up. So the next
@@ -457,7 +458,8 @@ each task:
    - Base branch moved, no conflict: it asks the forge to rebase the PR, then waits for checks.
    - Conflict, failed check, or changes asked: it sends the task back (`task.rework.needed`). The
      task goes back to `planned` and keeps its branch and PR. The next attempt gets the reason.
-     After 3 rework rounds, the task fails.
+     After 3 rework rounds, the task fails. For a conflict that the merge solves by itself (no file
+     in conflict, no other problem), no agent runs: Agent OS commits and pushes the merge.
    - Checks pending, or merge is `manual` (or the project is Careful): it waits.
    - A person merged the PR: `task.done`. A person closed it: `task.failed`.
 3. **`discarded` task with an open PR:** it closes the PR with a comment (`pr.closed`).
