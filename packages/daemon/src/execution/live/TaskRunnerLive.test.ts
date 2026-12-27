@@ -589,6 +589,50 @@ describe("TaskRunnerLive: a task sent back for a conflict", () => {
     return { ...exit.value.value, prompts, runs: exit.value.runs }
   }
 
+  test("after an attempt stopped in the repair, the next one runs an agent, not only the merge", async () => {
+    const prompts: Array<string> = []
+    const stopsInTheRepair: Behaviour = (cwd, prompt) => {
+      prompts.push(prompt)
+      if (isRepair(prompt)) {
+        return Effect.andThen(
+          Effect.promise(() => writeFile(join(cwd, "src/a.ts"), "half done")),
+          Effect.die("the agent stopped"),
+        )
+      }
+      if (!prompt.includes("went back to you")) return work(["src/a.ts"])(cwd)
+      return Effect.promise(async () => {
+        await writeFile(join(cwd, "src/a.ts"), "resolved")
+        return prompts.length === 2 ? { ...met(), criteria: [] } : met()
+      })
+    }
+    const exit = await run(stopsInTheRepair, [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        const apply = (change: Parameters<typeof store.applyChange>[1]) =>
+          store.applyChange(P, change, me)
+        yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+        yield* apply({
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: { title: "feat(app): add it", body: "" } },
+        })
+        yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
+        yield* apply({
+          type: "task.rework.needed",
+          payload: { task: T(1), reason: "conflict", details: MERGE_CONFLICT_DETAILS },
+        })
+        yield* moveBaseBranchOnTheForge("src/a.ts")
+        yield* store.claim(P, T(1), "10 minutes")
+        yield* Effect.exit(runner.runAttempt(P, yield* store.task(P, T(1))))
+        yield* apply({ type: "task.released", payload: { task: T(1), note: "stopped" } })
+        yield* store.claim(P, T(1), "10 minutes")
+        yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(prompts).toHaveLength(4)
+    expect(prompts[3]).toContain("main is merged into your branch.")
+    expect(prompts[3]).toContain("stopped before its end")
+  })
+
   const headOfTaskBranch = () => sh(bare, "rev-parse", `agent-os/${T(1)}`)
 
   test("with no file in conflict, Agent OS commits the merge and no agent runs", async () => {
@@ -609,7 +653,7 @@ describe("TaskRunnerLive: a task sent back for a conflict", () => {
     const { outcome, task, prompts } = await reworkAfterMainMoved("src/a.ts")
     expect(prompts).toHaveLength(2)
     expect(prompts[1]).toContain("This task went back to you (round 1 of 3).")
-    expect(prompts[1]).toContain("Resolve the conflict marks in these files: src/a.ts")
+    expect(prompts[1]).toContain("Resolve the conflict in these files: src/a.ts")
     expect(outcome).toMatchObject({ _tag: "Verified", head: headOfTaskBranch() })
     expect(sh(bare, "show", `agent-os/${T(1)}:src/a.ts`)).toBe("resolved")
     expect(task.spec.writes).toEqual(["src/" as RepoPath])
@@ -790,21 +834,24 @@ describe("TaskRunnerLive helpers", () => {
     const conflict = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "conflict", details: `${MERGE_CONFLICT_DETAILS}\n\nFailed checks: ci` },
-      filesInConflict: ["src/a.ts"],
+      anAttemptStartedSinceThen: false,
+      baseBranchMerge: { _tag: "WaitingForCommit", filesInConflict: ["src/a.ts"] },
     })
     expect(conflict).toContain("This task went back to you (round 2 of 3).")
-    expect(conflict).toContain("Resolve the conflict marks in these files: src/a.ts")
+    expect(conflict).toContain("Resolve the conflict in these files: src/a.ts")
     expect(conflict).toContain("Also fix: Failed checks: ci")
     const checks = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "checks-failed", details: "ci/test" },
-      filesInConflict: [],
+      anAttemptStartedSinceThen: false,
+      baseBranchMerge: { _tag: "Committed" },
     })
     expect(checks).toContain("Required checks failed on your pull request: ci/test")
     const review = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "changes-requested", details: "rename x" },
-      filesInConflict: [],
+      anAttemptStartedSinceThen: false,
+      baseBranchMerge: { _tag: "Committed" },
     })
     expect(review).toContain("A reviewer asked for changes on your pull request: rename x")
   })

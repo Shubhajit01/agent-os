@@ -55,7 +55,7 @@ a push there.
 | `TaskWorktrees`     | `execution` | `prepare(project, task)` gives a worktree on `agent-os/<task>` and the credential env; `remove`; `removeLeftoverWorktrees`                              |
 | `RunLog`            | `agent`     | `write`, `follow`, `attempts`, `prune`. Live: `RunLogFile`                                                                                              |
 | `Settings`          | `settings`  | `get`, `set` of typed keys (`DeviceSettings`, a Schema per key). Live: `SettingsSqlite`                                                                 |
-| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `commitAllChanges`, `push`, `diffNames`, `log`, `mergeBase`                                                   |
+| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `mergeWithoutCommit`, `commitAllChanges`, `push`, `diffNames`, `log`, `mergeBase`                             |
 | `ProjectStateStore` | `state`     | `readyTasks` (R1 to R5), `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, `task.started`, `task.footprint.grown` |
 | `AgentRuntime`      | `agent`     | `workspace-write` access in the worktree, an `outputSchema` for the final answer, extra env for the process                                             |
 
