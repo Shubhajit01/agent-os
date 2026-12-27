@@ -1,17 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import type {
-  AgentAccess,
-  AgentLaunch,
-  AgentUpdate,
-  Contract,
-  Requirement,
-  RequirementId,
-  RequirementText,
-  RequirementVersion,
-  StopReason,
-  Task,
-  TaskId,
-  UnfinishedTask,
+import {
+  type AgentAccess,
+  type AgentLaunch,
+  type AgentUpdate,
+  type Contract,
+  type Requirement,
+  type RequirementId,
+  RequirementNumber,
+  type RequirementText,
+  type RequirementVersion,
+  type StopReason,
+  type Task,
+  type TaskId,
+  TaskNumber,
+  type UnfinishedTask,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, FileSystem, Layer, Stream } from "effect"
@@ -22,6 +24,7 @@ import { PlanAnswer, PlannerAgent, planningPrompt } from "./PlannerAgent.ts"
 const launch: AgentLaunch = { _tag: "Acp", command: "fake-agent", args: [] }
 const requirement = (n: number, text: string): Requirement => ({
   id: `req_01JF${"0".repeat(21)}${n}` as RequirementId,
+  number: RequirementNumber.make(n),
   version: 1 as RequirementVersion,
   text: text as RequirementText,
   status: "locked",
@@ -213,6 +216,7 @@ describe("PlannerAgent", () => {
   test("a replacement: the prompt has the older requirement, what it built, and the contracts", () => {
     const built: Task = {
       id: `tsk_${"0".repeat(25)}1` as TaskId,
+      number: TaskNumber.make(1),
       requirementId: requirement(2, "Login").id,
       requirementVersion: 1 as RequirementVersion,
       dependsOn: [],

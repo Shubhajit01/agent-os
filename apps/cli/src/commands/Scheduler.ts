@@ -1,5 +1,12 @@
 import { DaemonClient } from "@agent-os/daemon"
-import type { PauseReason, ProjectId, ReviewStatus, SchedulerStatus } from "@agent-os/domain"
+import {
+  type PauseReason,
+  type ProjectId,
+  type ReviewStatus,
+  type SchedulerStatus,
+  type Task,
+  taskNumberText,
+} from "@agent-os/domain"
 import { Console, DateTime, Effect } from "effect"
 import { Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
@@ -28,11 +35,16 @@ export const reviewStatusLine = (review: ReviewStatus | undefined) => {
   }
 }
 
+const numberTextOfTask = (id: Task["id"], projectTasks: ReadonlyArray<Task>) => {
+  const found = projectTasks.find((task) => task.id === id)
+  return found === undefined ? id : taskNumberText(found)
+}
+
 /**
  * What `agent-os scheduler status` shows: paused or not, the limit, the attempts in flight, and
  * what it does with the PRs.
  */
-export const schedulerStatusText = (status: SchedulerStatus) =>
+export const schedulerStatusText = (status: SchedulerStatus, projectTasks: ReadonlyArray<Task>) =>
   [
     status.paused
       ? `Paused: ${status.reason === undefined ? "no reason given" : pauseReasonText(status.reason)}. To go on: agent-os scheduler resume`
@@ -42,7 +54,7 @@ export const schedulerStatusText = (status: SchedulerStatus) =>
       ? ["No attempt runs now."]
       : status.inFlight.map(
           (attempt) =>
-            `  ${attempt.task}  attempt ${attempt.attempt}  since ${DateTime.formatIso(attempt.since)}`,
+            `  ${numberTextOfTask(attempt.task, projectTasks)}  attempt ${attempt.attempt}  since ${DateTime.formatIso(attempt.since)}`,
         )),
     reviewStatusLine(status.review),
   ].join("\n")
@@ -56,8 +68,10 @@ const showSchedulerStatusAfter = (
 ) =>
   withExplain(
     Effect.gen(function* () {
-      const status = yield* call(yield* DaemonClient, yield* currentProject)
-      yield* Console.log(schedulerStatusText(status))
+      const client = yield* DaemonClient
+      const project = yield* currentProject
+      const status = yield* call(client, project)
+      yield* Console.log(schedulerStatusText(status, yield* client.taskList(project)))
     }),
   )
 

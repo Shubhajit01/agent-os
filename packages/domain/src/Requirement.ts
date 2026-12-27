@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { RequirementId } from "./Ids.ts"
 import { AgentEffortLimit } from "./ModelRouting.ts"
+import { RequirementNumber } from "./WorkNumbers.ts"
 
 /** Free text from the user (ADR-3: free text in). */
 export const RequirementText = Schema.NonEmptyString.pipe(Schema.brand("RequirementText"))
@@ -71,6 +72,7 @@ export type FinalRequirementStatus = typeof FinalRequirementStatus.Type
 /** One row of the `requirements` table. */
 export const Requirement = Schema.Struct({
   id: RequirementId,
+  number: RequirementNumber,
   version: RequirementVersion,
   text: RequirementText,
   /** Not set until the user renames the requirement. Read `requirementDisplayName`. */
