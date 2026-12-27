@@ -888,7 +888,8 @@ describe("the GUI in a browser", () => {
     const spaceUnderTheLastSection = await page.evaluate(() => {
       const main = document.querySelector("main") as HTMLElement
       const pageArea = main.parentElement as HTMLElement
-      const lastSection = main.lastElementChild as HTMLElement
+      const content = main.lastElementChild as HTMLElement
+      const lastSection = content.lastElementChild as HTMLElement
       pageArea.scrollTop = pageArea.scrollHeight
       return pageArea.getBoundingClientRect().bottom - lastSection.getBoundingClientRect().bottom
     })

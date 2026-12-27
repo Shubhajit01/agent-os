@@ -7,7 +7,7 @@ import { ProjectActivityOverview } from "@/features/activity/components/project-
 export function ProjectActivityTab() {
   const params = useParams<{ project: string }>()
   return (
-    <div class="mx-auto flex w-full max-w-260 grow flex-col gap-8 px-8 pt-8 pb-12">
+    <div class="flex w-full grow flex-col gap-8 px-8 pt-8 pb-12">
       <Show when={params.project as ProjectId} keyed>
         {(project) => <ProjectActivityOverview project={project} />}
       </Show>

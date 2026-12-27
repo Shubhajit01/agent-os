@@ -6,6 +6,7 @@ import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { HOME_PATH, PROJECT_TABS, type ProjectTab, projectTabPath } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
+import { PageTop } from "@/ui/page-header.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { TabLink, TabLinkList } from "@/ui/tab-links.tsx"
 import { createProjectList } from "../api/project-list.ts"
@@ -19,9 +20,12 @@ const TAB_LABEL: Record<ProjectTab, string> = {
 
 function ProjectHeaderLoading() {
   return (
-    <LoadingPlaceholder label="Loading the project" class="flex flex-col gap-6">
-      <Skeleton class="h-9 w-64" />
-      <Skeleton class="h-10" />
+    <LoadingPlaceholder
+      label="Loading the project"
+      class="flex flex-col gap-3 border-b border-line px-8 pt-4 pb-3"
+    >
+      <Skeleton class="h-7 w-64" />
+      <Skeleton class="h-7 w-96 max-w-full" />
     </LoadingPlaceholder>
   )
 }
@@ -49,29 +53,25 @@ export function ProjectPageFrame(props: { project: ProjectId; children: JSX.Elem
   const shownProject = () => projects().find((project) => project.id === props.project)
   return (
     <main class="flex min-w-0 grow flex-col">
-      <Loading
-        fallback={
-          <div class="mx-auto w-full max-w-260 px-8 pt-12">
-            <ProjectHeaderLoading />
-          </div>
-        }
-      >
+      <Loading fallback={<ProjectHeaderLoading />}>
         <Show when={shownProject()} fallback={<ProjectNotFound />}>
           {(project) => (
             <>
-              <div class="mx-auto flex w-full max-w-260 flex-col gap-6 px-8 pt-12">
-                <div class="flex min-w-0 items-center gap-3">
-                  <ProjectIcon appearance={project().appearance} size={24} />
-                  <h1 class="truncate text-3xl font-semibold tracking-tight">{project().name}</h1>
-                </div>
-                <TabLinkList label="Project">
-                  <For each={PROJECT_TABS}>
-                    {(tab) => (
-                      <TabLink href={projectTabPath(props.project, tab)}>{TAB_LABEL[tab]}</TabLink>
-                    )}
-                  </For>
-                </TabLinkList>
-              </div>
+              <PageTop
+                title={project().name}
+                icon={<ProjectIcon appearance={project().appearance} size={24} />}
+                tabs={
+                  <TabLinkList label="Project">
+                    <For each={PROJECT_TABS}>
+                      {(tab) => (
+                        <TabLink href={projectTabPath(props.project, tab)}>
+                          {TAB_LABEL[tab]}
+                        </TabLink>
+                      )}
+                    </For>
+                  </TabLinkList>
+                }
+              />
               {props.children}
             </>
           )}

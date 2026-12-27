@@ -47,37 +47,37 @@ Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 ARIA) from UI SDK and its looks from `cva` variants. See them all with
 `bun run --cwd apps/gui gallery`.
 
-| The user needs to                     | Part                                                     |
-| ------------------------------------- | -------------------------------------------------------- |
-| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                     |
-| Read a list, one row each             | `ListRow`; a link with `href`                            |
-| Act on one row of a list              | `ActionsMenu` in the `actions` of the `ListRow`          |
-| Read a long log                       | `LineList`                                               |
-| Open or choose a row of a list        | `RowButton`                                              |
-| Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`  |
-| Write a message                       | `Composer`                                               |
-| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`) |
-| Pick one of two or three, in a row    | `SegmentedControl`                                       |
-| Pick one from a long list             | `Select`                                                 |
-| Turn a setting on or off              | `Switch`                                                 |
-| Take or leave items of a list         | `Checkbox` with a `Label`                                |
-| Set a small number                    | `NumberStepper`                                          |
-| Change what a list shows              | `Tabs`                                                   |
-| Do one task over the page             | `Dialog`                                                 |
-| Fold a group of a list                | `CollapsibleGroup`                                       |
-| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                   |
-| Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                    |
-| Know that someone writes a message    | `WritingDots`, after the text that says who writes       |
-| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`       |
-| See color beside a page               | `ColorGlow`                                              |
-| See what belongs together, and act    | `GuideCard` with `GuideCardFocus`                        |
-| Copy a command for a terminal         | `CommandText`                                            |
-| See the few numbers of a page         | `Stats` with `Stat`                                      |
-| See an amount change over time        | `StackedBarChart` with a `ChartLegend`                   |
-| Compare amounts of named things       | `RankedBars`                                             |
-| Hear of news from another page        | `NoticeRegion` with a `createNoticeQueue`                |
-| Know where they are                   | `PageHeader`, `SectionHeading`                           |
-| Read a secondary explanation          | `InfoTip`                                                |
+| The user needs to                     | Part                                                           |
+| ------------------------------------- | -------------------------------------------------------------- |
+| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                           |
+| Read a list, one row each             | `ListRow`; a link with `href`                                  |
+| Act on one row of a list              | `ActionsMenu` in the `actions` of the `ListRow`                |
+| Read a long log                       | `LineList`                                                     |
+| Open or choose a row of a list        | `RowButton`                                                    |
+| Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`        |
+| Write a message                       | `Composer`                                                     |
+| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)       |
+| Pick one of two or three, in a row    | `SegmentedControl`                                             |
+| Pick one from a long list             | `Select`                                                       |
+| Turn a setting on or off              | `Switch`                                                       |
+| Take or leave items of a list         | `Checkbox` with a `Label`                                      |
+| Set a small number                    | `NumberStepper`                                                |
+| Change what a list shows              | `Tabs`                                                         |
+| Do one task over the page             | `Dialog`                                                       |
+| Fold a group of a list                | `CollapsibleGroup`                                             |
+| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                         |
+| Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                          |
+| Know that someone writes a message    | `WritingDots`, after the text that says who writes             |
+| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`             |
+| See color beside a page               | `ColorGlow`                                                    |
+| See what belongs together, and act    | `GuideCard` with `GuideCardFocus`                              |
+| Copy a command for a terminal         | `CommandText`                                                  |
+| See the few numbers of a page         | `Stats` with `Stat`                                            |
+| See an amount change over time        | `StackedBarChart` with a `ChartLegend`                         |
+| Compare amounts of named things       | `RankedBars`                                                   |
+| Hear of news from another page        | `NoticeRegion` with a `createNoticeQueue`                      |
+| Know where they are                   | `PageTop` (beside the sidebar), `PageHeader`, `SectionHeading` |
+| Read a secondary explanation          | `InfoTip`                                                      |
 
 Rules (lint checks the first three):
 

@@ -26,7 +26,7 @@ import { LineList } from "@/ui/line-list.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { createNoticeQueue, NoticeRegion } from "@/ui/notice-region.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
-import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
+import { PageHeader, PageTop, SectionHeading } from "@/ui/page-header.tsx"
 import { ProgressBar } from "@/ui/progress-bar.tsx"
 import { RadioGroup, RadioOption, RadioSwatch, RadioTile } from "@/ui/radio-group.tsx"
 import { RankedBars } from "@/ui/ranked-bars.tsx"
@@ -301,11 +301,16 @@ function ProjectTabs() {
 
 function ProjectPageTabLinks() {
   return (
-    <Example part="Tab links">
-      <TabLinkList label="Project">
-        <TabLink href="#requirements">Requirements</TabLink>
-        <TabLink href="#tasks">Tasks</TabLink>
-      </TabLinkList>
+    <Example part="Page top with tab links">
+      <PageTop
+        title="shop-api"
+        tabs={
+          <TabLinkList label="Project">
+            <TabLink href="#requirements">Requirements</TabLink>
+            <TabLink href="#tasks">Tasks</TabLink>
+          </TabLinkList>
+        }
+      />
     </Example>
   )
 }
