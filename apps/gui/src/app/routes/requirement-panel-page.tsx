@@ -6,8 +6,8 @@ import { RequirementPanel } from "@/features/requirements/components/requirement
 import {
   HOME_PATH,
   homeRequirementPanelPath,
+  projectRequirementPanelPath,
   projectTabPath,
-  requirementPanelPath,
 } from "@/lib/screen-paths.ts"
 import { HomePage, type NewRequirementOpening } from "./home-page.tsx"
 import { ProjectRequirementsTab } from "./project-requirements-tab.tsx"
@@ -60,7 +60,7 @@ export function ProjectRequirementPanelPage() {
     <RequirementPanelOverPage
       pageUnder={<ProjectRequirementsTab />}
       closePath={(project) => projectTabPath(project, "requirements")}
-      panelPath={requirementPanelPath}
+      panelPath={projectRequirementPanelPath}
     />
   )
 }

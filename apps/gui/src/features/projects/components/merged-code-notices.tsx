@@ -1,5 +1,5 @@
 import type { ProjectId } from "@agent-os/domain"
-import { For, Show } from "solid-js"
+import { Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
@@ -57,13 +57,13 @@ function MissingMergedCodeNotice(props: {
  */
 export function MergedCodeNotices(props: { project: ProjectId }) {
   const mergedCode = createMergedCode()
-  const projectToGet = () =>
-    mergedCode.projectsToGet().filter((entry) => entry.project.id === props.project)
+  const missingMergedCodeOfProject = () =>
+    mergedCode.projectsToGet().find((entry) => entry.project.id === props.project)
   /** Until the next merge: then its card is back. */
   const folderWithAllMergedCode = () => {
     const state = mergedCode.gettingState()
     if (state._tag !== "InFolder") return undefined
-    const missesCodeAgain = projectToGet().some((entry) => entry.project.path === state.folder)
+    const missesCodeAgain = missingMergedCodeOfProject()?.project.path === state.folder
     return missesCodeAgain ? undefined : state.folder
   }
   return (
@@ -75,12 +75,12 @@ export function MergedCodeNotices(props: { project: ProjectId }) {
           </p>
         )}
       </Show>
-      <Show when={projectToGet().length > 0}>
-        <GuideCard>
-          <For each={projectToGet()} keyed={(entry) => entry.project.id}>
-            {(entry) => <MissingMergedCodeNotice entry={entry()} mergedCode={mergedCode} />}
-          </For>
-        </GuideCard>
+      <Show when={missingMergedCodeOfProject()}>
+        {(entry) => (
+          <GuideCard>
+            <MissingMergedCodeNotice entry={entry()} mergedCode={mergedCode} />
+          </GuideCard>
+        )}
       </Show>
     </>
   )

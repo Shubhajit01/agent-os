@@ -5,15 +5,15 @@ import { groupOfRequirement, type RequirementRow } from "./requirement-groups.ts
  * The groups of a project's Requirements tab: what happens next, in the order the tab shows them.
  * Home's `OnTrack` splits here into `Draft`, `BeingPlanned` (locked) and `Building` (planned, tasks at work).
  */
-export type RequirementsPageGroupName =
+export type RequirementsTabGroupName =
   "WaitingForYou" | "Building" | "Draft" | "BeingPlanned" | "Done"
 
-export interface RequirementsPageGroup {
-  readonly name: RequirementsPageGroupName
+export interface RequirementsTabGroup {
+  readonly name: RequirementsTabGroupName
   readonly rows: ReadonlyArray<RequirementRow>
 }
 
-const PAGE_GROUP_ORDER: ReadonlyArray<RequirementsPageGroupName> = [
+const TAB_GROUP_ORDER: ReadonlyArray<RequirementsTabGroupName> = [
   "WaitingForYou",
   "Building",
   "Draft",
@@ -22,9 +22,9 @@ const PAGE_GROUP_ORDER: ReadonlyArray<RequirementsPageGroupName> = [
 ]
 
 /** What happens next to a requirement; `undefined` when Home does not show it either. */
-export const pageGroupOfRequirement = (
+export const tabGroupOfRequirement = (
   row: RequirementRow,
-): RequirementsPageGroupName | undefined => {
+): RequirementsTabGroupName | undefined => {
   const homeGroup = groupOfRequirement(row)
   if (homeGroup !== "OnTrack") return homeGroup
   switch (row.requirement.status) {
@@ -41,10 +41,10 @@ export const pageGroupOfRequirement = (
 export const groupRequirementsOfProject = (
   rows: ReadonlyArray<RequirementRow>,
   project: ProjectId,
-): ReadonlyArray<RequirementsPageGroup> => {
+): ReadonlyArray<RequirementsTabGroup> => {
   const shownRows = rows.filter((row) => row.project.id === project)
-  return PAGE_GROUP_ORDER.map((name) => ({
+  return TAB_GROUP_ORDER.map((name) => ({
     name,
-    rows: shownRows.filter((row) => pageGroupOfRequirement(row) === name),
+    rows: shownRows.filter((row) => tabGroupOfRequirement(row) === name),
   }))
 }

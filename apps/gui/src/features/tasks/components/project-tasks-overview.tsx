@@ -171,28 +171,32 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
   const grouping = createTaskListGrouping()
   const folding = createGroupFolding<TaskGroupName>(["Done"])
   const projectScheduler = () =>
-    overview().schedulers.filter((scheduler) => scheduler.project === props.project)
+    overview().schedulers.find((scheduler) => scheduler.project === props.project)
   const projectRows = () => overview().rows.filter((row) => row.project.id === props.project)
   return (
     <Loading fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}>
       <Show when={projectRows().length > 0} fallback={<NoTaskYetState project={props.project} />}>
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
-            <StatusDot tone={workingAgentCount(projectScheduler()) > 0 ? "green" : "gray"} />
-            {workingAgentsText(projectScheduler())}
-          </span>
-          <span class="grow" />
-          <GroupByStatusSwitch grouping={grouping} />
-          <For each={projectScheduler()} keyed={(scheduler) => scheduler.project}>
-            {(scheduler) => <PauseProjectButton scheduler={scheduler()} pausing={pausing} />}
-          </For>
-        </div>
-        <For
-          each={pausedProjects(projectScheduler(), projectRows())}
-          keyed={(paused) => paused.project}
-        >
-          {(paused) => <PausedProjectNotice paused={paused()} pausing={pausing} />}
-        </For>
+        <Show when={projectScheduler()}>
+          {(scheduler) => (
+            <>
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
+                  <StatusDot tone={workingAgentCount([scheduler()]) > 0 ? "green" : "gray"} />
+                  {workingAgentsText([scheduler()])}
+                </span>
+                <span class="grow" />
+                <GroupByStatusSwitch grouping={grouping} />
+                <PauseProjectButton scheduler={scheduler()} pausing={pausing} />
+              </div>
+              <For
+                each={pausedProjects([scheduler()], projectRows())}
+                keyed={(paused) => paused.project}
+              >
+                {(paused) => <PausedProjectNotice paused={paused()} pausing={pausing} />}
+              </For>
+            </>
+          )}
+        </Show>
         <Show
           when={grouping.taskListGrouping() === "GroupedByStatus"}
           fallback={<TaskTable rows={tasksInOneList(overview().rows, props.project)} />}

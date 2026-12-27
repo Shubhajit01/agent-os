@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 import {
   opensAnotherPage,
+  projectRequirementPanelPath,
   projectTabPath,
-  requirementPanelPath,
   taskGraphPath,
 } from "./screen-paths.ts"
 
@@ -11,7 +11,7 @@ const project = "prj_1" as ProjectId
 const requirement = "req_1" as RequirementId
 const graph = taskGraphPath(project, requirement)
 const taskOnTheGraph = taskGraphPath(project, requirement, "tsk_1" as TaskId)
-const panel = requirementPanelPath(project, requirement)
+const panel = projectRequirementPanelPath(project, requirement)
 const requirementsTab = projectTabPath(project, "requirements")
 const tasksTab = projectTabPath(project, "tasks")
 

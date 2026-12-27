@@ -42,10 +42,13 @@ function ActivityRowView(props: { row: ActivityRow }) {
 export function ProjectActivityOverview(props: { project: ProjectId }) {
   const limit = createEntriesPerProjectLimit()
   const feed = createActivityFeed(limit.entriesPerProject)
-  const shownProjects = () => feed().filter((loaded) => loaded.project.id === props.project)
-  const shownRows = () => mergeRowsWithNoGap(shownProjects(), (row) => row.entry.at)
-  const shownProjectsHaveOlderHistory = () =>
-    shownProjects().some((loaded) => loaded.oldestLoadedAtWhenMoreIsOlder !== undefined)
+  const loadedHistoryOfProject = () => feed().find((loaded) => loaded.project.id === props.project)
+  const shownRows = () => {
+    const loaded = loadedHistoryOfProject()
+    return loaded === undefined ? [] : mergeRowsWithNoGap([loaded], (row) => row.entry.at)
+  }
+  const projectHasOlderHistory = () =>
+    loadedHistoryOfProject()?.oldestLoadedAtWhenMoreIsOlder !== undefined
   return (
     <Loading fallback={<GroupedListLoading label="Loading activity" groupCount={2} />}>
       <Show
@@ -63,7 +66,7 @@ export function ProjectActivityOverview(props: { project: ProjectId }) {
           </For>
         </div>
       </Show>
-      <Show when={shownProjectsHaveOlderHistory() && limit.canShowOlder()}>
+      <Show when={projectHasOlderHistory() && limit.canShowOlder()}>
         <Button class="self-start" onClick={() => limit.showOlder()}>
           Show older
         </Button>

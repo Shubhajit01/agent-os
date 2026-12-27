@@ -26,7 +26,7 @@ export const homeRequirementPanelPath = (project: ProjectId, requirement: Requir
   `/requirements/${project}/${requirement}`
 
 /** The address of a requirement's panel, over its project's Requirements tab. */
-export const requirementPanelPath = (project: ProjectId, requirement: RequirementId) =>
+export const projectRequirementPanelPath = (project: ProjectId, requirement: RequirementId) =>
   `${projectTabPath(project, "requirements")}/${requirement}`
 
 /** The address of a task on its requirement's graph; with no task, the graph alone. */

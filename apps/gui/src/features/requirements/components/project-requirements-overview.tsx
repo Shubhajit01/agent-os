@@ -5,7 +5,7 @@ import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.t
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { requirementPanelPath } from "@/lib/screen-paths.ts"
+import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
@@ -19,12 +19,12 @@ import {
 } from "../utils/requirement-groups.ts"
 import {
   groupRequirementsOfProject,
-  type RequirementsPageGroup,
-  type RequirementsPageGroupName,
-} from "../utils/requirements-page-groups.ts"
+  type RequirementsTabGroup,
+  type RequirementsTabGroupName,
+} from "../utils/requirements-tab-groups.ts"
 import { RequirementRowActions } from "./requirement-row-actions.tsx"
 
-const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
+const GROUP_LABEL: Record<RequirementsTabGroupName, string> = {
   WaitingForYou: "Waiting for you",
   Building: "On track",
   Draft: "Draft",
@@ -32,7 +32,7 @@ const GROUP_LABEL: Record<RequirementsPageGroupName, string> = {
   Done: "Done",
 }
 
-const GROUP_PILL_TONE: Record<RequirementsPageGroupName, StatusPillTone> = {
+const GROUP_PILL_TONE: Record<RequirementsTabGroupName, StatusPillTone> = {
   WaitingForYou: "orange",
   Building: "green",
   Draft: "gray",
@@ -40,7 +40,7 @@ const GROUP_PILL_TONE: Record<RequirementsPageGroupName, StatusPillTone> = {
   Done: "blue",
 }
 
-const GROUP_DOT_TONE: Record<RequirementsPageGroupName, StatusDotTone> = {
+const GROUP_DOT_TONE: Record<RequirementsTabGroupName, StatusDotTone> = {
   WaitingForYou: "amber",
   Building: "green",
   Draft: "gray",
@@ -53,7 +53,7 @@ const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_100px]"
 function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTone }) {
   return (
     <ListRow
-      href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
+      href={projectRequirementPanelPath(props.row.project.id, props.row.requirement.id)}
       class={ROW_COLUMNS}
       actions={<RequirementRowActions row={props.row} />}
     >
@@ -72,8 +72,8 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
   )
 }
 
-function RequirementsPageGroupSection(props: {
-  group: RequirementsPageGroup
+function RequirementsTabGroupSection(props: {
+  group: RequirementsTabGroup
   folded: boolean
   toggleFolding: () => void
 }) {
@@ -111,7 +111,7 @@ export function ProjectRequirementsOverview(props: {
   newRequirementButton: JSX.Element
 }) {
   const overview = createRequirementOverview()
-  const folding = createGroupFolding<RequirementsPageGroupName>(["Done"])
+  const folding = createGroupFolding<RequirementsTabGroupName>(["Done"])
   const projectHasRequirements = () =>
     overview().rows.some((row) => row.project.id === props.project)
   return (
@@ -130,7 +130,7 @@ export function ProjectRequirementsOverview(props: {
               keyed={(group) => group.name}
             >
               {(group) => (
-                <RequirementsPageGroupSection
+                <RequirementsTabGroupSection
                   group={group()}
                   folded={folding.isFolded(group().name)}
                   toggleFolding={() => folding.toggleFolding(group().name)}

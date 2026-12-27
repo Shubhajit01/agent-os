@@ -1,8 +1,8 @@
 import type { DaemonEvent, ProjectId, RequirementId, Task, TaskId } from "@agent-os/domain"
 import {
   homeRequirementPanelPath,
+  projectRequirementPanelPath,
   projectTabPath,
-  requirementPanelPath,
   taskGraphPath,
 } from "@/lib/screen-paths.ts"
 import type { Notice } from "@/ui/notice-region.tsx"
@@ -70,7 +70,7 @@ const pageOf = (subject: NoticeSubject, names: NamesInNotice): string => {
     case "TasksPlanned":
       return taskGraphPath(subject.project, subject.requirement)
     case "PlanningFailed":
-      return requirementPanelPath(subject.project, subject.requirement)
+      return projectRequirementPanelPath(subject.project, subject.requirement)
     case "WorkPausedByError":
       return projectTabPath(subject.project, "tasks")
     case "TaskFailed": {
@@ -123,7 +123,7 @@ export const pageShowsSubject = (path: string, subject: NoticeSubject): boolean 
     case "TasksPlanned":
     case "PlanningFailed":
       return (
-        isUnder(requirementPanelPath(subject.project, subject.requirement)) ||
+        isUnder(projectRequirementPanelPath(subject.project, subject.requirement)) ||
         isUnder(homeRequirementPanelPath(subject.project, subject.requirement)) ||
         isUnder(taskGraphPath(subject.project, subject.requirement))
       )
