@@ -112,6 +112,25 @@ export const ForgeConnectorLive = Layer.effect(
         } satisfies ForgeStatus
       })
 
+    /** It also waits for a container that runs while its forge still starts. */
+    const reasonWhyContainerDidNotStart = container.start.pipe(
+      Effect.as(Option.none<string>()),
+      Effect.catch((e) =>
+        Effect.as(
+          Effect.logWarning(`forge container did not start: ${e.reason}`),
+          Option.some(e.reason),
+        ),
+      ),
+    )
+
+    const withReasonOfFailedStart = (
+      status: ForgeStatus,
+      reason: Option.Option<string>,
+    ): ForgeStatus =>
+      status.health.reachable || Option.isNone(reason)
+        ? status
+        : { ...status, health: { ...status.health, problem: reason.value } }
+
     return ForgeConnector.of({
       connect: ({ target }) =>
         Effect.gen(function* () {
@@ -134,18 +153,11 @@ export const ForgeConnectorLive = Layer.effect(
       startConnectedForge: Effect.gen(function* () {
         const saved = yield* store.get
         if (Option.isNone(saved)) return Option.none()
-        if (saved.value.connection.mode === "managed") {
-          const state = yield* containerState
-          if (Option.isNone(state) || state.value !== "running") {
-            yield* container.start.pipe(
-              Effect.tapError((e) =>
-                Effect.logWarning(`forge container did not start: ${e.reason}`),
-              ),
-              Effect.ignore,
-            )
-          }
-        }
-        const status = yield* statusOf(saved.value)
+        const reasonOfFailedStart =
+          saved.value.connection.mode === "managed"
+            ? yield* reasonWhyContainerDidNotStart
+            : Option.none()
+        const status = withReasonOfFailedStart(yield* statusOf(saved.value), reasonOfFailedStart)
         if (status.health.problem !== undefined) {
           yield* Effect.logWarning(`forge ${status.connection.url}: ${status.health.problem}`)
         } else {

@@ -247,20 +247,23 @@ describe("ForgeConnectorLive.startConnectedForge", () => {
     })
   })
 
-  test("managed and running: does not start it again", async () => {
+  test("managed and running: waits until the forge in it answers", async () => {
     const w = world({
       saved: savedConnection("managed", "t"),
       state: "running",
       tokens: { t: "agent-os" },
     })
     await w.run((c) => c.startConnectedForge)
-    expect(w.log).toEqual([])
+    expect(w.log).toEqual(["start running"])
   })
 
-  test("Docker down: never fails, returns the status with the problem", async () => {
+  test("Docker down: never fails, returns the status with the reason", async () => {
     const w = world({ saved: savedConnection("managed", "t"), dockerDown: true })
     const status = await w.run((c) => c.startConnectedForge)
-    expect(Option.getOrThrow(status).health.reachable).toBe(false)
+    expect(Option.getOrThrow(status).health).toMatchObject({
+      reachable: false,
+      problem: "engine down",
+    })
   })
 
   test("external: only checks", async () => {

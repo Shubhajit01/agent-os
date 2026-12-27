@@ -229,11 +229,11 @@ sequenceDiagram
   alt nothing saved
     Note over FS: nothing to do
   else mode managed
-    FS->>S: LocalForgeContainer.state
+    FS->>S: LocalForgeContainer.start
     opt stopped or absent
-      FS->>S: LocalForgeContainer.start
       S->>G: docker start agent-os-gitea, or docker run with the kept data
     end
+    S->>G: wait until Gitea answers
     FS->>S: ForgeHealthCheck.check url, token
   else mode external
     FS->>S: ForgeHealthCheck.check url, token
