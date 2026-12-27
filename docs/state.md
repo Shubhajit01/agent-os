@@ -127,7 +127,7 @@ A file with a migration that this agent-os does not know (a newer agent-os migra
 | Planning    | `task.planned`, `task.edge.added`, `task.edge.removed` (only to a discarded task), `requirement.plan.approval.asked`, `requirement.plan.approved` (Careful)                                                                                                                  |
 | Execution   | `task.claimed` (holder, lease; attempts + 1), `task.started` (attempt), `task.footprint.grown` (paths added to `writes`), `task.released` (back to planned, optional note)                                                                                                   |
 | Result      | `task.verified` (PR title and body), `pr.linked` (number, url), `task.done` (merged with commit, or no change), `task.failed`, `task.retried` (the user: failed to planned), `task.rework.needed` (back to planned)                                                          |
-| Change      | `task.discarded` (any unfinished status), `pr.closed` (the PR of a discarded task; the one change a final task takes)                                                                                                                                                        |
+| Change      | `task.discarded` (any unfinished status), `pr.closed` (the PR of a discarded task: it records the forge)                                                                                                                                                                     |
 
 ## Task status
 

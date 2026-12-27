@@ -206,7 +206,7 @@ other.
   and its prompt has the note of the last `task.failed`.
 - The limits start again: 3 attempts (`attempts` - `attempts_before_last_retry`) and `MAX_REWORK_ROUNDS`.
   `attempts` itself only grows, because it names the run logs.
-- A PR that a person closed opens again in the round before that attempt ([review.md](review.md), R15).
+- A PR that a person closed opens again at the start of the attempt, before the agent ([review.md](review.md), R15).
 - Refused (`TaskCannotBeRetried`) when the requirement was replaced or cancelled, or when another task
   provides one of its contracts now.
 

@@ -42,7 +42,7 @@ Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `
 | R12 | Forge errors                     | A `ForgeApiError`: the next round tries again. No forge connection or token: the project pauses with the reason.                                                                            |
 | R13 | Proof of a merge                 | The forge's `merged` state and merge commit only.                                                                                                                                           |
 | R14 | Clean up after `done`            | After `task.done`, `TaskWorktrees.deleteTaskBranch` deletes the local branch `agent-os/<task>` and its remote-tracking ref. An error is only logged. The work tree goes after each attempt. |
-| R15 | The user retries a failed task   | A PR that a person closed opens again (`reopenPullRequest`) in the round before the next attempt, so the forge sees the next push and the task keeps one PR.                                |
+| R15 | The user retries a failed task   | A PR that a person closed opens again (`reopenPullRequest`) at the start of each attempt, before the agent, so the forge sees the next push and the task keeps one PR.                      |
 
 A project whose code is not pushed to the forge yet (`forge.pushedAt` not set) has nothing to
 syncPullRequests.
