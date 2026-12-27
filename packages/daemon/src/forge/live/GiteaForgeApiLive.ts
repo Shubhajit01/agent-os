@@ -1,4 +1,5 @@
 import type {
+  FailedCheckLog,
   LatestReview,
   PullRequestState,
   PullRequestText,
@@ -16,7 +17,13 @@ import {
   type RepoRef,
 } from "../ForgeApi.ts"
 import { ForgeConnectionStore, savedConnection } from "../ForgeConnectionStore.ts"
-import { giteaClient, giteaFailure } from "./Gitea.ts"
+import { giteaClient, giteaFailure, readEndOfJobLog } from "./Gitea.ts"
+import {
+  jobOfTargetUrl,
+  type LinkedJob,
+  lastLinesOfJobLog,
+  MAX_JOB_LOG_BYTES,
+} from "./giteaJobLog.ts"
 
 /** Time limit for one HTTP call to the forge. */
 export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
@@ -28,6 +35,9 @@ export const FORGE_CALL_TIMEOUT = Duration.seconds(15)
  */
 const MERGE_RETRY_SPACING = Schedule.spaced("200 millis")
 const MERGE_RETRIES_WHILE_GITEA_TESTS_FOR_CONFLICTS = 25
+
+/** One cause often fails many jobs, and each log costs the agent tokens. */
+const MAX_LOGS_OF_FAILED_CHECKS = 3
 
 const isMergeNotAllowedNow = (e: unknown) => {
   const failure = giteaFailure(e)
@@ -131,6 +141,18 @@ const checkStateOf = (status: CommitStatusState): RequiredCheck["state"] => {
       return "failure"
   }
 }
+
+/** The failed statuses that match one of the required checks (context patterns). */
+const failedStatusesOf = (
+  checks: ReadonlyArray<string>,
+  statuses: ReadonlyArray<Gitea.CommitStatus>,
+): ReadonlyArray<Gitea.CommitStatus> =>
+  statuses.filter(
+    ({ context, status }) =>
+      context !== undefined &&
+      checkStateOf(status ?? "pending") === "failure" &&
+      checks.some((pattern) => contextPatternTest(pattern)(context)),
+  )
 
 /**
  * The required checks of a base branch (its status check context patterns) on a head commit.
@@ -309,6 +331,58 @@ export const GiteaForgeApiLive = Layer.effect(
         )
       })
 
+    /** The end of the job's log, or `None` when the link does not name a job of this run. */
+    const readLogOfJob = (gitea: Gitea.GiteaClient, repo: RepoRef, { runId, jobId }: LinkedJob) =>
+      Effect.gen(function* () {
+        const job = yield* call(
+          "readLogsOfFailedChecks",
+          gitea.getWorkflowJob(repo.owner, repo.name, jobId, undefined),
+        )
+        // An older Gitea has positions in the link, not ids: they can name a job of another run.
+        if (String(job.run_id) !== runId) return Option.none<string>()
+        const { connection, token } = yield* saved
+        const log = yield* call(
+          "readLogsOfFailedChecks",
+          readEndOfJobLog(http, connection.url, token, {
+            ...repo,
+            jobId,
+            maxBytes: MAX_JOB_LOG_BYTES,
+          }),
+        )
+        return Option.liftPredicate(lastLinesOfJobLog(log), (lastLines) => lastLines !== "")
+      })
+
+    /** A log that cannot be read is left out: the other logs still help. */
+    const readLogsOfFailedChecks = (
+      repo: RepoRef,
+      { commit, checks }: { readonly commit: string; readonly checks: ReadonlyArray<string> },
+    ) =>
+      Effect.gen(function* () {
+        const gitea = yield* client
+        const combined = yield* call(
+          "readLogsOfFailedChecks",
+          gitea.repoGetCombinedStatusByRef(repo.owner, repo.name, commit, undefined),
+        )
+        const failedJobs = failedStatusesOf(checks, combined.statuses ?? []).flatMap((status) => {
+          const job = jobOfTargetUrl(status.target_url ?? "")
+          return job === undefined ? [] : [{ check: status.context ?? "", job }]
+        })
+        const logs = yield* Effect.forEach(
+          failedJobs.slice(0, MAX_LOGS_OF_FAILED_CHECKS),
+          ({ check, job }) =>
+            readLogOfJob(gitea, repo, job).pipe(
+              Effect.catch((error) =>
+                Effect.as(
+                  Effect.logWarning(`CI log of ${check} not read`, error),
+                  Option.none<string>(),
+                ),
+              ),
+              Effect.map(Option.map((lastLines): FailedCheckLog => ({ check, lastLines }))),
+            ),
+        )
+        return logs.flatMap(Option.toArray)
+      })
+
     const readPullRequest = (gitea: Gitea.GiteaClient, repo: RepoRef, number: number) =>
       call(
         "readPullRequestFacts",
@@ -419,6 +493,8 @@ export const GiteaForgeApiLive = Layer.effect(
         }),
 
       readPullRequestFacts,
+
+      readLogsOfFailedChecks,
 
       squashMergePullRequest: (repo, { number, expectedHead, text }) =>
         Effect.gen(function* () {

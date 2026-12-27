@@ -1,4 +1,10 @@
-import type { LatestReview, PullRequestText, RequiredCheck, TaskPr } from "@agent-os/domain"
+import type {
+  FailedCheckLog,
+  LatestReview,
+  PullRequestText,
+  RequiredCheck,
+  TaskPr,
+} from "@agent-os/domain"
 import { Effect, Layer, Option, Redacted } from "effect"
 import {
   ForgeApi,
@@ -25,6 +31,8 @@ export class FakeForge {
   readonly pullRequests = new Map<number, FakePullRequest>()
   readonly branchHeads = new Map<string, string>()
   readonly calls: Array<string> = []
+  /** By the name of the check. */
+  readonly logsOfFailedChecks = new Map<string, string>()
   private readonly failures = new Map<string, ForgeApiError>()
   private readonly effectsBeforeNextCall = new Map<string, Effect.Effect<void>>()
 
@@ -163,6 +171,15 @@ export const forgeApiFake = (forge: FakeForge) =>
         } = forge.pullRequestNumbered(number)
         return { ...facts, branchHead: forge.branchHeads.get(branch) ?? facts.pullRequestHead }
       }),
+
+    readLogsOfFailedChecks: (_repo, { commit, checks }) =>
+      Effect.as(
+        forge.recordCall("readLogsOfFailedChecks", commit),
+        checks.flatMap((check): ReadonlyArray<FailedCheckLog> => {
+          const lastLines = forge.logsOfFailedChecks.get(check)
+          return lastLines === undefined ? [] : [{ check, lastLines }]
+        }),
+      ),
 
     squashMergePullRequest: (_repo, { number, expectedHead, text }) =>
       Effect.gen(function* () {

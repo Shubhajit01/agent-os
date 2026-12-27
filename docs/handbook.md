@@ -457,7 +457,8 @@ each task:
    - All pass: it squash-merges the PR, records `task.done`, and deletes the local branch.
    - Base branch moved, no conflict: it asks the forge to rebase the PR, then waits for checks.
    - Conflict, failed check, or changes asked: it sends the task back (`task.rework.needed`). The
-     task goes back to `planned` and keeps its branch and PR. The next attempt gets the reason.
+     task goes back to `planned` and keeps its branch and PR. The next attempt gets the reason, and
+     the last lines of the CI log for a failed check.
      After 3 rework rounds, the task fails. For a conflict that the merge solves by itself (no file
      in conflict, no other problem), no agent runs: Agent OS commits and pushes the merge.
    - Checks pending, or merge is `manual` (or the project is Careful): it waits.

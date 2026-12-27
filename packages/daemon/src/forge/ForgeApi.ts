@@ -1,4 +1,4 @@
-import type { PullRequestFacts, PullRequestText, TaskPr } from "@agent-os/domain"
+import type { FailedCheckLog, PullRequestFacts, PullRequestText, TaskPr } from "@agent-os/domain"
 import { Context, type Effect, type Option, Schema } from "effect"
 import type { GitHttpAuth } from "../git/index.ts"
 import type { ForgeConnectionStoreError, ForgeNotConnected } from "./Errors.ts"
@@ -85,6 +85,15 @@ export class ForgeApi extends Context.Service<
       repo: RepoRef,
       pullRequest: { readonly number: number; readonly branch: string },
     ) => Effect.Effect<PullRequestFactsFromForge, ForgeApiError | ForgeAccessError>
+    /**
+     * The end of the CI log of each failed check in `checks` (names from `requiredChecks`) on
+     * `commit`. A check whose log the forge does not have, such as one of another CI system, is
+     * left out.
+     */
+    readonly readLogsOfFailedChecks: (
+      repo: RepoRef,
+      input: { readonly commit: string; readonly checks: ReadonlyArray<string> },
+    ) => Effect.Effect<ReadonlyArray<FailedCheckLog>, ForgeApiError | ForgeAccessError>
     /**
      * Squash-merges the PR with `text` as the commit message and deletes its branch. The forge
      * refuses when the PR head is no longer `expectedHead`, so a late push is never merged
