@@ -43,13 +43,13 @@ export const AgentModelSettings = Schema.Struct({
 export type AgentModelSettings = typeof AgentModelSettings.Type
 
 /**
- * The settings of a new agent, and of the agents that were added before this setting existed: the agent's own choice and no limit, so
- * nothing changes for the user until they choose. `Auto` becomes the default after a check with a
- * real sign-in (coordinator, 2026-12-27).
+ * The settings of a new agent. Effort: up to Medium (owner, 2026-12-27), so even the `best` tier
+ * runs at Medium until the user chooses High. Model: the agent's own choice; `Auto` becomes the
+ * default after a check with a real sign-in (coordinator, 2026-12-27).
  */
 export const DEFAULT_AGENT_MODEL_SETTINGS: AgentModelSettings = {
   modelChoice: { _tag: "AgentsOwnChoice" },
-  effortLimit: { _tag: "NoLimit" },
+  effortLimit: { _tag: "UpTo", effort: "medium" },
 }
 
 /** What one session asks of the agent's model (`AgentRuntime.open`). */
