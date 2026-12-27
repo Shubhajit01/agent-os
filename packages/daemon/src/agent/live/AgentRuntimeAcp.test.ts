@@ -403,7 +403,11 @@ describe.concurrent("AgentRuntimeAcp", () => {
 
   const withReadOnlySession = makeAgentRuntimeAcp({
     timeout: Duration.seconds(2),
-    readOnlySessionOf: () => ({ modeThatAsks: "default", sessionMeta: { onlyTools: ["Read"] } }),
+    readOnlySessionOf: () => ({ modeThatAsks: "default" }),
+    sessionMetaOf: () => ({
+      "read-only": { onlyTools: ["Read"] },
+      "workspace-write": { withoutTools: ["Agent"] },
+    }),
   }).pipe(Layer.provide([BunServices.layer, NoInstalledAdapters]))
 
   test("read-only: an agent that starts in a mode that does not ask is put in one that asks", async () => {
@@ -428,7 +432,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
     expect(e.reason).toContain('did not change to the mode "default"')
   })
 
-  test("read-only: the session starts with the preset's meta; a session that writes does not", async () => {
+  test("each access: the session starts with the meta of its access", async () => {
     const metaSeenBy = async (access: AgentAccess) => {
       const exit = await run(
         promptOnce(access, "session meta", {}, "own-mode"),
@@ -438,7 +442,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
       return exit.value.find((update) => update._tag === "Message")?.text
     }
     expect(await metaSeenBy("read-only")).toBe('{"onlyTools":["Read"]}')
-    expect(await metaSeenBy("workspace-write")).toBe('"none"')
+    expect(await metaSeenBy("workspace-write")).toBe('{"withoutTools":["Agent"]}')
   })
 
   test("prompt: with an outputSchema the result is the JSON, without its code fence", async () => {

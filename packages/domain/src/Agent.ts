@@ -49,11 +49,49 @@ export interface ReadOnlySessionOfAgent {
    * another mode can decide without asking.
    */
   readonly modeThatAsks: string
+}
+
+/** The `_meta` of the session's start, for each access: options of the agent itself. */
+export type SessionMetaOfAgent = Readonly<Record<AgentAccess, Readonly<Record<string, unknown>>>>
+
+/** With a title, Claude Code does not ask a model for one at each start and resume. */
+const CLAUDE_CODE_SESSION_TITLE = "Agent OS"
+
+/**
+ * Tools that a task does not need. Each call to the model pays for their definitions, and an agent
+ * that starts more agents pays for each of them. The other tools stay, also the user's own skills
+ * and MCP servers.
+ */
+const CLAUDE_CODE_TOOLS_NOT_FOR_TASKS = [
+  "Agent",
+  "ListAgents",
+  "ReportFindings",
+  "ScheduleWakeup",
+  "Workflow",
+]
+
+const claudeCodeSessionMeta: SessionMetaOfAgent = {
   /**
-   * The `_meta` of the session's start. Claude Code gets only tools that read, and none of the
-   * user's MCP servers: the user's own allow rules let other tools run without asking.
+   * Only tools that read, and none of the user's MCP servers: the user's own allow rules let other
+   * tools run without asking.
    */
-  readonly sessionMeta?: Readonly<Record<string, unknown>>
+  "read-only": {
+    claudeCode: {
+      options: {
+        title: CLAUDE_CODE_SESSION_TITLE,
+        tools: ["Read", "Grep", "Glob"],
+        strictMcpConfig: true,
+      },
+    },
+  },
+  "workspace-write": {
+    claudeCode: {
+      options: {
+        title: CLAUDE_CODE_SESSION_TITLE,
+        disallowedTools: CLAUDE_CODE_TOOLS_NOT_FOR_TASKS,
+      },
+    },
+  },
 }
 
 /**
@@ -63,7 +101,8 @@ export interface ReadOnlySessionOfAgent {
  * browser). `signIn.command` does the same in a terminal, for when Agent OS cannot.
  * `modelTiers`: the model and effort of each tier for `Auto` (docs/plans/model-routing.md). An agent
  * without it runs its own model in `Auto`.
- * `readOnlySession`: what stops the agent from changing anything in a `read-only` session.
+ * `readOnlySession`: the mode that stops the agent from changing anything in a `read-only` session.
+ * `sessionMeta`: what the agent's session gets at its start, to be safe and to cost less.
  */
 export const AGENT_PRESETS: Readonly<
   Record<
@@ -75,6 +114,7 @@ export const AGENT_PRESETS: Readonly<
       readonly signIn: { readonly acpMethodId: string; readonly command: string }
       readonly modelTiers?: ModelTierTargets
       readonly readOnlySession: ReadOnlySessionOfAgent
+      readonly sessionMeta?: SessionMetaOfAgent
     }
   >
 > = {
@@ -88,12 +128,8 @@ export const AGENT_PRESETS: Readonly<
       everyday: { modelNameHas: "sonnet", effort: "medium" },
       light: { modelNameHas: "haiku", effort: "low" },
     },
-    readOnlySession: {
-      modeThatAsks: "default",
-      sessionMeta: {
-        claudeCode: { options: { tools: ["Read", "Grep", "Glob"], strictMcpConfig: true } },
-      },
-    },
+    readOnlySession: { modeThatAsks: "default" },
+    sessionMeta: claudeCodeSessionMeta,
   },
   codex: {
     displayName: "Codex",
