@@ -27,6 +27,7 @@ const mergePullRequestWithCommentThread = async (threadIsResolved: boolean) => {
       { body: "Verdict: ACCEPT", commit_id: "accepted-commit", author_association: "OWNER" },
     ],
     threads: [commentThread(threadIsResolved)],
+    files: [{ filename: "review/findReasonsNotToMerge.ts", changes: 1 }],
     comparison: { behind_by: 0 },
   }
   for (const [name, answer] of Object.entries(answers))
@@ -37,6 +38,7 @@ const mergePullRequestWithCommentThread = async (threadIsResolved: boolean) => {
 echo "$*" >> "${folder}/calls"
 case "$*" in
   *"/merge "*) echo '{"merged":true}' ;;
+  */files*) cat "${folder}/files.json" ;;
   */reviews*) cat "${folder}/reviews.json" ;;
   */review_threads) cat "${folder}/threads.json" ;;
   */compare/*) cat "${folder}/comparison.json" ;;
@@ -45,7 +47,10 @@ esac
 `,
   )
   await chmod(join(folder, "gh"), 0o755)
+  await Bun.$`git init --quiet ${folder}`
+  await Bun.write(join(folder, ".git", "agent-os-checked-commits"), "accepted-commit\n")
   const command = await Bun.$`bun ${join(import.meta.dir, "mergeAcceptedPullRequest.ts")} 7`
+    .cwd(folder)
     .env({ ...process.env, PATH: `${folder}:${process.env.PATH}` })
     .quiet()
     .nothrow()
