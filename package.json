@@ -15,6 +15,7 @@
     "hooks": "git config core.hooksPath .githooks",
     "effect-lint": "effect-tsgo tsc -p tsconfig.json",
     "ci": "sh .githooks/ci-local.sh",
+    "choose-review": "bun review/printReviewChoice.ts",
     "merge-accepted-pull-request": "bun review/mergeAcceptedPullRequest.ts"
   },
   "devDependencies": {
