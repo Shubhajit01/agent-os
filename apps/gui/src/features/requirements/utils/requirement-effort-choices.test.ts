@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentModelOffer } from "@agent-os/domain"
-import { requirementEffortItems, requirementEffortValue } from "./requirement-effort-choices.ts"
+import {
+  requirementEffortItems,
+  requirementEffortLimitOfValue,
+  requirementEffortValue,
+} from "./requirement-effort-choices.ts"
 
 const offer: AgentModelOffer = {
   models: [],
