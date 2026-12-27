@@ -41,8 +41,8 @@ export const toSummary = (p: Project) => ({
 })
 
 /**
- * Handlers for `project.init`, `project.folderUse`, `project.list`, `project.forget`, `project.setAppearance`,
- * `project.mergedCodeStatus` and `project.getMergedCode`. Transport-free: every
+ * Handlers for `project.init`, `project.folderUse`, `project.list`, `project.forget`, `project.setAppearance`
+ * and `project.getMergedCode`. Transport-free: every
  * server Layer shares them. Each change of the list publishes `ProjectListChanged` on `daemon.watch`.
  */
 export const ProjectHandlersLive = ProjectRpcs.toLayer(
@@ -83,8 +83,6 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
           Effect.tap(() => announceProjectListChanged(project)),
           Effect.mapError(toProjectApiError),
         ),
-      "project.mergedCodeStatus": ({ project }) =>
-        projects.mergedCodeStatus(project).pipe(Effect.mapError(toProjectApiError)),
       "project.getMergedCode": ({ project }) =>
         projects.getMergedCode(project).pipe(Effect.mapError(toProjectApiError)),
     }

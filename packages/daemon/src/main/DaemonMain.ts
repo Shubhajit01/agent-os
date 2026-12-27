@@ -57,7 +57,7 @@ import {
 } from "../log/index.ts"
 import { PermissionsSqlite } from "../permission/index.ts"
 import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index.ts"
-import { ProjectLive } from "../project/index.ts"
+import { getMergedCodeOfDoneTasksWhileTheDaemonRuns, ProjectLive } from "../project/index.ts"
 import {
   DiscussionsLive,
   RequirementRefinementLive,
@@ -168,6 +168,7 @@ const runServersUntilTheRunEnds = Effect.gen(function* () {
   )
   yield* Effect.forkScoped(deleteOldLogEntriesEachMinute)
   yield* Effect.forkScoped(logProjectEventsWhileTheDaemonRuns)
+  yield* Effect.forkScoped(getMergedCodeOfDoneTasksWhileTheDaemonRuns)
   // Start the managed forge container in the background: the daemon never waits for it.
   yield* Effect.forkScoped(forge.startConnectedForge)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
