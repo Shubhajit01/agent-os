@@ -98,31 +98,29 @@ export const withUsageOfUpdate = (
   }
 }
 
+const runningTotalIsComplete = ({ tokensOfCalls, tokensOfRunningTotal }: ReportedUsage) =>
+  tokensOfRunningTotal.totalTokens >= tokensOfCalls.totalTokens
+
 /**
  * The running total and the calls count the same tokens, so they are never added. The larger one is
  * right: the total also has the subagents, and the calls also have a turn that was stopped.
  */
-export const usageSoFar = ({
-  tokensOfCalls,
-  tokensOfRunningTotal,
-  cost,
-}: ReportedUsage): AgentUsage => ({
-  ...(tokensOfRunningTotal.totalTokens >= tokensOfCalls.totalTokens
-    ? tokensOfRunningTotal
-    : tokensOfCalls),
-  ...(cost === undefined ? {} : { cost }),
+export const usageSoFar = (reported: ReportedUsage): AgentUsage => ({
+  ...(runningTotalIsComplete(reported) ? reported.tokensOfRunningTotal : reported.tokensOfCalls),
+  ...(reported.cost === undefined ? {} : { cost: reported.cost }),
 })
 
 /**
  * The real name of the model that used the most tokens. A session can use several: the agent may
  * change to another model, and its subagents may have their own. Nothing when the agent names none.
  */
-export const modelThatUsedMostTokens = ({
-  tokensByModelOfCalls,
-  tokensByModelOfRunningTotal,
-}: ReportedUsage): string | undefined => {
+export const modelThatUsedMostTokens = (reported: ReportedUsage): string | undefined => {
+  const { tokensByModelOfCalls, tokensByModelOfRunningTotal } = reported
   const agentSplitsItsTotal = Object.keys(tokensByModelOfRunningTotal).length > 0
-  const tokensByModel = agentSplitsItsTotal ? tokensByModelOfRunningTotal : tokensByModelOfCalls
+  const tokensByModel =
+    agentSplitsItsTotal && runningTotalIsComplete(reported)
+      ? tokensByModelOfRunningTotal
+      : tokensByModelOfCalls
   return Object.entries(tokensByModel)
     .sort(([, tokens], [, otherTokens]) => otherTokens - tokens)
     .at(0)?.[0]

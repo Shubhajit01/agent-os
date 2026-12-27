@@ -34,5 +34,6 @@ describe("modelThatUsedMostTokens", () => {
       },
     }
     expect(modelAfter(callOf(20, "opus"), total)).toBe("haiku")
+    expect(modelAfter(callOf(20, "opus"), total, callOf(1000, "sonnet"))).toBe("sonnet")
   })
 })
