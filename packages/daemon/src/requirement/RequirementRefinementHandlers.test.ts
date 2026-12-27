@@ -8,6 +8,7 @@ import {
   type RequirementMessage,
   type RequirementMessageText,
   RequirementNotFound,
+  RequirementNumber,
   type RequirementText,
   type RequirementVersion,
 } from "@agent-os/domain"
@@ -29,6 +30,7 @@ const structured = { goal: "Login", acceptanceCriteria: [], constraints: [], out
 
 const requirement: Requirement = {
   id: R,
+  number: RequirementNumber.make(1),
   version: 1 as RequirementVersion,
   text: "Login" as RequirementText,
   status: "locked",

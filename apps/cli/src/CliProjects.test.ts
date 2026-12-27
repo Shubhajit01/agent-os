@@ -88,20 +88,22 @@ describe("agent-os CLI: init, projects, req, discuss", () => {
       const added = await at("req", "add", "Add login with email", "--no-chat")
       expect(added.code).toBe(0)
       expect(added.text).toContain("Refine it with the agent: agent-os req chat")
-      const id = /Added (req_\w+) \(draft\)\./.exec(added.text)?.[1] ?? ""
-      expect(id).not.toBe("")
-      expect((await at("req", "list")).text).toContain(`${id}  draft  v1  Add login with email`)
+      const id = /Added (REQ-\d+) \(draft\)\./.exec(added.text)?.[1] ?? ""
+      expect(id).toBe("REQ-1")
+      expect((await at("req", "list")).text).toContain(`${id}  draft  Add login with email`)
       const shown = await at("req", "show", id)
-      expect(shown.text).toContain(`${id} (draft, version 1)`)
+      expect(shown.text).toContain(`${id} (draft)`)
       expect(shown.text).toContain("Progress: 0 of 0 tasks done")
       expect((await at("discuss")).text).toContain("No open questions.")
 
       const noQuestion = await at("discuss", "answer", `dsc_01JF${"0".repeat(21)}1`, "Yes")
       expect(noQuestion.code).toBe(1)
       expect(noQuestion.text).toContain("No open question with this ID in this project")
-      const noReq = await at("req", "show", `req_01JF${"0".repeat(21)}9`)
-      expect(noReq.text).toContain("No requirement with this ID in this project")
-      expect((await at("req", "show", "nope")).text).toContain("Not a requirement ID")
+      const noReq = await at("req", "show", "REQ-9")
+      expect(noReq.text).toContain("No requirement REQ-9 in this project")
+      expect((await at("req", "show", "nope")).text).toContain(
+        "Not a requirement number such as REQ-3",
+      )
       const noAgent = await at("req", "chat", id, "Magic link")
       expect(noAgent.code).toBe(1)
       expect(noAgent.text).toContain("To add one: agent-os agent add claude")

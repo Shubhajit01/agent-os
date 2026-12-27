@@ -10,6 +10,7 @@ import {
   type RequirementVersion,
   type Task,
   type TaskId,
+  TaskNumber,
 } from "@agent-os/domain"
 import { PlanningRpcs } from "@agent-os/protocol"
 import { Deferred, Effect, Fiber, Layer } from "effect"
@@ -28,6 +29,7 @@ const BUSY = `req_${ulid(4)}` as RequirementId
 
 const task: Task = {
   id: `tsk_${ulid(1)}` as TaskId,
+  number: TaskNumber.make(1),
   requirementId: R,
   requirementVersion: 1 as RequirementVersion,
   dependsOn: [],

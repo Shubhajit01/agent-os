@@ -4,21 +4,23 @@ import { existsSync } from "node:fs"
 import { chmod, mkdtemp, realpath, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type {
-  Actor,
-  Change,
-  DeviceId,
-  DiscussionId,
-  HistoryPage,
-  HistoryPosition,
-  ProjectId,
-  RepoPath,
-  RequirementId,
-  RequirementMessageText,
-  RequirementName,
-  RequirementText,
-  RequirementVersion,
-  TaskId,
+import {
+  type Actor,
+  type Change,
+  type DeviceId,
+  type DiscussionId,
+  type HistoryPage,
+  type HistoryPosition,
+  type ProjectId,
+  type RepoPath,
+  type RequirementId,
+  type RequirementMessageText,
+  type RequirementName,
+  RequirementNumber,
+  type RequirementText,
+  type RequirementVersion,
+  type TaskId,
+  TaskNumber,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { ConfigProvider, Effect, Exit, Fiber, Layer, Schema, type Scope, Stream } from "effect"
@@ -60,6 +62,7 @@ const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
 const Q = `prj_${ulid(2)}` as ProjectId
 const R = `req_${ulid(1)}` as RequirementId
+const OLD_R = `req_${ulid(0)}` as RequirementId
 const NEW_R = `req_${ulid(2)}` as RequirementId
 const T = (n: number) => `tsk_${ulid(n)}` as TaskId
 const D = `dsc_${ulid(1)}` as DiscussionId
@@ -332,6 +335,50 @@ describe("ProjectStateStoreSqlite: file and migrations", () => {
         },
       },
     ])
+  })
+
+  test("migration 16 numbers the old requirements and tasks of each project by age; new ones go on", async () => {
+    const throughMigration15 = Object.fromEntries(
+      Object.entries(MIGRATIONS).filter(([id]) => Number.parseInt(id, 10) <= 15),
+    )
+    await run((s) => s.openDiscussions(P), throughMigration15)
+    const before = new Database(join(home, STATE_FILE))
+    const addRequirement = (project: ProjectId, id: string) =>
+      before.run(
+        `INSERT INTO requirements (project_id, id, version, text, status) VALUES (?, ?, 1, 'Old', 'locked')`,
+        [project, id],
+      )
+    const addTask = (id: TaskId) =>
+      before.run(
+        `INSERT INTO tasks (project_id, id, requirement_id, requirement_version, spec, status)
+         VALUES (?, ?, ?, 1, ?, 'planned')`,
+        [P, id, OLD_R, JSON.stringify(spec)],
+      )
+    addRequirement(P, OLD_R)
+    addRequirement(Q, OLD_R)
+    addTask(T(2))
+    addTask(T(1))
+    before.close()
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 0)
+        yield* apply(s, {
+          type: "task.planned",
+          payload: { task: T(3), requirement: R, version: v(1), spec: specOf(3) },
+        })
+        return {
+          p: (yield* s.requirements(P)).map((r) => [r.id, r.number]),
+          q: (yield* s.requirements(Q)).map((r) => [r.id, r.number]),
+          tasks: (yield* s.tasks(P)).map((t) => [t.id, t.number]),
+        }
+      }),
+    )
+    expect(result.p).toEqual([
+      [OLD_R, RequirementNumber.make(1)],
+      [R, RequirementNumber.make(2)],
+    ])
+    expect(result.q).toEqual([[OLD_R, RequirementNumber.make(1)]])
+    expect(result.tasks).toEqual([1, 2, 3].map((i) => [T(i), TaskNumber.make(i)]))
   })
 
   test("a database that a newer agent-os migrated: DatabaseFromNewerAgentOs, and nothing changes", async () => {

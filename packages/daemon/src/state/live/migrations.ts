@@ -239,4 +239,15 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "15_requirement_effort_limit": statements([
     `ALTER TABLE requirements ADD COLUMN effort_limit TEXT`,
   ]),
+  // The numbers that people use, `REQ-3` and `TASK-12`: old rows get theirs by age (ids sort by time).
+  "16_work_numbers": statements([
+    `ALTER TABLE requirements ADD COLUMN number INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE requirements SET number = (SELECT count(*) FROM requirements older
+      WHERE older.project_id = requirements.project_id AND older.id <= requirements.id)`,
+    `CREATE UNIQUE INDEX requirements_number ON requirements (project_id, number)`,
+    `ALTER TABLE tasks ADD COLUMN number INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE tasks SET number = (SELECT count(*) FROM tasks older
+      WHERE older.project_id = tasks.project_id AND older.id <= tasks.id)`,
+    `CREATE UNIQUE INDEX tasks_number ON tasks (project_id, number)`,
+  ]),
 }

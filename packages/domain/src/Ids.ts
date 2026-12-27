@@ -3,6 +3,7 @@ import { Schema } from "effect"
 /**
  * Every ID is a ULID with a type prefix, such as `tsk_01JDQ8X7K3M9...`.
  * ULIDs sort by time and never collide between daemons (no sequential numbers).
+ * What people read is the number in `WorkNumbers.ts`.
  */
 const ULID = "[0-9A-HJKMNP-TV-Z]{26}"
 
