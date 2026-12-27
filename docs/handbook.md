@@ -246,8 +246,8 @@ Each agent also keeps which model you want (Auto, the agent's own choice, or one
 highest reasoning effort. You choose them under the agent in Settings. `agent.modelOffer` asks the agent which models and efforts it has (it
 starts the agent, sends no prompt, so it costs nothing; the GUI asks each agent when it opens); `agent.changeModelSettings` saves your
 choice. Each session (chat, planning, a task attempt) uses them. With Auto, planning and chat get the
-best model, and a task gets the model of how hard it is: light, everyday or best. A second
-attempt or a rework round goes one tier up. The effort never goes above your limit, also with the
+best model, and a task gets the model of how hard it is: light, everyday or best. When a
+task failed before, or its PR came back, the next attempt goes one tier up. A pause does not count. The effort never goes above your limit, also with the
 agent's own choice. The limit starts at Medium: High only runs when you choose it. The daemon log says which model and effort each session runs. Rules:
 [plans/model-routing.md](plans/model-routing.md).
 
@@ -401,14 +401,14 @@ Each claim starts one **attempt** in the background, outside the machine.
 
 **How the attempt ends:**
 
-| What happened                               | Change          | Next                                   |
-| ------------------------------------------- | --------------- | -------------------------------------- |
-| Code changed, all criteria met, checks pass | `task.verified` | A PR opens in the next round (step 11) |
-| Nothing to change, criteria met             | `task.done`     | Dependents can start                   |
-| Agent said failed, or a check did not pass  | `task.failed`   | You choose "Try again" (below)         |
-| Agent start or protocol error               | `task.released` | Tries again; fails at attempt 3        |
-| Device problem (no login, git, disk, forge) | `task.released` | The project pauses with the reason     |
-| You paused, or the daemon stopped           | `task.released` | Starts again later                     |
+| What happened                               | Change                | Next                                                 |
+| ------------------------------------------- | --------------------- | ---------------------------------------------------- |
+| Code changed, all criteria met, checks pass | `task.verified`       | A PR opens in the next round (step 11)               |
+| Nothing to change, criteria met             | `task.done`           | Dependents can start                                 |
+| Agent said failed, or a check did not pass  | `task.failed`         | You choose "Try again" (below)                       |
+| Agent start or protocol error               | `task.attempt.failed` | Tries again; the third failed attempt fails the task |
+| Device problem (no login, git, disk, forge) | `task.released`       | The project pauses with the reason                   |
+| You paused, or the daemon stopped           | `task.released`       | Starts again later                                   |
 
 A `task.failed` also gives a notice on any page of the GUI. "See why" opens the task.
 

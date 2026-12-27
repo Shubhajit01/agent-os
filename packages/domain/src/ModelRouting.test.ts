@@ -36,14 +36,16 @@ const specWith = (facts: {
 
 const taskAttempt = (
   facts: Parameters<typeof specWith>[0] & {
-    readonly attempt?: number
+    readonly failedAttempts?: number
+    readonly attemptsBeforeLastRetry?: number
     readonly reworkRounds?: number
     readonly tasksThatNeedItsContracts?: number
   },
 ): WorkForModel => ({
   _tag: "TaskAttempt",
   spec: specWith(facts),
-  attempt: facts.attempt ?? 1,
+  failedAttempts: facts.failedAttempts ?? 0,
+  attemptsBeforeLastRetry: facts.attemptsBeforeLastRetry ?? 0,
   reworkRounds: facts.reworkRounds ?? 0,
   tasksThatNeedItsContracts: facts.tasksThatNeedItsContracts ?? 0,
 })
@@ -54,7 +56,8 @@ const arbitraryTaskAttempt = fc
       nil: undefined,
     }),
     alters: fc.array(fc.constant("Contract"), { maxLength: 2 }),
-    attempt: fc.integer({ min: 1, max: 5 }),
+    failedAttempts: fc.integer({ min: 0, max: 2 }),
+    attemptsBeforeLastRetry: fc.integer({ min: 0, max: 5 }),
     reworkRounds: fc.integer({ min: 0, max: 3 }),
     tasksThatNeedItsContracts: fc.integer({ min: 0, max: 6 }),
   })
@@ -80,10 +83,15 @@ describe("chooseModelTier", () => {
     ).toBe("everyday")
   })
 
-  test("a second attempt or a rework round goes one tier up", () => {
-    expect(chooseModelTier(taskAttempt({ complexity: "small", attempt: 2 }))).toBe("everyday")
+  test("an attempt after a failed one, a retry by the user or a rework round goes one tier up", () => {
+    expect(chooseModelTier(taskAttempt({ complexity: "small", failedAttempts: 1 }))).toBe(
+      "everyday",
+    )
+    expect(chooseModelTier(taskAttempt({ complexity: "small", attemptsBeforeLastRetry: 1 }))).toBe(
+      "everyday",
+    )
     expect(chooseModelTier(taskAttempt({ complexity: "usual", reworkRounds: 1 }))).toBe("best")
-    expect(chooseModelTier(taskAttempt({ complexity: "hard", attempt: 3 }))).toBe("best")
+    expect(chooseModelTier(taskAttempt({ complexity: "hard", failedAttempts: 2 }))).toBe("best")
   })
 
   test("code never gives a task a lower tier than its complexity", () => {
@@ -103,8 +111,10 @@ describe("chooseModelTier", () => {
   test("a retry never gets a lower tier than the first attempt", () => {
     fc.assert(
       fc.property(arbitraryTaskAttempt, ({ facts }) => {
-        const first = chooseModelTier(taskAttempt({ ...facts, attempt: 1, reworkRounds: 0 }))
-        const retry = chooseModelTier(taskAttempt({ ...facts, attempt: 2 }))
+        const first = chooseModelTier(
+          taskAttempt({ ...facts, failedAttempts: 0, attemptsBeforeLastRetry: 0, reworkRounds: 0 }),
+        )
+        const retry = chooseModelTier(taskAttempt({ ...facts, failedAttempts: 1 }))
         expect(rankOf(retry)).toBeGreaterThanOrEqual(rankOf(first))
       }),
     )

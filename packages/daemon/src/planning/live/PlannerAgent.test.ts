@@ -224,6 +224,7 @@ describe("PlannerAgent", () => {
       status: "done",
       attempts: 1,
       attemptsBeforeLastRetry: 0,
+      failedAttempts: 0,
       reworkRounds: 0,
     }
     const text = planningPrompt(

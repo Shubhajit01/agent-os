@@ -39,7 +39,7 @@ import {
   runAttemptToItsEnd,
 } from "./TaskAttempts.ts"
 
-export { finalChange, MAX_ATTEMPTS, reasonOf } from "./TaskAttempts.ts"
+export { finalChange, MAX_FAILED_ATTEMPTS, reasonOf } from "./TaskAttempts.ts"
 
 export interface SchedulerOptions {
   /**
