@@ -284,6 +284,11 @@ panel closes.
 The pencil beside the title opens "Rename requirement" (`requirement.rename`). The name shows
 everywhere in the place of the first text; the chat and the form stay.
 
+Beside the agent's name, a quiet select sets the highest reasoning effort of this requirement
+(`requirement.changeEffortLimit`): "Effort as in Settings (<the agent's limit>)", each effort that the
+agent offers ("High effort"), and "No effort limit". Its efforts come from `agent.modelOffer`
+(`lib/agent-model-offer.ts`, shared with Settings), which loads apart from the panel.
+
 ## Add a project
 
 The + next to "Projects" in the sidebar opens the dialog (it shows only when there is a project);

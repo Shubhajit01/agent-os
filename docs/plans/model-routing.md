@@ -122,8 +122,8 @@ Rules:
    The daemon log names the model, effort and tier of each session. Handbook and KB pages.
 5. GUI: two selects on the agent in Settings. The run log and the task detail show the model in use
    (`AgentSession.modelInUse`).
-6. The effort of one requirement: domain, change, RPC and callers; then a select in the
-   requirement panel.
+6. The effort of one requirement: domain, change, RPC and callers (PR 220); then a select beside
+   the agent's name in the requirement panel.
 7. Later: `agent_runs.model`, and Spending by model.
 
 ## Risks

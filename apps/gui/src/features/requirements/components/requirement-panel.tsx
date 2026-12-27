@@ -19,6 +19,7 @@ import { createLockAndPlan } from "../stores/lock-and-plan.ts"
 import { createPlanApproval } from "../stores/plan-approval.ts"
 import { createRequirementCancelling } from "../stores/requirement-cancelling.ts"
 import { createRequirementChat } from "../stores/requirement-chat.ts"
+import { createRequirementEffortChoice } from "../stores/requirement-effort-choice.ts"
 import { createRequirementRenaming } from "../stores/requirement-renaming.ts"
 import { createRequirementReplacement } from "../stores/requirement-replacement.ts"
 import type { RequirementPlanning } from "../utils/requirement-planning.ts"
@@ -26,6 +27,7 @@ import { DiscardDraftDialog } from "./discard-draft-dialog.tsx"
 import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
 import { CancelRequirementControls, ChangeRequirementBox } from "./requirement-change-controls.tsx"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"
+import { RequirementEffortSelect } from "./requirement-effort-select.tsx"
 import { StructuredFormAside } from "./structured-form-aside.tsx"
 
 const STATUS_LABEL: Record<RequirementStatus, string> = {
@@ -75,6 +77,7 @@ export function RequirementPanel(props: {
   const cancelling = createRequirementCancelling(props.project, props.requirement)
   const requirement = () => panelData().detail.requirement
   const renaming = createRequirementRenaming(props.project, requirement)
+  const effortChoice = createRequirementEffortChoice(props.project, requirement)
   const discarding = createDraftDiscarding(props.project, props.requirement, () => props.onClose())
   const agentName = () => {
     const { agent } = panelData()
@@ -113,6 +116,15 @@ export function RequirementPanel(props: {
           <span class="shrink-0 text-xs whitespace-nowrap text-zinc-500">
             {agentName() ?? "No agent"}
           </span>
+          <Show when={panelData().agent}>
+            {(agent) => (
+              <RequirementEffortSelect
+                agent={agent()}
+                requirement={requirement()}
+                effortChoice={effortChoice}
+              />
+            )}
+          </Show>
           <DialogCloseButton />
         </header>
         <div class="flex min-h-0 grow">
