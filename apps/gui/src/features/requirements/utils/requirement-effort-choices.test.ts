@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentModelOffer } from "@agent-os/domain"
-import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
 import { requirementEffortItems, requirementEffortValue } from "./requirement-effort-choices.ts"
 
 const offer: AgentModelOffer = {
@@ -40,14 +39,14 @@ describe("requirementEffortItems", () => {
   })
 })
 
-describe("requirementEffortValue and effortLimitOfValue", () => {
+describe("requirementEffortValue and requirementEffortLimitOfValue", () => {
   test("each limit comes back from its value; the agent's limit is no limit of its own", () => {
     for (const limit of [
       undefined,
       { _tag: "NoLimit" } as const,
       { _tag: "UpTo", effort: "high" } as const,
     ]) {
-      expect(effortLimitOfValue(requirementEffortValue(limit))).toEqual(limit)
+      expect(requirementEffortLimitOfValue(requirementEffortValue(limit))).toEqual(limit)
     }
   })
 })

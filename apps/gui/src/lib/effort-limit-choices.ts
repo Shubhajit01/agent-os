@@ -13,11 +13,11 @@ const UP_TO = "effort:"
 export const effortLimitValue = (limit: AgentEffortLimit): string =>
   limit._tag === "NoLimit" ? NO_LIMIT : `${UP_TO}${limit.effort}`
 
-/** The limit for a value of an effort select; `undefined`: the value is no limit of its own. */
-export const effortLimitOfValue = (value: string): AgentEffortLimit | undefined => {
-  if (value.startsWith(UP_TO)) return { _tag: "UpTo", effort: value.slice(UP_TO.length) }
-  return value === NO_LIMIT ? { _tag: "NoLimit" } : undefined
-}
+/** The limit for a value of an effort select; any value but an offered effort is no limit. */
+export const effortLimitOfValue = (value: string): AgentEffortLimit =>
+  value.startsWith(UP_TO)
+    ? { _tag: "UpTo", effort: value.slice(UP_TO.length) }
+    : { _tag: "NoLimit" }
 
 /** The item of one effort that the agent offers. */
 export const offeredEffortItem = (effort: AgentOfferedValue, label: string): ChoiceItem => ({

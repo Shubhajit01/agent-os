@@ -1,7 +1,6 @@
 import type { AgentEffortLimit, AgentModelChoice, AgentModelOffer } from "@agent-os/domain"
 import {
   type ChoiceItem,
-  effortLimitOfValue as effortLimitOfAnyValue,
   noLimitItem,
   offeredEffortItem,
   offeredWithSavedValue,
@@ -29,10 +28,6 @@ export const modelChoiceOfValue = (value: string): AgentModelChoice => {
   if (value.startsWith(ONE_MODEL)) return { _tag: "OneModel", model: value.slice(ONE_MODEL.length) }
   return { _tag: "AgentsOwnChoice" }
 }
-
-/** The limit to save for a value of the effort select; any other value is no limit. */
-export const effortLimitOfValue = (value: string): AgentEffortLimit =>
-  effortLimitOfAnyValue(value) ?? { _tag: "NoLimit" }
 
 /** Auto, the agent's own choice, then each model that the agent offers. */
 export const modelChoiceItems = (input: {

@@ -1,6 +1,7 @@
 import type { AgentEffortLimit, AgentModelOffer, AgentOfferedValue } from "@agent-os/domain"
 import {
   type ChoiceItem,
+  effortLimitOfValue,
   effortLimitValue,
   noLimitItem,
   offeredEffortItem,
@@ -12,6 +13,10 @@ const AGENTS_LIMIT = "agents-limit"
 /** The value of the effort select for the requirement's limit; none means the agent's limit. */
 export const requirementEffortValue = (limit: AgentEffortLimit | undefined): string =>
   limit === undefined ? AGENTS_LIMIT : effortLimitValue(limit)
+
+/** The limit to save for a value of the effort select; `undefined`: the agent's limit again. */
+export const requirementEffortLimitOfValue = (value: string): AgentEffortLimit | undefined =>
+  value === AGENTS_LIMIT ? undefined : effortLimitOfValue(value)
 
 const agentLimitName = (agentLimit: AgentEffortLimit, efforts: ReadonlyArray<AgentOfferedValue>) =>
   agentLimit._tag === "NoLimit"
