@@ -57,6 +57,7 @@ import {
   isConventional,
   lastReworkRequest,
   outsideFootprint,
+  pullRequestTextOf,
   TaskRunnerLive,
 } from "./TaskRunnerLive.ts"
 import { makeTaskWorktreesLive } from "./TaskWorktreesLive.ts"
@@ -105,7 +106,7 @@ type Behaviour = (cwd: string, prompt: string) => Effect.Effect<RunOutcome>
 const met = (outcome: RunOutcome["outcome"] = "changed"): RunOutcome => ({
   outcome,
   summary: "did it",
-  criteria: [{ text: "works", met: true, evidence: "tested" }],
+  criteria: [{ met: true, evidence: "tested" }],
   pullRequestTitle: "feat: do it",
 })
 
@@ -484,7 +485,7 @@ describe("TaskRunnerLive", () => {
     const unmet: Behaviour = (cwd) =>
       Effect.map(work(["src/d.ts"])(cwd), (a) => ({
         ...a,
-        criteria: [{ text: "works", met: false, evidence: "test fails" }],
+        criteria: [{ met: false, evidence: "test fails" }],
       }))
     expect(await outcomeOf(unmet)).toMatchObject({
       reason: expect.stringContaining("criteria not met: works (test fails)"),
@@ -749,6 +750,28 @@ describe("TaskRunnerLive: a small mistake goes back to the agent once", () => {
     expect(sessions).toBe(1)
   })
 
+  test("the pull request names each criterion of the task with the agent's evidence", () => {
+    const answer = {
+      ...met(),
+      criteria: [
+        { met: true, evidence: "login.test.ts passes" },
+        { met: true, evidence: "the README has it" },
+      ],
+    }
+    expect(
+      pullRequestTextOf("feat: do it", ["Users log in", "It is documented"], answer, []),
+    ).toEqual({
+      title: "feat: do it",
+      body: [
+        "did it",
+        "",
+        "Acceptance criteria:",
+        "- [x] Users log in: login.test.ts passes",
+        "- [x] It is documented: the README has it",
+      ].join("\n"),
+    })
+  })
+
   test("too few criteria lines: the repaired answer is in the pull request", async () => {
     const { outcome, prompts } = await attemptWithRepair(
       (cwd) => Effect.map(work(["src/a.ts"])(cwd), (answer) => ({ ...answer, criteria: [] })),
@@ -781,7 +804,7 @@ describe("TaskRunnerLive: a small mistake goes back to the agent once", () => {
     expect(onlySecret.prompts).toHaveLength(1)
     expect(onlySecret.outcome).toMatchObject({ _tag: "Failed" })
     const notMet = await attemptWithRepair(
-      answers({ criteria: [{ text: "works", met: false, evidence: "no" }] }),
+      answers({ criteria: [{ met: false, evidence: "no" }] }),
       answers({}),
     )
     expect(notMet.prompts).toHaveLength(1)
