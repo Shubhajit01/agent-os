@@ -1,5 +1,6 @@
 import {
   Actor,
+  AgentEffortLimit,
   Change,
   Discussion,
   HistoryEntry,
@@ -31,6 +32,9 @@ const projectId = { projectId: Schema.String }
 /** A requirement's `structured` column. */
 export const StructuredColumn = json(StructuredRequirement)
 
+/** A requirement's `effort_limit` column. */
+export const EffortLimitColumn = json(AgentEffortLimit)
+
 /** A task's `lease_until` column: epoch milliseconds. */
 export const LeaseColumn = Schema.DateTimeUtcFromMillis
 
@@ -43,6 +47,7 @@ const requirementColumns = {
   lockedAt: nullable(Requirement.fields.lockedAt.schema),
   replaces: nullable(Requirement.fields.replaces.schema),
   replacedBy: nullable(Requirement.fields.replacedBy.schema),
+  effortLimit: nullable(EffortLimitColumn),
 }
 
 /** A `requirements` row, decoded to a `Requirement`. */

@@ -1,4 +1,5 @@
 import type {
+  AgentEffortLimit,
   Change,
   DaemonLogLevel,
   PauseReason,
@@ -28,6 +29,16 @@ export const subjectOfChange = (
   if ("requirement" in change.payload) return { requirement: change.payload.requirement }
   if ("task" in change.payload) return { task: change.payload.task }
   return {}
+}
+
+const effortLimitWords = (limit: AgentEffortLimit | undefined): string => {
+  if (limit === undefined) return "the agent's limit"
+  switch (limit._tag) {
+    case "NoLimit":
+      return "no limit"
+    case "UpTo":
+      return limit.effort
+  }
 }
 
 const info = (message: string, details?: string): EventLogLine => ({
@@ -62,6 +73,10 @@ export const logLineOfChange = (change: Change, names: NamesForLog): EventLogLin
     case "requirement.renamed":
       return info(
         `The requirement ${change.payload.requirement} was renamed to "${change.payload.name}"`,
+      )
+    case "requirement.effortLimit.changed":
+      return info(
+        `The highest reasoning effort of ${names.requirement(change.payload.requirement)} is now ${effortLimitWords(change.payload.effortLimit)}`,
       )
     case "requirement.plan.approval.asked":
       return info(`The plan of ${names.requirement(change.payload.requirement)} waits for approval`)

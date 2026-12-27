@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { RequirementId } from "./Ids.ts"
+import { AgentEffortLimit } from "./ModelRouting.ts"
 
 /** Free text from the user (ADR-3: free text in). */
 export const RequirementText = Schema.NonEmptyString.pipe(Schema.brand("RequirementText"))
@@ -82,6 +83,8 @@ export const Requirement = Schema.Struct({
   replaces: Schema.optionalKey(RequirementId),
   /** The newer requirement that replaced this one. Set with the status `replaced`. */
   replacedBy: Schema.optionalKey(RequirementId),
+  /** The highest reasoning effort for its chat, planning and tasks. Not set: the agent's limit. */
+  effortLimit: Schema.optionalKey(AgentEffortLimit),
 })
 export type Requirement = typeof Requirement.Type
 

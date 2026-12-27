@@ -47,6 +47,21 @@ export const RequirementsLive = Layer.effect(
           return yield* state.requirement(project, id)
         }),
 
+      changeEffortLimit: (project, id, effortLimit) =>
+        Effect.gen(function* () {
+          yield* state.requirement(project, id)
+          yield* state.applyChange(
+            project,
+            {
+              type: "requirement.effortLimit.changed",
+              payload:
+                effortLimit === undefined ? { requirement: id } : { requirement: id, effortLimit },
+            },
+            actor,
+          )
+          return yield* state.requirement(project, id)
+        }),
+
       list: state.requirements,
 
       get: (project, id) =>

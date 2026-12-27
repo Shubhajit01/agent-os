@@ -1062,6 +1062,32 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
     })
   })
 
+  test("a requirement's effort limit is the agent's until the user chooses one, at any status", async () => {
+    const upToHigh: Change = {
+      type: "requirement.effortLimit.changed",
+      payload: { requirement: R, effortLimit: { _tag: "UpTo", effort: "high" } },
+    }
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        const unknown = yield* failure(apply(s, upToHigh))
+        yield* plan(s, 1)
+        const before = (yield* s.requirement(P, R)).effortLimit
+        yield* apply(s, upToHigh)
+        const { effortLimit, status } = yield* s.requirement(P, R)
+        yield* apply(s, { type: "requirement.effortLimit.changed", payload: { requirement: R } })
+        const afterAgentsLimitAgain = (yield* s.requirement(P, R)).effortLimit
+        return { unknown: unknown?._tag, before, effortLimit, status, afterAgentsLimitAgain }
+      }),
+    )
+    expect(result).toEqual({
+      unknown: "InvalidChange",
+      before: undefined,
+      effortLimit: { _tag: "UpTo", effort: "high" },
+      status: "planned",
+      afterAgentsLimitAgain: undefined,
+    })
+  })
+
   test("a plan that waits for approval has no ready task until the user approves it", async () => {
     const asked: Change = { type: "requirement.plan.approval.asked", payload: { requirement: R } }
     const approved: Change = { type: "requirement.plan.approved", payload: { requirement: R } }

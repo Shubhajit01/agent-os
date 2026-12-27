@@ -1,5 +1,6 @@
 import {
   type ChatTurnUpdate,
+  modelSettingsForRequirement,
   NotStructured,
   type ProjectId,
   RefinementTurn,
@@ -177,7 +178,7 @@ export const RequirementRefinementLive = Layer.effect(
         Stream.unwrap(
           Effect.gen(function* () {
             const { path } = yield* projects.get(project)
-            yield* draft(project, id)
+            const requirement = yield* draft(project, id)
             // Before the user's message is stored: no agent means no turn at all.
             const agent = yield* agents.default
             yield* saveUserMessage(project, id, text)
@@ -191,7 +192,10 @@ export const RequirementRefinementLive = Layer.effect(
                 agent: agent.name,
                 work: { _tag: "RequirementChat", requirement: id },
               }),
-              model: sessionModelRequestFor(agent.modelSettings, { _tag: "RequirementChat" }),
+              model: sessionModelRequestFor(
+                modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
+                { _tag: "RequirementChat" },
+              ),
               prompt,
               schema: RefinementTurn,
               what: "a refinement turn",

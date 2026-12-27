@@ -101,6 +101,11 @@ export const sentenceOfHistoryEntry = (
         title: `A requirement was renamed to ${change.payload.name}`,
         link: panelOf(names, change.payload.requirement),
       }
+    case "requirement.effortLimit.changed":
+      return {
+        title: `The highest reasoning effort of ${names.requirementName(change.payload.requirement)} was changed`,
+        link: panelOf(names, change.payload.requirement),
+      }
     case "requirement.plan.approval.asked":
       return {
         title: `The plan of ${names.requirementName(change.payload.requirement)} waits for your approval`,

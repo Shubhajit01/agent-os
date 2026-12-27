@@ -52,6 +52,19 @@ export const DEFAULT_AGENT_MODEL_SETTINGS: AgentModelSettings = {
   effortLimit: { _tag: "UpTo", effort: "medium" },
 }
 
+/**
+ * The agent's settings for the work of one requirement: its chat, its planning and its task
+ * attempts (owner, 2026-12-27: the user chooses the effort in the requirement). The requirement's
+ * own limit replaces the agent's, also above it; with none, the agent's limit counts.
+ */
+export const modelSettingsForRequirement = (
+  agentSettings: AgentModelSettings,
+  requirementEffortLimit: AgentEffortLimit | undefined,
+): AgentModelSettings =>
+  requirementEffortLimit === undefined
+    ? agentSettings
+    : { ...agentSettings, effortLimit: requirementEffortLimit }
+
 /** What one session asks of the agent's model (`AgentRuntime.open`). */
 export const SessionModelRequest = Schema.Struct({
   model: Schema.TaggedUnion({
