@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import type { Discussion, ProjectId, SchedulerStatus, Task, TaskStatus } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import {
-  everySchedulerIsPaused,
   groupOfTask,
   groupTasks,
   type ProjectScheduler,
@@ -74,10 +73,10 @@ describe("groupOfTask", () => {
 describe("groupTasks", () => {
   test("every group in order; one project shows only its tasks", () => {
     const rows = [rowWith("planned"), rowWith("done", { project: projectNamed("prj_2", "blog") })]
-    expect(groupTasks(rows, { _tag: "AllProjects" }).map((group) => group.rows.length)).toEqual([
-      0, 0, 0, 1, 1,
+    expect(groupTasks(rows, "prj_1" as ProjectId).map((group) => group.rows.length)).toEqual([
+      0, 0, 0, 1, 0,
     ])
-    const blogOnly = groupTasks(rows, { _tag: "OneProject", project: "prj_2" as ProjectId })
+    const blogOnly = groupTasks(rows, "prj_2" as ProjectId)
     expect(blogOnly.flatMap((group) => group.rows.map((row) => row.project.name))).toEqual(["blog"])
   })
 
@@ -89,7 +88,7 @@ describe("groupTasks", () => {
       rowWith("failed"),
       rowWith("running"),
     ]
-    expect(tasksInOneList(rows, { _tag: "AllProjects" }).map((row) => row.task.status)).toEqual([
+    expect(tasksInOneList(rows, "prj_1" as ProjectId).map((row) => row.task.status)).toEqual([
       "failed",
       "running",
       "planned",
@@ -144,11 +143,5 @@ describe("the header", () => {
       "2 agents working",
     )
     expect(workingAgentsText([schedulerWith(false, 0)])).toBe("No agent working")
-  })
-
-  test("offers Resume all only when every scheduler is paused", () => {
-    expect(everySchedulerIsPaused([schedulerWith(true, 0), schedulerWith(false, 0)])).toBe(false)
-    expect(everySchedulerIsPaused([schedulerWith(true, 0)])).toBe(true)
-    expect(everySchedulerIsPaused([])).toBe(false)
   })
 })

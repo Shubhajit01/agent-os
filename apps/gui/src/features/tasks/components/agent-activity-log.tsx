@@ -78,7 +78,7 @@ export function AgentActivityLog(props: { row: TaskRow }) {
   )
 }
 
-/** The newest step of the agent, in one line of the Tasks page. */
+/** The newest step of the agent, in one line of a project's Tasks tab. */
 export function NewestAgentActivity(props: { row: TaskRow; textBeforeFirstActivity: string }) {
   const log = createTaskLiveLog(() => props.row)
   return <>{log.activities()[0]?.text ?? props.textBeforeFirstActivity}</>

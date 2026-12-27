@@ -1,9 +1,8 @@
 import type { Discussion, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import { type ProjectChoice, projectIsShown } from "@/lib/project-choice.ts"
 import { lastAttemptProblemInWords, taskFailureInWords } from "./problem-in-words.ts"
 
-/** One task on the Tasks page, with what the page shows about it. */
+/** One task on a project's Tasks tab, with what the page shows about it. */
 export interface TaskRow {
   readonly project: typeof ProjectSummary.Type
   readonly requirementName: string
@@ -23,7 +22,7 @@ export interface ProjectScheduler {
   readonly status: SchedulerStatus
 }
 
-/** The groups of the Tasks page, in the order the page shows them. */
+/** The groups of a project's Tasks tab, in the order the tab shows them. */
 export type TaskGroupName = "WaitingForYou" | "Running" | "InReview" | "Planned" | "Done"
 
 export interface TaskGroup {
@@ -61,12 +60,12 @@ export const groupOfTask = (row: TaskRow): TaskGroupName | undefined => {
   }
 }
 
-/** Every group, with the tasks of the chosen project; empty groups stay, with no rows. */
+/** Every group, with the tasks of `project`; empty groups stay, with no rows. */
 export const groupTasks = (
   rows: ReadonlyArray<TaskRow>,
-  choice: ProjectChoice,
+  project: ProjectId,
 ): ReadonlyArray<TaskGroup> => {
-  const shownRows = rows.filter((row) => projectIsShown(choice, row.project.id))
+  const shownRows = rows.filter((row) => row.project.id === project)
   return TASK_GROUP_ORDER.map((name) => ({
     name,
     rows: shownRows.filter((row) => groupOfTask(row) === name),
@@ -76,8 +75,8 @@ export const groupTasks = (
 /** The same tasks in one list: first what waits for the user, then what runs; done tasks are last. */
 export const tasksInOneList = (
   rows: ReadonlyArray<TaskRow>,
-  choice: ProjectChoice,
-): ReadonlyArray<TaskRow> => groupTasks(rows, choice).flatMap((group) => group.rows)
+  project: ProjectId,
+): ReadonlyArray<TaskRow> => groupTasks(rows, project).flatMap((group) => group.rows)
 
 /**
  * Whether the task's changes are merged. A task can also be done because the agent found nothing to
@@ -131,7 +130,3 @@ export const workingAgentsText = (schedulers: ReadonlyArray<ProjectScheduler>): 
   if (working === 0) return "No agent working"
   return `${working} ${working === 1 ? "agent" : "agents"} working`
 }
-
-/** Whether every project's scheduler is paused: then the page offers "Resume all". */
-export const everySchedulerIsPaused = (schedulers: ReadonlyArray<ProjectScheduler>): boolean =>
-  schedulers.length > 0 && schedulers.every((scheduler) => scheduler.status.paused)

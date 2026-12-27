@@ -25,10 +25,13 @@ export interface NewRequirementComposer {
  */
 export function createNewRequirementComposer(
   whenCreated: (project: ProjectId, requirement: RequirementId, firstMessage: string) => void,
+  projectPickedAtStart?: ProjectId,
 ): NewRequirementComposer {
   const daemon = useDaemonClient()
   const [draftText, setDraftText] = createSignal("")
-  const [pickedProject, setPickedProject] = createSignal<ProjectId | undefined>(undefined)
+  const [pickedProject, setPickedProject] = createSignal<ProjectId | undefined>(
+    projectPickedAtStart,
+  )
   const [composerState, setComposerState] = createSignal<ComposerState>({ _tag: "Writing" })
 
   const createRequirement = async (project: ProjectId) => {

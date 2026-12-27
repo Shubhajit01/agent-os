@@ -70,7 +70,7 @@ const loadTaskOverview = (daemon: DaemonClient) =>
   })
 
 /**
- * The Tasks page's data. It loads again after each event of `daemon.watch`, which also reports a
+ * The data of a project's Tasks tab. It loads again after each event of `daemon.watch`, which also reports a
  * scheduler that pauses or resumes. Read it under `Loading`.
  */
 export function createTaskOverview(): Accessor<TaskOverview> {

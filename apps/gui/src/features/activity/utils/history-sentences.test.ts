@@ -49,7 +49,7 @@ describe("sentenceOfHistoryEntry", () => {
     expect(sentence).toEqual({
       title: "The agent asked a question on Export tasks as CSV",
       detail: "Keep the file?",
-      link: `/requirements/${P}/${R}`,
+      link: `/projects/${P}/requirements/${R}`,
     })
   })
 
@@ -59,7 +59,7 @@ describe("sentenceOfHistoryEntry", () => {
         entryOf({ type: "pr.linked", payload: { task: T, pr: 40, url: "u" } }),
         names,
       ),
-    ).toEqual({ title: "Add the export API opened PR #40", link: `/tasks/${P}/${R}/${T}` })
+    ).toEqual({ title: "Add the export API opened PR #40", link: `/projects/${P}/tasks/${R}/${T}` })
   })
 
   test("a lock names the requirement", () => {

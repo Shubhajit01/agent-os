@@ -1,18 +1,9 @@
-import { For } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { AgentOsMark } from "@/components/agent-os-mark.tsx"
 import { DeviceStatusRow } from "@/features/device/components/device-status-row.tsx"
 import { SidebarProjectList } from "@/features/projects/components/sidebar-project-list.tsx"
+import { HOME_PATH, SETTINGS_PATH, SPENDING_PATH } from "@/lib/screen-paths.ts"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
-
-const MAIN_PAGES: ReadonlyArray<{ path: string; label: string; icon: SolarIconName }> = [
-  { path: "/", label: "Home", icon: "home" },
-  { path: "/requirements", label: "Requirements", icon: "requirements" },
-  { path: "/tasks", label: "Tasks", icon: "tasks" },
-  { path: "/permissions", label: "Permissions", icon: "permissions" },
-  { path: "/activity", label: "Activity", icon: "activity" },
-  { path: "/spending", label: "Spending", icon: "spending" },
-]
 
 function SidebarLink(props: { path: string; label: string; icon: SolarIconName }) {
   return (
@@ -26,7 +17,10 @@ function SidebarLink(props: { path: string; label: string; icon: SolarIconName }
   )
 }
 
-/** The sidebar of every screen but Setup: logo, main pages, projects, settings, and this device. */
+/**
+ * The sidebar of every screen but Setup: logo and Home, the projects, then what is about all
+ * projects and this computer: spending, settings, and this device.
+ */
 export function AppSidebar() {
   return (
     <nav
@@ -36,18 +30,17 @@ export function AppSidebar() {
       <div class="mx-3 mb-3">
         <AgentOsMark size="small" />
       </div>
-      <ul class="flex flex-col gap-0.5">
-        <For each={MAIN_PAGES}>
-          {(page) => (
-            <li>
-              <SidebarLink {...page} />
-            </li>
-          )}
-        </For>
-      </ul>
+      <SidebarLink path={HOME_PATH} label="Home" icon="home" />
       <SidebarProjectList />
       <span class="grow" />
-      <SidebarLink path="/settings" label="Settings" icon="settings" />
+      <ul aria-label="All projects" class="flex flex-col gap-0.5">
+        <li>
+          <SidebarLink path={SPENDING_PATH} label="Spending" icon="spending" />
+        </li>
+        <li>
+          <SidebarLink path={SETTINGS_PATH} label="Settings" icon="settings" />
+        </li>
+      </ul>
       <DeviceStatusRow />
     </nav>
   )

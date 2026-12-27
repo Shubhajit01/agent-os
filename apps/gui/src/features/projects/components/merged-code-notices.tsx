@@ -1,4 +1,5 @@
-import { For, Show } from "solid-js"
+import type { ProjectId } from "@agent-os/domain"
+import { Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
@@ -51,18 +52,18 @@ function MissingMergedCodeNotice(props: {
 }
 
 /**
- * Agents merge on the forge, so merged code is not in the user's folder until they get it. One card
- * for each project that misses some; nothing when every folder has it all.
+ * Agents merge on the forge, so merged code is not in the user's folder until they get it. A card
+ * when `project`'s folder misses some; nothing when it has it all.
  */
-export function MergedCodeNotices() {
+export function MergedCodeNotices(props: { project: ProjectId }) {
   const mergedCode = createMergedCode()
+  const missingMergedCodeOfProject = () =>
+    mergedCode.projectsToGet().find((entry) => entry.project.id === props.project)
   /** Until the next merge: then its card is back. */
   const folderWithAllMergedCode = () => {
     const state = mergedCode.gettingState()
     if (state._tag !== "InFolder") return undefined
-    const missesCodeAgain = mergedCode
-      .projectsToGet()
-      .some((entry) => entry.project.path === state.folder)
+    const missesCodeAgain = missingMergedCodeOfProject()?.project.path === state.folder
     return missesCodeAgain ? undefined : state.folder
   }
   return (
@@ -74,12 +75,12 @@ export function MergedCodeNotices() {
           </p>
         )}
       </Show>
-      <Show when={mergedCode.projectsToGet().length > 0}>
-        <GuideCard>
-          <For each={mergedCode.projectsToGet()} keyed={(entry) => entry.project.id}>
-            {(entry) => <MissingMergedCodeNotice entry={entry()} mergedCode={mergedCode} />}
-          </For>
-        </GuideCard>
+      <Show when={missingMergedCodeOfProject()}>
+        {(entry) => (
+          <GuideCard>
+            <MissingMergedCodeNotice entry={entry()} mergedCode={mergedCode} />
+          </GuideCard>
+        )}
       </Show>
     </>
   )

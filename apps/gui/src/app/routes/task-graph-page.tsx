@@ -7,7 +7,7 @@ import { RequirementTaskGraphView } from "@/features/tasks/components/requiremen
 export function TaskGraphPage() {
   const params = useParams<{ project: string; requirement: string; task?: string }>()
   return (
-    <main class="flex min-w-0 grow flex-col">
+    <div class="flex min-w-0 grow flex-col">
       <Show when={`${params.project}/${params.requirement}`} keyed>
         <RequirementTaskGraphView
           project={params.project as ProjectId}
@@ -15,6 +15,6 @@ export function TaskGraphPage() {
           chosenTask={params.task as TaskId | undefined}
         />
       </Show>
-    </main>
+    </div>
   )
 }

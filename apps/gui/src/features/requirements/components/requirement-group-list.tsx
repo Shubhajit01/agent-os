@@ -3,7 +3,7 @@ import { For } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { requirementPanelPath } from "@/lib/screen-paths.ts"
+import { homeRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
@@ -32,7 +32,7 @@ const GROUP_TONE: Record<RequirementGroupName, StatusPillTone> = {
 function RequirementRowLink(props: { row: RequirementRow }) {
   return (
     <ListRow
-      href={requirementPanelPath(props.row.project.id, props.row.requirement.id)}
+      href={homeRequirementPanelPath(props.row.project.id, props.row.requirement.id)}
       class="grid-cols-[16px_minmax(0,1fr)_auto]"
       actions={<RequirementRowActions row={props.row} />}
     >

@@ -1,6 +1,6 @@
 import { type Accessor, createSignal } from "solid-js"
 
-/** How the Tasks page shows the tasks: in one list, or in one group for each status. */
+/** How a project's Tasks tab shows the tasks: in one list, or in one group for each status. */
 export type TaskListGrouping = "OneList" | "GroupedByStatus"
 
 const [taskListGrouping, setTaskListGrouping] = createSignal<TaskListGrouping>("OneList")

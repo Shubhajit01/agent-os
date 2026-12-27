@@ -219,7 +219,8 @@ look like secrets (`.env`, keys). A folder inside another repo, a folder that ho
 with more than 20,000 files stays as it is, and the dialog says why. You pick the name, an icon and a color; "Add project" runs the
 same `project.init`, which saves the look with the new project. If the
 name is taken, the free name goes in the field for you to add again. The sidebar shows the new
-project at once (`ProjectListChanged` on `daemon.watch`). Settings can change the look later.
+project at once (`ProjectListChanged` on `daemon.watch`); a press on it opens the project's page,
+with its requirements, tasks, activity and permissions in tabs. Settings can change the look later.
 
 **Code:** `commands/Init.ts`, `Projects`, `ProjectRegistry` (`project/`), `ForgeApi`, `Git`. Full
 rules: [projects.md](projects.md).
@@ -324,7 +325,7 @@ the agent. An agent that does not answer for 30 minutes is stopped, and the plan
 
 ### Step 10. Tasks run on their own
 
-**You:** nothing. To watch: the GUI's Tasks page, or `agent-os tasks`, `agent-os logs <task>`,
+**You:** nothing. To watch: the project's Tasks tab in the GUI, or `agent-os tasks`, `agent-os logs <task>`,
 `agent-os scheduler`.
 
 **System:** Each project has one **project run machine**. It is an XState machine with 3 states:
@@ -349,7 +350,7 @@ stateDiagram-v2
 - **Paused:** no rounds. You paused it (`agent-os scheduler pause`), or a device problem happened,
   such as an agent that needs a login, or the forge token is gone. No new agent starts. After a device
   problem, an agent that already works finishes its task; when you pause, it stops. When a problem
-  pauses the project, the GUI shows a notice on any page, and "See why" opens the Tasks page.
+  pauses the project, the GUI shows a notice on any page, and "See why" opens the project's Tasks tab.
 
 **Which tasks are ready?** A task is ready when all of these are true:
 
@@ -428,7 +429,7 @@ each task:
 Then the same round starts the tasks that the merge made ready.
 
 **Where is the merged code?** On the forge. Your own folder does not change on its own. When it
-misses merged code, the GUI's Tasks page says so (`project.mergedCodeStatus`), and "Get merged code"
+misses merged code, the project's Tasks tab in the GUI says so (`project.mergedCodeStatus`), and "Get merged code"
 moves your open branch forward to it (`project.getMergedCode`). Work that you did not commit stays:
 if a file is in the way, nothing changes and the page names the file. If another branch is open, or
 you have commits of your own, the page gives the git command to run.
@@ -525,13 +526,13 @@ also shows the amount beside each requirement and task. Details: [spending.md](s
 | What does Agent OS write in my repo? | Nothing, until you press "Get merged code" (step 11). Git adds the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`. |
 | What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                |
 | What if the forge is down?           | Agents keep working. The PR check tries again in the next round.                                                                         |
-| Why did my project pause?            | `agent-os scheduler` or the GUI's Tasks page says why, and which task met the error. Fix it, then resume (CLI or GUI).                   |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the GUI's Tasks page: the row shows the newest step, a press on it shows all. |
+| Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.    |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                          |
 | Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                                          |
-| Where do I see all my requirements?  | `agent-os req list`, or the GUI's Requirements page, grouped by what happens next.                                                       |
+| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI, grouped by what happens next.                                        |
 | What do my agents cost?              | The GUI's Spending page: the agents' own estimate at API prices.                                                                         |
-| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or in Permissions.                        |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or on the project's Permissions tab.      |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                  |
 
 ## Where to look in the code
