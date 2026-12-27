@@ -2,9 +2,6 @@ import { ProjectAppearance, ProjectId, type ProjectNotFound } from "@agent-os/do
 import { Context, type Effect, Schema } from "effect"
 import type { StateError } from "../state/index.ts"
 
-/** The name of the git remote that `agent-os init` adds. The user's `origin` is not touched. */
-export const FORGE_REMOTE = "agent-os"
-
 /**
  * Where the project is on the forge, and how far `agent-os init` got. Init saves it only after
  * the name is free (or the user chose an existing repo with `--forge-repo`), so a re-run uses
@@ -20,7 +17,7 @@ export const ProjectForgeLink = Schema.Struct({
   branch: Schema.String,
   /** Set when the forge repo exists. */
   webUrl: Schema.optionalKey(Schema.String),
-  /** The URL of the `agent-os` git remote. Finds the project again after the clone moved. */
+  /** Set when the forge repo exists. Git pushes to it and fetches from it; no credentials in it. */
   cloneUrl: Schema.optionalKey(Schema.String),
   /** Set after the first push of `branch`. Init is done when this is set. */
   pushedAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
@@ -29,8 +26,8 @@ export type ProjectForgeLink = typeof ProjectForgeLink.Type
 
 /**
  * A row of the `projects` table: the local record of a project on this device. Agent OS
- * writes nothing in the repo clone. A repo finds its record by `repo`, or by the URL of its
- * `agent-os` remote after the clone moved.
+ * writes no file in the repo clone. A repo finds its record by `repo`, or by the
+ * project ID in its git refs (`Git.saveProjectId`) after the clone moved.
  */
 export const ProjectRecord = Schema.Struct({
   id: ProjectId,

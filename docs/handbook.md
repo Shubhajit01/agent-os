@@ -207,7 +207,9 @@ stopped, it starts it again on its own (`startForgeIfItStopped`), and the sideba
 3. It makes a private repo with the same name on the forge. If the name is taken, it suggests a
    free one and asks you.
 4. It saves the project in the `projects` table.
-5. It adds a git remote `agent-os` to your repo and pushes your current branch. It never forces.
+5. It pushes your current branch to that repo. It never forces. Your repo gets no git remote: Agent OS
+   gives git the URL each time. It only saves the project ID in the repo's git data, so that a moved
+   folder finds its project again.
 
 Each step saves its result first, so `init` again continues from where it stopped.
 
@@ -516,7 +518,8 @@ scripts). `--remove-forge` also deletes the forge data.
 **System:**
 
 1. It stops the daemon, if it runs. Running agents stop.
-2. In each project clone, it removes the git remote `agent-os`. Your branches and your files stay.
+2. In each project clone, it deletes the git refs under `refs/agent-os/` (and the git remote
+   `agent-os` that an older version added). Your branches and your files stay.
 3. It removes the forge token from the OS keychain, and stops/removes the local Gitea binary.
 4. It removes `~/.agent-os` (only if the marker shows that Agent OS made it), but keeps
    `~/.agent-os/forge`: the code and PRs of the managed forge. With `--remove-forge` that goes too.
@@ -528,7 +531,7 @@ this folder", then `agent-os forge setup` (or the forge step of the Setup page).
 It starts the local Gitea process on the kept data.
 
 **Code:** `commands/Uninstall.ts`, `Uninstaller` (`uninstall/`), `DeviceGuard.removeHome`,
-`LocalForge.remove`, `Git.removeRemote`.
+`LocalForge.remove`, `Git.deleteRefsOfAgentOs`.
 
 ## Life of a task
 
@@ -566,21 +569,21 @@ also shows the tokens beside each requirement and task; on hover, where they wen
 
 ## Questions you may ask
 
-| Question                             | Answer                                                                                                                                                           |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                                                                    |
-| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                                                                        |
-| What does Agent OS write in my repo? | The merged code, on your open branch (step 11), and the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                                    |
-| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                                        |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round. While the GUI is open, Agent OS starts a stopped managed forge again.                           |
-| Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                        |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                            |
-| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                  |
-| Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready. |
-| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                 |
-| What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                 |
-| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                |
-| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                          |
+| Question                             | Answer                                                                                                                                                                                   |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                                                                                            |
+| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                                                                                                |
+| What does Agent OS write in my repo? | The merged code, on your open branch (step 11), and git refs under `refs/agent-os/`, which `git branch` and `git remote` do not show. Agents work in worktrees under `~/.agent-os/work`. |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                                                                |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round. While the GUI is open, Agent OS starts a stopped managed forge again.                                                   |
+| Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                                                |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                                                    |
+| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                                          |
+| Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready.                         |
+| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                                         |
+| What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                                         |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                                        |
+| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                                                  |
 
 ## Where to look in the code
 

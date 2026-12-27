@@ -13,7 +13,7 @@ Knowledge base (how it works), and plans (what is next): [docs/README.md](docs/R
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
 | 1. Install, start   | Done: `setup`, `daemon start/run/stop/restart`, `status`, `doctor` over Effect RPC (Unix socket)               |
 | 2. Forge connection | Done: `forge setup/status/disconnect` (managed local Gitea, or your own Gitea), secret backend consent         |
-| 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                              |
+| 3. Init (part 1)    | Done: `init` (forge repo, push), `projects`, `projects forget`                                                 |
 | 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                           |
 | 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter). SDK drivers are planned              |
 | 5. Requirements     | Done: `req add/list/show`, `discuss`, `discuss answer`. 5b: `req add` chats with an agent, `req chat/log/lock` |
@@ -33,7 +33,7 @@ bun apps/cli/src/main.ts forge setup     # runs local Gitea on 127.0.0.1:3330 an
 bun apps/cli/src/main.ts forge setup --url https://git.example.com   # your Gitea; asks for the token (hidden)
 echo "$TOKEN" | bun apps/cli/src/main.ts forge setup --url https://git.example.com --token-stdin
 bun apps/cli/src/main.ts forge status    # checks the forge now
-cd ~/code/my-app && bun ~/agent-os/apps/cli/src/main.ts init   # forge repo, remote agent-os, push
+cd ~/code/my-app && bun ~/agent-os/apps/cli/src/main.ts init   # forge repo, push
 npm i -g @agentclientprotocol/claude-agent-acp   # the ACP adapter; log in with claude first
 bun apps/cli/src/main.ts agent add claude   # checks the adapter (ACP handshake), saves it
 bun apps/cli/src/main.ts projects        # projects on this device

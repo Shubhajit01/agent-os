@@ -32,8 +32,8 @@ describe("merged code in words", () => {
       stepBeforeMergedCodeOf({
         _tag: "FolderHasItsOwnCommits",
         missingCommitCount: 1,
-        mergedCodeBranch: "agent-os/main",
+        mergedCodeBranch: "agent-os/forge/main",
       }).command,
-    ).toBe("git merge agent-os/main")
+    ).toBe("git merge agent-os/forge/main")
   })
 })

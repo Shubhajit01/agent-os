@@ -7,6 +7,7 @@ import {
   FilesInTheWay,
   FolderHoldsRepositories,
   FolderTooBigForFirstCommit,
+  forgeBranchInRepository,
   Git,
   GitError,
   type GitHttpAuth,
@@ -66,11 +67,9 @@ const triesWhileRefIsHeld = {
 /** The parts of `-z` output, without the empty last one. */
 const nulList = (out: string): ReadonlyArray<string> => out.split("\0").filter((p) => p !== "")
 
-/**
- * The folder name under `refs/remotes/` for a remote name or URL. A URL gets `agent-os-fetch`, so
- * a fetch by URL never moves the refs of a named remote.
- */
-const remoteName = (remote: string) => (/^[\w.-]+$/.test(remote) ? remote : "agent-os-fetch")
+const REFS_OF_AGENT_OS = "refs/agent-os/"
+const REFS_OF_PROJECT_IDS = `${REFS_OF_AGENT_OS}projects/`
+const refOfForgeBranch = (branch: string) => `refs/${forgeBranchInRepository(branch)}`
 
 /** The files and folders that git lists, each after a tab, when a merge would overwrite them. */
 export const filesThatMergeWouldOverwrite = (stderr: string): ReadonlyArray<string> =>
@@ -115,8 +114,8 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
 /**
  * `Git` through the git CLI (Effect `ChildProcessSpawner`). Every call is `git -C <dir> ...`, so
  * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
- * (a new repo in a plain folder), `addRemote` (repo
- * config), `mergeWithoutCommit` and `commitAllChanges` (the work tree's branch), `undoChangesNotStaged` (files of a work tree), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
+ * (a new repo in a plain folder), `saveProjectId` and `deleteRefsOfAgentOs`
+ * (`refs/agent-os/`), `removeRemote` (repo config), `mergeWithoutCommit` and `commitAllChanges` (the work tree's branch), `undoChangesNotStaged` (files of a work tree), `push` (the forge), `fetch` (`refs/agent-os/forge/`), `moveOpenBranchForward` (the open branch
  * and its files, when a task is merged), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
@@ -174,6 +173,11 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
       const mustRaw = (dir: string, args: ReadonlyArray<string>) =>
         Effect.flatMap(run(dir, args), (r) =>
           r.code === 0 ? Effect.succeed(r.stdout) : Effect.fail(fail(args, r)),
+        )
+
+      const refsUnder = (dir: string, prefix: string) =>
+        Effect.map(must(dir, ["for-each-ref", "--format=%(refname)", prefix]), (out) =>
+          out.split("\n").filter((ref) => ref !== ""),
         )
 
       /** Exit 0: the value. Exit 1 (git's "not found" for these queries): None. Else GitError. */
@@ -496,9 +500,6 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
           )
         },
 
-        addRemote: (repo, name, url) =>
-          Effect.asVoid(must(repo, ["remote", "add", "--", name, url])),
-
         removeRemote: (repo, name) =>
           Effect.gen(function* () {
             const args = ["remote", "remove", "--", name]
@@ -506,31 +507,47 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
             if (r.code !== 0 && !NO_SUCH_REMOTE.test(r.stderr)) return yield* fail(args, r)
           }),
 
+        saveProjectId: (repo, id) =>
+          Effect.gen(function* () {
+            const emptyFile = yield* must(repo, ["hash-object", "-w", "--stdin"])
+            yield* must(repo, ["update-ref", `${REFS_OF_PROJECT_IDS}${id}`, emptyFile])
+          }),
+
+        savedProjectIds: (repo) =>
+          Effect.map(refsUnder(repo, REFS_OF_PROJECT_IDS), (refs) =>
+            refs.map((ref) => ref.slice(REFS_OF_PROJECT_IDS.length)),
+          ),
+
+        deleteRefsOfAgentOs: (repo) =>
+          Effect.flatMap(refsUnder(repo, REFS_OF_AGENT_OS), (refs) =>
+            Effect.forEach(refs, (ref) => must(repo, ["update-ref", "-d", ref]), { discard: true }),
+          ),
+
         pruneWorktrees: (repo) => Effect.asVoid(must(repo, ["worktree", "prune"])),
 
-        push: ({ repo, remote, refspecs, auth, gitHooks }) =>
+        push: ({ repo, url, refspecs, auth, gitHooks }) =>
           Effect.gen(function* () {
             if (refspecs.some((r) => r.startsWith("+"))) {
               return yield* Effect.die(new Error("Git.push: a forced refspec is not allowed"))
             }
             const hooks = gitHooks === "Skip" ? NO_HOOKS : []
-            const args = [...hooks, "push", "--porcelain", "--", remote, ...refspecs]
+            const args = [...hooks, "push", "--porcelain", "--", url, ...refspecs]
             const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
             if (r.code === 0) return
             const rejected = rejectedRefs(r.stdout)
             if (rejected.length > 0) {
-              return yield* new PushRejected({ remote, ref: rejected.join(", ") })
+              return yield* new PushRejected({ url, ref: rejected.join(", ") })
             }
-            return yield* fail(["push", "--porcelain", "--", remote, ...refspecs], r)
+            return yield* fail(["push", "--porcelain", "--", url, ...refspecs], r)
           }),
 
-        fetch: ({ repo, remote, branch, auth }) =>
+        fetch: ({ repo, url, branch, auth }) =>
           Effect.gen(function* () {
-            const tracking = `refs/remotes/${remoteName(remote)}/${branch}`
-            const args = ["fetch", "--no-tags", "--", remote, `+refs/heads/${branch}:${tracking}`]
+            const copy = refOfForgeBranch(branch)
+            const args = ["fetch", "--no-tags", "--", url, `+refs/heads/${branch}:${copy}`]
             const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
             if (r.code !== 0) return yield* fail(args, r)
-            return yield* must(repo, ["rev-parse", "--verify", `${tracking}^{commit}`])
+            return yield* must(repo, ["rev-parse", "--verify", `${copy}^{commit}`])
           }).pipe(Effect.retry(triesWhileRefIsHeld)),
 
         addWorktree: ({ repo, path, branch, from }) =>
@@ -544,12 +561,12 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
             yield* must(repo, ["worktree", "prune"])
           }),
 
-        deleteLocalCopiesOfBranch: ({ repo, remote, branch }) =>
+        deleteLocalCopiesOfBranch: ({ repo, branch }) =>
           Effect.gen(function* () {
             const args = ["branch", "-D", "--", branch]
             const r = yield* run(repo, args)
             if (r.code !== 0 && !NO_SUCH_BRANCH.test(r.stderr)) return yield* fail(args, r)
-            yield* must(repo, ["update-ref", "-d", `refs/remotes/${remoteName(remote)}/${branch}`])
+            yield* must(repo, ["update-ref", "-d", refOfForgeBranch(branch)])
           }),
 
         isClean: (worktree) =>
@@ -612,9 +629,9 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
               }),
           ),
 
-        remoteHead: ({ repo, remote, branch, auth }) =>
+        remoteHead: ({ repo, url, branch, auth }) =>
           Effect.gen(function* () {
-            const args = ["ls-remote", "--heads", "--", remote, `refs/heads/${branch}`]
+            const args = ["ls-remote", "--heads", "--", url, `refs/heads/${branch}`]
             const r = yield* run(repo, args, auth === undefined ? {} : authEnv(auth))
             if (r.code !== 0) return yield* fail(args, r)
             const sha = r.stdout.trim().split("\t")[0]

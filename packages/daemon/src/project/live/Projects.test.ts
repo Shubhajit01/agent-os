@@ -24,7 +24,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     repositoriesInside: [] as Array<string>,
     head: opts.head ?? true,
     branch: opts.branch === undefined ? "main" : opts.branch,
-    remotes: new Map<string, string>(),
+    savedProjectIds: [] as Array<string>,
     pushes: [] as Array<string>,
     forgeRepos: new Map<string, ForgeRepo>(),
     created: [] as Array<string>,
@@ -83,19 +83,21 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
       ),
     headCommit: () => Effect.succeed(w.head ? Option.some("abc") : Option.none()),
     currentBranch: () => Effect.succeed(Option.fromNullishOr(w.branch)),
-    remoteUrl: (_repo, name) => Effect.succeed(Option.fromNullishOr(w.remotes.get(name))),
-    addRemote: (_repo, name, url) =>
+    remoteUrl: () => Effect.die("unused"),
+    saveProjectId: (_repo, id) =>
       Effect.sync(() => {
-        w.log.push(`addRemote ${name}`)
-        w.remotes.set(name, url)
+        w.log.push("saveProjectId")
+        w.savedProjectIds.push(id)
       }),
+    savedProjectIds: () => Effect.sync(() => w.savedProjectIds),
+    deleteRefsOfAgentOs: () => Effect.die("unused"),
     removeRemote: () => Effect.die("unused"),
     pruneWorktrees: () => Effect.die("unused"),
-    push: ({ remote, refspecs, auth }) =>
+    push: ({ url, refspecs, auth }) =>
       failing("push")
         ? Effect.fail(new GitError({ command: "git push", exitCode: 128, stderr: "down" }))
         : Effect.sync(() => {
-            w.log.push(`push ${remote} ${refspecs.join(" ")} as ${auth?.username}`)
+            w.log.push(`push ${url} ${refspecs.join(" ")} as ${auth?.username}`)
             w.pushes.push(refspecs.join(" "))
           }),
     fetch: () => (w.forgeHangs ? Effect.never : Effect.succeed("merged-commit")),
@@ -214,7 +216,7 @@ const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail")?.error : undefined
 
 describe("ProjectsLive.init: a new project (flow 3a)", () => {
-  test("from a subfolder: record, private repo, remote, push, then done", async () => {
+  test("from a subfolder: record, private repo, project ID in the repo, push, then done", async () => {
     const wd = world()
     const exit = await init(wd)
     expect(Exit.isSuccess(exit)).toBe(true)
@@ -222,11 +224,11 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
       "save",
       "createRepo my-app private=true branch=main",
       "save web",
-      "addRemote agent-os",
-      "push agent-os refs/heads/main:refs/heads/main as agent-os",
+      "saveProjectId",
+      "push http://forge/agent-os/my-app.git refs/heads/main:refs/heads/main as agent-os",
       "save pushed",
     ])
-    expect(wd.w.remotes.get("agent-os")).toBe("http://forge/agent-os/my-app.git")
+    expect(wd.w.savedProjectIds).toEqual([...wd.w.records.keys()])
     if (Exit.isSuccess(exit)) {
       expect(exit.value).toMatchObject({
         name: "my-app",
@@ -366,14 +368,6 @@ describe("ProjectsLive.init: a new project (flow 3a)", () => {
     expect(wd.w.created).toEqual([])
     expect(wd.w.pushes).toEqual(["refs/heads/main:refs/heads/main"])
   })
-
-  test("an agent-os remote to another place: GitRemoteTaken, the remote is not changed", async () => {
-    const wd = world()
-    wd.w.remotes.set("agent-os", "https://elsewhere/x.git")
-    expect(errorOf(await init(wd))).toMatchObject({ _tag: "GitRemoteTaken" })
-    expect(wd.w.remotes.get("agent-os")).toBe("https://elsewhere/x.git")
-    expect(wd.w.pushes).toEqual([])
-  })
 })
 
 describe("ProjectsLive.init: again (flow 3b)", () => {
@@ -427,7 +421,7 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
     expect(wd.w.created).toEqual(["my-app"])
   })
 
-  test("a moved clone: found by its agent-os remote, the record gets the new path", async () => {
+  test("a moved clone: found by the project ID in its git refs, the record gets the new path", async () => {
     const wd = world()
     const first = await init(wd)
     const id = Exit.isSuccess(first) ? first.value.id : ("" as ProjectId)
@@ -474,7 +468,7 @@ describe("ProjectsLive: list, get, forget (flow 3c)", () => {
       {
         _tag: "FolderHasItsOwnCommits",
         missingCommitCount: 2,
-        mergedCodeBranch: "agent-os/main",
+        mergedCodeBranch: "agent-os/forge/main",
       },
     ],
     [

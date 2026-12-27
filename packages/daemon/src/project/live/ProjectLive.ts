@@ -3,6 +3,7 @@ import { GitCli } from "../../git/index.ts"
 import { CommandsOfProjectsSqlite } from "./CommandsOfProjectsSqlite.ts"
 import { ProjectRegistrySqlite } from "./ProjectRegistrySqlite.ts"
 import { ProjectsLive } from "./ProjectsLive.ts"
+import { ProjectsOfOlderAgentOsHaveNoGitRemote } from "./removeGitRemoteOfOlderAgentOs.ts"
 
 /**
  * The project services of slice 3 part 1, wired: `Projects` on the git CLI and the `projects`
@@ -10,6 +11,8 @@ import { ProjectsLive } from "./ProjectsLive.ts"
  * Needs `ForgeApi` and `ForgeConnectionStore` (from `ForgeLive`), `IdGenerator`, `SqlClient`
  * (`StateDatabaseSqlite`), and the platform (FileSystem, Path, ChildProcessSpawner).
  */
-export const ProjectLive = Layer.mergeAll(ProjectsLive, CommandsOfProjectsSqlite).pipe(
-  Layer.provideMerge(Layer.mergeAll(GitCli, ProjectRegistrySqlite)),
-)
+export const ProjectLive = Layer.mergeAll(
+  ProjectsLive,
+  CommandsOfProjectsSqlite,
+  ProjectsOfOlderAgentOsHaveNoGitRemote,
+).pipe(Layer.provideMerge(Layer.mergeAll(GitCli, ProjectRegistrySqlite)))

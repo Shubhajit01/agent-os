@@ -3,7 +3,7 @@ import type { HomeNotOurs, HomeNotSetUp } from "../device/index.ts"
 
 /** What `uninstall` did, for the CLI to show. */
 export interface UninstallReport {
-  /** The project clones whose `agent-os` remote went. */
+  /** The project clones that hold nothing of Agent OS now but the task branches. */
   readonly cleanedRepos: ReadonlyArray<string>
   /**
    * Each step that did not work, in words with what to do by hand. A failed step does not stop
@@ -16,8 +16,8 @@ export interface UninstallReport {
 
 /**
  * Removes Agent OS from this device, for `agent-os uninstall`. The daemon must be stopped first.
- * In order: the `agent-os` git remote of each project clone (the task branches stay: they are the
- * user's code), the forge token in the OS keychain, the local Gitea binary (its data folder
+ * In order: the git refs of Agent OS in each project clone, and the `agent-os` remote of an older
+ * version (the task branches stay: they are the user's code), the forge token in the OS keychain, the local Gitea binary (its data folder
  * stays), the home folder through `DeviceGuard.removeHome`, then `git worktree prune` in each
  * clone, so git forgets the task work trees that were in the home folder. With `removeForgeData`, the
  * forge data folder goes too, and with it the code and PRs in the forge.

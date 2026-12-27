@@ -9,7 +9,7 @@ import { DateTime, Effect, Exit, Layer, Redacted } from "effect"
 import { DeviceGuard, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
 import { GitCli } from "../../git/index.ts"
-import { FORGE_REMOTE, ProjectRegistry } from "../../project/index.ts"
+import { ProjectRegistry } from "../../project/index.ts"
 import { TaskWorktrees } from "../TaskWorktrees.ts"
 import { credentialEnv, makeTaskWorktreesLive, taskBranch, WORK_DIR } from "./TaskWorktreesLive.ts"
 
@@ -43,7 +43,7 @@ const commit = async (repo: string, file: string) => {
   return sh(repo, "rev-parse", "HEAD")
 }
 
-/** A forge (a bare repo with `main`) and the user's clone with the `agent-os` remote. */
+/** A forge (a bare repo with `main`) and the user's clone. */
 beforeEach(async () => {
   dir = await realpath(await mkdtemp(join(tmpdir(), "workspaces-")))
   home = join(dir, "home")
@@ -56,7 +56,6 @@ beforeEach(async () => {
   sh(dir, "clone", "-q", "--bare", seed, bare)
   clone = join(dir, "clone")
   sh(dir, "clone", "-q", "-o", "origin", seed, clone)
-  sh(clone, "remote", "add", FORGE_REMOTE, bare)
 })
 afterEach(() => rm(dir, { recursive: true, force: true }))
 
@@ -98,6 +97,7 @@ const layer = () =>
                 owner: "o",
                 name: "app",
                 branch: "main",
+                cloneUrl: bare,
               },
             },
           },

@@ -2,9 +2,9 @@ import { type ProjectId, ProjectNotFound, type TaskId } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Option, Path } from "effect"
 import { DeviceGuard, Home } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
-import { Git, type GitHttpAuth } from "../../git/index.ts"
+import { Git, GitError, type GitHttpAuth } from "../../git/index.ts"
 import { selfCommand } from "../../lifecycle/index.ts"
-import { FORGE_REMOTE, type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
+import { type ProjectRecord, ProjectRegistry } from "../../project/index.ts"
 import { TaskWorktreeFolderError, TaskWorktrees } from "../TaskWorktrees.ts"
 
 /** The folder of the work trees, under the home folder. */
@@ -43,12 +43,12 @@ export interface TaskWorktreesOptions {
 
 /**
  * `TaskWorktrees` with git worktrees of the user's clone (D2): `~/.agent-os/work/<project>/<task>/`.
- * - `prepare`: fetches the base branch from the `agent-os` remote. If the forge has
+ * - `prepare`: fetches the base branch from the forge. If the forge has
  *   `agent-os/<task>` (an earlier attempt pushed), the work tree starts from it and `base` is the
  *   merge base; else from the base branch. A work tree or folder left by a crash goes first.
  * - `remove`: removes the work tree and its folder. The branch stays.
  * - `removeLeftoverWorktrees`: the same for each listed task whose folder still exists.
- * - `deleteTaskBranch`: deletes the local branch and its remote-tracking ref.
+ * - `deleteTaskBranch`: deletes the local branch and the copy of the forge's branch.
  * The user's own work tree, index and `HEAD` are not touched. Folder writes pass
  * `DeviceGuard.allowWrite`; git writes the work tree itself.
  */
@@ -97,17 +97,29 @@ export const makeTaskWorktreesLive = (options: TaskWorktreesOptions = {}) =>
         })
 
       /** Fetches the forge's base branch (such as `main`) into the repo; gives its tip. */
-      const fetchBase = (rec: ProjectRecord, auth: GitHttpAuth) =>
-        git.fetch({ repo: rec.repo, remote: FORGE_REMOTE, branch: rec.forge.branch, auth })
+      const fetchBase = (rec: ProjectRecord, cloneUrl: string, auth: GitHttpAuth) =>
+        git.fetch({ repo: rec.repo, url: cloneUrl, branch: rec.forge.branch, auth })
+
+      const cloneUrlOf = ({ forge: { cloneUrl } }: ProjectRecord) =>
+        cloneUrl === undefined
+          ? Effect.fail(
+              new GitError({
+                command: "git fetch",
+                exitCode: -1,
+                stderr: "The project has no repo on the forge yet. Add the project again.",
+              }),
+            )
+          : Effect.succeed(cloneUrl)
 
       const determineBaseCommitAndBaseBranch = (
         rec: ProjectRecord,
+        cloneUrl: string,
         branch: string,
         latestBaseCommit: string,
         auth: GitHttpAuth,
       ) =>
         Effect.gen(function* () {
-          const target = { repo: rec.repo, remote: FORGE_REMOTE, branch, auth }
+          const target = { repo: rec.repo, url: cloneUrl, branch, auth }
           if (Option.isNone(yield* git.remoteHead(target)))
             return { from: latestBaseCommit, base: latestBaseCommit }
           const tip = yield* git.fetch(target)
@@ -136,9 +148,11 @@ export const makeTaskWorktreesLive = (options: TaskWorktreesOptions = {}) =>
             const branch = taskBranch(task.id)
             const dir = path.join(root, project, task.id)
             const auth = yield* forge.gitAuth
-            const latestBaseCommit = yield* fetchBase(rec, auth)
+            const cloneUrl = yield* cloneUrlOf(rec)
+            const latestBaseCommit = yield* fetchBase(rec, cloneUrl, auth)
             const { from, base } = yield* determineBaseCommitAndBaseBranch(
               rec,
+              cloneUrl,
               branch,
               latestBaseCommit,
               auth,
@@ -149,6 +163,7 @@ export const makeTaskWorktreesLive = (options: TaskWorktreesOptions = {}) =>
               path: dir,
               branch,
               baseBranch: rec.forge.branch,
+              cloneUrl,
               base,
               env: credentialEnv(rec.forge.url, helper(project, task.id)),
             }
@@ -176,7 +191,6 @@ export const makeTaskWorktreesLive = (options: TaskWorktreesOptions = {}) =>
             const rec = yield* record(project)
             yield* git.deleteLocalCopiesOfBranch({
               repo: rec.repo,
-              remote: FORGE_REMOTE,
               branch: taskBranch(task),
             })
           }),

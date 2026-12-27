@@ -138,10 +138,12 @@ On `daemon start`, the daemon:
 
 1. Takes the process lock and removes a stale socket and pid file (`Lifecycle.acquire`).
 2. Opens `~/.agent-os/agent-os.sqlite`. If a migration is due, it first copies the file to `agent-os.sqlite.before-<version>`, then migrates. It refuses a file that a newer agent-os migrated (`DatabaseFromNewerAgentOs`).
-3. Gives back the tasks that a crashed daemon left, then starts the scheduler
+3. Saves the project ID in the git refs of each project's repo, and removes the git remote `agent-os`
+   of an older version ([projects.md](projects.md#why-no-git-remote)).
+4. Gives back the tasks that a crashed daemon left, then starts the scheduler
    ([execution.md](execution.md#start-after-a-crash)).
-4. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.startConnectedForge`). A problem is logged and shown by `forge status`. The daemon keeps running.
-5. Serves RPC on `~/.agent-os/daemon.sock`.
+5. Starts the managed Gitea if it is stopped, and checks the forge, in the background (`ForgeConnector.startConnectedForge`). A problem is logged and shown by `forge status`. The daemon keeps running.
+6. Serves RPC on `~/.agent-os/daemon.sock`.
 
 `daemon stop` calls `daemon.shutdown`. The daemon removes its pid file and socket and exits. A managed
 Gitea keeps running, so other tools can use it. `daemon restart` is stop, then start. A command that
@@ -155,7 +157,7 @@ The daemon never changes the user's real home without consent. Interface: `Devic
 2. Only setup makes the home folder, after a yes: at the prompt of `agent-os setup`, `--yes`, or a click on "Create the folder" in a GUI page that signed in with a one-time code (`daemon run --setup`, D7). With no TTY and no `--yes`, `agent-os setup` refuses. A folder that is not ours is adopted only after its own yes: the adopt prompt, `--yes --adopt`, or "Use this folder" on a GUI page that lists what is in it. Before the yes, a setup daemon writes only its socket and pid lock, in a private temp folder (`agent-os-setup-<uid>`, mode 0700). Agent OS writes nowhere outside the home folder ([setup.md](setup.md)).
 3. Setup writes a marker file `.agent-os-home`. A non-empty folder without the marker is not ours: setup refuses unless the user confirms to adopt it.
 4. `daemon start` calls `DeviceGuard.ensureReady` first.
-5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes nothing in a repo clone. Git itself adds the `agent-os` remote.
+5. Every write calls `DeviceGuard.allowWrite(path)`. Only the home folder is allowed, following symlinks. Agent OS writes no file of its own in a repo clone. Git itself writes the refs under `refs/agent-os/`.
 6. Tests never touch the real home: `bun test` preloads a temp `AGENT_OS_HOME`, and setup refuses the real `$HOME/.agent-os` under `bun test`.
 
 ## Invariants

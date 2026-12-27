@@ -3,12 +3,11 @@
 Projects on this device: `agent-os init`, the project list, forget.
 
 - `Projects`: use case. `init` registers a repo and connects it to the forge (makes or picks
-  the forge repo, adds the `agent-os` git remote, pushes the current branch). `list`, `get`,
+  the forge repo, saves the project ID in the repo's git refs, pushes the current branch). `list`, `get`,
   `forget` (`ProjectRegistry.forget`: the record and its Core state, in one transaction).
 - `getMergedCodeOfDoneTasksWhileTheDaemonRuns`: each time a task merges, `Projects.getMergedCode` moves the
   user's folder forward to the merged code.
-- `ProjectRegistry`: infra. the `projects` table of `~/.agent-os/agent-os.sqlite`, the local project record. Nothing in
-  the repo clone.
+- `ProjectRegistry`: infra. the `projects` table of `~/.agent-os/agent-os.sqlite`, the local project record.
 - `CommandsOfProjects`: the install command and the checks that the user confirmed for a project, or
   the ones that `live/findCommandsInFolder.ts` finds in `package.json`. `TaskRunner` runs them.
 - `Errors.ts`: init errors, each with the next step for the user.

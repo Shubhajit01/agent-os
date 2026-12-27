@@ -1,24 +1,18 @@
 import { type FolderUse, type MergedCodeStatus, ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
 import { ForgeApi, ForgeConnectionStore, savedConnection } from "../../forge/index.ts"
-import { Git, GitError } from "../../git/index.ts"
+import { forgeBranchInRepository, Git, GitError } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import type { StateError } from "../../state/index.ts"
 import {
   DetachedHead,
   FolderInsideRepository,
   ForgeRepoNameTaken,
-  GitRemoteTaken,
   NoCommits,
   NotAGitRepo,
   ProjectAlreadyInitialized,
 } from "../Errors.ts"
-import {
-  FORGE_REMOTE,
-  type ListedProject,
-  type ProjectRecord,
-  ProjectRegistry,
-} from "../ProjectRegistry.ts"
+import { type ListedProject, type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
 import { type Project, Projects } from "../Projects.ts"
 
 /** After this time, a forge that does not answer counts as down. */
@@ -91,7 +85,7 @@ const compareFolderWithMergedCode = (folder: {
     ? {
         _tag: "FolderHasItsOwnCommits",
         missingCommitCount,
-        mergedCodeBranch: `${FORGE_REMOTE}/${baseBranch}`,
+        mergedCodeBranch: forgeBranchInRepository(baseBranch),
       }
     : { _tag: "OnlyMissesCommits", missingCommitCount }
 }
@@ -102,7 +96,7 @@ const compareFolderWithMergedCode = (folder: {
  * `init` saves its progress in the `projects` table after each step that changes
  * something (record, forge repo, push), and each step is safe to do twice. So a crash, or a forge that is down,
  * stops init in a state that `init` again finishes. Nothing is written before the name is free.
- * It never force-pushes, never changes an existing remote, and never deletes anything.
+ * It never force-pushes, never adds or changes a git remote, and never deletes anything.
  */
 export const ProjectsLive = Layer.effect(
   Projects,
@@ -129,7 +123,7 @@ export const ProjectsLive = Layer.effect(
         return forgeRepoName(`${name}-${(yield* ids.make("project")).slice(-6).toLowerCase()}`)
       })
 
-    /** Forge repo, remote, push: the steps after the record exists. Each one resumes. */
+    /** Forge repo, project ID in the repo, push: the steps after the record exists. Each one resumes. */
     const finish = (repo: string, start: ProjectRecord) =>
       Effect.gen(function* () {
         let record = start
@@ -155,18 +149,13 @@ export const ProjectsLive = Layer.effect(
           yield* registry.save(record)
         }
 
-        const remote = yield* git.remoteUrl(repo, FORGE_REMOTE)
-        if (Option.isNone(remote)) {
-          yield* git.addRemote(repo, FORGE_REMOTE, forgeRepo.cloneUrl)
-        } else if (remote.value !== forgeRepo.cloneUrl) {
-          return yield* new GitRemoteTaken({ remote: FORGE_REMOTE, url: remote.value })
-        }
+        yield* git.saveProjectId(repo, record.id)
 
         const branch = record.forge.branch
         yield* git.push({
           gitHooks: "Run",
           repo,
-          remote: FORGE_REMOTE,
+          url: forgeRepo.cloneUrl,
           refspecs: [`refs/heads/${branch}:refs/heads/${branch}`],
           auth: yield* forge.gitAuth,
         })
@@ -181,19 +170,16 @@ export const ProjectsLive = Layer.effect(
     })
 
     /**
-     * The record of this repo: by path, or else by the URL of its `agent-os` remote when the
-     * record's own folder is gone (the clone moved). A moved record is saved with the new path.
+     * The record of this repo: by path, or else by the project ID in its git refs when
+     * the record's own folder is gone (the clone moved). A moved record is saved with the new path.
      */
     const recordOf = (repo: string) =>
       Effect.gen(function* () {
         const all = yield* registry.list
         const byPath = all.find((l) => l.record.repo === repo)
         if (byPath !== undefined) return Option.some(byPath.record)
-        const remote = yield* git.remoteUrl(repo, FORGE_REMOTE)
-        if (Option.isNone(remote)) return Option.none<ProjectRecord>()
-        const moved = all.find(
-          (l) => l._tag === "Missing" && l.record.forge.cloneUrl === remote.value,
-        )
+        const savedIds = yield* git.savedProjectIds(repo)
+        const moved = all.find((l) => l._tag === "Missing" && savedIds.includes(l.record.id))
         if (moved === undefined) return Option.none<ProjectRecord>()
         const record: ProjectRecord = { ...moved.record, repo }
         yield* registry.save(record)
@@ -270,22 +256,20 @@ export const ProjectsLive = Layer.effect(
         }),
       )
 
-    const fetchMergedCommit = (folder: string, baseBranch: string) =>
+    const fetchMergedCommit = (folder: string, url: string, baseBranch: string) =>
       Effect.gen(function* () {
         const auth = yield* forge.gitAuth
-        return yield* git
-          .fetch({ repo: folder, remote: FORGE_REMOTE, branch: baseBranch, auth })
-          .pipe(
-            Effect.timeoutOrElse({
-              duration: LONGEST_FETCH_OF_MERGED_CODE,
-              orElse: () =>
-                new GitError({
-                  command: "git fetch",
-                  exitCode: -1,
-                  stderr: `The forge did not answer in ${LONGEST_FETCH_OF_MERGED_CODE}.`,
-                }),
-            }),
-          )
+        return yield* git.fetch({ repo: folder, url, branch: baseBranch, auth }).pipe(
+          Effect.timeoutOrElse({
+            duration: LONGEST_FETCH_OF_MERGED_CODE,
+            orElse: () =>
+              new GitError({
+                command: "git fetch",
+                exitCode: -1,
+                stderr: `The forge did not answer in ${LONGEST_FETCH_OF_MERGED_CODE}.`,
+              }),
+          }),
+        )
       })
 
     /** Uninterruptible: a git that stops half way leaves the user's files half changed. */
@@ -322,7 +306,12 @@ export const ProjectsLive = Layer.effect(
         Effect.gen(function* () {
           const { path: folder, forge: projectForge, status } = yield* find(id)
           if (status === "missing" || projectForge?.pushedAt === undefined) return IN_FOLDER
-          const mergedCommit = yield* fetchMergedCommit(folder, projectForge.branch)
+          if (projectForge.cloneUrl === undefined) return IN_FOLDER
+          const mergedCommit = yield* fetchMergedCommit(
+            folder,
+            projectForge.cloneUrl,
+            projectForge.branch,
+          )
           return yield* moveFolderForwardIfItOnlyMissesCommits(
             folder,
             projectForge.branch,

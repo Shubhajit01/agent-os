@@ -15,7 +15,7 @@ export interface TaggedFailure {
 /**
  * How `describeError` names the text fields of an error with no message, reason or stderr:
  * `values` gives the values only ("http://127.0.0.1:3330"), `named` gives each field name and
- * value ("remote agent-os, url http://..."). The CLI shows these texts as they are.
+ * value ("url http://..., ref main"). The CLI shows these texts as they are.
  */
 export type FieldStyle = "values" | "named"
 
