@@ -23,7 +23,7 @@ export const whatHappensWithTasksNow = (
   projectIsPaused: boolean,
 ): string => {
   const failed = tasks.find((task) => task.status === "failed")
-  if (failed !== undefined) return `${taskNumberText(failed)} failed.`
+  if (failed !== undefined) return `${taskNumberText(failed)} failed. Open it to try again.`
   if (tasks.every((task) => task.status === "done")) return "Nothing more to do."
   const atWork = workNow(
     tasks.filter((task) => task.status === "claimed" || task.status === "running"),

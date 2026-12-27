@@ -324,6 +324,10 @@ const checkRepoAndPullRequestCalls = (url: string, token: Redacted.Redacted<stri
           Effect.repeat({ until: done, schedule: Schedule.spaced("500 millis") }),
           Effect.timeout("30 seconds"),
         )
+    yield* api.closePullRequest(repo, { number: opened.number, comment: "closed" })
+    const closed = yield* api.readPullRequestFacts(repo, pullRequest)
+    yield* api.reopenPullRequest(repo, opened.number)
+    const reopened = yield* api.readPullRequestFacts(repo, pullRequest)
     const behind = yield* readUntil((facts) => facts.mergesWithoutConflict)
     yield* api.rebasePullRequestBranchOnBase(repo, opened.number)
     const rebased = yield* readUntil(
@@ -335,7 +339,7 @@ const checkRepoAndPullRequestCalls = (url: string, token: Redacted.Redacted<stri
       text,
     })
     const merged = yield* readUntil((facts) => facts.state === "merged")
-    return { before, opened, found, taskHead, behind, rebased, merged }
+    return { before, opened, found, taskHead, closed, reopened, behind, rebased, merged }
   }).pipe(
     Effect.provide(
       GiteaForgeApiLive.pipe(
@@ -418,6 +422,8 @@ describe.skipIf(!dockerUp)("GiteaLocalForgeContainerLive (real Docker)", () => {
         )
         expect(result).toMatchObject({ login: "agent-os", state: "stopped" })
         const calls = result.pullRequestCalls
+        expect(calls.closed.state).toBe("closed")
+        expect(calls.reopened.state).toBe("open")
         expect(calls.before).toEqual(Option.none())
         expect(calls.found).toEqual(Option.some(calls.opened))
         expect(calls.behind).toMatchObject({

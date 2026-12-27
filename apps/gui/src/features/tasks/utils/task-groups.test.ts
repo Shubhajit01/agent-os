@@ -37,6 +37,8 @@ const rowWith = (
   } as Task,
   blockingQuestion:
     options.question === undefined ? undefined : ({ question: options.question } as Discussion),
+  canBeRetried: false,
+  failedDependencyNumber: undefined,
   unfinishedDependencyNumbers: options.unfinishedDependencyNumbers ?? [],
   projectIsPaused: options.projectIsPaused ?? false,
 })
@@ -103,6 +105,9 @@ describe("taskNote", () => {
   test("says what the task waits for or does", () => {
     expect(taskNote(rowWith("planned", { question: "Keep the file?" }))).toBe(
       "Question: Keep the file?",
+    )
+    expect(taskNote({ ...rowWith("planned"), failedDependencyNumber: "TASK-1" })).toBe(
+      "Waits for TASK-1, which failed",
     )
     expect(taskNote(rowWith("planned", { unfinishedDependencyNumbers: ["TASK-1"] }))).toBe(
       "Starts after TASK-1",

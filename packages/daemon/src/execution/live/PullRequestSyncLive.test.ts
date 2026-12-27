@@ -68,6 +68,8 @@ interface Setup {
     Effect.Success<ReturnType<PullRequestSync["Service"]["syncPullRequestsOfProject"]>>,
     unknown
   >
+  /** What each attempt of task `n` does before its agent starts. */
+  readonly reopenPullRequest: (n: number) => Effect.Effect<void, unknown>
   readonly store: ProjectStateStore["Service"]
   readonly forge: FakeForge
   /** Claims task `n`, then applies `task.verified` with the PR text; its branch is on the forge. */
@@ -154,6 +156,10 @@ const run = <A>(
       const pullRequestSync = yield* PullRequestSync
       return yield* body({
         syncPullRequests: pullRequestSync.syncPullRequestsOfProject(P),
+        reopenPullRequest: (n) =>
+          Effect.flatMap(s.task(P, T(n)), (task) =>
+            pullRequestSync.reopenPullRequestOfRetriedTask(P, task),
+          ),
         store: s,
         forge,
         deletedTaskBranches,
@@ -296,6 +302,53 @@ describe("PullRequestSyncLive", () => {
       status: "failed",
       note: "PR closed with no merge",
     })
+  })
+
+  test("the attempt of a retried task opens the PR that a person closed; the same PR then merges", async () => {
+    const result = await run(
+      ({ syncPullRequests, reopenPullRequest, store, forge, verify, statusOf }) =>
+        Effect.gen(function* () {
+          yield* verify(1)
+          yield* syncPullRequests
+          forge.closeAsPerson(1)
+          yield* syncPullRequests
+          yield* store.applyChange(P, { type: "task.retried", payload: { task: T(1) } }, me)
+          yield* store.claim(P, T(1), "10 minutes")
+          yield* store.applyChange(P, { type: "task.released", payload: { task: T(1) } }, me)
+          yield* reopenPullRequest(1)
+          const stateBeforeAgentStarts = forge.pullRequestNumbered(1).state
+          yield* verify(1)
+          const linked = counts(yield* syncPullRequests)
+          const merged = counts(yield* syncPullRequests)
+          return {
+            stateBeforeAgentStarts,
+            linked,
+            merged,
+            status: yield* statusOf(1),
+            pullRequestCount: forge.pullRequests.size,
+          }
+        }),
+    )
+    expect(result).toEqual({
+      stateBeforeAgentStarts: "open",
+      linked: { linkedPullRequests: 1 },
+      merged: { mergedPullRequests: 1, completedTasks: 1 },
+      status: "done",
+      pullRequestCount: 1,
+    })
+  })
+
+  test("a task that the user did not retry asks the forge nothing before its attempt", async () => {
+    const calls = await run(({ syncPullRequests, reopenPullRequest, verify, forge }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* syncPullRequests
+        const callCount = forge.calls.length
+        yield* reopenPullRequest(1)
+        return forge.calls.slice(callCount)
+      }),
+    )
+    expect(calls).toEqual([])
   })
 
   test("a failed check sends the task back; after MAX_REWORK_ROUNDS it fails", async () => {

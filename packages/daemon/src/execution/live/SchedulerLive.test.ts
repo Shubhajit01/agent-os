@@ -115,6 +115,7 @@ const run = <A, E>(
     readonly claimsOnItsOwn?: boolean
     /** The fake PR check of each round; with none, rounds check no PR. */
     readonly syncPullRequests?: PullRequestSync["Service"]["syncPullRequestsOfProject"]
+    readonly reopenPullRequest?: PullRequestSync["Service"]["reopenPullRequestOfRetriedTask"]
     /** Runs on the planned tasks before the scheduler starts, as a daemon that stopped did. */
     readonly beforeDaemonStart?: (
       store: ProjectStateStore["Service"],
@@ -139,6 +140,7 @@ const run = <A, E>(
           runner.layer,
           Layer.succeed(PullRequestSync, {
             syncPullRequestsOfProject: options.syncPullRequests ?? (() => Effect.die("unused")),
+            reopenPullRequestOfRetriedTask: options.reopenPullRequest ?? (() => Effect.void),
           }),
           Layer.succeed(TaskWorktrees, {
             prepareWorktree: () => Effect.die("unused"),
@@ -304,6 +306,35 @@ describe("SchedulerLive", () => {
     expect(finalChange(T(1), { _tag: "Conflict", paths: ["src/a.ts" as RepoPath] })).toMatchObject({
       type: "task.failed",
       payload: { note: expect.stringContaining("src/a.ts") },
+    })
+  })
+
+  test("no agent starts while the PR of a retried task cannot open again; the project pauses", async () => {
+    const result = await run(
+      ({ scheduler, store, started }) =>
+        Effect.gen(function* () {
+          yield* scheduler.claimAndStartReadyTasks(P)
+          const released = yield* statusOf(store, 1).pipe(
+            Effect.repeat({ until: (task) => task.status === "planned" }),
+          )
+          return { released, started, paused: (yield* scheduler.status(P)).paused }
+        }),
+      {
+        tasks: 1,
+        reopenPullRequest: () =>
+          Effect.fail(
+            new ForgeApiError({
+              operation: "reopenPullRequest",
+              reason: "the forge is down",
+              retryable: true,
+            }),
+          ),
+      },
+    )
+    expect(result).toEqual({
+      released: { status: "planned", note: "ForgeApiError: the forge is down", attempts: 1 },
+      started: [],
+      paused: true,
     })
   })
 

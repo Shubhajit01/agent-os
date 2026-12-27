@@ -236,6 +236,7 @@ export const makeDaemonClientUnixSocket = (options: DaemonClientUnixSocketOption
           callApiOnly((c) => c["task.gitCredential"]({ project, task, host })),
         settingsGet: callApiOnly((c) => c["settings.get"]({})),
         settingsSet: (key, value) => callApiOnly((c) => c["settings.set"]({ key, value })),
+        taskRetry: (project, task) => callApiOnly((c) => c["task.retry"]({ project, task })),
         taskLogs: (project, task, attempt) =>
           callWithStreamedAnswer((c) =>
             c["task.logs"]({ project, task, ...(attempt === undefined ? {} : { attempt }) }),

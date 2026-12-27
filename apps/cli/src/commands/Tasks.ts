@@ -1,9 +1,16 @@
 import { DaemonClient } from "@agent-os/daemon"
-import { requirementNumberText, type Task, taskNumberText } from "@agent-os/domain"
+import {
+  type Requirement,
+  requirementNumberText,
+  type Task,
+  taskCanBeRetried,
+  taskNumberText,
+} from "@agent-os/domain"
 import { Console, Effect } from "effect"
-import { Command } from "effect/cli"
+import { Argument, Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
+import { findTask } from "./FindByNumber.ts"
 
 const waitsForText = (task: Task, projectTasks: ReadonlyArray<Task>) => {
   const neededTasks = projectTasks.filter((other) => task.dependsOn.includes(other.id))
@@ -33,6 +40,38 @@ export const taskLine = (task: Task, projectTasks: ReadonlyArray<Task>) =>
   reworkRoundsText(task) +
   lastAttemptText(task)
 
+/** The command for a failed task that the user can try again; empty when there is none. */
+export const failedTasksHint = (
+  projectTasks: ReadonlyArray<Task>,
+  requirements: ReadonlyArray<Requirement>,
+): ReadonlyArray<string> => {
+  const retryableTask = projectTasks.find((task) =>
+    requirements.some(
+      (requirement) => requirement.id === task.requirementId && taskCanBeRetried(task, requirement),
+    ),
+  )
+  return retryableTask === undefined
+    ? []
+    : ["", `To try a failed task again: agent-os tasks retry ${taskNumberText(retryableTask)}`]
+}
+
+// agent-os tasks retry <task>
+const retry = Command.make("retry", { task: Argument.String("task") }, ({ task }) =>
+  withExplain(
+    Effect.gen(function* () {
+      const project = yield* currentProject
+      const failedTask = yield* findTask(project, task)
+      const client = yield* DaemonClient
+      yield* client.taskRetry(project, failedTask.id)
+      const { paused } = yield* client.schedulerStatus(project)
+      yield* Console.log(
+        `${taskNumberText(failedTask)} is planned again. The agent goes on from the work on its branch.` +
+          (paused ? "\nThe project is paused. To start it: agent-os scheduler resume" : ""),
+      )
+    }),
+  ),
+).pipe(Command.withDescription("Try a failed task again."))
+
 // agent-os tasks
 export const tasks = Command.make("tasks", {}, () =>
   withExplain(
@@ -55,8 +94,12 @@ export const tasks = Command.make("tasks", {}, () =>
             `${requirementNumberText(requirement)}:`,
             ...tasks.map((task) => `  ${taskLine(task, all)}`),
           ])
+          .concat(failedTasksHint(all, requirements))
           .join("\n"),
       )
     }),
   ),
-).pipe(Command.withDescription("List the tasks of the project of this folder."))
+).pipe(
+  Command.withDescription("List the tasks of the project of this folder."),
+  Command.withSubcommands([retry]),
+)

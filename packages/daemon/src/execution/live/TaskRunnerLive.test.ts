@@ -17,6 +17,7 @@ import {
   type RequirementVersion,
   type RunOutcome,
   type SessionModelRequest,
+  type Task,
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
@@ -37,6 +38,7 @@ import {
 import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 import {
   attemptPrompt,
+  earlierWorkOf,
   isConventional,
   lastReworkRequest,
   outsideFootprint,
@@ -181,6 +183,7 @@ const setUp = (
         readPullRequestFacts: () => Effect.die("unused"),
         squashMergePullRequest: () => Effect.die("unused"),
         closePullRequest: () => Effect.die("unused"),
+        reopenPullRequest: () => Effect.die("unused"),
         rebasePullRequestBranchOnBase: () => Effect.die("unused"),
       }),
       Layer.succeed(Agents, {
@@ -585,7 +588,7 @@ describe("TaskRunnerLive helpers", () => {
     const text = attemptPrompt(
       { id: T(1), spec: spec(["src/"]), reworkRounds: 0 } as never,
       workspaceNames,
-      undefined,
+      { _tag: "Nothing" },
     )
     expect(text).toContain("Write only these paths: src/.")
     expect(text).toContain(`git push agent-os HEAD:refs/heads/agent-os/${T(1)}`)
@@ -596,22 +599,41 @@ describe("TaskRunnerLive helpers", () => {
   test("the prompt of a task sent back says the round, the reason and what to fix", () => {
     const sentBack = { id: T(1), spec: spec(["src/"]), reworkRounds: 2 } as never
     const conflict = attemptPrompt(sentBack, workspaceNames, {
-      reason: "conflict",
-      details: "src/a.ts",
+      _tag: "SentBack",
+      request: { reason: "conflict", details: "src/a.ts" },
     })
     expect(conflict).toContain("This task went back to you (round 2 of 3).")
     expect(conflict).toContain("merge conflict with main. Files: src/a.ts")
     expect(conflict).toContain('git merge -m "chore: merge main" FETCH_HEAD')
     const checks = attemptPrompt(sentBack, workspaceNames, {
-      reason: "checks-failed",
-      details: "ci/test",
+      _tag: "SentBack",
+      request: { reason: "checks-failed", details: "ci/test" },
     })
     expect(checks).toContain("Required checks failed on your pull request: ci/test")
     const review = attemptPrompt(sentBack, workspaceNames, {
-      reason: "changes-requested",
-      details: "rename x",
+      _tag: "SentBack",
+      request: { reason: "changes-requested", details: "rename x" },
     })
     expect(review).toContain("A reviewer asked for changes on your pull request: rename x")
+  })
+
+  test("the prompt of a retried task says why it failed; a later rework request wins", () => {
+    const failed = (note: string) =>
+      ({ change: { type: "task.failed", payload: { task: T(1), note } } }) as HistoryEntry
+    const rework = {
+      change: {
+        type: "task.rework.needed",
+        payload: { task: T(1), reason: "checks-failed", details: "ci/test" },
+      },
+    } as HistoryEntry
+    const task = (reworkRounds: number) =>
+      ({ id: T(1), spec: spec(["src/"]), reworkRounds }) as unknown as Task
+    const history = [rework, failed("the first"), failed("the agent made no commit")]
+    expect(earlierWorkOf(task(0), [])).toEqual({ _tag: "Nothing" })
+    expect(earlierWorkOf(task(1), [...history, rework])).toMatchObject({ _tag: "SentBack" })
+    const prompt = attemptPrompt(task(0), workspaceNames, earlierWorkOf(task(0), history))
+    expect(prompt).toContain("An earlier attempt of this task failed: the agent made no commit")
+    expect(prompt).not.toContain("ci/test")
   })
 
   test("lastReworkRequest: the last task.rework.needed of the history, or none", () => {

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import {
+  type Requirement,
   type RequirementId,
   type RequirementVersion,
   type Task,
   type TaskId,
   TaskNumber,
 } from "@agent-os/domain"
-import { taskLine } from "./Tasks.ts"
+import { failedTasksHint, taskLine } from "./Tasks.ts"
 
 const plannedTask: Task = {
   id: "tsk_01JF0000000000000000000001" as TaskId,
@@ -26,6 +27,7 @@ const plannedTask: Task = {
   },
   status: "planned",
   attempts: 0,
+  attemptsBeforeLastRetry: 0,
   reworkRounds: 0,
 }
 
@@ -62,5 +64,31 @@ describe("task line", () => {
       "TASK-4  in_review  Add the login page" +
         "  PR #12 http://localhost:3000/me/app/pulls/12  (sent back 1x)  [attempt 2]",
     )
+  })
+})
+
+describe("failed tasks hint", () => {
+  const failedRequirement = { id: plannedTask.requirementId, status: "failed" } as Requirement
+  const cancelledRequirement = {
+    id: "req_01JF0000000000000000000002" as RequirementId,
+    status: "cancelled",
+  } as Requirement
+  const requirements = [cancelledRequirement, failedRequirement]
+  const failedTask: Task = { ...plannedTask, status: "failed" }
+  const failedTaskOfCancelledRequirement: Task = {
+    ...failedTask,
+    number: TaskNumber.make(2),
+    requirementId: cancelledRequirement.id,
+  }
+
+  test("a failed task gets the command that tries it again", () => {
+    expect(failedTasksHint([plannedTask], requirements)).toEqual([])
+    expect(failedTasksHint([failedTaskOfCancelledRequirement, failedTask], requirements)).toContain(
+      "To try a failed task again: agent-os tasks retry TASK-4",
+    )
+  })
+
+  test("a failed task of a cancelled requirement gets no command", () => {
+    expect(failedTasksHint([failedTaskOfCancelledRequirement], requirements)).toEqual([])
   })
 })

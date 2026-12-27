@@ -5,6 +5,7 @@ import {
   doneCountText,
   taskPositionText,
   taskStatusWords,
+  whatToDoAboutFailedTask,
   whyTaskIsWhereItIs,
 } from "./task-detail.ts"
 import type { TaskRow } from "./task-groups.ts"
@@ -24,6 +25,8 @@ const rowWith = (
     spec: { writes: [] },
   } as unknown as Task,
   blockingQuestion: question === undefined ? undefined : ({ question } as Discussion),
+  canBeRetried: false,
+  failedDependencyNumber: undefined,
   unfinishedDependencyNumbers,
   projectIsPaused: false,
 })
@@ -76,6 +79,28 @@ describe("a task that ended or stopped", () => {
     expect(taskStatusWords({ ...stopped, projectIsPaused: true })).toBe("Stopped")
     expect(whyTaskIsWhereItIs({ ...stopped, projectIsPaused: true })).toBe(
       "The last attempt stopped: fetch failed. It starts when you resume the project.",
+    )
+  })
+})
+
+describe("a failed task", () => {
+  test("the user can try it again, or change the requirement", () => {
+    const failed = { ...rowWith("failed"), canBeRetried: true }
+    expect(whatToDoAboutFailedTask(failed)).toBe(
+      "When you try again, the agent goes on from the work on its branch. If it fails again, change REQ-1.",
+    )
+    expect(whatToDoAboutFailedTask({ ...failed, projectIsPaused: true })).toContain(
+      "The work starts when you resume the project.",
+    )
+    expect(whatToDoAboutFailedTask({ ...failed, canBeRetried: false })).toBe(
+      "REQ-1 was replaced or cancelled, so there is nothing to do.",
+    )
+  })
+
+  test("a task that needs a failed one says what to do first", () => {
+    const waiting = { ...rowWith("planned", ["TASK-1"]), failedDependencyNumber: "TASK-1" }
+    expect(whyTaskIsWhereItIs(waiting)).toBe(
+      "It waits for TASK-1, which failed. Try that task again first.",
     )
   })
 })

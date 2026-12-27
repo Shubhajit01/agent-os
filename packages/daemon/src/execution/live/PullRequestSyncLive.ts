@@ -49,6 +49,10 @@ const projectForgeOf = (record: ProjectRecord): ProjectForge => ({
   baseBranch: record.forge.branch,
 })
 
+/** After a retry the rework rounds start at 0 again; a task sent back since then has its PR open. */
+const isRetriedAndNotSentBackSince = (task: Task): boolean =>
+  task.attemptsBeforeLastRetry > 0 && task.reworkRounds === 0
+
 /**
  * The PR text of a verified task. A task verified before `task.verified` carried the text has
  * none: its title stands in.
@@ -360,6 +364,17 @@ export const PullRequestSyncLive = Layer.effect(
         return report satisfies PullRequestSyncReport
       })
 
-    return PullRequestSync.of({ syncPullRequestsOfProject })
+    const reopenPullRequestOfRetriedTask = (project: ProjectId, task: Task) =>
+      Effect.gen(function* () {
+        if (task.pr === undefined || !isRetriedAndNotSentBackSince(task)) return
+        const { repo } = projectForgeOf(yield* projectRecordOf(project))
+        const facts = yield* forge.readPullRequestFacts(repo, {
+          number: task.pr.number,
+          branch: taskBranch(task.id),
+        })
+        if (facts.state === "closed") yield* forge.reopenPullRequest(repo, task.pr.number)
+      })
+
+    return PullRequestSync.of({ syncPullRequestsOfProject, reopenPullRequestOfRetriedTask })
   }),
 )

@@ -122,6 +122,8 @@ export const logLineOfChange = (change: Change, names: NamesForLog): EventLogLin
         message: `${names.task(change.payload.task)} failed`,
         details: change.payload.note,
       }
+    case "task.retried":
+      return info(`${names.task(change.payload.task)} is tried again`)
     case "task.rework.needed":
       return {
         level: "Warning",

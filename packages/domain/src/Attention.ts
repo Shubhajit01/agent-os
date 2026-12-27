@@ -39,6 +39,7 @@ const attentionLevelByChangeType = {
   "task.verified": "routine",
   "pr.linked": "routine",
   "task.rework.needed": "routine",
+  "task.retried": "routine",
   "task.discarded": "routine",
   "pr.closed": "routine",
 } as const satisfies Record<Change["type"], AttentionLevel>

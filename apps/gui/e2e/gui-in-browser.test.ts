@@ -26,6 +26,7 @@ import {
 import {
   AgentName,
   type AgentUpdate,
+  type Contract,
   type DiscussionId,
   type ProjectId,
   type RepoPath,
@@ -268,12 +269,13 @@ const seedLockedRequirement = (requirement = LOCKED_REQUIREMENT) =>
     })
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
-/** A task of a locked requirement that an agent of this computer works on. */
-const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
+const seedPlannedTask = (
+  requirement: RequirementId,
+  task: TaskId,
+  provides: ReadonlyArray<Contract> = [],
+) =>
   Effect.gen(function* () {
-    const state = yield* ProjectStateStore
-    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
-    yield* state.applyChange(
+    yield* (yield* ProjectStateStore).applyChange(
       SEEDED_PROJECT,
       {
         type: "task.planned",
@@ -285,7 +287,7 @@ const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
             title: "Print the total",
             instructions: "Print it.",
             acceptanceCriteria: ["The receipt shows the total."],
-            provides: [],
+            provides,
             needs: [],
             uses: [],
             alters: [],
@@ -293,13 +295,31 @@ const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
           },
         },
       },
-      actor,
+      { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
     )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+const startPlannedTask = (task: TaskId) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
     yield* state.claim(SEEDED_PROJECT, task, Duration.minutes(5))
     yield* state.applyChange(
       SEEDED_PROJECT,
       { type: "task.started", payload: { task, attempt: 1 } },
-      actor,
+      { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
+/** A task of a locked requirement that an agent of this computer works on. */
+const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
+  Effect.andThen(seedPlannedTask(requirement, task), startPlannedTask(task))
+
+const failRunningTask = (task: TaskId, note: string) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectStateStore).applyChange(
+      SEEDED_PROJECT,
+      { type: "task.failed", payload: { task, note } },
+      { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
@@ -1683,6 +1703,80 @@ describe("the GUI in a browser", () => {
     await Effect.runPromise(seedQuestionThatBlocks(requirement, task))
     await page.goto(projectTabUrl(page, "tasks"))
     await taskRow.getByText("Question: Which currency?").waitFor()
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+    )
+  }, 30_000)
+
+  test("a failed task says what to do, and Try again plans it again, in the list and in the detail", async () => {
+    const retriedInList = {
+      requirement: "req_01JGQ5000000000000000000R9" as RequirementId,
+      task: "tsk_01JGQ5000000000000000000T9" as TaskId,
+    }
+    const retriedInDetail = {
+      requirement: "req_01JGQ5000000000000000000RA" as RequirementId,
+      task: "tsk_01JGQ5000000000000000000TA" as TaskId,
+    }
+    for (const { requirement, task } of [retriedInList, retriedInDetail]) {
+      await Effect.runPromise(seedLockedRequirement(requirement))
+      await Effect.runPromise(seedRunningTask(requirement, task))
+      await Effect.runPromise(failRunningTask(task, "attempt 3: AgentStartError: no answer"))
+    }
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Tasks")
+    const linkOf = (task: TaskId) => page.locator(`a[href$="${task}"]`)
+    await linkOf(retriedInList.task).getByText("It failed after 3 attempts: no answer").waitFor()
+    const tryAgain = page.getByRole("button", { name: "Try again" })
+    expect(await tryAgain.count()).toBe(2)
+    await linkOf(retriedInList.task)
+      .locator("..")
+      .getByRole("button", { name: "Try again" })
+      .click()
+    await linkOf(retriedInList.task)
+      .getByText("Failed", { exact: true })
+      .waitFor({ state: "detached" })
+    await linkOf(retriedInDetail.task).click()
+    const detail = page.getByRole("complementary", { name: "Task" })
+    await detail.getByText(/the agent goes on from the work on its branch\./).waitFor()
+    await detail.getByRole("button", { name: "Try again" }).click()
+    await tryAgain.waitFor({ state: "detached" })
+    await detail.getByText(/It starts when/).waitFor()
+    await page.close()
+    for (const { requirement } of [retriedInList, retriedInDetail])
+      await callOverUnixSocket((client) =>
+        client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+      )
+  }, 30_000)
+
+  test("a refused Try again says why, and only for that task", async () => {
+    const requirement = "req_01JGQ5000000000000000000RB" as RequirementId
+    const printTotal = "rpc:receipt.printTotal" as Contract
+    const [refusedTask, otherFailedTask, taskWithSameWork] = [
+      "tsk_01JGQ5000000000000000000TB",
+      "tsk_01JGQ5000000000000000000TC",
+      "tsk_01JGQ5000000000000000000TD",
+    ] as [TaskId, TaskId, TaskId]
+    await Effect.runPromise(seedLockedRequirement(requirement))
+    await Effect.runPromise(seedPlannedTask(requirement, refusedTask, [printTotal]))
+    await Effect.runPromise(seedPlannedTask(requirement, otherFailedTask))
+    await Effect.runPromise(seedPlannedTask(requirement, taskWithSameWork, [printTotal]))
+    for (const task of [refusedTask, otherFailedTask]) {
+      await Effect.runPromise(startPlannedTask(task))
+      await Effect.runPromise(failRunningTask(task, "the agent made no commit"))
+    }
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Tasks")
+    await page.locator(`a[href$="${refusedTask}"]`).click()
+    const detail = page.getByRole("complementary", { name: "Task" })
+    await detail.getByRole("button", { name: "Try again" }).click()
+    const refusal = detail.getByText(/TASK-\d+ does the work of TASK-\d+ now\./)
+    await refusal.waitFor()
+    await page.locator(`a[href$="${otherFailedTask}"]`).click()
+    await refusal.waitFor({ state: "detached" })
+    await detail.getByRole("button", { name: "Try again" }).waitFor()
     await page.close()
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),

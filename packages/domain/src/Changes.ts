@@ -130,6 +130,12 @@ export const Change = Schema.Union([
   }),
   def("task.failed", { task: TaskId, note: Schema.String }),
   /**
+   * The user tries a failed task again: `failed` to `planned`. The branch and the PR stay, and the
+   * limits of attempts and rework rounds start again. Refused when its requirement ended, or when
+   * another task provides one of its contracts now.
+   */
+  def("task.retried", { task: TaskId }),
+  /**
    * The PullRequestSync sends the task back to the agent: `in_review` to `planned`. The PR and the
    * branch stay; the next attempt resumes the branch. At most `MAX_REWORK_ROUNDS` times.
    */
@@ -141,7 +147,7 @@ export const Change = Schema.Union([
   def("task.discarded", { task: TaskId }),
   /**
    * The PullRequestSync closed the open PR of a discarded task. Sets `pr.closedAt`; the status stays
-   * `discarded`. The one change a final task takes: it records the forge, not the task.
+   * `discarded`. It records the forge, not the task.
    */
   def("pr.closed", { task: TaskId }),
 ])

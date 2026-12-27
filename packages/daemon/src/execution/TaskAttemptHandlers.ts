@@ -13,6 +13,7 @@ import { DeviceIdentity } from "../device/index.ts"
 import { ForgeApi } from "../forge/index.ts"
 import { ProjectRegistry } from "../project/index.ts"
 import { ProjectStateStore } from "../state/index.ts"
+import { Scheduler } from "./Scheduler.ts"
 
 const isClaimedStatus = Schema.is(ClaimedTaskStatus)
 
@@ -41,6 +42,7 @@ const textOfAgentUpdate = (update: AgentUpdate): string => {
 /**
  * Handlers for `TaskRpcs`, the attempts of a task (docs/execution.md). Transport-free.
  * `task.logs` gives the attempt's run log (the last attempt by default), live until it ends.
+ * `task.retry` plans a failed task again and wakes the project, so it starts at once when it is ready.
  * `task.gitCredential` answers only for a task that this device holds a claim on, and only for
  * the host of the project's forge: the helper of a work tree gets the forge token for one git
  * call while the attempt runs, and never after.
@@ -51,6 +53,7 @@ export const TaskAttemptHandlersLive = TaskRpcs.toLayer(
     const store = yield* ProjectStateStore
     const forge = yield* ForgeApi
     const registry = yield* ProjectRegistry
+    const scheduler = yield* Scheduler
     const device = (yield* DeviceIdentity).deviceId
 
     const ensureThisDeviceRunsTask = (project: ProjectId, taskId: TaskId) =>
@@ -83,6 +86,21 @@ export const TaskAttemptHandlersLive = TaskRpcs.toLayer(
               : runLog.follow(project, task, attemptToShow).pipe(Stream.map(runLogLineOf))
           }),
         ),
+      "task.retry": ({ project, task }) =>
+        store
+          .applyChange(
+            project,
+            { type: "task.retried", payload: { task } },
+            { kind: "daemon", id: device },
+          )
+          .pipe(
+            Effect.tap(() => scheduler.wake(project)),
+            Effect.mapError((error) =>
+              error._tag === "InvalidChange"
+                ? new ApiError({ code: "TaskCannotBeRetried", message: error.reason })
+                : toApiError(error, "named"),
+            ),
+          ),
       "task.gitCredential": ({ project, task, host }) =>
         Effect.gen(function* () {
           yield* ensureThisDeviceRunsTask(project, task)

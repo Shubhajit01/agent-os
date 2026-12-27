@@ -1,4 +1,4 @@
-import type { ProjectId, ProjectNotFound } from "@agent-os/domain"
+import type { ProjectId, ProjectNotFound, Task } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
@@ -43,5 +43,14 @@ export class PullRequestSync extends Context.Service<
       PullRequestSyncReport,
       ProjectNotFound | ForgeApiError | ForgeAccessError | ChangeError | StateError
     >
+    /**
+     * Each attempt calls it before its agent starts. When a person closed the PR, the task failed and
+     * the user retried it, the PR opens again: one task keeps one PR, and the forge sees the agent's
+     * push. An attempt never starts when this fails, because it would end with a closed PR.
+     */
+    readonly reopenPullRequestOfRetriedTask: (
+      project: ProjectId,
+      task: Task,
+    ) => Effect.Effect<void, ProjectNotFound | ForgeApiError | ForgeAccessError | StateError>
   }
 >()("@agent-os/daemon/execution/PullRequestSync") {}

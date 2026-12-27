@@ -205,6 +205,8 @@ const sentenceOfTaskChange = (change: TaskChange, names: ProjectNames): HistoryS
               }
         case "task.failed":
           return { title: `${title} failed`, detail: change.payload.note, ...link }
+        case "task.retried":
+          return { title: `${title} is tried again`, ...link }
         case "task.rework.needed":
           return {
             title: `${title} goes back to the agent`,

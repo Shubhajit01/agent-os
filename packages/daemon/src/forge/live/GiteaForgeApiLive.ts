@@ -454,6 +454,17 @@ export const GiteaForgeApiLive = Layer.effect(
           )
         }),
 
+      reopenPullRequest: (repo, number) =>
+        Effect.gen(function* () {
+          const gitea = yield* client
+          yield* call(
+            "reopenPullRequest",
+            gitea.repoEditPullRequest(repo.owner, repo.name, number, {
+              payload: { state: "open" },
+            }),
+          )
+        }),
+
       rebasePullRequestBranchOnBase: (repo, number) =>
         Effect.gen(function* () {
           const gitea = yield* client

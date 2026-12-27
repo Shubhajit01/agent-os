@@ -199,6 +199,9 @@ it is joined to. A task needed from another requirement draws no line. The heade
 count of done tasks and "Pause project". A paused project shows the same notice as on the Tasks tab. The chosen task's
 panel has a card each for why it waits or runs (with its PR link), what the agent does (`task.logs` with `attempt`)
 and the acceptance criteria. A press on a card's title folds it, and it stays folded for the next task.
+For a failed task the first card also says what the user can do, with "Try again" (`task.retry`) as its main
+action and a link to the requirement to change. A failed task on the Tasks tab has the same button in its row.
+A task that waits for a failed one names it.
 The arrows at the top of the panel open the previous and the next task, breadth first: row by row on the
 graph, from left to right (`tasksBreadthFirst`). The graph scrolls to the chosen card.
 
@@ -479,7 +482,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | (none)                                                      | Rename and Discard draft, in the lists and the requirement panel                  |
 | `req list`, `req show`                                      | Home; Requirements                                                                |
 | `discuss`                                                   | Requirement panel, "Questions for you"                                            |
-| `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |
+| `tasks`, `tasks retry <task>`, `logs <task>`                | Tasks; task graph and its live log                                                |
 | `scheduler status`, `pause`, `resume`                       | Project Tasks tab: agents at work, Pause project, Resume                          |
 | (none: `tail -F ~/.agent-os/daemon.log`)                    | Show logs, beside the device name                                                 |
 | `settings`                                                  | Settings, Permissions                                                             |

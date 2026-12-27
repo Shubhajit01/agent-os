@@ -382,6 +382,17 @@ describe("GiteaForgeApiLive: close a PR", () => {
   })
 })
 
+describe("GiteaForgeApiLive: reopen a PR", () => {
+  test("reopenPullRequest: the state open", async () => {
+    seenPullRequestCalls = []
+    const exit = await run(saved("good"), (api) =>
+      api.reopenPullRequest({ owner: "agent-os", name: "app" }, 7),
+    )
+    expect(Exit.isSuccess(exit)).toBe(true)
+    expect(seenPullRequestCalls).toEqual([`PATCH ${APP}/pulls/7 {"state":"open"}`])
+  })
+})
+
 describe("GiteaForgeApiLive: a merge during Gitea's conflict test", () => {
   test("a 405 at the merge tries again; the next try merges", async () => {
     const exit = await run(saved("good"), (api) =>

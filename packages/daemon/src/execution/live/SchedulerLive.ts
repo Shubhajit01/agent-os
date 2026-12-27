@@ -136,7 +136,12 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
 
       const attemptStepsOf = (project: ProjectId): AttemptSteps => ({
         runAttempt: (task) =>
-          isPaused(project) ? Effect.interrupt : runner.runAttempt(project, task),
+          isPaused(project)
+            ? Effect.interrupt
+            : Effect.andThen(
+                pullRequestSync.reopenPullRequestOfRetriedTask(project, task),
+                runner.runAttempt(project, task),
+              ),
         applyChange: (change) => applyChange(project, change),
         forgetAttempt: (task) =>
           Effect.andThen(

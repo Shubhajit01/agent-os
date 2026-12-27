@@ -21,7 +21,7 @@ describe("whatHappensWithTasksNow", () => {
     expect(now("done", "running")).toBe("An agent works on TASK-2.")
     expect(now("claimed", "running")).toBe("Agents work on 2 tasks.")
     expect(now("in_review", "planned")).toBe("1 task waits to merge.")
-    expect(now("running", "failed")).toBe("TASK-2 failed.")
+    expect(now("running", "failed")).toBe("TASK-2 failed. Open it to try again.")
     expect(now("done", "done")).toBe("Nothing more to do.")
   })
 
