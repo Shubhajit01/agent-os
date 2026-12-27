@@ -790,7 +790,7 @@ describe("the GUI in a browser", () => {
     await detail.getByRole("heading", { name: "Add the login form" }).waitFor()
     await detail.getByText("2 of 2").waitFor()
     expect(await nextTask.isDisabled()).toBe(true)
-    const reasonToWait = detail.getByText("It waits for Add the login API to merge.")
+    const reasonToWait = detail.getByText(/It waits for TASK-\d+ to merge\./)
     await reasonToWait.waitFor({ state: "detached" })
     await detail.getByRole("button", { name: "Why it is here" }).click()
     await reasonToWait.waitFor()
