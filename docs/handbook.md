@@ -326,7 +326,10 @@ any other page, a notice says that the tasks are planned, or that planning faile
 1. It locks the project for planning, so two plans do not run at once (else `PlanInProgress`).
 2. It checks that the requirement is `locked` (else `RequirementNotLocked`).
 3. It reads the open work: unfinished tasks of other requirements.
-4. It asks the default agent, with read-only access, for a list of tasks with their facts
+4. **Small work needs no planning agent.** When the chat agent said in the structured form that the
+   whole requirement is one small change (at most 3 files), the form becomes the one task
+   (`onlyTaskOfSmallWork`). Not for a change of an older requirement, and not while an open task makes or
+   changes something that this work may need. Else it asks the default agent, with read-only access, for a list of tasks with their facts
    (`PlanDraft`). Each task also says how hard it is: `small`, `usual` or `hard`.
 5. **Code, not the agent, makes the graph.** `TaskGraph.deriveDependenciesAndConflicts` finds the
    dependencies (B needs what A provides) and the conflicts (same files). It checks the rules V1 to
