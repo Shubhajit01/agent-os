@@ -224,7 +224,17 @@ limit or a spend limit). This is not an error of the task or of the device, and 
 - Refused (`TaskCannotBeRetried`) when the requirement was replaced or cancelled, or when another task
   provides one of its contracts now.
 
+### An attempt that stops before its end
+
+A pause, a daemon stop, the usage limit or an agent error can stop the agent in the middle of its work. The runner
+then commits and pushes what is there (`keepUnfinishedWork`, 10 seconds at most), so the next attempt does not pay for it
+again. Its prompt says that the branch has unfinished work. Not kept: work after a lost claim (the branch is not ours any
+more), an open merge, and all work when the daemon crashes.
+
 ### Diff check
+
+Known limits: a task push runs no git hooks, so Git LFS does not upload the large files of a task. A binary file with an
+open conflict has no conflict marks, so it is committed as it is on the task's branch.
 
 The diff and the commit check start at the fork point of `HEAD` from the base branch as the forge
 has it after the turn (`fetch`, then `mergeBase`). So a base branch that the agent merged in does
