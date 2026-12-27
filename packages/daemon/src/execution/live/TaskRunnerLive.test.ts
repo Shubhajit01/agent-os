@@ -791,12 +791,12 @@ describe("TaskRunnerLive: a small mistake goes back to the agent once", () => {
 describe("TaskRunnerLive: an attempt that stops before its end", () => {
   const filesOnTheBranch = () => sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`)
 
-  test("an attempt that costs as much as the spend limit stops: Failed, and its work is on the branch", async () => {
+  test("an attempt that uses as many tokens as its limit stops: Failed, and its work is on the branch", async () => {
     const spendsTooMuch: Behaviour = (cwd) =>
       Effect.gen(function* () {
         yield* work(["src/half.ts"])(cwd)
         const reportUsage = usageRecorders.at(-1) ?? (() => Effect.die("no session was opened"))
-        yield* reportUsage({ totalTokens: 9, cost: { amount: 5, currency: "USD" } }, {})
+        yield* reportUsage({ totalTokens: 6_000_000, cachedInputTokens: 500_000 }, {})
         return yield* Effect.never
       })
     const exit = await run(spendsTooMuch, [["src/"]], (runner, store) =>
@@ -806,7 +806,7 @@ describe("TaskRunnerLive: an attempt that stops before its end", () => {
     )
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
     expect(exit.value.value).toMatchObject({ _tag: "Failed" })
-    expect(JSON.stringify(exit.value.value)).toContain("spend limit of 5 US dollars")
+    expect(JSON.stringify(exit.value.value)).toContain("limit of 5000000 tokens")
     expect(filesOnTheBranch().split("\n")).toEqual(["README.md", "src/half.ts"])
   })
 

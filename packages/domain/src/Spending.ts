@@ -3,7 +3,7 @@ import { AgentName } from "./Agent.ts"
 import type { AttemptOfTask } from "./AttemptHistory.ts"
 import { AgentRunId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
 import { ModelInUse } from "./ModelRouting.ts"
-import type { AttemptSpendLimitUsd } from "./Settings.ts"
+import type { AttemptTokenLimit } from "./Settings.ts"
 import { RequirementNumber } from "./WorkNumbers.ts"
 
 // What the work of the coding agents costs (docs/spending.md). Every amount comes from the agent
@@ -32,18 +32,13 @@ export type AgentUsage = typeof AgentUsage.Type
 
 export const NO_USAGE: AgentUsage = { totalTokens: 0 }
 
-/**
- * Whether an attempt has cost as much as its limit. Only a cost in US dollars counts: an agent that
- * gives no cost, or another unit, is not stopped.
- */
-export const attemptSpendLimitIsReached = (
-  limit: AttemptSpendLimitUsd,
-  usage: AgentUsage,
-): boolean =>
-  limit !== "noLimit" &&
-  usage.cost !== undefined &&
-  usage.cost.currency === "USD" &&
-  usage.cost.amount >= limit
+/** The tokens of a session that the agent did not read from its cache. */
+export const tokensNotFromCache = (usage: AgentUsage): number =>
+  usage.totalTokens - (usage.cachedInputTokens ?? 0)
+
+/** Whether an attempt has used as many tokens as its limit. */
+export const attemptTokenLimitIsReached = (limit: AttemptTokenLimit, usage: AgentUsage): boolean =>
+  limit !== "noLimit" && tokensNotFromCache(usage) >= limit
 
 /** What an agent session was started for. */
 export const AgentWork = Schema.TaggedUnion({

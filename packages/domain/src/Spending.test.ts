@@ -1,20 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import { attemptSpendLimitIsReached } from "./Spending.ts"
+import { attemptTokenLimitIsReached } from "./Spending.ts"
 
-const costing = (amount: number, currency: string) => ({
-  totalTokens: 1,
-  cost: { amount, currency },
-})
-
-describe("attemptSpendLimitIsReached", () => {
-  test("a cost in dollars at or above the limit reaches it", () => {
-    expect(attemptSpendLimitIsReached(5, costing(5, "USD"))).toBe(true)
-    expect(attemptSpendLimitIsReached(5, costing(4.99, "USD"))).toBe(false)
+describe("attemptTokenLimitIsReached", () => {
+  test("tokens that are not from the cache count; at the limit it is reached", () => {
+    expect(attemptTokenLimitIsReached(1000, { totalTokens: 1000 })).toBe(true)
+    expect(attemptTokenLimitIsReached(1000, { totalTokens: 999 })).toBe(false)
   })
 
-  test("no limit, no cost, or a cost in another unit never reaches it", () => {
-    expect(attemptSpendLimitIsReached("noLimit", costing(1000, "USD"))).toBe(false)
-    expect(attemptSpendLimitIsReached(5, { totalTokens: 1_000_000 })).toBe(false)
-    expect(attemptSpendLimitIsReached(5, costing(1000, "credits"))).toBe(false)
+  test("what the agent read from its cache does not count", () => {
+    expect(attemptTokenLimitIsReached(1000, { totalTokens: 5000, cachedInputTokens: 4500 })).toBe(
+      false,
+    )
+  })
+
+  test("no limit is never reached", () => {
+    expect(attemptTokenLimitIsReached("noLimit", { totalTokens: 1e9 })).toBe(false)
   })
 })

@@ -16,14 +16,15 @@ export const DaemonLogKeptForMinutes = Schema.Literals([30, 60, 90, 150, 240, 39
 export type DaemonLogKeptForMinutes = typeof DaemonLogKeptForMinutes.Type
 
 /**
- * The most that one attempt of a task may cost, in US dollars as the agent reports it. An attempt
- * that reaches it stops and fails, and its work stays on the branch. `noLimit`: no stop.
+ * The most tokens that one attempt of a task may use, not counting what the agent reads from its
+ * cache. Tokens, not money: both agents report tokens for each model call, while a cost comes
+ * late or never. An attempt that reaches it stops and fails. `noLimit`: no stop.
  */
-export const AttemptSpendLimitUsd = Schema.Union([
+export const AttemptTokenLimit = Schema.Union([
   Schema.Literal("noLimit"),
-  Schema.Finite.check(Schema.isGreaterThan(0)),
+  Schema.Int.check(Schema.isGreaterThan(0)),
 ])
-export type AttemptSpendLimitUsd = typeof AttemptSpendLimitUsd.Type
+export type AttemptTokenLimit = typeof AttemptTokenLimit.Type
 
 /**
  * Device settings (docs/execution.md, D6; docs/review.md). Each key has its own
@@ -37,8 +38,8 @@ export const DeviceSettings = Schema.Struct({
   "execution.leaseSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(30)),
   /** How often the runner moves the lease on. Less than the lease. */
   "execution.heartbeatSeconds": Schema.Int.check(Schema.isGreaterThanOrEqualTo(5)),
-  /** What one attempt of a task may cost. An agent that gives no cost is not stopped. */
-  "execution.attemptSpendLimitUsd": AttemptSpendLimitUsd,
+  /** What one attempt of a task may use, as tokens that are not read from the cache. */
+  "execution.attemptTokenLimit": AttemptTokenLimit,
   /** Who merges a mergeable PR: the PullRequestSync (`auto`) or a person in the forge (`manual`). */
   "review.merge": MergeMode,
   /** How often the PullRequestSync checks the PRs of a project with the forge. */
@@ -54,7 +55,7 @@ export const SettingKey = Schema.Literals([
   "execution.parallel",
   "execution.leaseSeconds",
   "execution.heartbeatSeconds",
-  "execution.attemptSpendLimitUsd",
+  "execution.attemptTokenLimit",
   "review.merge",
   "review.pollSeconds",
   "alerts.desktop",
@@ -66,7 +67,7 @@ export const DEFAULT_SETTINGS: DeviceSettings = {
   "execution.parallel": 2,
   "execution.leaseSeconds": 300,
   "execution.heartbeatSeconds": 60,
-  "execution.attemptSpendLimitUsd": 5,
+  "execution.attemptTokenLimit": 5_000_000,
   "review.merge": "auto",
   "review.pollSeconds": 30,
   "alerts.desktop": "notChosen",

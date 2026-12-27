@@ -1,7 +1,7 @@
 import {
   type Actor,
   type AgentUpdate,
-  attemptSpendLimitIsReached,
+  attemptTokenLimitIsReached,
   conflictReasonBetween,
   type DeviceSettings,
   type HistoryEntry,
@@ -64,23 +64,23 @@ import {
 import { type CommandFailure, runProjectCommand } from "./runProjectCommand.ts"
 
 /**
- * The attempt cost as much as the spend limit (setting `execution.attemptSpendLimitUsd`). It stops
+ * The attempt used as many tokens as the limit (setting `execution.attemptTokenLimit`). It stops
  * the attempt as an error, so that its work is kept like the work of any stopped attempt.
  */
-class AttemptSpendLimitReached extends Schema.TaggedError<AttemptSpendLimitReached>()(
-  "AttemptSpendLimitReached",
-  { limitUsd: Schema.Finite },
+class AttemptTokenLimitReached extends Schema.TaggedError<AttemptTokenLimitReached>()(
+  "AttemptTokenLimitReached",
+  { limit: Schema.Int },
 ) {}
 
-/** The agent's session, and the wait that fails when the attempt has cost as much as its limit. */
+/** The agent's session, and the wait that fails when the attempt has used as many tokens as its limit. */
 interface AgentSessionOfAttempt {
   readonly session: AgentSession
-  readonly stopWhenSpendLimitIsReached: Effect.Effect<never, AttemptSpendLimitReached>
+  readonly stopWhenTokenLimitIsReached: Effect.Effect<never, AttemptTokenLimitReached>
 }
 
-const failedBecauseOfSpendLimit = (limitUsd: number): AttemptOutcome => ({
+const failedBecauseOfTokenLimit = (limit: number): AttemptOutcome => ({
   _tag: "Failed",
-  reason: `The attempt stopped at the spend limit of ${limitUsd} US dollars for one attempt (setting execution.attemptSpendLimitUsd). Its work is on the branch.`,
+  reason: `The attempt stopped at its limit of ${limit} tokens (setting execution.attemptTokenLimit).`,
 })
 
 /** The statuses that hold a footprint (R4). */
@@ -787,7 +787,7 @@ export const TaskRunnerLive = Layer.effect(
       )
 
     /** Another device or attempt has the task now: its branch is not ours any more. */
-    const claimWasLost = (cause: Cause.Cause<AttemptError | AttemptSpendLimitReached>) =>
+    const claimWasLost = (cause: Cause.Cause<AttemptError | AttemptTokenLimitReached>) =>
       cause.reasons.some((reason) => reason._tag === "Fail" && reason.error._tag === "ClaimLost")
 
     /** The JSON text of the agent's answer, from the turn's end. */
@@ -854,8 +854,8 @@ export const TaskRunnerLive = Layer.effect(
           // A task is planned from its requirement, and a requirement row is never deleted.
           Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)),
         )
-        const spendLimit = (yield* settings.get)["execution.attemptSpendLimitUsd"]
-        const spendLimitWasReached = yield* Deferred.make<void>()
+        const tokenLimit = (yield* settings.get)["execution.attemptTokenLimit"]
+        const tokenLimitWasReached = yield* Deferred.make<never, AttemptTokenLimitReached>()
         const recordRun = yield* spending.recorderForNewRun({
           project,
           agent: agent.name,
@@ -874,8 +874,11 @@ export const TaskRunnerLive = Layer.effect(
           recordUsage: (usage, modelInUse) =>
             recordRun(usage, modelInUse).pipe(
               Effect.andThen(
-                attemptSpendLimitIsReached(spendLimit, usage)
-                  ? Deferred.succeed(spendLimitWasReached, undefined)
+                tokenLimit !== "noLimit" && attemptTokenLimitIsReached(tokenLimit, usage)
+                  ? Deferred.fail(
+                      tokenLimitWasReached,
+                      new AttemptTokenLimitReached({ limit: tokenLimit }),
+                    )
                   : Effect.void,
               ),
             ),
@@ -892,15 +895,7 @@ export const TaskRunnerLive = Layer.effect(
         yield* markTaskAsStarted(project, task)
         return {
           session,
-          stopWhenSpendLimitIsReached: Deferred.await(spendLimitWasReached).pipe(
-            Effect.andThen(
-              Effect.fail(
-                new AttemptSpendLimitReached({
-                  limitUsd: typeof spendLimit === "number" ? spendLimit : 0,
-                }),
-              ),
-            ),
-          ),
+          stopWhenTokenLimitIsReached: Deferred.await(tokenLimitWasReached),
         }
       })
 
@@ -908,7 +903,7 @@ export const TaskRunnerLive = Layer.effect(
     const runAgentTurn = (
       project: ProjectId,
       task: Task,
-      { session, stopWhenSpendLimitIsReached }: AgentSessionOfAttempt,
+      { session, stopWhenTokenLimitIsReached }: AgentSessionOfAttempt,
       prompt: string,
     ) =>
       Effect.gen(function* () {
@@ -919,7 +914,7 @@ export const TaskRunnerLive = Layer.effect(
           Stream.runCollect(updates),
           Effect.raceFirst(
             keepClaimAlive(project, task, yield* settings.get),
-            stopWhenSpendLimitIsReached,
+            stopWhenTokenLimitIsReached,
           ),
         )
         return yield* answerTextOf(allUpdates)
@@ -1017,8 +1012,8 @@ export const TaskRunnerLive = Layer.effect(
             Effect.onError((cause) =>
               claimWasLost(cause) ? Effect.void : keepUnfinishedWork(task, workspace),
             ),
-            Effect.catchTag("AttemptSpendLimitReached", ({ limitUsd }) =>
-              Effect.succeed(failedBecauseOfSpendLimit(limitUsd)),
+            Effect.catchTag("AttemptTokenLimitReached", ({ limit }) =>
+              Effect.succeed(failedBecauseOfTokenLimit(limit)),
             ),
             Effect.ensuring(finishRunLogAndRemoveWorkspace),
           )
