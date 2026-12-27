@@ -55,7 +55,9 @@ name and an effort. Agent OS never stores a model id: model lists change often.
 | Planning, requirement chat                                            | `best`                        |
 | A task: `complexity` `small` / `usual` (or absent) / `hard`           | `light` / `everyday` / `best` |
 | The task `alters` a contract on `main`, or 3 tasks need its contracts | at least `everyday`           |
-| Attempt 2 or later, or a rework round                                 | one tier up                   |
+| After a failed attempt, a retry by the user, or a rework round        | one tier up                   |
+
+A pause, a daemon stop or a device problem is not a failed attempt: the tier stays.
 
 The planner states `TaskSpec.complexity`, as it states the other facts. Code can only raise the
 tier. Planning is always `best`: a bad plan makes every task bad, and planning is a small part of

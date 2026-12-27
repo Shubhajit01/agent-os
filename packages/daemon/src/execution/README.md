@@ -8,8 +8,8 @@ Run tasks and keep the world in step.
   (CheckingPullRequestsAndStartingReadyTasks, WaitingForWork, Paused) runs a round on start, on
   wake and every `review.pollSeconds`: check the PRs, then claim up to `execution.parallel` ready
   tasks. Each attempt runs in the background (`live/TaskAttempts.ts`) and applies the change for
-  how it ended: the final change; released (stopped, or an agent error before attempt 3); failed
-  (agent error at attempt 3); released and the project paused (any other error: the device, not
+  how it ended: the final change; released (stopped); planned again after an agent error, failed
+  (at the third agent error); released and the project paused (any other error: the device, not
   the task). The user's pause stops the attempts of the project.
 - `TaskRunner`: one attempt of a claimed task (claims are columns of the task, via
   `ProjectStateStore.claim`). Live: `TaskRunnerLive` (`live/`): work tree, the default agent

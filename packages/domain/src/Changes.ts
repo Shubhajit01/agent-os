@@ -114,7 +114,15 @@ export const Change = Schema.Union([
    * (docs/execution.md, D11). Adds them to `spec.writes`; only while `running`.
    */
   def("task.footprint.grown", { task: TaskId, paths: Schema.NonEmptyArray(RepoPath) }),
-  /** Back to `planned` and the claim cleared: the lease expired, or the attempt gave up. */
+  /**
+   * The agent did not start or broke off. Back to `planned` with the claim cleared, and 1 more in
+   * `failedAttempts`.
+   */
+  def("task.attempt.failed", { task: TaskId, note: Schema.String }),
+  /**
+   * Back to `planned` and the claim cleared, through no fault of the agent: the lease expired, the
+   * user paused, the daemon stopped, or the device has a problem.
+   */
   def("task.released", { task: TaskId, note: Schema.optionalKey(Schema.String) }),
   // Result
   /** Stores the PR text that the PullRequestSync opens the PR with. */

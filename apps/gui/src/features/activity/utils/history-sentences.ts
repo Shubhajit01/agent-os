@@ -181,6 +181,12 @@ const sentenceOfTaskChange = (change: TaskChange, names: ProjectNames): HistoryS
             detail: change.payload.paths.join(", "),
             ...link,
           }
+        case "task.attempt.failed":
+          return {
+            title: `${title} had a failed attempt`,
+            detail: change.payload.note,
+            ...link,
+          }
         case "task.released":
           return {
             title: `${title} went back to planned`,

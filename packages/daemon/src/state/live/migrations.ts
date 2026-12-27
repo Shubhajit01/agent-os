@@ -254,4 +254,8 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "17_attempts_before_last_retry": statements([
     `ALTER TABLE tasks ADD COLUMN attempts_before_last_retry INTEGER NOT NULL DEFAULT 0`,
   ]),
+  // Only attempts that failed with an error of the agent count toward the limit of attempts.
+  "18_failed_attempts": statements([
+    `ALTER TABLE tasks ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0`,
+  ]),
 }

@@ -35,6 +35,7 @@ const attentionLevelByChangeType = {
   "task.claimed": "routine",
   "task.started": "routine",
   "task.footprint.grown": "routine",
+  "task.attempt.failed": "routine",
   "task.released": "routine",
   "task.verified": "routine",
   "pr.linked": "routine",
