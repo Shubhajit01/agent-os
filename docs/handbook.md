@@ -422,10 +422,16 @@ Each claim starts one **attempt** in the background, outside the machine.
 | Code changed, all criteria met, checks pass | `task.verified`       | A PR opens in the next round (step 11)               |
 | Nothing to change, criteria met             | `task.done`           | Dependents can start                                 |
 | Agent said failed, or a check did not pass  | `task.failed`         | You choose "Try again" (below)                       |
+| The attempt cost as much as the spend limit | `task.failed`         | You choose "Try again" (below)                       |
 | Agent start or protocol error               | `task.attempt.failed` | Tries again; the third failed attempt fails the task |
 | The agent reached its usage limit           | `task.released`       | Tasks start again on their own when the limit resets |
 | Device problem (no login, git, disk, forge) | `task.released`       | The project pauses with the reason                   |
 | You paused, or the daemon stopped           | `task.released`       | Starts again later                                   |
+
+**The attempt reached the spend limit.** One attempt may cost 5 US dollars by default (setting
+`execution.attemptSpendLimitUsd`, a number or `noLimit`; change it with `agent-os settings set`). The cost is the one that the
+agent reports, so an agent that reports none (Codex) is not stopped. At the limit the agent stops, its work is kept on the
+branch, and the task fails with a note that says so. "Try again" starts a new attempt from that work.
 
 **The agent reached its usage limit.** No task starts in any project until the limit resets. The PRs are
 still checked and merged. Then the tasks start on their own. The Tasks tab and `agent-os scheduler` say

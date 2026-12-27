@@ -1,6 +1,7 @@
 import {
   type Actor,
   type AgentUpdate,
+  attemptSpendLimitIsReached,
   conflictReasonBetween,
   type DeviceSettings,
   type HistoryEntry,
@@ -24,6 +25,7 @@ import {
 import {
   Array as Arr,
   type Cause,
+  Deferred,
   Duration,
   Effect,
   Layer,
@@ -60,6 +62,26 @@ import {
   programOutputPrompt,
 } from "./commandsPrompt.ts"
 import { type CommandFailure, runProjectCommand } from "./runProjectCommand.ts"
+
+/**
+ * The attempt cost as much as the spend limit (setting `execution.attemptSpendLimitUsd`). It stops
+ * the attempt as an error, so that its work is kept like the work of any stopped attempt.
+ */
+class AttemptSpendLimitReached extends Schema.TaggedError<AttemptSpendLimitReached>()(
+  "AttemptSpendLimitReached",
+  { limitUsd: Schema.Finite },
+) {}
+
+/** The agent's session, and the wait that fails when the attempt has cost as much as its limit. */
+interface AgentSessionOfAttempt {
+  readonly session: AgentSession
+  readonly stopWhenSpendLimitIsReached: Effect.Effect<never, AttemptSpendLimitReached>
+}
+
+const failedBecauseOfSpendLimit = (limitUsd: number): AttemptOutcome => ({
+  _tag: "Failed",
+  reason: `The attempt stopped at the spend limit of ${limitUsd} US dollars for one attempt (setting execution.attemptSpendLimitUsd). Its work is on the branch.`,
+})
 
 /** The statuses that hold a footprint (R4). */
 const IN_FLIGHT: ReadonlyArray<Task["status"]> = ["claimed", "running", "verified", "in_review"]
@@ -765,7 +787,7 @@ export const TaskRunnerLive = Layer.effect(
       )
 
     /** Another device or attempt has the task now: its branch is not ours any more. */
-    const claimWasLost = (cause: Cause.Cause<AttemptError>) =>
+    const claimWasLost = (cause: Cause.Cause<AttemptError | AttemptSpendLimitReached>) =>
       cause.reasons.some((reason) => reason._tag === "Fail" && reason.error._tag === "ClaimLost")
 
     /** The JSON text of the agent's answer, from the turn's end. */
@@ -832,21 +854,31 @@ export const TaskRunnerLive = Layer.effect(
           // A task is planned from its requirement, and a requirement row is never deleted.
           Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)),
         )
+        const spendLimit = (yield* settings.get)["execution.attemptSpendLimitUsd"]
+        const spendLimitWasReached = yield* Deferred.make<void>()
+        const recordRun = yield* spending.recorderForNewRun({
+          project,
+          agent: agent.name,
+          work: {
+            _tag: "TaskAttempt",
+            requirement: task.requirementId,
+            task: task.id,
+            attempt: task.attempts,
+          },
+        })
         const session = yield* openSession({
           launch: agent.launch,
           cwd: workspace.path,
           access: "workspace-write",
           env: workspace.env,
-          recordUsage: yield* spending.recorderForNewRun({
-            project,
-            agent: agent.name,
-            work: {
-              _tag: "TaskAttempt",
-              requirement: task.requirementId,
-              task: task.id,
-              attempt: task.attempts,
-            },
-          }),
+          recordUsage: (usage, modelInUse) =>
+            recordRun(usage, modelInUse).pipe(
+              Effect.andThen(
+                attemptSpendLimitIsReached(spendLimit, usage)
+                  ? Deferred.succeed(spendLimitWasReached, undefined)
+                  : Effect.void,
+              ),
+            ),
           answerToolCall: yield* permissions.answererForAttempt({
             project,
             task: task.id,
@@ -858,18 +890,37 @@ export const TaskRunnerLive = Layer.effect(
           ),
         })
         yield* markTaskAsStarted(project, task)
-        return session
+        return {
+          session,
+          stopWhenSpendLimitIsReached: Deferred.await(spendLimitWasReached).pipe(
+            Effect.andThen(
+              Effect.fail(
+                new AttemptSpendLimitReached({
+                  limitUsd: typeof spendLimit === "number" ? spendLimit : 0,
+                }),
+              ),
+            ),
+          ),
+        }
       })
 
     /** One agent turn, raced with the heartbeat; each update to the run log. Gives the answer. */
-    const runAgentTurn = (project: ProjectId, task: Task, session: AgentSession, prompt: string) =>
+    const runAgentTurn = (
+      project: ProjectId,
+      task: Task,
+      { session, stopWhenSpendLimitIsReached }: AgentSessionOfAttempt,
+      prompt: string,
+    ) =>
       Effect.gen(function* () {
         const updates = session
           .prompt(prompt, { outputSchema: jsonSchemaOf(RunOutcome) })
           .pipe(Stream.tap((update) => runLog.write(project, task.id, task.attempts, update)))
         const allUpdates = yield* Effect.raceFirst(
           Stream.runCollect(updates),
-          keepClaimAlive(project, task, yield* settings.get),
+          Effect.raceFirst(
+            keepClaimAlive(project, task, yield* settings.get),
+            stopWhenSpendLimitIsReached,
+          ),
         )
         return yield* answerTextOf(allUpdates)
       })
@@ -883,8 +934,8 @@ export const TaskRunnerLive = Layer.effect(
       commands: CommandsOfAttempt,
     ) =>
       Effect.gen(function* () {
-        const session = yield* startAgentSession(project, task, workspace)
-        const runTurn = (prompt: string) => runAgentTurn(project, task, session, prompt)
+        const sessionOfAttempt = yield* startAgentSession(project, task, workspace)
+        const runTurn = (prompt: string) => runAgentTurn(project, task, sessionOfAttempt, prompt)
         const checkWork = (answer: RunOutcome) =>
           commitPushAndCheckAgentWork(project, task, workspace, commands.checks, answer)
 
@@ -965,6 +1016,9 @@ export const TaskRunnerLive = Layer.effect(
             // After the scope: the agent has stopped, so no file changes under the commit.
             Effect.onError((cause) =>
               claimWasLost(cause) ? Effect.void : keepUnfinishedWork(task, workspace),
+            ),
+            Effect.catchTag("AttemptSpendLimitReached", ({ limitUsd }) =>
+              Effect.succeed(failedBecauseOfSpendLimit(limitUsd)),
             ),
             Effect.ensuring(finishRunLogAndRemoveWorkspace),
           )
