@@ -74,6 +74,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Fold a part of a detail panel         | `CollapsibleCard`                                              |
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                         |
 | Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                          |
+| See how much of a limit is used       | `ProgressBar` with a `tone`                                    |
 | Know that someone writes a message    | `WritingDots`, after the text that says who writes             |
 | Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`             |
 | See color beside a page               | `ColorGlow`                                                    |

@@ -228,6 +228,17 @@ const seedAgentRuns = () =>
     yield* recordCodex({ totalTokens: 2_000_000 }, {})
   }).pipe(Effect.provide(SpendingSqlite.pipe(Layer.provideMerge(stateDatabaseForSeeding()))))
 
+const addFakeAgentAs = (name: string, ...modes: ReadonlyArray<string>) =>
+  callOverUnixSocket((client) =>
+    client["agent.add"]({
+      name: AgentName.make(name),
+      launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, ...modes] },
+    }),
+  )
+
+const removeAgent = (name: string) =>
+  callOverUnixSocket((client) => client["agent.remove"]({ name: AgentName.make(name) }))
+
 const changeAgentRuns = (change: string) => {
   const database = new Database(join(root, "agent-os.sqlite"))
   database.run(change)
@@ -906,15 +917,18 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Spending shows the cost and the tokens of the agents, and opens a requirement", async () => {
+  test("Usage shows the tokens and, for an agent without plan limits, the cost; it opens a requirement", async () => {
     await Effect.runPromise(seedAgentRuns())
+    await addFakeAgentAs("claude")
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await page
       .getByRole("navigation", { name: "Main" })
-      .getByRole("link", { name: "Spending" })
+      .getByRole("link", { name: "Usage" })
       .click()
     const csvExport = page.getByRole("link", { name: /Export tasks as CSV/ })
+    await csvExport.getByText("2M tokens").waitFor()
+    await page.getByRole("radio", { name: "Cost" }).click()
     await csvExport.getByText("$1.25").waitFor()
     const codex = page
       .getByRole("list", { name: "Agents" })
@@ -931,14 +945,101 @@ describe("the GUI in a browser", () => {
     await page.getByRole("figure", { name: "Each month" }).waitFor()
     await csvExport.click()
     const panel = page.getByRole("dialog")
-    await panel.getByText("$1.25 spent").hover()
+    await panel.getByText("2M tokens used").hover()
     const parts = page.getByRole("tooltip")
     await parts.getByText("Requirement chats").waitFor()
     await parts.getByText("Planning").waitFor()
-    await parts.getByText("No cost given").waitFor()
-    await parts.getByText("1 of 2 agent runs gave no cost.", { exact: false }).waitFor()
+    await parts.getByText("40K tokens").waitFor()
     await page.goto(projectTabUrl(page, "requirements"))
-    await page.getByRole("link", { name: /Export tasks as CSV.*\$1\.25/ }).waitFor()
+    await page.getByRole("link", { name: /Export tasks as CSV.*2M tokens/ }).waitFor()
+    await page.close()
+    await removeAgent("claude")
+  }, 30_000)
+
+  test("Usage shows how much of a plan is used, and no cost beside it", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    await addFakeAgentAs("claude", "limits")
+    await addFakeAgentAs("codex")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    const claude = page.getByRole("region", { name: "Claude Code" })
+    await claude.getByText("42% used").waitFor()
+    const weekly = claude.getByRole("progressbar", { name: "Weekly limit" })
+    expect(await weekly.getAttribute("aria-valuenow")).toBe("86")
+    await claude.getByText(/^Resets /).waitFor()
+    const codex = page.getByRole("region", { name: "Codex" })
+    await codex.getByText("No plan limits given.", { exact: false }).waitFor()
+    await page.getByRole("figure", { name: "Each day" }).waitFor()
+    expect(await page.getByRole("radio", { name: "Cost" }).count()).toBe(0)
+    expect(await page.getByText("$").count()).toBe(0)
+    await page.close()
+    await removeAgent("claude")
+    await removeAgent("codex")
+  }, 30_000)
+
+  test("Usage with only tokens does not speak of a cost", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    changeAgentRuns("DELETE FROM agent_runs WHERE agent <> 'codex'")
+    await addFakeAgentAs("codex", "limits")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await page.getByRole("region", { name: "Codex" }).getByText("42% used").waitFor()
+    await page.getByRole("figure", { name: "Each day" }).waitFor()
+    expect(await page.getByText("not in the cost").count()).toBe(0)
+    await page.close()
+    await removeAgent("codex")
+  }, 30_000)
+
+  test("Usage hides the cost when an agent gives its plan limits later", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    await addFakeAgentAs("claude")
+    const page = await browser.newPage()
+    await page.clock.install()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    const cost = page.getByRole("radio", { name: "Cost" })
+    await cost.waitFor()
+    await removeAgent("claude")
+    await addFakeAgentAs("claude", "limits")
+    const untilTheNextRefresh = 5 * 60_000 + 1000
+    await page.clock.fastForward(untilTheNextRefresh)
+    await page.getByText("42% used").waitFor()
+    await cost.waitFor({ state: "detached" })
+    await page.close()
+    await removeAgent("claude")
+  }, 30_000)
+
+  test("Usage says that an agent is not signed in, and opens Setup for the sign-in", async () => {
+    await addFakeAgentAs("claude", "auth")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    const claude = page.getByRole("region", { name: "Claude Code" })
+    await claude.getByText("Not signed in.").waitFor()
+    await claude.getByRole("link", { name: "Sign in" }).click()
+    await page.waitForURL("**/setup")
+    await page.close()
+    await removeAgent("claude")
+  }, 30_000)
+
+  test("an open tip on the tokens stays open when the amounts load again", async () => {
+    await Effect.runPromise(seedAgentRuns())
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await page.goto(projectTabUrl(page, "requirements"))
+    await page.getByRole("link", { name: /Export tasks as CSV/ }).click()
+    const amount = page.getByRole("dialog").getByRole("note")
+    const amountBefore = await amount.textContent()
+    await amount.hover()
+    const tip = page.getByRole("tooltip")
+    await tip.getByText("Total").waitFor()
+    changeAgentRuns("UPDATE agent_runs SET usage = replace(usage, '2000000', '5000000')")
+    await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
+    await amount.filter({ hasNotText: amountBefore ?? "" }).waitFor()
+    expect(await tip.count()).toBe(1)
+    await callOverUnixSocket((client) => client["scheduler.resume"]({ project: SEEDED_PROJECT }))
     await page.close()
   }, 30_000)
 
@@ -1172,7 +1273,7 @@ describe("the GUI in a browser", () => {
     daemonRequests.holdRequestsTo("settings.get")
     await page.getByRole("button", { name: "More" }).click()
     await daemonRequests.waitForAnswersTo("settings.set", 1)
-    await mainNavigation(page).getByRole("link", { name: "Spending" }).click()
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
     await agentsAtOnce.waitFor({ state: "detached" })
     await settingsLink.click()
     await page.getByLabel("Loading settings").waitFor()
@@ -1219,7 +1320,7 @@ describe("the GUI in a browser", () => {
     await page.goto(await newSignInLink())
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     daemonRequests.holdRequestsTo("spending.overview")
-    const spendingLink = mainNavigation(page).getByRole("link", { name: "Spending" })
+    const spendingLink = mainNavigation(page).getByRole("link", { name: "Usage" })
     await spendingLink.hover()
     await daemonRequests.waitForHeldRequests(1)
     await spendingLink.click()
@@ -1239,7 +1340,7 @@ describe("the GUI in a browser", () => {
     await page.goto(await newSignInLink())
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     const tabs = page.getByRole("navigation", { name: "Project" })
-    await mainNavigation(page).getByRole("link", { name: "Spending" }).hover()
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).hover()
     await daemonRequests.waitForAnswersTo("spending.overview", 1)
     await tabs.getByRole("link", { name: "Activity" }).hover()
     await daemonRequests.waitForAnswersTo("project.history", 1)
@@ -1964,15 +2065,17 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
-  test("Spending shows the cost of each merged task and of failed attempts", async () => {
+  test("Usage shows the cost of each merged task and of failed attempts", async () => {
     const requirement = "req_01JGQ5000000000000000000S7" as RequirementId
     const task = "tsk_01JGQ5000000000000000000S7" as TaskId
     await Effect.runPromise(seedLockedRequirement(requirement))
     await Effect.runPromise(seedPlannedTask(requirement, task, [], "src/total.ts" as RepoPath))
     await Effect.runPromise(seedTaskMergedAfterFailedAttempt(requirement, task))
+    await addFakeAgentAs("claude")
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await mainNavigation(page).getByRole("link", { name: "Spending" }).click()
+    await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await page.getByRole("radio", { name: "Cost" }).waitFor()
     const amountCalled = (name: string) =>
       page
         .locator("dl > div", { has: page.getByRole("button", { name: `About ${name}` }) })
@@ -1980,6 +2083,7 @@ describe("the GUI in a browser", () => {
     expect(await amountCalled("Failed attempts").textContent()).toBe("$0.75")
     expect(await amountCalled("Each merged task").textContent()).toMatch(/^\$\d+\.\d\d$/)
     await page.close()
+    await removeAgent("claude")
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {

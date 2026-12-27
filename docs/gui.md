@@ -100,12 +100,12 @@ lost.
 The sidebar stays in place; only the page on its right scrolls (`AppLayout`), under its title and tabs, which also stay in place. A new page starts at
 its top (`createPageScrollingToTopOnNewPage`).
 
-The sidebar starts with the logo and the name "Agent OS". The top of a project's page, Spending and Settings
+The sidebar starts with the logo and the name "Agent OS". The top of a project's page, Usage and Settings
 (`PageTop`) is as high as that row, so the page title lines up with the logo. It goes from edge to edge, with a
-thin line under it. The content of a project's page and of Spending starts at the same left edge as
+thin line under it. The content of a project's page and of Usage starts at the same left edge as
 the title; the content of Settings is in the middle of the page.
 
-The sidebar has the projects, then what is about all projects and this computer: Spending, Settings
+The sidebar has the projects, then what is about all projects and this computer: Usage, Settings
 and the device row. There is no Home of all projects: each project has its own. A project row opens
 the project's Home, and stays marked on every tab of it. The project's page has its icon and name,
 then the tabs Home, Requirements, Tasks, Activity, Permissions and Settings, each with its own address
@@ -186,7 +186,7 @@ project:
   (`failed`, or an open question blocks it), running (`claimed`, `running`, `verified`), in review,
   planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown;
 - "Board" shows the same groups as columns, also when one is empty; "List" goes back. A card has the
-  number, the title, the line under it, the amount spent, the link to the requirement and, when the task
+  number, the title, the line under it, the tokens used, the link to the requirement and, when the task
   failed, "Try again". It names a status only when the column does not say it ("Failed", "Starts again").
   A card cannot be dragged: the status of a task comes from the work, so the card moves on its own. The
   board fills the window; each column scrolls on its own, and the board scrolls sideways in a narrow
@@ -230,13 +230,14 @@ project are newest first and stop where its loaded history stops, so no gap show
 opens the requirement panel or the task on its graph. Chat messages and plan edges are left out.
 Rows are grouped into days.
 
-## Spending
+## Usage
 
-The Spending page loads `spending.overview` for the chosen period, in the browser's time zone. It shows
-the cost and the tokens, a bar for each day or month (tasks, planning, requirement chats), and the
-projects, agents and requirements that used the most. The amount also shows beside each requirement and
-task on the other screens. What the numbers mean, and how they stay live:
-[spending.md](spending.md).
+The Usage page shows how much of each agent's plan is used and when each limit resets
+(`agent.planLimits`), then what the agents used in the chosen period (`spending.overview`, in the browser's
+time zone): the tokens, a bar for each day or month (tasks, planning, requirement chats), and the projects,
+agents and requirements that used the most. Money shows only for agents without plan limits. The tokens
+also show beside each requirement and task on the other screens. What the numbers mean, and how they stay
+live: [spending.md](spending.md#where-the-gui-shows-it).
 
 ## Logs
 
@@ -284,7 +285,7 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 `/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's rows and box), and
 `/projects/<project>/requirements/<requirement>` over the project's Requirements tab (from the tab,
-notices, Activity and Spending). Close goes back to the page under it. It loads `requirement.get`,
+notices, Activity and Usage). Close goes back to the page under it. It loads `requirement.get`,
 `requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
 `project.list` and `agent.list`, and loads again after each state
 change. On the left is the chat: the saved messages, then the turn in progress from
@@ -536,9 +537,9 @@ flowchart LR
   loading state. A reload of an open page (a state change, a saved setting) keeps the old content
   until the new answer comes.
 - Every change that the user makes goes through `useDaemonClientForChanges`. When it ends, all kept
-  answers go, except the models of the agents, so no page shows a value from before it.
+  answers go, except the models and the plan limits of the agents, so no page shows a value from before it.
 - A page that opens while its preload still runs shows that answer first, then the new one.
-- The models of an agent start that agent, so one answer counts as new for a minute. A reason why an
+- The models and the plan limits of an agent start that agent, so one answer counts as new for a minute. A reason why an
   agent cannot answer, such as "not signed in", is not kept.
 - The project list is always asked, never kept: the start page and the project page decide from it
   where the user goes. The folders of "Add a project" are not read before the dialog opens.
@@ -560,5 +561,5 @@ empty groups or tabs:
 - **No requirement yet** (Requirements).
 - **No task yet** (Tasks).
 - **Nothing happened yet** (Activity).
-- **No agent worked in the last 30 days** (Spending; the period control stays).
+- **No agent worked in the last 30 days** (Usage; the period control stays).
 - **No agent** (Home's box): "Add an agent first" opens Settings.

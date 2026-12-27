@@ -13,10 +13,10 @@ export type SpendingMeasure =
 
 export const TOKENS: SpendingMeasure = { _tag: "Tokens" }
 
-/** Every measure that `total` has an amount in: each currency, then tokens. */
+/** Every measure that `total` has an amount in: tokens, then each currency. */
 export const measuresOf = (total: SpendingTotal): ReadonlyArray<SpendingMeasure> => [
-  ...total.costs.map(({ currency }): SpendingMeasure => ({ _tag: "Cost", currency })),
   TOKENS,
+  ...total.costs.map(({ currency }): SpendingMeasure => ({ _tag: "Cost", currency })),
 ]
 
 /** Nothing when no agent gave a cost in the measure's currency: that is not the same as zero. */
@@ -83,25 +83,12 @@ export const axisAmountInWords = (
 export const nothingIsSpent = (total: SpendingTotal): boolean =>
   total.tokens === 0 && total.costs.every(({ amount }) => amount === 0)
 
+const costsInWords = (costs: SpendingTotal["costs"]): string =>
+  costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
+
 /** `$3.25`, or tokens when no agent gave a cost. Two currencies stay apart: `$3.25 + 5 credits`. */
 export const spentInWords = (total: SpentAmounts): string =>
-  total.costs.length === 0 ? amountInWords(total.tokens, TOKENS) : costsInWords(total)
-
-/** The money of one amount, without tokens: `$3.25`, `$3.25 + 5 credits`, or "No cost given". */
-export const costsInWords = (total: Pick<SpendingTotal, "costs">): string =>
-  total.costs.length === 0
-    ? NO_COST_GIVEN
-    : total.costs.map(({ amount, currency }) => costInWords(amount, currency)).join(" + ")
-
-/** What an amount leaves out: where the cost comes from, and the runs whose agent gave none. */
-export const spendingNoteInWords = (total: SpendingTotal): string => {
-  if (total.costs.length === 0) return "The agent gave no cost."
-  const estimate =
-    "The agent's own estimate at API prices. With a subscription, this is not what you pay."
-  return total.runsWithoutCost === 0
-    ? estimate
-    : `${estimate} ${total.runsWithoutCost} of ${total.runs} agent runs gave no cost.`
-}
+  total.costs.length === 0 ? amountInWords(total.tokens, TOKENS) : costsInWords(total.costs)
 
 /** The amounts of a total, without how many runs it has. */
 type SpentAmounts = Pick<SpendingTotal, "tokens" | "costs">

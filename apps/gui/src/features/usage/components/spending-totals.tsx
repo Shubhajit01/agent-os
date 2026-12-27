@@ -10,9 +10,7 @@ import {
 import { Stat, Stats } from "@/ui/stats.tsx"
 
 const runsWithoutCostInWords = ({ runs, runsWithoutCost }: SpendingTotal) =>
-  runs === runsWithoutCost
-    ? "The agents gave no cost for these runs, only tokens."
-    : `${runsWithoutCost} of ${runs} runs are not in the cost: their agent gives only tokens.`
+  `${runsWithoutCost} of ${runs} runs are not in the cost: their agent gives only tokens.`
 
 const mergedTasksInWords = (mergedTasks: number) =>
   mergedTasks === 1 ? "1 merged task" : `${mergedTasks} merged tasks`
@@ -54,6 +52,12 @@ export function SpendingTotals(props: { overview: SpendingOverview }) {
           />
         </Show>
       </Stats>
+      <Show when={total().costs.length > 0}>
+        <p class="text-sm text-zinc-600">
+          Costs are your agents' own estimates at API prices. With a subscription, this is not what
+          you pay.
+        </p>
+      </Show>
       <Show when={total().runsWithoutCost > 0}>
         <p class="text-sm text-zinc-600">{runsWithoutCostInWords(total())}</p>
       </Show>

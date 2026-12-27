@@ -1,4 +1,4 @@
-import type { ProjectId, RequirementId } from "@agent-os/domain"
+import type { AgentName, ProjectId, RequirementId } from "@agent-os/domain"
 import type { RoutePreloadFunc } from "@solidjs/router"
 import { onSettled } from "solid-js"
 import { activityFeedQuestion } from "@/features/activity/api/activity-feed.ts"
@@ -8,10 +8,11 @@ import { requirementOverviewQuestion } from "@/features/requirements/api/require
 import { requirementPanelQuestion } from "@/features/requirements/api/requirement-panel-data.ts"
 import { projectOfSettingsQuestion } from "@/features/settings/api/project-of-settings.ts"
 import { settingsOverviewQuestion } from "@/features/settings/api/settings-overview.ts"
-import { spendingOverviewQuestion } from "@/features/spending/api/spending-overview.ts"
-import { PERIOD_AT_FIRST } from "@/features/spending/stores/spending-choices.ts"
 import { requirementTaskGraphQuestion } from "@/features/tasks/api/requirement-task-graph.ts"
 import { taskOverviewQuestion } from "@/features/tasks/api/task-overview.ts"
+import { agentPlanLimitsQuestion } from "@/features/usage/api/agent-plan-limits.ts"
+import { spendingOverviewQuestion } from "@/features/usage/api/spending-overview.ts"
+import { PERIOD_AT_FIRST } from "@/features/usage/stores/spending-choices.ts"
 import { agentListQuestion } from "@/lib/agent-list.ts"
 import { agentModelOfferQuestion } from "@/lib/agent-model-offer.ts"
 import { type DaemonQuestion, type KeptAnswers, useKeptAnswers } from "@/lib/kept-answers.ts"
@@ -64,15 +65,21 @@ export const preloadProjectSettings = preloadOnLinkIntent((params) => [
   projectOfSettingsQuestion(projectIn(params)),
 ])
 
-export const preloadSpending = preloadOnLinkIntent(() => [
-  spendingOverviewQuestion(PERIOD_AT_FIRST),
-])
-
 export const preloadSettings = preloadOnLinkIntent(() => [settingsOverviewQuestion])
 
-const preloadModelOfferOfEachAgent = async (keptAnswers: KeptAnswers) => {
+const preloadForEachAgent = async (
+  keptAnswers: KeptAnswers,
+  questionOf: (name: AgentName) => DaemonQuestion<unknown>,
+) => {
   const agents = await keptAnswers.askUnlessNew(agentListQuestion)
-  for (const { name } of agents) keptAnswers.preload(agentModelOfferQuestion(name))
+  for (const { name } of agents) keptAnswers.preload(questionOf(name))
+}
+
+export const preloadUsage = ({ intent }: Parameters<RoutePreloadFunc>[0]): void => {
+  if (intent !== "preload") return
+  const keptAnswers = useKeptAnswers()
+  keptAnswers.preload(spendingOverviewQuestion(PERIOD_AT_FIRST))
+  void preloadForEachAgent(keptAnswers, agentPlanLimitsQuestion).catch(() => undefined)
 }
 
 /**
@@ -83,6 +90,6 @@ export function createPreloadsAtTheStart() {
   const keptAnswers = useKeptAnswers()
   onSettled(() => {
     keptAnswers.preload(settingsOverviewQuestion)
-    void preloadModelOfferOfEachAgent(keptAnswers).catch(() => undefined)
+    void preloadForEachAgent(keptAnswers, agentModelOfferQuestion).catch(() => undefined)
   })
 }

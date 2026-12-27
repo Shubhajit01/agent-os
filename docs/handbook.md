@@ -252,7 +252,7 @@ agent's own choice. The limit starts at Medium: High only runs when you choose i
 [plans/model-routing.md](plans/model-routing.md).
 
 `agent.planLimits` asks an agent how much of your subscription is used and when each limit resets, also
-with no prompt. No screen shows it yet: [spending.md](spending.md#plan-limits).
+with no prompt. The GUI's Usage page shows it: [spending.md](spending.md#plan-limits).
 
 **Code:** `commands/Agents.ts`, `Agents`, `AgentAdapters`, `AgentRuntime` (`agent/`). Full rules:
 [agents.md](agents.md).
@@ -546,9 +546,10 @@ Each time an agent works for you (a chat reply, a plan, an attempt of a task), A
 many tokens it used, what it cost, and the model and effort it ran with. A failed attempt counts too. The numbers come from the agent.
 Claude Code gives an estimate in US dollars at API prices: with a subscription, that is not what you
 pay. Codex gives tokens and no cost. The daemon answers `spending.overview` and
-`spending.ofProject` from the `agent_runs` table. The GUI's Spending page shows it: the total, the cost of each merged task, what failed attempts cost, a chart by
-day or month, and which projects, agents and requirements used the most. The GUI
-also shows the amount beside each requirement and task; on hover, where it went (chat, planning, tasks, or each attempt) and the tokens. Details: [spending.md](spending.md).
+`spending.ofProject` from the `agent_runs` table. The GUI's Usage page shows it: first how much of
+your plan with each agent is used, then the tokens, what each merged task and the failed attempts used, a chart by day or month, and which projects, agents and
+requirements used the most. It shows money only when no agent that gave a cost has a plan. The GUI
+also shows the tokens beside each requirement and task; on hover, where they went (chat, planning, tasks, or each attempt). Details: [spending.md](spending.md).
 
 ## Questions you may ask
 
@@ -564,7 +565,7 @@ also shows the amount beside each requirement and task; on hover, where it went 
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                   |
 | Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready.  |
 | Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                  |
-| What do my agents cost?              | The GUI's Spending page: the agents' own estimate at API prices.                                                                                                  |
+| What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                  |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                 |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                           |
 

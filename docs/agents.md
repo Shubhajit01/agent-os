@@ -18,7 +18,7 @@ driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor S
 | `agent-os doctor`                             | `daemon.doctor`             | Looks for `claude-agent-acp` and `codex-acp`                                               |
 | Settings page: "Model"                        | `agent.modelOffer`          | Starts the agent, opens a session in `<home>` with no prompt, gives its models and efforts |
 | Settings page: "Highest reasoning effort"     | `agent.changeModelSettings` | Saves the model choice and the highest reasoning effort on the agent's row                 |
-| `agent.planLimits` only                       | `agent.planLimits`          | In the same way as `agent.modelOffer`, gives how much of the user's plan is used           |
+| Usage in the GUI (`agent.planLimits`)         | `agent.planLimits`          | In the same way as `agent.modelOffer`, gives how much of the user's plan is used           |
 
 The user logs in with the agent's own tool. Agent OS never holds the agent's login or API key.
 
