@@ -28,6 +28,8 @@ export const PlanLimit = Schema.Struct({
   usedPercent: Schema.optionalKey(Schema.Finite),
   amount: Schema.optionalKey(PlanLimitAmount),
   resetsAt: Schema.optionalKey(Schema.DateTimeUtcFromString),
+  /** How long the limit counts before it resets, such as 300 for a 5-hour limit. */
+  windowMinutes: Schema.optionalKey(Schema.Finite),
   status: PlanLimitStatus,
 })
 export type PlanLimit = typeof PlanLimit.Type

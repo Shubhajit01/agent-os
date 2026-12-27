@@ -140,7 +140,8 @@ describe.concurrent("AgentRuntimeAcp", () => {
             {
               name: "5-hour limit",
               usedPercent: 42.5,
-              resetsAt: DateTime.makeUnsafe("2026-12-27T18:00:00Z"),
+              resetsAt: DateTime.makeUnsafe("2030-01-01T18:00:00Z"),
+              windowMinutes: 300,
               status: "WithinLimit",
             },
             { name: "Weekly limit", usedPercent: 86, status: "NearLimit" },

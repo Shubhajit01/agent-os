@@ -7,7 +7,7 @@ import type {
   PlanLimits,
 } from "@agent-os/domain"
 import type { QuotaMeter, QuotaPool } from "@agentclientprotocol/sdk/unstable"
-import { DateTime, Option } from "effect"
+import { DateTime, Duration, Option } from "effect"
 
 const limitStatusOf = ({ status, usedPercent }: QuotaMeter): PlanLimitStatus => {
   if (status === "exceeded" || (usedPercent ?? 0) >= 100) return "LimitReached"
@@ -24,14 +24,24 @@ const amountOf = ({ unit, used, limit, remaining }: QuotaMeter): PlanLimitAmount
   }
 }
 
+/** ACP gives an ISO 8601 duration, such as `PT5H` or `P7D`. A month has no fixed length, so none. */
+const windowMinutesOf = (window: string): number | undefined =>
+  Duration.fromIso(window).pipe(
+    Option.map(Duration.toMinutes),
+    Option.filter((minutes) => minutes > 0),
+    Option.getOrUndefined,
+  )
+
 const planLimitOf = (meter: QuotaMeter): PlanLimit => {
   const amount = amountOf(meter)
   const resetsAt = DateTime.make(meter.resetsAt ?? "")
+  const windowMinutes = windowMinutesOf(meter.window ?? "")
   return {
     ...(meter.label ? { name: meter.label } : {}),
     ...(meter.usedPercent == null ? {} : { usedPercent: meter.usedPercent }),
     ...(amount === undefined ? {} : { amount }),
     ...(Option.isSome(resetsAt) ? { resetsAt: DateTime.toUtc(resetsAt.value) } : {}),
+    ...(windowMinutes === undefined ? {} : { windowMinutes }),
     status: limitStatusOf(meter),
   }
 }

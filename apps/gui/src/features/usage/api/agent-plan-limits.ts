@@ -44,7 +44,13 @@ const refreshWhileVisible = (refresh: () => void) =>
     }
   })
 
+export type AgentListState =
+  | { readonly _tag: "WaitingForAgentList" }
+  | { readonly _tag: "Listed" }
+  | { readonly _tag: "AgentListDidNotLoad"; readonly reason: string }
+
 export interface PlanLimitsOfAgents {
+  readonly agentList: Accessor<AgentListState>
   /** Empty until the daemon gives the list. */
   readonly agents: Accessor<ReadonlyArray<AgentName>>
   /** The newest answer of an agent. Nothing until its first one. */
@@ -58,6 +64,7 @@ export function createPlanLimitsOfAgents(): PlanLimitsOfAgents {
   const keptAnswers = useKeptAnswers()
   const [agents, setAgents] = createSignal<ReadonlyArray<AgentName>>([])
   const [states, setStates] = createSignal<ReadonlyMap<AgentName, AgentPlanLimitsState>>(new Map())
+  const [agentList, setAgentList] = createSignal<AgentListState>({ _tag: "WaitingForAgentList" })
   const showState = (name: AgentName, state: AgentPlanLimitsState) =>
     setStates((shown) => new Map(shown).set(name, state))
 
@@ -70,11 +77,19 @@ export function createPlanLimitsOfAgents(): PlanLimitsOfAgents {
   const askEachAgent = async () => {
     const names = (await keptAnswers.askUnlessNew(agentListQuestion)).map(({ name }) => name)
     setAgents(names)
+    setAgentList({ _tag: "Listed" })
     await Promise.all(names.map(askAgent))
   }
-  refreshWhileVisible(() => void askEachAgent().catch(() => undefined))
+  const showWhyTheListDidNotLoad = (error: unknown) =>
+    setAgentList((shown) =>
+      shown._tag === "Listed"
+        ? shown
+        : { _tag: "AgentListDidNotLoad", reason: daemonErrorMessage(error) },
+    )
+  refreshWhileVisible(() => void askEachAgent().catch(showWhyTheListDidNotLoad))
 
   return {
+    agentList,
     agents,
     stateOf: (name) => states().get(name),
     agentsWithoutPlanLimits: () =>

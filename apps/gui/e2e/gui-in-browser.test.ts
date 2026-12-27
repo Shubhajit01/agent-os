@@ -239,6 +239,9 @@ const addFakeAgentAs = (name: string, ...modes: ReadonlyArray<string>) =>
 const removeAgent = (name: string) =>
   callOverUnixSocket((client) => client["agent.remove"]({ name: AgentName.make(name) }))
 
+const showUsageView = (page: Page, view: "Tokens" | "Limits") =>
+  page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: view }).click()
+
 const changeAgentRuns = (change: string) => {
   const database = new Database(join(root, "agent-os.sqlite"))
   database.run(change)
@@ -629,6 +632,9 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Plan again" }).click()
     await panel.getByText("No agent is added.").waitFor()
     await panel.getByRole("link", { name: "Add an agent in Settings" }).waitFor()
+    await page.goto(new URL("/usage", page.url()).href)
+    await showUsageView(page, "Limits")
+    await page.getByText("No agent yet").waitFor()
     await page.close()
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement: LOCKED_REQUIREMENT }),
@@ -939,7 +945,10 @@ describe("the GUI in a browser", () => {
       .getByRole("figure", { name: "Each day" })
       .getByRole("img", { name: /Requirement chats \$/ })
       .waitFor()
-    await page.getByRole("radio", { name: "Tokens" }).click()
+    await page
+      .getByRole("radiogroup", { name: "Show" })
+      .getByRole("radio", { name: "Tokens" })
+      .click()
     await codex.getByText("2M tokens").waitFor()
     await page.getByRole("radio", { name: "12 months" }).click()
     await page.getByRole("figure", { name: "Each month" }).waitFor()
@@ -963,13 +972,16 @@ describe("the GUI in a browser", () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await showUsageView(page, "Limits")
     const claude = page.getByRole("region", { name: "Claude Code" })
-    await claude.getByText("42% used").waitFor()
+    await claude.getByText("58%").waitFor()
     const weekly = claude.getByRole("progressbar", { name: "Weekly limit" })
-    expect(await weekly.getAttribute("aria-valuenow")).toBe("86")
-    await claude.getByText(/^Resets /).waitFor()
+    expect(await weekly.getAttribute("aria-valuenow")).toBe("14")
+    await claude.getByText(/^Resets in /).waitFor()
     const codex = page.getByRole("region", { name: "Codex" })
     await codex.getByText("No plan limits given.", { exact: false }).waitFor()
+    expect(await page.getByRole("figure").count()).toBe(0)
+    await showUsageView(page, "Tokens")
     await page.getByRole("figure", { name: "Each day" }).waitFor()
     expect(await page.getByRole("radio", { name: "Cost" }).count()).toBe(0)
     expect(await page.getByText("$").count()).toBe(0)
@@ -985,7 +997,9 @@ describe("the GUI in a browser", () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
-    await page.getByRole("region", { name: "Codex" }).getByText("42% used").waitFor()
+    await showUsageView(page, "Limits")
+    await page.getByRole("region", { name: "Codex" }).getByText("58%").waitFor()
+    await showUsageView(page, "Tokens")
     await page.getByRole("figure", { name: "Each day" }).waitFor()
     expect(await page.getByText("not in the cost").count()).toBe(0)
     await page.close()
@@ -1005,7 +1019,9 @@ describe("the GUI in a browser", () => {
     await addFakeAgentAs("claude", "limits")
     const untilTheNextRefresh = 5 * 60_000 + 1000
     await page.clock.fastForward(untilTheNextRefresh)
-    await page.getByText("42% used").waitFor()
+    await showUsageView(page, "Limits")
+    await page.getByText("58%").waitFor()
+    await showUsageView(page, "Tokens")
     await cost.waitFor({ state: "detached" })
     await page.close()
     await removeAgent("claude")
@@ -1016,6 +1032,7 @@ describe("the GUI in a browser", () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
+    await showUsageView(page, "Limits")
     const claude = page.getByRole("region", { name: "Claude Code" })
     await claude.getByText("Not signed in.").waitFor()
     await claude.getByRole("link", { name: "Sign in" }).click()
