@@ -186,6 +186,8 @@ export class Git extends Context.Service<
       { readonly secretsLeftOut: ReadonlyArray<string> },
       GitError | ConflictNotResolved | FolderHoldsRepositories
     >
+    /** A merge was started in the work tree, and no commit has ended it yet. */
+    readonly mergeWasStarted: (worktree: string) => Effect.Effect<boolean, GitError>
     /** No change, staged or not, and no file that git does not track or ignore. */
     readonly isClean: (worktree: string) => Effect.Effect<boolean, GitError>
     /** The paths that `HEAD` adds, changes or deletes against `base`; a rename gives both paths. */

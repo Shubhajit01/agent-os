@@ -423,6 +423,9 @@ when. "Try now" (or `agent-os scheduler resume`) does not wait. Rules: [executio
 
 A `task.failed` also gives a notice on any page of the GUI. "See why" opens the task.
 
+An attempt that stops before its end (a pause, the usage limit, an agent error) leaves its unfinished work on
+the branch. The next attempt goes on from it.
+
 **A task failed: what now?** Press "Try again" on the Tasks tab or in the task's panel, or run
 `agent-os tasks retry TASK-12`. The same task is planned again (`task.retried`). The agent goes on from the work on its
 branch, knows why the last attempt failed, and has 3 attempts again. If you closed the PR, it opens again. Tasks that

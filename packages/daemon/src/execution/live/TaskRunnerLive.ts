@@ -18,7 +18,7 @@ import {
   type TaskSpec,
   type WorkForModel,
 } from "@agent-os/domain"
-import { Duration, Effect, Layer, Option, Schedule, Schema, Stream } from "effect"
+import { type Cause, Duration, Effect, Layer, Option, Schedule, Schema, Stream } from "effect"
 import {
   AgentProtocolError,
   AgentRuntime,
@@ -34,11 +34,14 @@ import { FORGE_REMOTE } from "../../project/index.ts"
 import { Settings } from "../../settings/index.ts"
 import { Spending } from "../../spending/index.ts"
 import { ProjectStateStore } from "../../state/index.ts"
-import { type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
+import { type AttemptError, type AttemptOutcome, TaskRunner } from "../TaskRunner.ts"
 import { type TaskWorktree, TaskWorktrees } from "../TaskWorktrees.ts"
 
 /** The statuses that hold a footprint (R4). */
 const IN_FLIGHT: ReadonlyArray<Task["status"]> = ["claimed", "running", "verified", "in_review"]
+
+/** A daemon that stops waits for its attempts, so this must be short. */
+const TIME_TO_KEEP_UNFINISHED_WORK = Duration.seconds(10)
 
 /** A Conventional Commits header: `type(scope)!: subject`. */
 const CONVENTIONAL = /^[a-z]+(\([\w./-]+\))?!?: \S/
@@ -80,6 +83,14 @@ const retryPrompt = (
   `Branch ${workspace.branch} has its work, if it made any. Go on from it, and fix the cause.`,
 ]
 
+/** The part of the prompt for a task whose last attempt stopped before its end. */
+const unfinishedWorkPrompt = (
+  workspace: Pick<TaskWorktree, "branch" | "base">,
+): ReadonlyArray<string> => [
+  `An earlier attempt of this task stopped before its end. Branch ${workspace.branch} has its`,
+  `unfinished work: see git diff ${workspace.base} HEAD. Check it, then go on from it. Do not start again.`,
+]
+
 /** What the agent must fix on its branch, for each reason the PullRequestSync sends a task back. */
 const reworkInstructions = (request: ReworkRequest, baseBranch: string): ReadonlyArray<string> => {
   switch (request.reason) {
@@ -113,18 +124,24 @@ export type EarlierWork =
   | { readonly _tag: "Nothing" }
   | { readonly _tag: "SentBack"; readonly request: ReworkRequest }
   | { readonly _tag: "Retried"; readonly failureNote: string }
+  | { readonly _tag: "Unfinished" }
 
 /** After a retry, `reworkRounds` starts at 0 again: a rework request is always newer than the retry. */
-export const earlierWorkOf = (task: Task, history: ReadonlyArray<HistoryEntry>): EarlierWork => {
+export const earlierWorkOf = (
+  task: Task,
+  history: ReadonlyArray<HistoryEntry>,
+  commitsOnBranch: number,
+): EarlierWork => {
   const request = task.reworkRounds === 0 ? undefined : lastReworkRequest(history)
   if (request !== undefined) return { _tag: "SentBack", request }
   const failureNote = lastFailureNote(history)
-  return failureNote === undefined ? { _tag: "Nothing" } : { _tag: "Retried", failureNote }
+  if (failureNote !== undefined) return { _tag: "Retried", failureNote }
+  return commitsOnBranch > 0 ? { _tag: "Unfinished" } : { _tag: "Nothing" }
 }
 
 const earlierWorkPrompt = (
   task: Task,
-  workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
+  workspace: Pick<TaskWorktree, "branch" | "baseBranch" | "base">,
   earlierWork: EarlierWork,
 ): ReadonlyArray<string> => {
   switch (earlierWork._tag) {
@@ -134,6 +151,8 @@ const earlierWorkPrompt = (
       return reworkPrompt(task, workspace, earlierWork.request)
     case "Retried":
       return retryPrompt(workspace, earlierWork.failureNote)
+    case "Unfinished":
+      return unfinishedWorkPrompt(workspace)
   }
 }
 
@@ -143,7 +162,7 @@ const earlierWorkPrompt = (
  */
 export const attemptPrompt = (
   task: Task,
-  workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
+  workspace: Pick<TaskWorktree, "branch" | "baseBranch" | "base">,
   earlierWork: EarlierWork,
 ): string => {
   const spec = task.spec
@@ -395,6 +414,27 @@ export const TaskRunnerLive = Layer.effect(
         } as const
       })
 
+    /**
+     * Puts the work of an attempt that stopped before its end on the branch, so that the next one
+     * goes on from it. A merge that was not ended stays out: its files can have conflict marks.
+     */
+    const keepUnfinishedWork = (task: Task, workspace: TaskWorktree) =>
+      Effect.gen(function* () {
+        if (yield* git.mergeWasStarted(workspace.path)) return
+        const commit = yield* commitWork(workspace, `chore: unfinished work on ${task.spec.title}`)
+        if (commit._tag === "Refused") return yield* Effect.logWarning(commit.reason)
+        const commits = yield* git.log(workspace.path, workspace.base)
+        const pushProblem = commits.length === 0 ? undefined : yield* pushCommits(workspace)
+        if (pushProblem !== undefined) yield* Effect.logWarning(pushProblem)
+      }).pipe(
+        Effect.timeout(TIME_TO_KEEP_UNFINISHED_WORK),
+        Effect.catch((error) => Effect.logWarning("unfinished work not kept", error)),
+      )
+
+    /** Another device or attempt has the task now: its branch is not ours any more. */
+    const claimWasLost = (cause: Cause.Cause<AttemptError>) =>
+      cause.reasons.some((reason) => reason._tag === "Fail" && reason.error._tag === "ClaimLost")
+
     /** Renews the claim on each heartbeat; never ends. `ClaimLost` when the claim is gone. */
     const keepClaimAlive = (project: ProjectId, task: Task, settingsNow: DeviceSettings) =>
       store
@@ -428,8 +468,12 @@ export const TaskRunnerLive = Layer.effect(
         )
       })
 
-    const readEarlierWork = (project: ProjectId, task: Task) =>
-      Effect.map(store.history(project, task.id), (history) => earlierWorkOf(task, history))
+    const readEarlierWork = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
+      Effect.gen(function* () {
+        const history = yield* store.history(project, task.id)
+        const commitsOnBranch = yield* git.log(workspace.path, workspace.base)
+        return earlierWorkOf(task, history, commitsOnBranch.length)
+      })
 
     /** The facts of the attempt that choose the tier in Auto (`chooseModelTier`). */
     const workForModelOf = (project: ProjectId, task: Task) =>
@@ -452,7 +496,7 @@ export const TaskRunnerLive = Layer.effect(
     /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
     const runAgentTurn = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
-        const earlierWork = yield* readEarlierWork(project, task)
+        const earlierWork = yield* readEarlierWork(project, task, workspace)
         const settingsNow = yield* settings.get
         const agent = yield* agents.default
         const work = yield* workForModelOf(project, task)
@@ -517,6 +561,10 @@ export const TaskRunnerLive = Layer.effect(
               commitPushAndCheckAgentWork(project, task, workspace, answer),
             ),
             Effect.scoped,
+            // After the scope: the agent has stopped, so no file changes under the commit.
+            Effect.onError((cause) =>
+              claimWasLost(cause) ? Effect.void : keepUnfinishedWork(task, workspace),
+            ),
             Effect.ensuring(finishRunLogAndRemoveWorkspace),
           )
         }),

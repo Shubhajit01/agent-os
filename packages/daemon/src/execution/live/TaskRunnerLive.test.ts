@@ -21,7 +21,7 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, Exit, Fiber, Layer, Redacted, Schedule, Stream } from "effect"
+import { DateTime, Deferred, Effect, Exit, Fiber, Layer, Redacted, Schedule, Stream } from "effect"
 import { AgentRuntime, Agents, RunLog } from "../../agent/index.ts"
 import { DeviceGuard, DeviceIdentity, Home, WriteOutsideAllowed } from "../../device/index.ts"
 import { ForgeApi } from "../../forge/index.ts"
@@ -534,6 +534,7 @@ describe("TaskRunnerLive", () => {
     expect(String(exit.value.value.end)).toContain("ClaimLost")
     expect(Date.now() - started).toBeLessThan(3000)
     expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
+    expect(sh(bare, "branch", "--list", "agent-os/*")).toBe("")
   })
 })
 
@@ -590,6 +591,72 @@ describe("TaskRunnerLive: a task sent back to the agent", () => {
   })
 })
 
+describe("TaskRunnerLive: an attempt that stops before its end", () => {
+  const filesOnTheBranch = () => sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`)
+
+  test("the agent breaks: its work is on the branch, and the next attempt knows it", async () => {
+    const prompts: Array<string> = []
+    const breaksThenEnds: Behaviour = (cwd, prompt) => {
+      prompts.push(prompt)
+      return prompts.length === 1
+        ? Effect.map(work(["src/half.ts"])(cwd), () => ({}) as RunOutcome)
+        : work(["src/rest.ts"])(cwd)
+    }
+    const exit = await run(breaksThenEnds, [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        const task = yield* store.task(P, T(1))
+        const broken = yield* Effect.exit(runner.runAttempt(P, task))
+        yield* store.applyChange(
+          P,
+          { type: "task.attempt.failed", payload: { task: T(1), note: "bad answer" } },
+          me,
+        )
+        yield* store.claim(P, T(1), "10 minutes")
+        const next = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+        return { broken, next }
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(String(exit.value.value.broken)).toContain("AgentProtocolError")
+    expect(prompts[1]).toContain("stopped before its end")
+    expect(exit.value.value.next).toMatchObject({ _tag: "Verified" })
+    expect(filesOnTheBranch().split("\n")).toEqual(["README.md", "src/half.ts", "src/rest.ts"])
+  })
+
+  test("a pause: the work is on the branch; a merge that was not ended is not", async () => {
+    const stopsWhileItWorks = (merge: boolean) =>
+      Effect.gen(function* () {
+        const working = yield* Deferred.make<void>()
+        const worksForever: Behaviour = (cwd) =>
+          Effect.gen(function* () {
+            yield* work([merge ? "src/merged.ts" : "src/half.ts"])(cwd)
+            if (merge) {
+              const gitFolder = sh(cwd, "rev-parse", "--absolute-git-dir")
+              yield* Effect.promise(() =>
+                writeFile(join(gitFolder, "MERGE_HEAD"), `${sh(cwd, "rev-parse", "HEAD")}\n`),
+              )
+            }
+            yield* Deferred.succeed(working, undefined)
+            return yield* Effect.never
+          })
+        yield* Effect.promise(() =>
+          run(worksForever, [["src/"]], (runner, store) =>
+            Effect.gen(function* () {
+              const task = yield* store.task(P, T(1))
+              const attempt = yield* Effect.forkChild(runner.runAttempt(P, task))
+              yield* Deferred.await(working)
+              yield* Fiber.interrupt(attempt)
+            }),
+          ),
+        )
+      })
+    await Effect.runPromise(stopsWhileItWorks(false))
+    expect(filesOnTheBranch()).toContain("src/half.ts")
+    await Effect.runPromise(stopsWhileItWorks(true))
+    expect(filesOnTheBranch()).not.toContain("src/merged.ts")
+  })
+})
+
 describe("TaskRunnerLive helpers", () => {
   test("isConventional", () => {
     expect(isConventional("feat(api): add login")).toBe(true)
@@ -607,7 +674,7 @@ describe("TaskRunnerLive helpers", () => {
     ).toEqual(["c.ts"])
   })
 
-  const workspaceNames = { branch: `agent-os/${T(1)}`, baseBranch: "main" }
+  const workspaceNames = { branch: `agent-os/${T(1)}`, baseBranch: "main", base: "abc123" }
 
   test("the prompt names the footprint and the PR title, and says that Agent OS commits", () => {
     const text = attemptPrompt(
@@ -654,11 +721,18 @@ describe("TaskRunnerLive helpers", () => {
     const task = (reworkRounds: number) =>
       ({ id: T(1), spec: spec(["src/"]), reworkRounds }) as unknown as Task
     const history = [rework, failed("the first"), failed("the tests fail")]
-    expect(earlierWorkOf(task(0), [])).toEqual({ _tag: "Nothing" })
-    expect(earlierWorkOf(task(1), [...history, rework])).toMatchObject({ _tag: "SentBack" })
-    const prompt = attemptPrompt(task(0), workspaceNames, earlierWorkOf(task(0), history))
+    expect(earlierWorkOf(task(0), [], 0)).toEqual({ _tag: "Nothing" })
+    expect(earlierWorkOf(task(1), [...history, rework], 1)).toMatchObject({ _tag: "SentBack" })
+    const prompt = attemptPrompt(task(0), workspaceNames, earlierWorkOf(task(0), history, 1))
     expect(prompt).toContain("An earlier attempt of this task failed: the tests fail")
     expect(prompt).not.toContain("ci/test")
+  })
+
+  test("the prompt of a task whose attempt stopped says to go on from the unfinished work", () => {
+    const task = { id: T(1), spec: spec(["src/"]), reworkRounds: 0 } as unknown as Task
+    const prompt = attemptPrompt(task, workspaceNames, earlierWorkOf(task, [], 1))
+    expect(prompt).toContain("stopped before its end")
+    expect(prompt).toContain("git diff abc123 HEAD")
   })
 
   test("lastReworkRequest: the last task.rework.needed of the history, or none", () => {

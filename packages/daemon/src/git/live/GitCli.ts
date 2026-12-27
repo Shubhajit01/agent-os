@@ -417,6 +417,7 @@ export const makeGitCli = (options: GitCliOptions = {}) =>
         checkFolderCanBecomeRepository,
         makeRepositoryWithFirstCommit,
         commitAllChanges,
+        mergeWasStarted,
         isRepo: (path) =>
           run(path, ["rev-parse", "--is-inside-work-tree"]).pipe(
             Effect.map((r) => r.code === 0 && r.stdout.trim() === "true"),
