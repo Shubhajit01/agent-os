@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentModelOffer } from "@agent-os/domain"
-import {
-  requirementEffortItems,
-  requirementEffortLimitOfValue,
-  requirementEffortValue,
-} from "./requirement-effort-choices.ts"
+import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
+import { requirementEffortItems, requirementEffortValue } from "./requirement-effort-choices.ts"
 
 const offer: AgentModelOffer = {
   models: [],
@@ -16,41 +13,35 @@ const offer: AgentModelOffer = {
 }
 
 describe("requirementEffortItems", () => {
-  test("the agent's limit with its name first, then the offered efforts, then no limit", () => {
+  test("the offered efforts by their names, then no limit", () => {
     expect(
       requirementEffortItems({
         agentLimit: { _tag: "UpTo", effort: "medium" },
         offer,
         saved: undefined,
       }).map((item) => item.label),
-    ).toEqual([
-      "Effort as in Settings (Medium)",
-      "Low effort",
-      "Medium effort",
-      "High effort",
-      "No effort limit",
-    ])
+    ).toEqual(["Low", "Medium", "High", "No limit"])
   })
 
-  test("when the agent cannot be asked for its efforts, the saved effort still shows", () => {
+  test("when the agent cannot be asked for its efforts, its limit and the saved effort still show", () => {
     expect(
       requirementEffortItems({
-        agentLimit: { _tag: "NoLimit" },
+        agentLimit: { _tag: "UpTo", effort: "medium" },
         offer: undefined,
         saved: { _tag: "UpTo", effort: "high" },
       }).map((item) => item.label),
-    ).toEqual(["Effort as in Settings (No limit)", "high effort", "No effort limit"])
+    ).toEqual(["medium", "high", "No limit"])
   })
 })
 
-describe("requirementEffortValue and requirementEffortLimitOfValue", () => {
-  test("each limit comes back from its value; the agent's limit is no limit of its own", () => {
-    for (const limit of [
-      undefined,
-      { _tag: "NoLimit" } as const,
-      { _tag: "UpTo", effort: "high" } as const,
-    ]) {
-      expect(requirementEffortLimitOfValue(requirementEffortValue(limit))).toEqual(limit)
-    }
+describe("requirementEffortValue", () => {
+  test("the select shows the requirement's own limit, else the agent's limit", () => {
+    const agentLimit = { _tag: "UpTo", effort: "medium" } as const
+    expect(effortLimitOfValue(requirementEffortValue({ agentLimit, saved: undefined }))).toEqual(
+      agentLimit,
+    )
+    expect(
+      effortLimitOfValue(requirementEffortValue({ agentLimit, saved: { _tag: "NoLimit" } })),
+    ).toEqual({ _tag: "NoLimit" })
   })
 })

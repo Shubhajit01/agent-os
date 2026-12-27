@@ -140,9 +140,6 @@ export function RequirementPanel(props: {
             {statusLabelOf(requirement().status, panelData().planning)}
           </span>
           <span class="grow" />
-          <Show when={requirement().status !== "draft"}>
-            <span class="flex shrink-0 items-center gap-1 text-sm">{agentAndEffort()}</span>
-          </Show>
           <span class="shrink-0 text-xs text-zinc-500">
             <SpentAmountWithDetails on={{ requirement: props.requirement }} />
           </span>
@@ -156,6 +153,12 @@ export function RequirementPanel(props: {
             chat={chat}
             canChat={requirement().status === "draft" && panelData().agent !== undefined}
             agentAndEffort={agentAndEffort()}
+            aboveTheBox={
+              <OpenQuestionsToAnswer
+                project={props.project}
+                discussions={panelData().detail.openDiscussions}
+              />
+            }
             boxWhenChatIsOver={
               <Show when={isReplaceable()}>
                 <ChangeRequirementBox
@@ -173,12 +176,6 @@ export function RequirementPanel(props: {
             agent={panelData().agent}
             lock={lock}
             approval={approval}
-            questionsToAnswer={
-              <OpenQuestionsToAnswer
-                project={props.project}
-                discussions={panelData().detail.openDiscussions}
-              />
-            }
             endRequirementControls={
               <>
                 <Show when={requirement().status === "draft"}>

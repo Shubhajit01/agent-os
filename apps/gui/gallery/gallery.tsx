@@ -3,7 +3,6 @@ import { createSignal, For } from "solid-js"
 import { ActionsMenu } from "@/ui/actions-menu.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
-import { CardLink } from "@/ui/card-link.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ColorGlow } from "@/ui/color-glow.tsx"
@@ -15,6 +14,7 @@ import {
   ComposerFrame,
   ComposerSendButton,
   ComposerTextBox,
+  ShortReply,
 } from "@/ui/composer.tsx"
 import { DetailsTip } from "@/ui/details-tip.tsx"
 import {
@@ -32,6 +32,7 @@ import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
 import { LineList } from "@/ui/line-list.tsx"
+import { LinkStack, LinkStackRow } from "@/ui/link-stack.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { createNoticeQueue, NoticeRegion } from "@/ui/notice-region.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
@@ -173,6 +174,30 @@ function MessageComposer() {
         </ComposerFrame>
       </div>
       <output aria-label="Sent">{sentText()}</output>
+    </Example>
+  )
+}
+
+function ShortReplyExample() {
+  const [text, setText] = createSignal("")
+  const [sentText, setSentText] = createSignal("nothing")
+  return (
+    <Example part="Short reply">
+      <div class="w-100">
+        <ShortReply
+          label="Your answer"
+          placeholder="Your answer"
+          sendLabel="Answer"
+          value={text()}
+          onValueChange={setText}
+          canSend={text().trim() !== ""}
+          onSend={() => {
+            setSentText(text())
+            setText("")
+          }}
+        />
+      </div>
+      <output aria-label="Sent answer">{sentText()}</output>
     </Example>
   )
 }
@@ -468,11 +493,11 @@ function StatusAndFeedback() {
           />
         </span>
       </Example>
-      <Example part="Card link">
-        <CardLink href="#card-link">
-          <span class="text-xs font-medium text-amber-700">Waits for your answer</span>
-          <span class="text-sm text-zinc-800">A card that opens a page</span>
-        </CardLink>
+      <Example part="Link stack">
+        <LinkStack label="Things that wait">
+          <LinkStackRow href="#link-stack">A row that opens a page</LinkStackRow>
+          <LinkStackRow href="#link-stack-more">2 more</LinkStackRow>
+        </LinkStack>
       </Example>
       <Example part="Details tip">
         <span class="text-sm">
@@ -632,6 +657,7 @@ export function Gallery() {
       <ColorAndCommands />
       <TextFields />
       <MessageComposer />
+      <ShortReplyExample />
       <Choices />
       <Checkboxes />
       <SwitchAndStepper />
