@@ -4,6 +4,7 @@ import type {
   AgentUsage,
   AgentWork,
   DaemonEvent,
+  ModelInUse,
   ProjectId,
   RequirementId,
   RequirementText,
@@ -11,6 +12,7 @@ import type {
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { DateTime, Effect, Fiber, Layer, Stream } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { DeviceIdentity } from "../../device/index.ts"
 import { IdGeneratorLive } from "../../ids/index.ts"
@@ -31,6 +33,7 @@ const T = (n: number) => `tsk_${ulid(n)}` as TaskId
 const CLAUDE = "claude" as AgentName
 const CODEX = "codex" as AgentName
 const DEVICE = `dmn_${ulid(1)}` as never
+const SONNET_AT_LOW_EFFORT: ModelInUse = { model: "sonnet", effort: "low", tier: "everyday" }
 const UTC = DateTime.zoneMakeNamedUnsafe("UTC")
 
 const chat: AgentWork = { _tag: "RequirementChat", requirement: R }
@@ -46,7 +49,11 @@ const dollars = (amount: number, totalTokens = 10): AgentUsage => ({
 })
 
 const run = <A, E>(
-  body: Effect.Effect<A, E, Spending | ProjectRegistry | ProjectStateStore | DaemonEvents>,
+  body: Effect.Effect<
+    A,
+    E,
+    Spending | ProjectRegistry | ProjectStateStore | DaemonEvents | SqlClient.SqlClient
+  >,
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -80,7 +87,7 @@ const run = <A, E>(
               createdAt: new Date(0),
             }),
           ]),
-          Layer.provide(makeStateDatabaseForTests()),
+          Layer.provideMerge(makeStateDatabaseForTests()),
           Layer.provide(BunServices.layer),
           Layer.provideMerge(TestClock.layer()),
         ),
@@ -92,7 +99,7 @@ const run = <A, E>(
 const agentRun = (work: AgentWork, agent: AgentName, ...usages: ReadonlyArray<AgentUsage>) =>
   Effect.gen(function* () {
     const record = yield* (yield* Spending).recorderForNewRun({ project: P, agent, work })
-    yield* Effect.forEach(usages, record, { discard: true })
+    yield* Effect.forEach(usages, (usage) => record(usage, SONNET_AT_LOW_EFFORT), { discard: true })
   })
 
 describe("SpendingSqlite", () => {
@@ -261,6 +268,17 @@ describe("SpendingSqlite", () => {
     expect(overview.byProject).toMatchObject([{ project: P }])
     expect(overview.byProject[0]).not.toHaveProperty("name")
     expect(overview.byRequirement).toEqual([])
+  })
+
+  test("a run keeps the model and effort it ran with", async () => {
+    const rows = await run(
+      Effect.gen(function* () {
+        yield* agentRun(chat, CLAUDE, dollars(1))
+        const sql = yield* SqlClient.SqlClient
+        return yield* sql<{ model_in_use: string }>`SELECT model_in_use FROM agent_runs`
+      }),
+    )
+    expect(rows.map((row) => JSON.parse(row.model_in_use))).toEqual([SONNET_AT_LOW_EFFORT])
   })
 
   test("each save publishes SpendingChanged", async () => {

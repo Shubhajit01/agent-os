@@ -8,6 +8,7 @@ import {
   type AgentLaunch,
   type AgentUpdate,
   type AgentUsage,
+  type ModelInUse,
   type RequestedToolCall,
   type SessionModelRequest,
 } from "@agent-os/domain"
@@ -55,18 +56,25 @@ const openWithModel = (mode: string, model: SessionModelRequest) =>
     Effect.scoped(
       Effect.gen(function* () {
         const runtime = yield* AgentRuntime
+        const recordedModels: Array<ModelInUse> = []
         const session = yield* runtime.open({
           launch: fake(mode),
           cwd: import.meta.dir,
           access: "read-only",
-          recordUsage: () => Effect.void,
+          recordUsage: (_usageSoFar, modelInUse) =>
+            Effect.sync(() => recordedModels.push(modelInUse)),
           model,
         })
         const updates = yield* Stream.runCollect(session.prompt("model"))
         const said = Array.from(updates)
           .map((u) => (u._tag === "Message" ? u.text : ""))
           .join("")
-        return { modelOffer: session.modelOffer, modelInUse: session.modelInUse, said }
+        return {
+          modelOffer: session.modelOffer,
+          modelInUse: session.modelInUse,
+          said,
+          recordedModels,
+        }
       }),
     ),
     withClaudeTiers,
@@ -244,13 +252,19 @@ describe.concurrent("AgentRuntimeAcp", () => {
       inputTokens: 1000,
       outputTokens: 200,
       cachedInputTokens: 600,
+      cacheWriteTokens: 300,
       cost: { amount: 0.25, currency: "USD" },
     })
   })
 
   test("usage: an agent that gives no total and no cost has the sum of its calls", async () => {
     const recorded = await usageRecordedFor("usage", (updates) => Stream.runDrain(updates))
-    expect(recorded.at(-1)).toEqual({ totalTokens: 150, inputTokens: 135, outputTokens: 15 })
+    expect(recorded.at(-1)).toEqual({
+      totalTokens: 150,
+      inputTokens: 135,
+      outputTokens: 15,
+      cacheWriteTokens: 60,
+    })
   })
 
   test("usage: a turn that is stopped still records what it cost", async () => {
@@ -467,6 +481,7 @@ describe.concurrent("AgentRuntimeAcp", () => {
       if (!Exit.isSuccess(exit)) return
       expect(exit.value.said).toBe("model: haiku, effort: low")
       expect(exit.value.modelInUse).toEqual({ model: "haiku", effort: "low", tier: "light" })
+      expect(exit.value.recordedModels.at(-1)).toEqual(exit.value.modelInUse)
       expect(exit.value.modelOffer?.models.map((m) => m.value)).toEqual([
         "default",
         "opus",
@@ -490,6 +505,10 @@ describe.concurrent("AgentRuntimeAcp", () => {
         effortLimit: { _tag: "UpTo", effort: "medium" },
       })
       expect(Exit.isSuccess(exit) && exit.value.said).toBe("model: default, effort: medium")
+      expect(Exit.isSuccess(exit) && exit.value.recordedModels.at(-1)).toEqual({
+        model: "claude-sonnet-5",
+        effort: "medium",
+      })
     })
 
     test("a model that the agent does not offer leaves its own model", async () => {
