@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { createSignal, For } from "solid-js"
 import { ActionsMenu } from "@/ui/actions-menu.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
+import { Board, BoardCard, BoardColumn } from "@/ui/board.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleCard, CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -511,6 +512,32 @@ function StatusAndFeedback() {
           <LinkStackRow href="#link-stack">A row that opens a page</LinkStackRow>
           <LinkStackRow href="#link-stack-more">2 more</LinkStackRow>
         </LinkStack>
+      </Example>
+      <Example part="Board">
+        <div class="flex h-96 w-full flex-col">
+          <Board label="Work by state">
+            <BoardColumn name="Now" tone="green" count={12}>
+              <For each={Array.from({ length: 12 }, (_, index) => index + 1)}>
+                {(number) => (
+                  <BoardCard href={`#board-card-${number}`}>
+                    <span class="text-sm font-medium">Card {number}</span>
+                  </BoardCard>
+                )}
+              </For>
+            </BoardColumn>
+            <BoardColumn name="Next" tone="gray" count={1}>
+              <BoardCard
+                href="#board-card-with-footer"
+                footer={<Button variant="outline">Start</Button>}
+              >
+                <span class="text-sm font-medium">Card with a button</span>
+              </BoardCard>
+            </BoardColumn>
+            <BoardColumn name="Later" tone="violet" count={0}>
+              {null}
+            </BoardColumn>
+          </Board>
+        </div>
       </Example>
       <Example part="Details tip">
         <span class="text-sm">

@@ -303,6 +303,20 @@ describe("the design system in a browser", () => {
     await page.waitForURL(/#link-stack$/)
   })
 
+  test("a column of a board scrolls on its own, and a button on a card does not open the card", async () => {
+    const board = page.getByRole("region", { name: "Work by state" })
+    const lastCard = board.getByRole("link", { name: "Card 12" })
+    const nextColumn = board.getByRole("region", { name: "Next" })
+    await board.scrollIntoViewIfNeeded()
+    const placeOfNextColumn = await nextColumn.boundingBox()
+    await lastCard.scrollIntoViewIfNeeded()
+    expect(await nextColumn.boundingBox()).toEqual(placeOfNextColumn)
+    await nextColumn.getByRole("button", { name: "Start" }).click()
+    expect(new URL(page.url()).hash).toBe("")
+    await lastCard.click()
+    expect(new URL(page.url()).hash).toBe("#board-card-12")
+  })
+
   test("a group folds, and says so to a screen reader", async () => {
     const name = page.getByRole("button", { name: /ON TRACK/ })
     expect(await name.getAttribute("aria-expanded")).toBe("true")
