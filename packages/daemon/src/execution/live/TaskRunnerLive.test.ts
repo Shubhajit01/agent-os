@@ -10,6 +10,7 @@ import {
   DEFAULT_SETTINGS,
   type DeviceId,
   type HistoryEntry,
+  MERGE_CONFLICT_DETAILS,
   type ProjectId,
   type RepoPath,
   type RequirementId,
@@ -541,29 +542,30 @@ describe("TaskRunnerLive", () => {
   })
 })
 
-describe("TaskRunnerLive: a task sent back to the agent", () => {
-  test("the prompt says why; after the agent merges the moved base branch, the diff holds only its work", async () => {
-    const prompts: Array<string> = []
-    const mergeBaseBranch: Behaviour = (cwd) =>
-      Effect.sync(() => {
-        sh(cwd, "fetch", "-q", FORGE_REMOTE, "main")
-        sh(cwd, "merge", "-q", "--no-commit", "FETCH_HEAD")
-        return met()
-      })
-    const firstWorkThenRework: Behaviour = (cwd, prompt) => {
-      prompts.push(prompt)
-      return prompt.includes("went back to you")
-        ? mergeBaseBranch(cwd, prompt)
-        : work(["src/a.ts"])(cwd)
-    }
-    const moveBaseBranchOnTheForge = Effect.sync(() => {
+describe("TaskRunnerLive: a task sent back for a conflict", () => {
+  const moveBaseBranchOnTheForge = (file: string) =>
+    Effect.sync(() => {
       const other = join(dir, "other")
       sh(dir, "clone", "-q", bare, other)
-      execFileSync("sh", ["-c", `echo moved > '${join(other, "README.md")}'`])
-      sh(other, "commit", "-q", "-am", "docs: move main on")
+      execFileSync("sh", ["-c", `mkdir -p '${other}/src' && echo moved > '${join(other, file)}'`])
+      sh(other, "add", "-A")
+      sh(other, "commit", "-q", "-m", "docs: move main on")
       sh(other, "push", "-q", "origin", "main")
     })
-    const exit = await run(firstWorkThenRework, [["src/"]], (runner, store) =>
+
+  /** A first attempt that writes `src/a.ts`, then main moves in `file`, then the rework. */
+  const reworkAfterMainMoved = async (file: string) => {
+    const prompts: Array<string> = []
+    const firstWorkThenResolve: Behaviour = (cwd, prompt) => {
+      prompts.push(prompt)
+      return prompt.includes("went back to you")
+        ? Effect.promise(async () => {
+            await writeFile(join(cwd, "src/a.ts"), "resolved")
+            return met()
+          })
+        : work(["src/a.ts"])(cwd)
+    }
+    const exit = await run(firstWorkThenResolve, [["src/"]], (runner, store) =>
       Effect.gen(function* () {
         const apply = (change: Parameters<typeof store.applyChange>[1]) =>
           store.applyChange(P, change, me)
@@ -575,21 +577,85 @@ describe("TaskRunnerLive: a task sent back to the agent", () => {
         yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
         yield* apply({
           type: "task.rework.needed",
-          payload: { task: T(1), reason: "conflict", details: "README.md" },
+          payload: { task: T(1), reason: "conflict", details: MERGE_CONFLICT_DETAILS },
         })
-        yield* moveBaseBranchOnTheForge
+        yield* moveBaseBranchOnTheForge(file)
         yield* store.claim(P, T(1), "10 minutes")
         const outcome = yield* runner.runAttempt(P, yield* store.task(P, T(1)))
         return { outcome, task: yield* store.task(P, T(1)) }
       }),
     )
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
-    const { outcome, task } = exit.value.value
+    return { ...exit.value.value, prompts, runs: exit.value.runs }
+  }
+
+  test("after an attempt stopped in the repair, the next one runs an agent, not only the merge", async () => {
+    const prompts: Array<string> = []
+    const stopsInTheRepair: Behaviour = (cwd, prompt) => {
+      prompts.push(prompt)
+      if (isRepair(prompt)) {
+        return Effect.andThen(
+          Effect.promise(() => writeFile(join(cwd, "src/a.ts"), "half done")),
+          Effect.die("the agent stopped"),
+        )
+      }
+      if (!prompt.includes("went back to you")) return work(["src/a.ts"])(cwd)
+      return Effect.promise(async () => {
+        await writeFile(join(cwd, "src/a.ts"), "resolved")
+        return prompts.length === 2 ? { ...met(), criteria: [] } : met()
+      })
+    }
+    const exit = await run(stopsInTheRepair, [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        const apply = (change: Parameters<typeof store.applyChange>[1]) =>
+          store.applyChange(P, change, me)
+        yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+        yield* apply({
+          type: "task.verified",
+          payload: { task: T(1), pullRequest: { title: "feat(app): add it", body: "" } },
+        })
+        yield* apply({ type: "pr.linked", payload: { task: T(1), pr: 1, url: "http://forge/1" } })
+        yield* apply({
+          type: "task.rework.needed",
+          payload: { task: T(1), reason: "conflict", details: MERGE_CONFLICT_DETAILS },
+        })
+        yield* moveBaseBranchOnTheForge("src/a.ts")
+        yield* store.claim(P, T(1), "10 minutes")
+        yield* Effect.exit(runner.runAttempt(P, yield* store.task(P, T(1))))
+        yield* apply({ type: "task.released", payload: { task: T(1), note: "stopped" } })
+        yield* store.claim(P, T(1), "10 minutes")
+        yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(prompts).toHaveLength(4)
+    expect(prompts[3]).toContain("main is merged into your branch.")
+    expect(prompts[3]).toContain("stopped before its end")
+  })
+
+  const headOfTaskBranch = () => sh(bare, "rev-parse", `agent-os/${T(1)}`)
+
+  test("with no file in conflict, Agent OS commits the merge and no agent runs", async () => {
+    const { outcome, prompts, runs } = await reworkAfterMainMoved("README.md")
+    expect(prompts).toHaveLength(1)
+    expect(runs).toHaveLength(1)
+    expect(outcome).toEqual({
+      _tag: "Verified",
+      branch: `agent-os/${T(1)}`,
+      head: headOfTaskBranch(),
+      pullRequest: { title: "feat(app): add it", body: "" },
+    })
+    expect(sh(bare, "log", "-1", "--format=%s", `agent-os/${T(1)}`)).toBe("chore: merge main")
+    expect(sh(bare, "merge-base", "main", `agent-os/${T(1)}`)).toBe(sh(bare, "rev-parse", "main"))
+  })
+
+  test("with a file in conflict, the agent gets the merge started and the name of the file", async () => {
+    const { outcome, task, prompts } = await reworkAfterMainMoved("src/a.ts")
     expect(prompts).toHaveLength(2)
-    expect(prompts[0]).not.toContain("went back to you")
     expect(prompts[1]).toContain("This task went back to you (round 1 of 3).")
-    expect(prompts[1]).toContain("merge conflict with main. Files: README.md")
-    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(prompts[1]).toContain("Resolve the conflict in these files: src/a.ts")
+    expect(outcome).toMatchObject({ _tag: "Verified", head: headOfTaskBranch() })
+    expect(sh(bare, "show", `agent-os/${T(1)}:src/a.ts`)).toBe("resolved")
     expect(task.spec.writes).toEqual(["src/" as RepoPath])
   })
 })
@@ -767,19 +833,25 @@ describe("TaskRunnerLive helpers", () => {
     const sentBack = { id: T(1), spec: spec(["src/"]), reworkRounds: 2 } as never
     const conflict = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
-      request: { reason: "conflict", details: "src/a.ts" },
+      request: { reason: "conflict", details: `${MERGE_CONFLICT_DETAILS}\n\nFailed checks: ci` },
+      anAttemptStartedSinceThen: false,
+      baseBranchMerge: { _tag: "WaitingForCommit", filesInConflict: ["src/a.ts"] },
     })
     expect(conflict).toContain("This task went back to you (round 2 of 3).")
-    expect(conflict).toContain("merge conflict with main. Files: src/a.ts")
-    expect(conflict).toContain("git merge --no-commit FETCH_HEAD")
+    expect(conflict).toContain("Resolve the conflict in these files: src/a.ts")
+    expect(conflict).toContain("Also fix: Failed checks: ci")
     const checks = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "checks-failed", details: "ci/test" },
+      anAttemptStartedSinceThen: false,
+      baseBranchMerge: { _tag: "Committed" },
     })
     expect(checks).toContain("Required checks failed on your pull request: ci/test")
     const review = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "changes-requested", details: "rename x" },
+      anAttemptStartedSinceThen: false,
+      baseBranchMerge: { _tag: "Committed" },
     })
     expect(review).toContain("A reviewer asked for changes on your pull request: rename x")
   })
