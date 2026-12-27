@@ -399,6 +399,8 @@ Each claim starts one **attempt** in the background, outside the machine.
    If the install fails, the agent gets the last lines of it. Until you confirm the commands of a project, Agent OS
    runs none, and the agent installs and tests on its own.
 3. It starts the agent in the worktree with **workspace-write** access, and records `task.started`.
+   Claude Code works alone in a task: it starts no other agents, also not the subagents of your
+   project. Your skills and MCP servers still work.
    Each tool call the agent asks for is answered in code (`decideToolCall`): reading and work in
    the worktree are allowed, a rule you gave decides next, and anything else (network access, for
    example) waits for your answer under "Agents wait for your answer" on the Permissions tab (a row on Home opens it). The
