@@ -22,15 +22,8 @@ export interface RequirementRow {
   readonly currentTasks: ReadonlyArray<Task>
 }
 
-/** The groups of Home's requirement list, in the order the page shows them. */
+/** What a requirement waits for: the user, its work, or nothing more (done). */
 export type RequirementGroupName = "WaitingForYou" | "OnTrack" | "Done"
-
-export interface RequirementGroup {
-  readonly name: RequirementGroupName
-  readonly rows: ReadonlyArray<RequirementRow>
-}
-
-const GROUP_ORDER: ReadonlyArray<RequirementGroupName> = ["WaitingForYou", "OnTrack", "Done"]
 
 const isFinal = Schema.is(FinalRequirementStatus)
 
@@ -55,15 +48,6 @@ export const groupOfRequirement = (row: RequirementRow): RequirementGroupName | 
   if (status === "done") return "Done"
   return "OnTrack"
 }
-
-/** The requirements in their groups; a group with no rows is left out. */
-export const groupRequirements = (
-  rows: ReadonlyArray<RequirementRow>,
-): ReadonlyArray<RequirementGroup> =>
-  GROUP_ORDER.map((name) => ({
-    name,
-    rows: rows.filter((row) => groupOfRequirement(row) === name),
-  })).filter((group) => group.rows.length > 0)
 
 const planningNote = (planning: RequirementPlanning): string => {
   switch (planning._tag) {
@@ -106,27 +90,4 @@ export const requirementProgress = (row: RequirementRow): string => {
   if (tasks.length === 0) return "Not planned yet"
   const done = tasks.filter((task) => task.status === "done").length
   return `${done} of ${tasks.length} tasks done`
-}
-
-/**
- * The line under the greeting: how many requirements wait for the user (the "waiting for you"
- * group), and how many are on track.
- */
-export const homeSummary = (rows: ReadonlyArray<RequirementRow>): string => {
-  const waiting = rows.filter((row) => groupOfRequirement(row) === "WaitingForYou").length
-  const moving = rows.filter((row) => groupOfRequirement(row) === "OnTrack").length
-  const needsYou =
-    waiting === 0
-      ? "Nothing needs you."
-      : `${waiting} ${waiting === 1 ? "thing needs" : "things need"} you.`
-  const movingText =
-    moving === 0 ? "" : ` ${moving} ${moving === 1 ? "requirement is" : "requirements are"} moving.`
-  return needsYou + movingText
-}
-
-/** "Good morning", "Good afternoon" or "Good evening", for an hour of the day (0 to 23). */
-export const greetingForHour = (hour: number): string => {
-  if (hour < 12) return "Good morning"
-  if (hour < 18) return "Good afternoon"
-  return "Good evening"
 }

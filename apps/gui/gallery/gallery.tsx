@@ -3,6 +3,7 @@ import { createSignal, For } from "solid-js"
 import { ActionsMenu } from "@/ui/actions-menu.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
+import { CardLink } from "@/ui/card-link.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ColorGlow } from "@/ui/color-glow.tsx"
@@ -466,6 +467,12 @@ function StatusAndFeedback() {
             text={"A tip with a long text has more than one line. ".repeat(3)}
           />
         </span>
+      </Example>
+      <Example part="Card link">
+        <CardLink href="#card-link">
+          <span class="text-xs font-medium text-amber-700">Waits for your answer</span>
+          <span class="text-sm text-zinc-800">A card that opens a page</span>
+        </CardLink>
       </Example>
       <Example part="Details tip">
         <span class="text-sm">

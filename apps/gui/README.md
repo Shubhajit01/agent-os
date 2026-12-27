@@ -52,6 +52,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                           |
 | Read a list, one row each             | `ListRow`; a link with `href`                                  |
 | Act on one row of a list              | `ActionsMenu` in the `actions` of the `ListRow`                |
+| Open a page from a small card         | `CardLink`                                                     |
 | Read a long log                       | `LineList`                                                     |
 | Open or choose a row of a list        | `RowButton`                                                    |
 | Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`        |

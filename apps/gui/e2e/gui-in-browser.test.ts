@@ -51,6 +51,9 @@ import {
 
 import { answerMergedCodeRequests, type FakeMergedCode } from "./fake-merged-code.ts"
 
+/** The heading in the middle of a project's Home. */
+const HOME_GREETING = /^Good (morning|afternoon|evening)\. What do you want built\?$/
+
 const guiFolder = join(import.meta.dir, "..")
 const fakeAcpAgent = join(
   guiFolder,
@@ -430,17 +433,23 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("a project's Home shows the open question and the requirements; an answer clears the question", async () => {
+  test("a project's Home shows a card for what needs you; the card opens the panel, where the answer goes", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
-    await page.getByText("1 thing needs you. 1 requirement is moving.").waitFor()
-    await page.getByRole("heading", { name: "If the export fails half-way" }).waitFor()
-    await page.getByRole("link", { name: /Rate-limit the public API/ }).waitFor()
-    await page.getByRole("textbox", { name: "Your answer" }).fill("Delete it, and show the error.")
-    await page.getByRole("button", { name: "Answer" }).click()
-    await page.getByText("Nothing needs you. 2 requirements are moving.").waitFor()
-    expect(await page.getByRole("heading", { name: "Needs you" }).count()).toBe(0)
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    const needsYou = page.getByRole("navigation", { name: "Needs you" })
+    const questionCard = needsYou.getByRole("link", { name: /Export tasks as CSV/ })
+    await questionCard.getByText("Waits for your answer").waitFor()
+    expect(await needsYou.getByRole("link", { name: /Rate-limit the public API/ }).count()).toBe(0)
+    await questionCard.click()
+    const panel = page.getByRole("dialog", { name: "Export tasks as CSV" })
+    await panel.getByText("If the export fails half-way, should the partial file stay?").waitFor()
+    await panel.getByRole("textbox", { name: "Your answer" }).fill("Delete it, and show the error.")
+    await panel.getByRole("button", { name: "Answer" }).click()
+    await panel.getByRole("heading", { name: "Questions for you" }).waitFor({ state: "detached" })
+    await panel.getByRole("button", { name: "Close" }).click()
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    expect(await page.getByRole("navigation", { name: "Needs you" }).count()).toBe(0)
     await page.close()
   }, 30_000)
 
@@ -535,6 +544,7 @@ describe("the GUI in a browser", () => {
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     const requirementRow = page.getByRole("link", { name: /Print a receipt/ })
     await requirementRow.click()
     const panel = page.getByRole("dialog", { name: "Print a receipt" })
@@ -591,9 +601,11 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Lock and plan" }).click()
     await panel.getByText("fake plans the tasks").waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
-    await page.getByText("The agent plans the tasks", { exact: true }).waitFor()
-    await page.getByRole("link", { name: /Log in by email/ }).click()
-    await panel.getByText("fake plans the tasks").waitFor()
+    const planCard = page
+      .getByRole("navigation", { name: "Needs you" })
+      .getByRole("link", { name: /Log in by email/ })
+    await planCard.getByText("The plan waits for your approval").waitFor()
+    await planCard.click()
     expect(await panel.getByRole("button", { name: /^Plan/ }).count()).toBe(0)
     await panel.getByText("Plan waits for you", { exact: true }).waitFor()
     await panel.getByRole("link", { name: "See the tasks" }).waitFor()
@@ -602,7 +614,7 @@ describe("the GUI in a browser", () => {
     await panel.getByText("2 tasks planned").waitFor()
     await panel.getByText("Work is paused.").waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
-    await page.getByRole("link", { name: /Log in by email/ }).waitFor()
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     await page.close()
   }, 30_000)
 
@@ -821,7 +833,7 @@ describe("the GUI in a browser", () => {
     try {
       const page = await browser.newPage()
       await page.goto(await newSignInLink())
-      await page.getByText("Export tasks as CSV").first().waitFor()
+      await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
       const timeForTheAmountsToFail = 300
       await Bun.sleep(timeForTheAmountsToFail)
       await openProjectTab(page, "Requirements")
@@ -868,17 +880,19 @@ describe("the GUI in a browser", () => {
     const startedPageFades = () =>
       page.evaluate(() => Number(document.documentElement.dataset.startedPageFades ?? 0))
     await page.goto(await newSignInLink())
-    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     const fadesAtTheStart = await startedPageFades()
     await mainNavigation(page).getByRole("link", { name: "Settings" }).click()
     await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor()
     expect(await startedPageFades()).toBe(fadesAtTheStart + 1)
     await page.goBack()
-    await page.getByRole("heading", { name: /^Good (morning|afternoon|evening)\.$/ }).waitFor()
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     expect(await startedPageFades()).toBe(fadesAtTheStart + 2)
+    await openTabOfOpenProject(page, "Requirements")
+    expect(await startedPageFades()).toBe(fadesAtTheStart + 3)
     await page.getByRole("link", { name: /Rate-limit the public API/ }).click()
     await page.getByRole("dialog", { name: "Rate-limit the public API" }).waitFor()
-    expect(await startedPageFades()).toBe(fadesAtTheStart + 2)
+    expect(await startedPageFades()).toBe(fadesAtTheStart + 3)
     await page.close()
   }, 30_000)
 
@@ -1382,6 +1396,7 @@ describe("the GUI in a browser", () => {
   test("a planned requirement takes a change as a new draft, and Cancel requirement asks first", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     await page.getByRole("link", { name: /Log in by email/ }).click()
     const planned = page.getByRole("dialog", { name: "Log in by email" })
     await planned.getByText("Planned", { exact: true }).waitFor()
@@ -1410,6 +1425,7 @@ describe("the GUI in a browser", () => {
   test("Rename in the list and in the panel changes the name everywhere, and the chat stays", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     await page.getByRole("button", { name: "Actions of Rate-limit the public API" }).click()
     await page.getByRole("menuitem", { name: "Rename" }).click()
     const renameDialog = page.getByRole("dialog", { name: "Rename requirement" })
@@ -1446,6 +1462,7 @@ describe("the GUI in a browser", () => {
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     await page.getByRole("link", { name: /A draft that needs more effort/ }).click()
     const panel = page.getByRole("dialog", { name: "A draft that needs more effort" })
     const effort = panel.getByRole("combobox", {
@@ -1478,6 +1495,7 @@ describe("the GUI in a browser", () => {
     await addDraft("A draft for the list")
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     const discardDialog = page.getByRole("dialog", { name: "Discard this draft?" })
     await page.getByRole("link", { name: /A draft for the panel/ }).click()
     const panel = page.getByRole("dialog", { name: "A draft for the panel" })
@@ -1522,6 +1540,7 @@ describe("the GUI in a browser", () => {
     const windowHeight = 520
     const page = await browser.newPage({ viewport: { width: 1200, height: windowHeight } })
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     await page.getByRole("link", { name: /Cut silent parts of a recording/ }).click()
     const panel = page.getByRole("dialog", { name: "Cut silent parts of a recording" })
     const lockAndPlan = panel.getByRole("button", { name: "Lock and plan" })
@@ -1549,6 +1568,7 @@ describe("the GUI in a browser", () => {
     await Effect.runPromise(seedLongShapedDraft(waitingRequirement))
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
     await page.locator(`a[href$="${waitingRequirement}"]`).click()
     const panel = page.getByRole("dialog", { name: "Cut silent parts of a recording" })
     const lockAndPlan = panel.getByRole("button", { name: "Lock and plan" })
