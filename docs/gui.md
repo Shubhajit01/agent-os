@@ -104,11 +104,15 @@ The sidebar starts with the logo and the name "Agent OS". The top of a project's
 (`PageTop`) is as high as that row, so the page title lines up with the logo. It goes from edge to edge, with a
 thin line under it, and the page's content starts at the same left edge as the title.
 
-The sidebar has Home, then the projects, then what is about all projects and this computer: Spending,
-Settings and the device row. A project row opens the project's page, `/projects/<project>`, and
-stays marked on every tab of it. The project's page has its icon and name, then the tabs
-Requirements, Tasks, Activity and Permissions, each with its own address
-(`/projects/<project>/<tab>`). Every tab shows only that project.
+The sidebar has the projects, then what is about all projects and this computer: Spending, Settings
+and the device row. There is no Home of all projects: each project has its own. A project row opens
+the project's Home, and stays marked on every tab of it. The project's page has its icon and name,
+then the tabs Home, Requirements, Tasks, Activity and Permissions, each with its own address
+(`/projects/<project>/<tab>`; `/projects/<project>` shows Home too). Every tab shows only that project.
+
+The app opens at `/` (`StartPage`): it goes on to the first project's Home. With no project yet, it
+shows only "No project yet" (or what to finish first) and the button for the next step, in the middle
+of the page. A project that was just added opens at its Home.
 
 ## Notices
 
@@ -120,20 +124,21 @@ opens that page, or until the project works again.
 
 ## Home
 
-Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and
-`task.list`, `requirement.planningProgress` and `scheduler.status`, and loads again after each state
-change. It shows:
+A project's Home loads that project's `requirement.list`, `discussion.list`, `task.list`,
+`requirement.planningProgress` and `scheduler.status`, and loads again after each state change. It
+shows:
 
-- the greeting, and with a project one line: how many requirements wait for the user, and how many
-  are on track. With a project and no requirement yet, Home shows only the logo in soft gray and
+- the greeting, and one line: how many requirements wait for the user, and how many are on track.
+  With no requirement yet, Home shows only the logo in soft gray and
   "Good afternoon. What do you want built?" in the middle, above the box;
 - "Needs you": each open discussion; the first is open with an answer box (`discussion.answer`);
 - the requirements in groups: waiting for you (a question, `failed`, `blocked`, or locked with no
   plan or a plan that failed), on track, done (folded). Each row says what happens now: the agent
   plans the tasks, how many tasks are done, or that work is paused. Replaced, cancelled and discarded ones are not shown. A row links to the requirement
   panel. The three dots at its end open "Rename" and, for a draft, "Discard draft";
-- a box for a new requirement, always at the bottom of the page: a flat gray frame with the project
-  on top (first one by default), then the text and the default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
+- the tool calls that the project's agents wait on, with the answer buttons;
+- a box for a new requirement of this project, always at the bottom of the page: the text and the
+  default agent (`agent.list`). Send calls `requirement.add` and opens the new draft's panel with
   the text as its first chat message.
 
 ## Requirements
@@ -142,7 +147,7 @@ A project's Requirements tab uses the same data as Home. It shows every requirem
 what waits for you, then on track, draft, planning and done. "Group by status" shows the groups, also
 when one is empty. The choice stays while the app is open. The groups are: waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
 discarded ones are not shown. Each row has the note and the task count,
-opens the requirement panel over the tab, and has the same three dots as on Home. "New requirement" opens Home with the cursor in its box and this project picked.
+opens the requirement panel over the tab, and has the same three dots as on Home. "New requirement" opens the project's Home with the cursor in its box.
 
 ## Tasks
 
@@ -250,7 +255,7 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 ## Requirement panel
 
-`/requirements/<project>/<requirement>` opens the panel over Home (from Home's rows and box), and
+`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's rows and box), and
 `/projects/<project>/requirements/<requirement>` over the project's Requirements tab (from the tab,
 notices, Activity and Spending). Close goes back to the page under it. It loads `requirement.get`,
 `requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
@@ -399,7 +404,7 @@ daemon looks again every 10 seconds, so the page needs no "Check again".
 
 **Setup comes before the first project.** While the computer is not ready (`computerIsReady`):
 
-- the app opens on Setup when there is no project (`createSetupBeforeHome`, once for each load, so that "Do
+- the app opens on Setup when there is no project (`createSetupAtTheStart`, once for each load, so that "Do
   the rest later" works);
 - the empty pages and the sidebar show "Finish setup" in the place of "Add a project"
   (`FirstProjectStepButton`), and the + in the sidebar goes to Setup;
@@ -467,7 +472,7 @@ of gray shapes, only the content.
 
 A page change fades: the page area fades to the next page at once and does not wait for its data
 (`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over
-Home as a dialog, with no page fade.
+its project's Home or Requirements tab as a dialog, with no page fade.
 
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.

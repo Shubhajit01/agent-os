@@ -12,7 +12,7 @@ import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createProjectList } from "../api/project-list.ts"
 
-/** A project's row: it opens the project's page, and stays marked on every tab of it. */
+/** A project's row: it opens the project's Home, and stays marked on every tab of it. */
 function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
   const location = useLocation()
   const isOpen = () => {
@@ -22,7 +22,7 @@ function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {
   return (
     <li>
       <a
-        href={projectTabPath(props.project.id, "requirements")}
+        href={projectTabPath(props.project.id, "home")}
         data-open={isOpen() ? "" : undefined}
         class="flex min-h-9 items-center gap-3 rounded-lg px-3 text-zinc-700 hover:bg-zinc-100 data-open:bg-zinc-100 data-open:font-medium data-open:text-zinc-900"
       >

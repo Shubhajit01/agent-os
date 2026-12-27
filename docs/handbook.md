@@ -254,7 +254,7 @@ agent's own choice. The limit starts at Medium: High only runs when you choose i
 
 **You:** `agent-os req add "Add login with email"`, then `agent-os req chat <id> "<more>"` as many
 times as you like. `agent-os req log <id>` shows the chat. In the GUI: write in the box at the
-bottom of Home and pick the project. The new draft opens in its panel, and your text is the first
+bottom of the project's Home. The new draft opens in its panel, and your text is the first
 message (`requirement.add`, then `requirement.chatTurn`).
 
 **System:** For each turn:
@@ -536,7 +536,7 @@ also shows the amount beside each requirement and task. Details: [spending.md](s
 | Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                |
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.    |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                          |
-| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on GUI Home. Nothing opens questions yet; the code is ready.                                          |
+| Where are the questions for me?      | `agent-os discuss`, or "Needs you" on the project's Home in the GUI. Nothing opens questions yet; the code is ready.                     |
 | Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).         |
 | What do my agents cost?              | The GUI's Spending page: the agents' own estimate at API prices.                                                                         |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on Home or on the project's Permissions tab.      |

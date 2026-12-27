@@ -1,3 +1,4 @@
+import type { ProjectId } from "@agent-os/domain"
 import { useLocation, useNavigate } from "@solidjs/router"
 import { type ParentProps, Show } from "solid-js"
 import { DaemonNotices } from "@/features/notices/components/daemon-notices.tsx"
@@ -12,8 +13,8 @@ import { createDaemonChangeCount, DaemonChangeCountContext } from "@/lib/daemon-
 import { useDaemonClient } from "@/lib/daemon-client.ts"
 import { createPageFadesOfLinks } from "@/lib/fade-between-pages.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
-import { HOME_PATH, SETUP_PATH } from "@/lib/screen-paths.ts"
-import { createSetupBeforeHome } from "@/lib/setup-before-home.ts"
+import { projectTabPath, SETUP_PATH } from "@/lib/screen-paths.ts"
+import { createSetupAtTheStart } from "@/lib/setup-at-the-start.ts"
 import { AppSidebar } from "./app-sidebar.tsx"
 
 /**
@@ -30,13 +31,13 @@ export function AppLayout(props: ParentProps) {
   const computerSetup = createComputerSetupWatch(daemon)
   const goToSetup = () => navigate(SETUP_PATH)
   const addProjectDialog = createAddProjectDialogOpening(computerSetup, goToSetup)
-  createSetupBeforeHome(daemon, computerSetup, goToSetup)
+  createSetupAtTheStart(daemon, computerSetup, goToSetup)
   createPageFadesOfLinks()
   const pageScrolling = createPageScrollingToTopOnNewPage()
   const isOnSetup = () => location.pathname === SETUP_PATH
-  const showTheAddedProject = () => {
+  const openTheAddedProject = (project: ProjectId) => {
     addProjectDialog.hide()
-    if (isOnSetup()) navigate(HOME_PATH)
+    navigate(projectTabPath(project, "home"))
   }
   return (
     <DaemonChangeCountContext value={changeCount}>
@@ -58,7 +59,7 @@ export function AppLayout(props: ParentProps) {
             <AddProjectDialog
               open={addProjectDialog.isOpen()}
               onClose={() => addProjectDialog.hide()}
-              onAdded={showTheAddedProject}
+              onAdded={openTheAddedProject}
             />
           </AddProjectDialogOpeningContext>
         </ComputerSetupContext>

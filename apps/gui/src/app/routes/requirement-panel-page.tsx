@@ -4,12 +4,11 @@ import type { JSX } from "@solidjs/web"
 import { Show } from "solid-js"
 import { RequirementPanel } from "@/features/requirements/components/requirement-panel.tsx"
 import {
-  HOME_PATH,
-  homeRequirementPanelPath,
+  projectHomeRequirementPanelPath,
   projectRequirementPanelPath,
   projectTabPath,
 } from "@/lib/screen-paths.ts"
-import { HomePage, type NewRequirementOpening } from "./home-page.tsx"
+import { type NewRequirementOpening, ProjectHomeTab } from "./project-home-tab.tsx"
 import { ProjectRequirementsTab } from "./project-requirements-tab.tsx"
 
 /** A requirement's panel over `pageUnder`. Close goes to `closePath`, the page under it. */
@@ -43,13 +42,13 @@ function RequirementPanelOverPage(props: {
   )
 }
 
-/** A requirement's panel over Home, where Home's rows and chat box open it. */
-export function HomeRequirementPanelPage() {
+/** A requirement's panel over its project's Home, where Home's rows and chat box open it. */
+export function ProjectHomeRequirementPanelPage() {
   return (
     <RequirementPanelOverPage
-      pageUnder={<HomePage />}
-      closePath={() => HOME_PATH}
-      panelPath={homeRequirementPanelPath}
+      pageUnder={<ProjectHomeTab />}
+      closePath={(project) => projectTabPath(project, "home")}
+      panelPath={projectHomeRequirementPanelPath}
     />
   )
 }

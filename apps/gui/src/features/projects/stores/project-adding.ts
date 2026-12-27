@@ -1,4 +1,4 @@
-import type { FolderEntry, ProjectAppearance } from "@agent-os/domain"
+import type { FolderEntry, ProjectAppearance, ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createSignal } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE } from "@/components/icons/project-icon.tsx"
@@ -46,7 +46,7 @@ export interface ProjectAdding {
 const HOME_FOLDER = "~"
 
 /** "Add a project": its two steps, and the call that adds it. `onAdded` runs once it is added. */
-export function createProjectAdding(onAdded: () => void): ProjectAdding {
+export function createProjectAdding(onAdded: (project: ProjectId) => void): ProjectAdding {
   const daemon = useDaemonClient()
   const [step, setStep] = createSignal<AddProjectStep>({ _tag: "ChoosingFolder" })
   const [browsedFolder, setBrowsedFolder] = createSignal(HOME_FOLDER)
@@ -70,9 +70,9 @@ export function createProjectAdding(onAdded: () => void): ProjectAdding {
     setAddingState({ _tag: "Adding" })
     void askDaemon(
       Effect.match(initWithLook(current.folder), {
-        onSuccess: () => {
+        onSuccess: (project) => {
           setAddingState({ _tag: "WaitingForTheUser" })
-          onAdded()
+          onAdded(project.id)
         },
         onFailure: (error) => {
           if (error._tag === "ForgeRepoNameTaken") {

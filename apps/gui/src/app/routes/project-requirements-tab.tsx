@@ -2,10 +2,10 @@ import type { ProjectId } from "@agent-os/domain"
 import { useNavigate, useParams } from "@solidjs/router"
 import { Show } from "solid-js"
 import { ProjectRequirementsOverview } from "@/features/requirements/components/project-requirements-overview.tsx"
-import { HOME_PATH } from "@/lib/screen-paths.ts"
+import { projectTabPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
-import type { HomeOpening } from "./home-page.tsx"
+import type { ProjectHomeOpening } from "./project-home-tab.tsx"
 
 /** A project's Requirements tab: its requirements in one list, or in groups for each status. Made anew for each project. */
 export function ProjectRequirementsTab() {
@@ -13,11 +13,8 @@ export function ProjectRequirementsTab() {
   const navigate = useNavigate()
   const project = () => params.project as ProjectId
   const openNewRequirementBox = () =>
-    navigate(HOME_PATH, {
-      state: {
-        focusNewRequirementBox: true,
-        projectPickedAtStart: project(),
-      } satisfies HomeOpening,
+    navigate(projectTabPath(project(), "home"), {
+      state: { focusNewRequirementBox: true } satisfies ProjectHomeOpening,
     })
   return (
     <div class="flex w-full grow flex-col gap-8 px-8 pt-8 pb-12">

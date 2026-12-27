@@ -78,23 +78,6 @@ export function ComposerTextBox(props: {
   )
 }
 
-/**
- * A flat gray frame around a `Composer`, with a row of choices on top for where the message goes
- * (for example the project). The frame has no shadow.
- */
-export function ComposerFrame(props: {
-  choicesAbove: JSX.Element
-  class?: string
-  children: JSX.Element
-}) {
-  return (
-    <div class={["flex flex-col rounded-3xl border border-zinc-200 bg-zinc-50 p-1", props.class]}>
-      <div class="flex flex-wrap items-center gap-1 px-1.5 py-0.5">{props.choicesAbove}</div>
-      {props.children}
-    </div>
-  )
-}
-
 export function ComposerActions(props: { children: JSX.Element }) {
   return <div class="flex flex-wrap items-center gap-2">{props.children}</div>
 }

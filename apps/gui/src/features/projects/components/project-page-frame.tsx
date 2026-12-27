@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { FolderWithCodeDrawing } from "@/components/empty-state-drawings.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
-import { HOME_PATH, PROJECT_TABS, type ProjectTab, projectTabPath } from "@/lib/screen-paths.ts"
+import { PROJECT_TABS, type ProjectTab, projectTabPath, START_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { PageTop } from "@/ui/page-header.tsx"
@@ -12,6 +12,7 @@ import { TabLink, TabLinkList } from "@/ui/tab-links.tsx"
 import { createProjectList } from "../api/project-list.ts"
 
 const TAB_LABEL: Record<ProjectTab, string> = {
+  home: "Home",
   requirements: "Requirements",
   tasks: "Tasks",
   activity: "Activity",
@@ -36,8 +37,8 @@ function ProjectNotFound() {
       drawing={<FolderWithCodeDrawing />}
       title="This project is not in Agent OS"
       action={
-        <ButtonLink variant="outline" href={HOME_PATH}>
-          Open Home
+        <ButtonLink variant="outline" href={START_PATH}>
+          Open another project
         </ButtonLink>
       }
     />

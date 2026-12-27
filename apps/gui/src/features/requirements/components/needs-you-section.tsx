@@ -1,6 +1,5 @@
 import { requirementDisplayName } from "@agent-os/domain"
 import { For, Show } from "solid-js"
-import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { Composer, ComposerActions, ComposerTextBox } from "@/ui/composer.tsx"
@@ -13,11 +12,7 @@ function QuestionSource(props: { question: OpenQuestion }) {
   const waitingTasks = () => props.question.discussion.blocks.length
   return (
     <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-      <span class="inline-flex items-center gap-2 font-medium text-zinc-700">
-        <ProjectIcon appearance={props.question.row.project.appearance} />
-        {props.question.row.project.name}
-      </span>
-      <span class="max-w-120 min-w-0 truncate">
+      <span class="max-w-120 min-w-0 truncate font-medium text-zinc-700">
         {requirementDisplayName(props.question.row.requirement)}
       </span>
       <Show when={waitingTasks() > 0}>
@@ -61,14 +56,10 @@ function ExpandedQuestionCard(props: { question: OpenQuestion }) {
 function FoldedQuestionRow(props: { question: OpenQuestion; onExpand: () => void }) {
   return (
     <article class="flex flex-wrap items-center gap-3 border-t border-line py-4">
-      <ProjectIcon appearance={props.question.row.project.appearance} size={20} />
       <span class="flex min-w-0 flex-[1_1_280px] flex-col gap-0.5">
         <span class="text-sm font-medium">{props.question.discussion.question}</span>
-        <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
-          <span>{props.question.row.project.name}</span>
-          <span class="max-w-120 min-w-0 truncate">
-            {requirementDisplayName(props.question.row.requirement)}
-          </span>
+        <span class="max-w-120 min-w-0 truncate text-xs text-zinc-500">
+          {requirementDisplayName(props.question.row.requirement)}
         </span>
       </span>
       <Button onClick={() => props.onExpand()}>Answer</Button>

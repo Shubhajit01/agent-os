@@ -127,7 +127,7 @@ export function ProjectRequirementsOverview(props: {
   project: ProjectId
   newRequirementButton: JSX.Element
 }) {
-  const overview = createRequirementOverview()
+  const overview = createRequirementOverview(props.project)
   const grouping = createRequirementListGrouping()
   const folding = createGroupFolding<RequirementsTabGroupName>(["Done"])
   const projectHasRequirements = () =>
