@@ -4,8 +4,8 @@ import { Schema } from "effect"
 // agent: a value that it does not give is absent, never 0.
 
 /**
- * How close the user is to a limit. `NearLimit`: the agent warns about it. `LimitReached`: the agent
- * refuses work until the limit resets.
+ * How close the user is to a limit. `NearLimit`: the agent warns about it. `LimitReached`: all of it is
+ * used. Whether the agent still works then is the status of the group.
  */
 export const PlanLimitStatus = Schema.Literals(["WithinLimit", "NearLimit", "LimitReached"])
 export type PlanLimitStatus = typeof PlanLimitStatus.Type
