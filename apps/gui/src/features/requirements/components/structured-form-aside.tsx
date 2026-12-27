@@ -164,8 +164,6 @@ export function StructuredFormAside(props: {
   agent: Agent | undefined
   lock: LockAndPlan
   approval: PlanApproval
-  /** At the top: the agent's open questions, with their answer boxes. */
-  questionsToAnswer?: JSX.Element
   /** At the bottom: "Discard draft", or "Cancel requirement" once it is locked. */
   endRequirementControls?: JSX.Element
 }) {
@@ -176,7 +174,6 @@ export function StructuredFormAside(props: {
   return (
     <aside class="flex max-w-95 min-w-0 flex-[1_1_320px] flex-col border-l border-line">
       <div class="flex min-h-0 grow flex-col gap-5 overflow-y-auto p-6">
-        {props.questionsToAnswer}
         <Show
           when={form()}
           fallback={

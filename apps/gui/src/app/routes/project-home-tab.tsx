@@ -2,7 +2,7 @@ import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
 import { Loading, Show } from "solid-js"
 import { QuietAgentOsMark } from "@/components/agent-os-mark.tsx"
-import { NeedsYouCards } from "@/components/needs-you-cards.tsx"
+import { NeedsYouRows } from "@/components/needs-you-rows.tsx"
 import { createToolCallsThatNeedYou } from "@/features/permissions/api/tool-calls-that-need-you.ts"
 import { createProjectList } from "@/features/projects/api/project-list.ts"
 import { createRequirementsThatNeedYou } from "@/features/requirements/api/requirements-that-need-you.ts"
@@ -24,8 +24,8 @@ export interface ProjectHomeOpening {
 }
 
 /**
- * A project's Home: a greeting in the middle, up to two cards for what needs the user, and the box
- * for a new requirement at the bottom. Made anew for each project.
+ * A project's Home: a greeting in the middle, and at the bottom up to two rows for what needs the
+ * user, above the box for a new requirement. Made anew for each project.
  */
 export function ProjectHomeTab() {
   const params = useParams<{ project: string }>()
@@ -53,7 +53,7 @@ function BranchOfTheProject(props: { project: ProjectId }) {
 
 /**
  * The things that wait for the user: the tool calls first (an agent waits on each), then the
- * requirements. The card for the rest opens the Requirements tab, or the Permissions tab when no
+ * requirements. The row for the rest opens the Requirements tab, or the Permissions tab when no
  * requirement waits.
  */
 function ThingsThatNeedYou(props: { project: ProjectId }) {
@@ -62,7 +62,7 @@ function ThingsThatNeedYou(props: { project: ProjectId }) {
   const items = () => [...toolCalls(), ...requirements()]
   return (
     <Loading>
-      <NeedsYouCards
+      <NeedsYouRows
         items={items()}
         moreHref={projectTabPath(props.project, tabWithTheRestOfNeedsYou(requirements().length))}
       />
@@ -79,16 +79,14 @@ function ProjectHome(props: { project: ProjectId }) {
     })
   return (
     <div class="flex w-full grow flex-col items-center px-8">
-      <div class="flex w-full grow flex-col items-center justify-center gap-10 py-10">
-        <div class="flex flex-col items-center gap-6 text-center">
-          <QuietAgentOsMark />
-          <h2 class="text-2xl font-medium tracking-tight text-zinc-900">
-            {greetingForHour(new Date().getHours())}. What do you want built?
-          </h2>
-        </div>
-        <ThingsThatNeedYou project={props.project} />
+      <div class="flex w-full grow flex-col items-center justify-center gap-6 py-10 text-center">
+        <QuietAgentOsMark />
+        <h2 class="text-2xl font-medium tracking-tight text-zinc-900">
+          {greetingForHour(new Date().getHours())}. What do you want built?
+        </h2>
       </div>
-      <div class="w-full max-w-3xl pb-6">
+      <div class="flex w-full max-w-3xl flex-col gap-3 pb-6">
+        <ThingsThatNeedYou project={props.project} />
         <NewRequirementComposerBox
           project={props.project}
           context={<BranchOfTheProject project={props.project} />}

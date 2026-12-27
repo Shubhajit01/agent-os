@@ -53,6 +53,8 @@ export function RequirementChatColumn(props: {
   boxWhenChatIsOver?: JSX.Element
   /** The agent and its effort, at the start of the reply box's actions. */
   agentAndEffort?: JSX.Element
+  /** The agent's open questions, right above the reply box (or the box in its place), as wide. */
+  questionsToAnswer?: JSX.Element
 }) {
   const turnNotLoadedYet = () => props.chat.turnNotLoadedYet(props.messages.length)
   const agentIsWriting = () => props.chat.turnState()._tag === "AgentWriting"
@@ -102,6 +104,7 @@ export function RequirementChatColumn(props: {
           <AlertText>The agent did not answer. Send your message again to retry.</AlertText>
         </Show>
       </div>
+      {props.questionsToAnswer}
       <Show when={props.canChat} fallback={props.boxWhenChatIsOver}>
         <ComposerFrame>
           <Composer

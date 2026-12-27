@@ -1,6 +1,6 @@
 import type { ProjectId } from "@agent-os/domain"
 import { type Accessor, createMemo } from "solid-js"
-import type { NeedsYouItem } from "@/components/needs-you-cards.tsx"
+import type { NeedsYouItem } from "@/components/needs-you-rows.tsx"
 import { projectTabPath } from "@/lib/screen-paths.ts"
 import { createProjectPermissions, waitingToolCallsOf } from "./permission-overviews.ts"
 

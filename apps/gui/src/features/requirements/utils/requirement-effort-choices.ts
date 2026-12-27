@@ -1,48 +1,46 @@
-import type { AgentEffortLimit, AgentModelOffer, AgentOfferedValue } from "@agent-os/domain"
+import type { AgentEffortLimit, AgentModelOffer } from "@agent-os/domain"
 import {
   type ChoiceItem,
-  effortLimitOfValue,
   effortLimitValue,
   noLimitItem,
   offeredEffortItem,
   offeredWithSavedValue,
 } from "@/lib/effort-limit-choices.ts"
 
-const AGENTS_LIMIT = "agents-limit"
+/** The limit that counts for the requirement: its own, else the agent's limit from Settings. */
+export const effortLimitThatCounts = (input: {
+  readonly agentLimit: AgentEffortLimit
+  readonly saved: AgentEffortLimit | undefined
+}): AgentEffortLimit => input.saved ?? input.agentLimit
 
-/** The value of the effort select for the requirement's limit; none means the agent's limit. */
-export const requirementEffortValue = (limit: AgentEffortLimit | undefined): string =>
-  limit === undefined ? AGENTS_LIMIT : effortLimitValue(limit)
+const effortOfLimit = (limit: AgentEffortLimit | undefined) =>
+  limit?._tag === "UpTo" ? limit.effort : undefined
 
-/** The limit to save for a value of the effort select; `undefined`: the agent's limit again. */
-export const requirementEffortLimitOfValue = (value: string): AgentEffortLimit | undefined =>
-  value === AGENTS_LIMIT ? undefined : effortLimitOfValue(value)
-
-const agentLimitName = (agentLimit: AgentEffortLimit, efforts: ReadonlyArray<AgentOfferedValue>) =>
-  agentLimit._tag === "NoLimit"
-    ? "No limit"
-    : (efforts.find((offered) => offered.value === agentLimit.effort)?.name ?? agentLimit.effort)
+/** The value of the effort select: the limit that counts, so the select names that effort. */
+export const requirementEffortValue = (input: {
+  readonly agentLimit: AgentEffortLimit
+  readonly saved: AgentEffortLimit | undefined
+}): string => effortLimitValue(effortLimitThatCounts(input))
 
 /**
- * The agent's limit from Settings first, then each effort that the agent offers from low to high,
- * then no limit. A saved effort that the agent no longer offers stays in the list.
+ * Each effort that the agent offers from low to high, by its name ("Medium"), then "No limit". The
+ * agent's limit and the saved effort stay in the list when the agent does not offer them, so the
+ * select can name them and the user can go back to the agent's limit.
  */
 export const requirementEffortItems = (input: {
   readonly agentLimit: AgentEffortLimit
   readonly offer: AgentModelOffer | undefined
   readonly saved: AgentEffortLimit | undefined
 }): ReadonlyArray<ChoiceItem> => {
-  const offered = input.offer?.efforts ?? []
-  const savedEffort = input.saved?._tag === "UpTo" ? input.saved.effort : undefined
+  const withAgentLimit = offeredWithSavedValue(
+    input.offer?.efforts ?? [],
+    effortOfLimit(input.agentLimit),
+  )
   return [
-    {
-      value: AGENTS_LIMIT,
-      label: `Effort as in Settings (${agentLimitName(input.agentLimit, offered)})`,
-    },
-    ...offeredWithSavedValue(offered, savedEffort).map((effort) =>
-      offeredEffortItem(effort, `${effort.name} effort`),
+    ...offeredWithSavedValue(withAgentLimit, effortOfLimit(input.saved)).map((effort) =>
+      offeredEffortItem(effort, effort.name),
     ),
-    noLimitItem("No effort limit"),
+    noLimitItem("No limit"),
   ]
 }
 
