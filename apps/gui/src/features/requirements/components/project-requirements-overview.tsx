@@ -135,9 +135,11 @@ export function ProjectRequirementsOverview(props: {
   return (
     <>
       <div class="flex items-center justify-end gap-3">
-        <Show when={projectHasRequirements()}>
-          <GroupByStatusSwitch grouping={grouping} />
-        </Show>
+        <Loading>
+          <Show when={projectHasRequirements()}>
+            <GroupByStatusSwitch grouping={grouping} />
+          </Show>
+        </Loading>
         {props.newRequirementButton}
       </div>
       <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>

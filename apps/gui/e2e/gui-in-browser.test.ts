@@ -590,6 +590,22 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("the Requirements tab opens while its requirements load", async () => {
+    const page = await browser.newPage()
+    await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
+      const daemon = tab.connectToServer()
+      tab.onMessage((text) => {
+        if (!String(text).includes("requirement.planningProgress")) daemon.send(text)
+      })
+    })
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "shop-api" }).waitFor()
+    await page.goto(projectTabUrl(page, "requirements"))
+    await page.getByLabel("Loading requirements").waitFor({ timeout: 5_000 })
+    await page.getByRole("button", { name: "New requirement" }).waitFor({ timeout: 5_000 })
+    await page.close()
+  }, 30_000)
+
   test("a project's Requirements tab shows one list, and groups it by what happens next when asked", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
