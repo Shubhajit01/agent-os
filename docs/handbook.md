@@ -280,7 +280,7 @@ behind the three dots of its row: `requirement.rename`). Only people see the nam
 text that the agent gets stay. If you no longer want a draft, press "Discard draft" (same places,
 `requirement.discardDraft`). It asks first. Then the draft is `discarded` and leaves your lists.
 You can also choose the highest reasoning effort for this one requirement (the select beside the
-agent's name in its panel: `requirement.changeEffortLimit`). Until you do, it uses the agent's limit
+agent's name in the box at the bottom of Home, and in the reply box of its panel: `requirement.changeEffortLimit`). Until you do, it uses the agent's limit
 from Settings. Your choice counts for its chat, its planning and its tasks, also when it is above the
 agent's limit. A session that runs keeps its effort; the next one uses the new choice.
 

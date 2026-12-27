@@ -1,26 +1,36 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
+import type { JSX } from "@solidjs/web"
 import { Loading, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
-import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
-import { createChatAgentName } from "../api/chat-agent-name.ts"
+import {
+  Composer,
+  ComposerActions,
+  ComposerFrame,
+  ComposerSendButton,
+  ComposerTextBox,
+} from "@/ui/composer.tsx"
+import { createChatAgent } from "../api/chat-agent.ts"
 import { createNewRequirementComposer } from "../stores/new-requirement-composer.ts"
+import { AgentAndEffortChoice } from "./agent-and-effort-choice.tsx"
 
 /**
- * The chat box of a project's Home, always at the bottom of the page: the user says what they want
- * built, and the new draft of `project` opens in its panel, where the chat with the agent goes on.
+ * The chat box of a project's Home: the user says what they want built and picks the effort, and the
+ * new draft of `project` opens in its panel, where the chat with the agent goes on. `context` says
+ * where the requirement goes, on top of the box.
  */
 export function NewRequirementComposerBox(props: {
   project: ProjectId
+  context?: JSX.Element
   openNewRequirement: (requirement: RequirementId, firstMessage: string) => void
   /** `true`: the cursor starts in the box ("New requirement" on the project's Requirements tab). */
   focusAtStart: boolean
   onFocusedAtStart: () => void
 }) {
-  const agentName = createChatAgentName()
+  const agent = createChatAgent()
   const composer = createNewRequirementComposer(props.project, props.openNewRequirement)
   const canSend = () =>
-    agentName() !== undefined &&
+    agent() !== undefined &&
     composer.draftText().trim() !== "" &&
     composer.composerState()._tag !== "CreatingRequirement"
   const focusOnceShown = (textBox: HTMLTextAreaElement) => {
@@ -32,8 +42,8 @@ export function NewRequirementComposerBox(props: {
   }
   return (
     <Loading>
-      <div class="sticky bottom-0 mt-auto bg-white pt-2 pb-6">
-        <Composer size="large" canSend={canSend()} onSend={() => composer.createRequirement()}>
+      <ComposerFrame context={props.context}>
+        <Composer canSend={canSend()} onSend={() => composer.createRequirement()}>
           <ComposerTextBox
             ref={focusOnceShown}
             label="Say what you want built"
@@ -44,14 +54,20 @@ export function NewRequirementComposerBox(props: {
           />
           <ComposerActions>
             <Show
-              when={agentName()}
+              when={agent()}
               fallback={
                 <ButtonLink variant="outline" href="/settings">
                   Add an agent first
                 </ButtonLink>
               }
             >
-              {(name) => <span class="text-sm text-zinc-600">{name()}</span>}
+              {(chatAgent) => (
+                <AgentAndEffortChoice
+                  agent={chatAgent()}
+                  effortLimit={composer.effortLimit()}
+                  chooseEffortLimit={(limit) => composer.chooseEffortLimit(limit)}
+                />
+              )}
             </Show>
             <Show when={composer.composerState()._tag === "CreateFailed"}>
               <AlertText>The requirement was not added. Try again.</AlertText>
@@ -59,7 +75,7 @@ export function NewRequirementComposerBox(props: {
             <ComposerSendButton />
           </ComposerActions>
         </Composer>
-      </div>
+      </ComposerFrame>
     </Loading>
   )
 }

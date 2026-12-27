@@ -1,7 +1,14 @@
+import type { JSX } from "@solidjs/web"
 import { Match, Show, Switch } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
-import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import {
+  Composer,
+  ComposerActions,
+  ComposerFrame,
+  ComposerSendButton,
+  ComposerTextBox,
+} from "@/ui/composer.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import type { CancellingState, RequirementCancelling } from "../stores/requirement-cancelling.ts"
 import type { RequirementReplacement } from "../stores/requirement-replacement.ts"
@@ -10,7 +17,11 @@ import type { RequirementReplacement } from "../stores/requirement-replacement.t
  * In the place of the chat box once the requirement is locked: say what should change. That
  * adds a new draft, which replaces this requirement when the user locks it.
  */
-export function ChangeRequirementBox(props: { replacement: RequirementReplacement }) {
+export function ChangeRequirementBox(props: {
+  replacement: RequirementReplacement
+  /** The agent and its effort, at the start of the box's actions. */
+  agentAndEffort?: JSX.Element
+}) {
   const adding = () => props.replacement.replacementState()._tag === "AddingTheReplacement"
   return (
     <div class="flex flex-col gap-2">
@@ -21,25 +32,28 @@ export function ChangeRequirementBox(props: { replacement: RequirementReplacemen
           </Show>
         )}
       </Show>
-      <Composer
-        canSend={!adding() && props.replacement.changeText().trim() !== ""}
-        onSend={() => props.replacement.addReplacement()}
-      >
-        <ComposerTextBox
-          label="What should change"
-          placeholder="Say what should change…"
-          value={props.replacement.changeText()}
-          onValueChange={(text) => props.replacement.writeChangeText(text)}
-          enterSends
-        />
-        <ComposerActions>
-          <InfoTip
-            label="changing a requirement"
-            text="A locked requirement does not change. This adds a new draft, which replaces it when you lock the draft."
+      <ComposerFrame>
+        <Composer
+          canSend={!adding() && props.replacement.changeText().trim() !== ""}
+          onSend={() => props.replacement.addReplacement()}
+        >
+          <ComposerTextBox
+            label="What should change"
+            placeholder="Say what should change…"
+            value={props.replacement.changeText()}
+            onValueChange={(text) => props.replacement.writeChangeText(text)}
+            enterSends
           />
-          <ComposerSendButton />
-        </ComposerActions>
-      </Composer>
+          <ComposerActions>
+            {props.agentAndEffort}
+            <InfoTip
+              label="changing a requirement"
+              text="A locked requirement does not change. This adds a new draft, which replaces it when you lock the draft."
+            />
+            <ComposerSendButton />
+          </ComposerActions>
+        </Composer>
+      </ComposerFrame>
     </div>
   )
 }

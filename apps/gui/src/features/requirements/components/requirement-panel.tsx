@@ -23,11 +23,11 @@ import { createRequirementEffortChoice } from "../stores/requirement-effort-choi
 import { createRequirementRenaming } from "../stores/requirement-renaming.ts"
 import { createRequirementReplacement } from "../stores/requirement-replacement.ts"
 import type { RequirementPlanning } from "../utils/requirement-planning.ts"
+import { AgentAndEffortChoice } from "./agent-and-effort-choice.tsx"
 import { DiscardDraftDialog } from "./discard-draft-dialog.tsx"
 import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
 import { CancelRequirementControls, ChangeRequirementBox } from "./requirement-change-controls.tsx"
 import { RequirementChatColumn } from "./requirement-chat-column.tsx"
-import { RequirementEffortSelect } from "./requirement-effort-select.tsx"
 import { StructuredFormAside } from "./structured-form-aside.tsx"
 
 const STATUS_LABEL: Record<RequirementStatus, string> = {
@@ -84,6 +84,22 @@ export function RequirementPanel(props: {
     return agent === undefined ? undefined : agentDisplayName(agent.name)
   }
   const isReplaceable = () => canBeReplacedOrCancelled(requirement().status)
+  const effortSaveFailure = () => {
+    const state = effortChoice.effortChoiceState()
+    return state._tag === "SaveFailed" ? state.reason : undefined
+  }
+  const agentAndEffort = () => (
+    <Show when={panelData().agent}>
+      {(agent) => (
+        <AgentAndEffortChoice
+          agent={agent()}
+          effortLimit={requirement().effortLimit}
+          chooseEffortLimit={(limit) => effortChoice.chooseEffortLimit(limit)}
+          saveFailure={effortSaveFailure()}
+        />
+      )}
+    </Show>
+  )
   onSettled(() => {
     if (props.firstMessage === undefined) return
     chat.sendMessage(0, props.firstMessage)
@@ -113,18 +129,6 @@ export function RequirementPanel(props: {
           <span class="shrink-0 text-xs text-zinc-500">
             <SpentAmountWithDetails on={{ requirement: props.requirement }} />
           </span>
-          <span class="shrink-0 text-xs whitespace-nowrap text-zinc-500">
-            {agentName() ?? "No agent"}
-          </span>
-          <Show when={panelData().agent}>
-            {(agent) => (
-              <RequirementEffortSelect
-                agent={agent()}
-                requirement={requirement()}
-                effortChoice={effortChoice}
-              />
-            )}
-          </Show>
           <DialogCloseButton />
         </header>
         <div class="flex min-h-0 grow">
@@ -134,9 +138,10 @@ export function RequirementPanel(props: {
             agent={panelData().agent}
             chat={chat}
             canChat={requirement().status === "draft" && panelData().agent !== undefined}
+            agentAndEffort={agentAndEffort()}
             boxWhenChatIsOver={
               <Show when={isReplaceable()}>
-                <ChangeRequirementBox replacement={replacement} />
+                <ChangeRequirementBox replacement={replacement} agentAndEffort={agentAndEffort()} />
               </Show>
             }
           />

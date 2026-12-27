@@ -7,7 +7,14 @@ import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ColorGlow } from "@/ui/color-glow.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
-import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import {
+  Composer,
+  ComposerActions,
+  ComposerContextItem,
+  ComposerFrame,
+  ComposerSendButton,
+  ComposerTextBox,
+} from "@/ui/composer.tsx"
 import { DetailsTip } from "@/ui/details-tip.tsx"
 import {
   Dialog,
@@ -143,17 +150,27 @@ function MessageComposer() {
           <ComposerSendButton />
         </ComposerActions>
       </Composer>
-      <Composer class="w-100" size="large" canSend={canSend()} onSend={send}>
-        <ComposerTextBox
-          label="Large message"
-          placeholder="Say what you want built…"
-          value={text()}
-          onValueChange={setText}
-        />
-        <ComposerActions>
-          <ComposerSendButton />
-        </ComposerActions>
-      </Composer>
+      <div class="w-100">
+        <ComposerFrame
+          context={
+            <ComposerContextItem icon={<SolarIcon name="folder" size={16} />}>
+              shop-api
+            </ComposerContextItem>
+          }
+        >
+          <Composer canSend={canSend()} onSend={send}>
+            <ComposerTextBox
+              label="Message in a frame"
+              placeholder="Say what you want built…"
+              value={text()}
+              onValueChange={setText}
+            />
+            <ComposerActions>
+              <ComposerSendButton />
+            </ComposerActions>
+          </Composer>
+        </ComposerFrame>
+      </div>
       <output aria-label="Sent">{sentText()}</output>
     </Example>
   )

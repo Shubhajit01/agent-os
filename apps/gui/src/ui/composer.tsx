@@ -1,57 +1,60 @@
 import type { JSX } from "@solidjs/web"
 import { Button as UnstyledButton } from "@ui-sdk/solid/button"
 import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
-import { cva, type VariantProps } from "class-variance-authority"
-import { type Accessor, createContext, useContext } from "solid-js"
+import { type Accessor, createContext, Show, useContext } from "solid-js"
 
-const composerLook = cva("flex flex-col border border-zinc-200 px-4", {
-  variants: {
-    size: {
-      default: "gap-2 rounded-2xl pt-4 pb-2",
-      large: "gap-1 rounded-[20px] bg-white pt-3 pb-2",
-    },
-  },
-  defaultVariants: { size: "default" },
-})
+const ComposerContext = createContext<{ canSend: Accessor<boolean> }>()
 
-type ComposerSize = VariantProps<typeof composerLook>
+/**
+ * A soft gray frame around a `Composer`. `context` is a row on top that says where the message goes,
+ * such as the project and its branch.
+ */
+export function ComposerFrame(props: { context?: JSX.Element; children: JSX.Element }) {
+  return (
+    <div class="flex flex-col rounded-[22px] border border-zinc-200/80 bg-zinc-100/70 p-1">
+      <Show when={props.context}>
+        <div class="flex h-9 items-center gap-4 px-3 text-sm text-zinc-600">{props.context}</div>
+      </Show>
+      {props.children}
+    </div>
+  )
+}
 
-const ComposerContext = createContext<{
-  canSend: Accessor<boolean>
-  size: Accessor<ComposerSize["size"]>
-}>()
+/** One fact of a `ComposerFrame`'s `context` row: an icon and a short text. */
+export function ComposerContextItem(props: { icon: JSX.Element; children: JSX.Element }) {
+  return (
+    <span class="flex min-w-0 items-center gap-1.5 [&>svg]:shrink-0 [&>svg]:text-zinc-500">
+      {props.icon}
+      <span class="truncate">{props.children}</span>
+    </span>
+  )
+}
 
 /**
  * The box to write a message in: a `ComposerTextBox`, with `ComposerActions` under it. While
  * `canSend` is false, neither the send button nor Enter runs `onSend`.
  */
-export function Composer(
-  props: ComposerSize & {
-    canSend: boolean
-    onSend: () => void
-    class?: string
-    children: JSX.Element
-  },
-) {
+export function Composer(props: {
+  canSend: boolean
+  onSend: () => void
+  class?: string
+  children: JSX.Element
+}) {
   return (
     <form
-      class={[composerLook({ size: props.size }), props.class]}
+      class={[
+        "flex flex-col gap-3 rounded-[18px] border border-zinc-200 bg-white px-4 pt-3.5 pb-2.5 shadow-xs",
+        props.class,
+      ]}
       onSubmit={(event) => {
         event.preventDefault()
         if (props.canSend) props.onSend()
       }}
     >
-      <ComposerContext value={{ canSend: () => props.canSend, size: () => props.size }}>
-        {props.children}
-      </ComposerContext>
+      <ComposerContext value={{ canSend: () => props.canSend }}>{props.children}</ComposerContext>
     </form>
   )
 }
-
-const textBoxLook = cva("resize-none bg-transparent outline-none", {
-  variants: { size: { default: "text-sm", large: "max-h-60 text-base" } },
-  defaultVariants: { size: "default" },
-})
 
 export function ComposerTextBox(props: {
   label: string
@@ -62,15 +65,14 @@ export function ComposerTextBox(props: {
   enterSends?: boolean
   ref?: (textBox: HTMLTextAreaElement) => void
 }) {
-  const composer = useContext(ComposerContext)
   return (
     <UnstyledTextarea
       ref={(textBox) => props.ref?.(textBox)}
-      rows={composer.size() === "large" ? 1 : 2}
-      autoResize={composer.size() === "large"}
+      rows={1}
+      autoResize
       aria-label={props.label}
       placeholder={props.placeholder}
-      class={textBoxLook({ size: composer.size() })}
+      class="max-h-60 resize-none bg-transparent text-[15px] leading-6 text-zinc-900 outline-none placeholder:text-zinc-400"
       value={props.value}
       onValueChange={(value) => props.onValueChange(value)}
       {...(props.enterSends ? { submitShortcut: "enter" as const } : {})}
@@ -78,17 +80,10 @@ export function ComposerTextBox(props: {
   )
 }
 
+/** The row under the text: choices for the message at the start, the send button at the end. */
 export function ComposerActions(props: { children: JSX.Element }) {
-  return <div class="flex flex-wrap items-center gap-2">{props.children}</div>
+  return <div class="-mx-1.5 flex flex-wrap items-center gap-1 text-sm">{props.children}</div>
 }
-
-const sendButtonLook = cva(
-  "focus-ring press-feedback ml-auto flex items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-50",
-  {
-    variants: { size: { default: "size-9", large: "size-8" } },
-    defaultVariants: { size: "default" },
-  },
-)
 
 /** The round arrow button at the end of the actions. */
 export function ComposerSendButton() {
@@ -98,7 +93,7 @@ export function ComposerSendButton() {
       type="submit"
       aria-label="Send"
       disabled={!composer.canSend()}
-      class={sendButtonLook({ size: composer.size() })}
+      class="focus-ring press-feedback ml-auto flex size-8 items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-40"
     >
       <svg
         aria-hidden="true"

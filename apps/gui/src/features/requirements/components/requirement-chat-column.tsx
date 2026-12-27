@@ -2,7 +2,13 @@ import type { Agent, RequirementMessage } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { Composer, ComposerActions, ComposerSendButton, ComposerTextBox } from "@/ui/composer.tsx"
+import {
+  Composer,
+  ComposerActions,
+  ComposerFrame,
+  ComposerSendButton,
+  ComposerTextBox,
+} from "@/ui/composer.tsx"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 import type { RequirementChat } from "../stores/requirement-chat.ts"
 import { AgentSignInNotice } from "./agent-sign-in-notice.tsx"
@@ -45,6 +51,8 @@ export function RequirementChatColumn(props: {
   canChat: boolean
   /** In the place of the reply box when the user cannot chat: the box that changes a locked requirement. */
   boxWhenChatIsOver?: JSX.Element
+  /** The agent and its effort, at the start of the reply box's actions. */
+  agentAndEffort?: JSX.Element
 }) {
   const turnNotLoadedYet = () => props.chat.turnNotLoadedYet(props.messages.length)
   const agentIsWriting = () => props.chat.turnState()._tag === "AgentWriting"
@@ -95,22 +103,24 @@ export function RequirementChatColumn(props: {
         </Show>
       </div>
       <Show when={props.canChat} fallback={props.boxWhenChatIsOver}>
-        <Composer
-          canSend={!agentIsWriting() && props.chat.draftText().trim() !== ""}
-          onSend={() => props.chat.sendMessage(props.messages.length)}
-        >
-          <ComposerTextBox
-            label="Reply"
-            placeholder="Answer the agent, or add detail…"
-            value={props.chat.draftText()}
-            onValueChange={(text) => props.chat.changeDraftText(text)}
-            enterSends
-          />
-          <ComposerActions>
-            <span class="text-xs text-zinc-500">Enter to send</span>
-            <ComposerSendButton />
-          </ComposerActions>
-        </Composer>
+        <ComposerFrame>
+          <Composer
+            canSend={!agentIsWriting() && props.chat.draftText().trim() !== ""}
+            onSend={() => props.chat.sendMessage(props.messages.length)}
+          >
+            <ComposerTextBox
+              label="Reply"
+              placeholder="Answer the agent, or add detail…"
+              value={props.chat.draftText()}
+              onValueChange={(text) => props.chat.changeDraftText(text)}
+              enterSends
+            />
+            <ComposerActions>
+              {props.agentAndEffort}
+              <ComposerSendButton />
+            </ComposerActions>
+          </Composer>
+        </ComposerFrame>
       </Show>
     </div>
   )
