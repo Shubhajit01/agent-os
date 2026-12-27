@@ -5,6 +5,7 @@ import {
   type RequirementId,
   type RequirementStatus,
   requirementDisplayName,
+  requirementNumberText,
 } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Loading, onSettled, Show } from "solid-js"
@@ -132,6 +133,9 @@ export function RequirementPanel(props: {
           <span class="shrink-0 text-sm whitespace-nowrap text-zinc-500">
             {panelData().project?.name}
           </span>
+          <span class="shrink-0 text-sm whitespace-nowrap text-zinc-500">
+            {requirementNumberText(requirement())}
+          </span>
           <DialogTitle size="small">{requirementDisplayName(requirement())}</DialogTitle>
           <IconButton size="small" label="Rename" onClick={() => renaming.startRenaming()}>
             <SolarIcon name="pen" size={16} />
@@ -170,6 +174,7 @@ export function RequirementPanel(props: {
             detail={panelData().detail}
             planning={panelData().planning}
             projectIsPaused={panelData().projectIsPaused}
+            numberLinks={panelData().numberLinks}
             agent={panelData().agent}
             lock={lock}
             approval={approval}

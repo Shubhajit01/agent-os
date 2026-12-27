@@ -1,5 +1,6 @@
 import type { PermissionAnswer, ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
@@ -29,7 +30,9 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
     <article class="flex flex-col gap-3 border-t border-line py-5">
       <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
         <span>{toolKindInWords(props.waiting.request.toolCall.toolKind)}</span>
-        <span>{props.waiting.taskTitle}</span>
+        <span>
+          <TextWithNumberLinks text={props.waiting.taskName} links={props.waiting.numberLinks} />
+        </span>
         <span class="ml-auto font-medium text-amber-700">The agent waits</span>
       </div>
       <div class="flex flex-col gap-1">

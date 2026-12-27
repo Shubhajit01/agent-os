@@ -1,6 +1,7 @@
 import { DateTime, Order, Schema } from "effect"
 import { AgentName } from "./Agent.ts"
 import { AgentRunId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
+import { RequirementNumber } from "./WorkNumbers.ts"
 
 // What the work of the coding agents costs (docs/spending.md). Every amount comes from the agent
 // itself: Agent OS has no price list.
@@ -131,6 +132,7 @@ export const SpendingOverview = Schema.Struct({
     Schema.Struct({
       project: ProjectId,
       requirement: RequirementId,
+      number: RequirementNumber,
       name: Schema.String,
       total: SpendingTotal,
     }),

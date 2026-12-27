@@ -1,4 +1,4 @@
-import type { TaskId } from "@agent-os/domain"
+import { type TaskId, taskNumberText } from "@agent-os/domain"
 import { For } from "solid-js"
 import { SpentAmount } from "@/components/spent-amount.tsx"
 import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
@@ -25,6 +25,7 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
     >
       <span class="flex min-w-0 grow flex-col">
         <span class="flex min-w-0 gap-x-3 text-xs text-zinc-500">
+          <span class="shrink-0">{taskNumberText(props.row.task)}</span>
           <span class={`shrink-0 font-medium ${TASK_GROUP_LOOK[group() ?? "Planned"].textClass}`}>
             {taskStatusWords(props.row)}
           </span>

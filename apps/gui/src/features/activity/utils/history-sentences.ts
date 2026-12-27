@@ -8,11 +8,15 @@ import type {
 } from "@agent-os/domain"
 import { projectRequirementPanelPath, taskGraphPath } from "@/lib/screen-paths.ts"
 
-/** The names a sentence needs; an unknown ID stays as it is. */
+/** The names a sentence needs, with their numbers; an unknown ID stays as it is. */
 export interface ProjectNames {
   readonly project: ProjectId
+  /** `REQ-3` */
+  readonly requirementNumber: (requirement: RequirementId) => string
+  /** `REQ-3 Export tasks as CSV` */
   readonly requirementName: (requirement: RequirementId) => string
-  readonly taskTitle: (task: TaskId) => string
+  /** `TASK-12 Add the export API` */
+  readonly taskName: (task: TaskId) => string
   readonly requirementOfTask: (task: TaskId) => RequirementId | undefined
   readonly requirementOfDiscussion: (discussion: DiscussionId) => RequirementId | undefined
 }
@@ -56,7 +60,7 @@ export const sentenceOfHistoryEntry = (
   switch (change.type) {
     case "requirement.created":
       return {
-        title: `New requirement: ${change.payload.text}`,
+        title: `New requirement ${names.requirementNumber(change.payload.requirement)}: ${change.payload.text}`,
         detail:
           change.payload.replaces === undefined
             ? "A draft, in a chat with the agent"
@@ -98,7 +102,7 @@ export const sentenceOfHistoryEntry = (
       }
     case "requirement.renamed":
       return {
-        title: `A requirement was renamed to ${change.payload.name}`,
+        title: `${names.requirementNumber(change.payload.requirement)} was renamed to ${change.payload.name}`,
         link: panelOf(names, change.payload.requirement),
       }
     case "requirement.effortLimit.changed":
@@ -148,23 +152,23 @@ const sentenceOfTaskChange = (change: TaskChange, names: ProjectNames): HistoryS
   switch (change.type) {
     case "task.planned":
       return {
-        title: `${change.payload.spec.title} was planned`,
+        title: `${names.taskName(change.payload.task)} was planned`,
         detail: names.requirementName(change.payload.requirement),
         link: taskGraphPath(names.project, change.payload.requirement, change.payload.task),
       }
     case "task.edge.added":
       return {
-        title: `${names.taskTitle(change.payload.from)} waits for ${names.taskTitle(change.payload.to)}`,
+        title: `${names.taskName(change.payload.from)} waits for ${names.taskName(change.payload.to)}`,
         ...withLink(taskPath(names, change.payload.from)),
       }
     case "task.edge.removed":
       return {
-        title: `${names.taskTitle(change.payload.from)} no longer waits for ${names.taskTitle(change.payload.to)}`,
+        title: `${names.taskName(change.payload.from)} no longer waits for ${names.taskName(change.payload.to)}`,
         ...withLink(taskPath(names, change.payload.from)),
       }
     default: {
       const task = change.payload.task
-      const title = names.taskTitle(task)
+      const title = names.taskName(task)
       const link = withLink(taskPath(names, task))
       switch (change.type) {
         case "task.claimed":

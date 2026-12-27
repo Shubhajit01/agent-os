@@ -22,7 +22,7 @@ const task = "tsk_1" as TaskId
 const names: NamesInNotice = {
   projectName: "shop-api",
   requirementName: () => "Log in by email",
-  task: () => ({ requirementId: requirement, spec: { title: "Login form" } }) as Task,
+  task: () => ({ number: 12, requirementId: requirement, spec: { title: "Login form" } }) as Task,
 }
 
 const statusWith = (reason?: PauseReason): DaemonEvent => ({
@@ -68,7 +68,7 @@ describe("noticeOf", () => {
     expect(noticeOf({ _tag: "TaskFailed", project, task }, names)).toEqual({
       kind: "Problem",
       title: "A task failed",
-      description: "Login form",
+      description: "TASK-12 Login form",
       link: { label: "See why", href: "/projects/prj_1/tasks/req_1/tsk_1" },
     })
   })

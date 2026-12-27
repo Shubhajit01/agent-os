@@ -4,19 +4,21 @@ import type { ProjectSummary } from "@agent-os/protocol"
 import { pausedProjects } from "./paused-project.ts"
 import type { ProjectScheduler, TaskRow } from "./task-groups.ts"
 
-const taskRow = (id: string, title: string): TaskRow => ({
+const taskRow = (id: string, number: number): TaskRow => ({
   project: { id: "prj_1", name: "shop-api" } as typeof ProjectSummary.Type,
-  requirementName: "Log in by email",
-  task: { id, spec: { title } } as Task,
+  requirementNumber: "REQ-1",
+  numberLinks: new Map(),
+  task: { id, number } as Task,
   blockingQuestion: undefined,
-  unfinishedDependencyTitles: [],
+  unfinishedDependencyNumbers: [],
   projectIsPaused: true,
 })
-const rows = [taskRow("tsk_api", "Login API"), taskRow("tsk_form", "Login form")]
+const rows = [taskRow("tsk_api", 11), taskRow("tsk_form", 12)]
 
 const pausedScheduler = (reason: PauseReason, ...tasksAtWork: Array<string>): ProjectScheduler => ({
   project: "prj_1" as ProjectId,
   projectName: "shop-api",
+  numberLinks: new Map(),
   status: {
     paused: true,
     reason,
@@ -37,9 +39,10 @@ describe("pausedProjects", () => {
       {
         project: "prj_1" as ProjectId,
         projectName: "shop-api",
-        whyItPaused: "“Login API” met an error: cannot lock ref",
+        numberLinks: new Map(),
+        whyItPaused: "TASK-11 met an error: cannot lock ref",
         whatHappensNow:
-          "An agent still works on “Login form” and finishes it. No other task starts before you resume.",
+          "An agent still works on TASK-12 and finishes it. No other task starts before you resume.",
         repair: undefined,
       },
     ])

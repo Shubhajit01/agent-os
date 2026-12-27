@@ -1,4 +1,4 @@
-import type { SpendingOverview } from "@agent-os/domain"
+import { requirementNumberText, type SpendingOverview } from "@agent-os/domain"
 import { For, Show } from "solid-js"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { amountInWords, amountOf, type SpendingMeasure } from "@/lib/spending-amounts.ts"
@@ -23,8 +23,11 @@ export function TopRequirements(props: { overview: SpendingOverview; measure: Sp
             {(row) => (
               <ListRow
                 href={projectRequirementPanelPath(row().project, row().requirement)}
-                class="grid-cols-[minmax(0,1fr)_minmax(0,160px)_120px]"
+                class="grid-cols-[64px_minmax(0,1fr)_minmax(0,160px)_120px]"
               >
+                <span class="text-xs whitespace-nowrap text-zinc-500">
+                  {requirementNumberText(row())}
+                </span>
                 <span class="truncate text-sm font-medium">{row().name}</span>
                 <span class="truncate text-sm text-zinc-500">{projectName(row().project)}</span>
                 <span class="text-right text-sm font-medium tabular-nums">

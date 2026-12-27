@@ -5,6 +5,7 @@ import {
   projectTabPath,
   taskGraphPath,
 } from "@/lib/screen-paths.ts"
+import { taskNumberAndTitle } from "@/lib/work-number-links.ts"
 import type { Notice } from "@/ui/notice-region.tsx"
 
 /** Something that the user must hear of on any page, before its names are known. */
@@ -106,13 +107,15 @@ export const noticeOf = (subject: NoticeSubject, names: NamesInNotice): Notice =
         description: "No new task starts before you resume.",
         link: { label: "See why", href },
       }
-    case "TaskFailed":
+    case "TaskFailed": {
+      const task = names.task(subject.task)
       return {
         kind: "Problem",
         title: "A task failed",
-        description: names.task(subject.task)?.spec.title,
+        description: task === undefined ? undefined : taskNumberAndTitle(task),
         link: { label: "See why", href },
       }
+    }
   }
 }
 

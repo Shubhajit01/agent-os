@@ -1,9 +1,10 @@
-import type { ProjectId } from "@agent-os/domain"
+import { type ProjectId, taskNumberText } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { TaskPlanDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { SpentAmount } from "@/components/spent-amount.tsx"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
@@ -34,7 +35,10 @@ import {
 import { NewestAgentActivity } from "./agent-activity-log.tsx"
 import { PausedProjectNotice } from "./paused-project-notice.tsx"
 
-const ROW_COLUMNS = "grid-cols-[112px_minmax(0,1fr)_200px_100px]"
+const ROW_COLUMNS = "grid-cols-[72px_112px_minmax(0,1fr)_100px]"
+
+/** The requirement stands beside the row's link, because it is a link of its own. */
+const REQUIREMENT_COLUMN = "w-28 shrink-0 pr-3 pl-1"
 
 /** "Pause project" while the project's tasks may start; a paused project has its own "Resume". */
 function PauseProjectButton(props: { scheduler: ProjectScheduler; pausing: SchedulerPausing }) {
@@ -83,7 +87,13 @@ function TaskTableRow(props: { row: TaskRow }) {
     <ListRow
       href={taskGraphPath(props.row.project.id, props.row.task.requirementId, props.row.task.id)}
       class={ROW_COLUMNS}
+      actions={
+        <span class={`${REQUIREMENT_COLUMN} text-sm text-zinc-600`}>
+          <TextWithNumberLinks text={props.row.requirementNumber} links={props.row.numberLinks} />
+        </span>
+      }
     >
+      <span class="text-xs whitespace-nowrap text-zinc-500">{taskNumberText(props.row.task)}</span>
       <TaskStatusCell row={props.row} />
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">{props.row.task.spec.title}</span>
@@ -91,7 +101,6 @@ function TaskTableRow(props: { row: TaskRow }) {
           <TaskRowNote row={props.row} />
         </span>
       </span>
-      <span class="truncate text-sm text-zinc-600">{props.row.requirementName}</span>
       <span class="truncate text-right text-sm text-zinc-600 tabular-nums">
         <SpentAmount on={{ task: props.row.task.id }} />
       </span>
@@ -102,11 +111,14 @@ function TaskTableRow(props: { row: TaskRow }) {
 function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
   return (
     <div class="flex flex-col">
-      <div class={`grid ${ROW_COLUMNS} gap-4 px-3 py-2 text-xs text-zinc-400`}>
-        <span>Status</span>
-        <span>Task</span>
-        <span>Requirement</span>
-        <span class="text-right">Spent</span>
+      <div class="flex py-2 text-xs text-zinc-400">
+        <div class={`grid min-w-0 grow ${ROW_COLUMNS} gap-4 px-3`}>
+          <span>Number</span>
+          <span>Status</span>
+          <span>Task</span>
+          <span class="text-right">Spent</span>
+        </div>
+        <span class={REQUIREMENT_COLUMN}>Requirement</span>
       </div>
       <For each={props.rows} keyed={(row) => row.task.id}>
         {(row) => <TaskTableRow row={row()} />}

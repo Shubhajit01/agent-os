@@ -1,4 +1,4 @@
-import type { Task } from "@agent-os/domain"
+import { type Task, taskNumberText } from "@agent-os/domain"
 
 const countOfTasks = (count: number) => `${count} ${count === 1 ? "task" : "tasks"}`
 
@@ -13,7 +13,7 @@ const workNow = (tasksAtWork: ReadonlyArray<Task>): string | undefined => {
   const [first] = tasksAtWork
   if (first === undefined) return undefined
   return tasksAtWork.length === 1
-    ? `An agent works on “${first.spec.title}”.`
+    ? `An agent works on ${taskNumberText(first)}.`
     : `Agents work on ${tasksAtWork.length} tasks.`
 }
 
@@ -23,7 +23,7 @@ export const whatHappensWithTasksNow = (
   projectIsPaused: boolean,
 ): string => {
   const failed = tasks.find((task) => task.status === "failed")
-  if (failed !== undefined) return `“${failed.spec.title}” failed.`
+  if (failed !== undefined) return `${taskNumberText(failed)} failed.`
   if (tasks.every((task) => task.status === "done")) return "Nothing more to do."
   const atWork = workNow(
     tasks.filter((task) => task.status === "claimed" || task.status === "running"),

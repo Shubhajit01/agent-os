@@ -1,18 +1,14 @@
-import type { Task } from "@agent-os/domain"
+import { taskNumberText } from "@agent-os/domain"
 import { For, Show } from "solid-js"
 import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
-import {
-  taskPositionText,
-  taskStatusWords,
-  taskWorkPlace,
-  whyTaskIsWhereItIs,
-} from "../utils/task-detail.ts"
+import { taskStatusWords, taskWorkPlace, whyTaskIsWhereItIs } from "../utils/task-detail.ts"
 import type { TaskRow } from "../utils/task-groups.ts"
 import { AgentActivityLog } from "./agent-activity-log.tsx"
 
 /** The chosen task: what it is, why it waits or runs, what its agent does, and when it is done. */
-export function TaskDetailAside(props: { row: TaskRow; requirementTasks: ReadonlyArray<Task> }) {
+export function TaskDetailAside(props: { row: TaskRow }) {
   const task = () => props.row.task
   return (
     <aside
@@ -21,7 +17,7 @@ export function TaskDetailAside(props: { row: TaskRow; requirementTasks: Readonl
     >
       <div class="flex flex-col gap-2">
         <span class="flex flex-wrap gap-x-3 text-xs text-zinc-500">
-          <span>{taskPositionText(task(), props.requirementTasks)}</span>
+          <span class="font-medium text-zinc-700">{taskNumberText(task())}</span>
           <Show when={taskWorkPlace(task())}>
             {(place) => <span class="font-mono">{place()}</span>}
           </Show>
@@ -37,7 +33,9 @@ export function TaskDetailAside(props: { row: TaskRow; requirementTasks: Readonl
       </div>
       <div class="flex flex-col gap-2">
         <h3 class="text-sm font-medium">Why it is here</h3>
-        <p class="text-sm text-zinc-600">{whyTaskIsWhereItIs(props.row)}</p>
+        <p class="text-sm text-zinc-600">
+          <TextWithNumberLinks text={whyTaskIsWhereItIs(props.row)} links={props.row.numberLinks} />
+        </p>
         <Show when={task().pr}>
           {(pr) => (
             <ButtonLink href={pr().url} opensNewTab>

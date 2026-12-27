@@ -67,9 +67,9 @@ export const SpendingSqlite = Layer.effect(
       (projects) => new Map(projects.map(({ record }) => [record.id, record.name])),
     )
 
-    const nameOfRequirement = (project: ProjectId, requirement: RequirementId) =>
+    const numberAndNameOfRequirement = (project: ProjectId, requirement: RequirementId) =>
       store.requirement(project, requirement).pipe(
-        Effect.map(requirementDisplayName),
+        Effect.map((row) => ({ number: row.number, name: requirementDisplayName(row) })),
         Effect.catchTag("RequirementNotFound", () => Effect.undefined),
       )
 
@@ -81,8 +81,8 @@ export const SpendingSqlite = Layer.effect(
           spendingBy(runs, (run) => run.work.requirement),
           ({ key: requirement, total }) => {
             const project = projectOf.get(requirement) as ProjectId
-            return Effect.map(nameOfRequirement(project, requirement), (name) =>
-              name === undefined ? [] : [{ project, requirement, name, total }],
+            return Effect.map(numberAndNameOfRequirement(project, requirement), (called) =>
+              called === undefined ? [] : [{ project, requirement, ...called, total }],
             )
           },
         )

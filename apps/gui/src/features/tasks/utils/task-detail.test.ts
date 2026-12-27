@@ -1,21 +1,17 @@
 import { describe, expect, test } from "bun:test"
 import type { Discussion, Task, TaskStatus } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import {
-  doneCountText,
-  taskPositionText,
-  taskStatusWords,
-  whyTaskIsWhereItIs,
-} from "./task-detail.ts"
+import { doneCountText, taskStatusWords, whyTaskIsWhereItIs } from "./task-detail.ts"
 import type { TaskRow } from "./task-groups.ts"
 
 const rowWith = (
   status: TaskStatus,
-  unfinishedDependencyTitles: ReadonlyArray<string> = [],
+  unfinishedDependencyNumbers: ReadonlyArray<string> = [],
   question?: string,
 ): TaskRow => ({
   project: { id: "prj_1", name: "shop-api" } as typeof ProjectSummary.Type,
-  requirementName: "Add login with email",
+  requirementNumber: "REQ-1",
+  numberLinks: new Map(),
   task: {
     id: `tsk_${status}`,
     status,
@@ -23,17 +19,15 @@ const rowWith = (
     spec: { writes: [] },
   } as unknown as Task,
   blockingQuestion: question === undefined ? undefined : ({ question } as Discussion),
-  unfinishedDependencyTitles,
+  unfinishedDependencyNumbers,
   projectIsPaused: false,
 })
 
 describe("whyTaskIsWhereItIs", () => {
   test("a planned task names what it waits for", () => {
-    expect(whyTaskIsWhereItIs(rowWith("planned", ["Login API"]))).toBe(
-      "It waits for Login API to merge.",
-    )
-    expect(whyTaskIsWhereItIs(rowWith("planned", ["Login API", "Users table"]))).toBe(
-      "It waits for Login API and 1 more to merge.",
+    expect(whyTaskIsWhereItIs(rowWith("planned", ["TASK-1"]))).toBe("It waits for TASK-1 to merge.")
+    expect(whyTaskIsWhereItIs(rowWith("planned", ["TASK-1", "TASK-2"]))).toBe(
+      "It waits for TASK-1 and 1 more to merge.",
     )
     expect(whyTaskIsWhereItIs(rowWith("planned"))).toBe(
       "It needs nothing more. It starts when an agent is free.",
@@ -81,10 +75,9 @@ describe("a task that ended or stopped", () => {
   })
 })
 
-describe("the counts", () => {
-  test("place of the task, and done tasks", () => {
+describe("the count", () => {
+  test("done tasks", () => {
     const tasks = [rowWith("done").task, rowWith("planned").task]
-    expect(taskPositionText(tasks[1] as Task, tasks)).toBe("Task 2 of 2")
     expect(doneCountText(tasks)).toBe("1 of 2 done")
   })
 })

@@ -1,16 +1,20 @@
 import type { Discussion, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
+import type { WorkNumberLinks } from "@/lib/work-number-links.ts"
 import { lastAttemptProblemInWords, taskFailureInWords } from "./problem-in-words.ts"
 
 /** One task on a project's Tasks tab, with what the page shows about it. */
 export interface TaskRow {
   readonly project: typeof ProjectSummary.Type
-  readonly requirementName: string
+  /** `REQ-3` */
+  readonly requirementNumber: string
+  /** The links of all numbers of the project: its requirements and tasks. */
+  readonly numberLinks: WorkNumberLinks
   readonly task: Task
   /** The open question that blocks the task, if any. */
   readonly blockingQuestion: Discussion | undefined
-  /** The titles of the tasks it needs that are not done yet, in `dependsOn` order. */
-  readonly unfinishedDependencyTitles: ReadonlyArray<string>
+  /** The numbers (`TASK-12`) of the tasks it needs that are not done yet, in `dependsOn` order. */
+  readonly unfinishedDependencyNumbers: ReadonlyArray<string>
   /** No task of the project starts until the user resumes it. */
   readonly projectIsPaused: boolean
 }
@@ -19,6 +23,7 @@ export interface TaskRow {
 export interface ProjectScheduler {
   readonly project: ProjectId
   readonly projectName: string
+  readonly numberLinks: WorkNumberLinks
   readonly status: SchedulerStatus
 }
 
@@ -86,7 +91,7 @@ export const taskIsMerged = (task: Task): boolean =>
   task.status === "done" && task.pr !== undefined && task.note === undefined
 
 const plannedTaskNote = (row: TaskRow): string => {
-  const [firstNeeded] = row.unfinishedDependencyTitles
+  const [firstNeeded] = row.unfinishedDependencyNumbers
   if (row.task.note !== undefined) return lastAttemptProblemInWords(row.task.note)
   if (firstNeeded !== undefined) return `Starts after ${firstNeeded}`
   return row.projectIsPaused ? "Starts when you resume the project" : "Ready to start"

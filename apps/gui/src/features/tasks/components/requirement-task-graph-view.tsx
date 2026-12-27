@@ -2,10 +2,12 @@ import {
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
+  requirementNumberText,
   type TaskId,
 } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
@@ -34,6 +36,12 @@ export function RequirementTaskGraphView(props: {
         </a>
         <span aria-hidden="true" class="text-zinc-400">
           ›
+        </span>
+        <span class="text-sm text-zinc-500">
+          <TextWithNumberLinks
+            text={requirementNumberText(graph().requirement)}
+            links={graph().scheduler.numberLinks}
+          />
         </span>
         <h2 class="max-w-120 min-w-0 truncate text-sm font-medium">
           {requirementDisplayName(graph().requirement)}
@@ -68,9 +76,7 @@ export function RequirementTaskGraphView(props: {
           chosenTask={props.chosenTask}
           hrefOfTask={(task) => taskGraphPath(props.project, props.requirement, task)}
         />
-        <Show when={chosenRow()}>
-          {(row) => <TaskDetailAside row={row()} requirementTasks={requirementTasks()} />}
-        </Show>
+        <Show when={chosenRow()}>{(row) => <TaskDetailAside row={row()} />}</Show>
       </div>
     </Loading>
   )

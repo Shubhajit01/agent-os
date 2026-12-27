@@ -1,7 +1,9 @@
 import type { Agent, ProjectId, RequirementDetail } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
+import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
+import type { WorkNumberLinks } from "@/lib/work-number-links.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
@@ -80,13 +82,17 @@ function PlannedTasksSummary(props: {
   project: ProjectId
   detail: RequirementDetail
   projectIsPaused: boolean
+  numberLinks: WorkNumberLinks
 }) {
   return (
     <>
       <div role="status" class="flex flex-col gap-1">
         <span class="text-sm font-medium">{plannedTasksHeading(props.detail.tasks)}</span>
         <span class="text-xs leading-snug text-zinc-500">
-          {whatHappensWithTasksNow(props.detail.tasks, props.projectIsPaused)}
+          <TextWithNumberLinks
+            text={whatHappensWithTasksNow(props.detail.tasks, props.projectIsPaused)}
+            links={props.numberLinks}
+          />
         </span>
       </div>
       <ButtonLink
@@ -154,6 +160,7 @@ export function StructuredFormAside(props: {
   detail: RequirementDetail
   planning: RequirementPlanning
   projectIsPaused: boolean
+  numberLinks: WorkNumberLinks
   agent: Agent | undefined
   lock: LockAndPlan
   approval: PlanApproval
@@ -200,13 +207,19 @@ export function StructuredFormAside(props: {
           <LockAndPlanControls detail={props.detail} lock={props.lock} />
         </Show>
         <Show when={props.detail.requirement.status === "locked"}>
-          <PlanningStatus planning={props.planning} agent={props.agent} lock={props.lock} />
+          <PlanningStatus
+            planning={props.planning}
+            agent={props.agent}
+            lock={props.lock}
+            numberLinks={props.numberLinks}
+          />
         </Show>
         <Show when={showsPlannedTasks()}>
           <PlannedTasksSummary
             project={props.project}
             detail={props.detail}
             projectIsPaused={props.projectIsPaused}
+            numberLinks={props.numberLinks}
           />
         </Show>
         <Show when={props.detail.requirement.status === "waiting_for_approval"}>

@@ -1,4 +1,4 @@
-import { type ProjectId, requirementDisplayName } from "@agent-os/domain"
+import { type ProjectId, requirementDisplayName, requirementNumberText } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
@@ -52,7 +52,7 @@ const GROUP_DOT_TONE: Record<RequirementsTabGroupName, StatusDotTone> = {
   Done: "blue",
 }
 
-const ROW_COLUMNS = "grid-cols-[16px_minmax(0,1fr)_140px_100px]"
+const ROW_COLUMNS = "grid-cols-[16px_64px_minmax(0,1fr)_140px_100px]"
 
 function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTone }) {
   return (
@@ -62,6 +62,9 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
       actions={<RequirementRowActions row={props.row} />}
     >
       <StatusDot tone={props.dotTone} />
+      <span class="text-xs whitespace-nowrap text-zinc-500">
+        {requirementNumberText(props.row.requirement)}
+      </span>
       <span class="flex min-w-0 flex-col">
         <span class="truncate text-sm font-medium">
           {requirementDisplayName(props.row.requirement)}
@@ -81,6 +84,7 @@ function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
     <div class="flex flex-col">
       <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
         <span />
+        <span>Number</span>
         <span>Name</span>
         <span>Tasks</span>
         <span class="text-right">Spent</span>

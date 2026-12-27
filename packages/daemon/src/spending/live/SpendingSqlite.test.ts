@@ -195,7 +195,7 @@ describe("SpendingSqlite", () => {
     expect(overview.byAgent.map(({ agent }) => agent)).toEqual([CLAUDE, CODEX])
     expect(overview.byWork.map(({ work }) => work)).toEqual(["RequirementChat", "TaskAttempt"])
     expect(overview.byRequirement).toMatchObject([
-      { project: P, requirement: R, name: "Add login" },
+      { project: P, requirement: R, number: 1, name: "Add login" },
     ])
   })
 
