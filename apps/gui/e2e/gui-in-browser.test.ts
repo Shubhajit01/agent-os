@@ -1505,7 +1505,7 @@ describe("the GUI in a browser", () => {
     const line = (title: string) => page.getByRole("listitem").filter({ hasText: title })
     await line("Git").getByText("Ready", { exact: true }).waitFor()
     await line("Claude Code").getByText("Will be installed").waitFor()
-    await page.getByText("1 of 4 ready").waitFor()
+    await page.getByText("1 of 3 ready").waitFor()
     const install = page.getByRole("button", { name: "Install", exact: true })
 
     await page.getByRole("radio", { name: /My own Gitea/ }).click()
@@ -1518,55 +1518,33 @@ describe("the GUI in a browser", () => {
     await waitUntil(() => computer.installs.length === 1)
     expect(computer.installs).toEqual([{ forge: { _tag: "Managed" }, agents: ["claude", "codex"] }])
 
-    const waitsForDocker = { _tag: "InProgress", work: { _tag: "WaitingForDocker" } } as const
     const installs = { _tag: "InProgress", work: { _tag: "Installing" } } as const
     computer.show(
       computerSetupWith({
-        docker: {
+        forge: {
           _tag: "InProgress",
-          work: { _tag: "Downloading", receivedBytes: 312_000_000, totalBytes: 640_000_000 },
+          work: { _tag: "Starting" },
         },
-        forge: waitsForDocker,
         claude: installs,
         codex: installs,
       }),
     )
     await page.getByRole("heading", { name: "Setting up this computer" }).waitFor()
-    await page.getByText("312 of 640 MB").waitFor()
-    await page.getByRole("progressbar", { name: /^Download of Docker/ }).waitFor()
+    await page.getByText("Starting").waitFor()
 
     computer.show(
       computerSetupWith({
-        docker: {
-          _tag: "InProgress",
-          work: { _tag: "WaitingForUser", action: "AcceptTheDockerTerms" },
-        },
-        forge: waitsForDocker,
-        claude: { _tag: "Ready" },
-        codex: { _tag: "Ready" },
-      }),
-    )
-    await page.getByText("Docker Desktop opens now", { exact: false }).waitFor()
-
-    computer.show(
-      computerSetupWith({
-        docker: { _tag: "Failed", reason: "Could not download Docker Desktop: no network" },
-        forge: { _tag: "Missing", canInstall: true },
+        forge: { _tag: "Failed", reason: "Could not download Gitea: no network" },
         claude: { _tag: "Ready" },
       }),
     )
     await page.getByText("no network", { exact: false }).waitFor()
-    await page.getByRole("radio", { name: /My own Gitea/ }).click()
-    await line("Docker").getByText("Not needed").waitFor()
-    expect(await page.getByText("no network", { exact: false }).count()).toBe(0)
-    expect(await install.count()).toBe(1)
-    await page.getByRole("radio", { name: /Managed Gitea/ }).click()
     await page.getByRole("button", { name: "Try again" }).click()
     await waitUntil(() => computer.installs.length === 2)
 
     computer.show(READY_COMPUTER)
     await page.getByRole("heading", { name: "This computer is ready" }).waitFor()
-    await page.getByText("4 of 4 ready").waitFor()
+    await page.getByText("3 of 3 ready").waitFor()
     await page.getByRole("button", { name: "Add a project" }).click()
     await page.getByRole("dialog", { name: "Choose a project folder" }).waitFor()
     await page.close()
@@ -1597,23 +1575,20 @@ describe("the GUI in a browser", () => {
     const stopped = { _tag: "Stopped", canStart: true } as const
     const computer = await fakeComputerSetup(
       page,
-      computerSetupWith({ docker: stopped, forge: stopped, claude: { _tag: "Ready" } }),
+      computerSetupWith({ forge: stopped, claude: { _tag: "Ready" } }),
     )
     await page.goto(await newSignInLink())
     const sidebar = page.getByRole("navigation", { name: "Main" })
-    await sidebar.getByText(/^Docker.* is not running$/).waitFor()
+    await sidebar.getByText("The forge does not answer").waitFor()
     const starting = { _tag: "InProgress", work: { _tag: "Starting" } } as const
-    const waitsForDocker = { _tag: "InProgress", work: { _tag: "WaitingForDocker" } } as const
-    computer.show(
-      computerSetupWith({ docker: starting, forge: waitsForDocker, claude: { _tag: "Ready" } }),
-    )
-    await sidebar.getByText(/^Starting Docker/).waitFor()
+    computer.show(computerSetupWith({ forge: starting, claude: { _tag: "Ready" } }))
+    await sidebar.getByText("Starting the forge").waitFor()
     expect(await sidebar.getByRole("link", { name: "Open setup" }).count()).toBe(0)
-    computer.show(computerSetupWith({ docker: stopped, forge: stopped, claude: { _tag: "Ready" } }))
+    computer.show(computerSetupWith({ forge: stopped, claude: { _tag: "Ready" } }))
     await sidebar.getByRole("link", { name: "Open setup" }).waitFor()
     await sidebar.getByRole("button", { name: "Add a project" }).click()
     await page.waitForURL("**/setup")
-    await page.getByRole("button", { name: /^Start Docker/ }).click()
+    await page.getByRole("button", { name: "Start the forge" }).click()
     await waitUntil(() => computer.installs.length === 1)
     expect(computer.installs).toEqual([{ agents: [] }])
     computer.show(READY_COMPUTER)
@@ -1626,8 +1601,7 @@ describe("the GUI in a browser", () => {
   test("Setup with an agent that has no login: Sign in opens its page, then the computer is ready", async () => {
     const page = await browser.newPage()
     const ready = { _tag: "Ready" } as const
-    const setupWithClaude = (claude: SetupPartState) =>
-      computerSetupWith({ docker: ready, forge: ready, claude })
+    const setupWithClaude = (claude: SetupPartState) => computerSetupWith({ forge: ready, claude })
     const computer = await fakeComputerSetup(
       page,
       setupWithClaude({ _tag: "SignedOut", canSignIn: true }),

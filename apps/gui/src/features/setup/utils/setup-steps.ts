@@ -4,19 +4,16 @@ import {
   type SetupAgent,
   type SetupPartState,
 } from "@agent-os/domain"
-import type { ForgeTarget } from "@agent-os/protocol"
-import { neededPartsOf } from "./setup-choices.ts"
 import type { SetupLineStatus } from "./setup-lines.ts"
 
 const isReady = ({ state }: { readonly state: SetupPartState }) => state._tag === "Ready"
 
 /** The steps of the setup guide: each part that is needed, and one step for all coding agents. */
-export const countSetupSteps = (setup: ComputerSetup, forge: ForgeTarget | undefined) => {
-  const neededParts = neededPartsOf(setup, forge)
+export const countSetupSteps = (setup: ComputerSetup) => {
   const agentsStepIsReady = setup.agents.some(isReady)
   return {
-    ready: neededParts.filter(isReady).length + (agentsStepIsReady ? 1 : 0),
-    total: neededParts.length + 1,
+    ready: setup.parts.filter(isReady).length + (agentsStepIsReady ? 1 : 0),
+    total: setup.parts.length + 1,
   }
 }
 

@@ -1,12 +1,6 @@
 import type { ForgeConnection, ForgeHealth, ForgeStatus } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Option, type Redacted, Result } from "effect"
-import { ToolProbe } from "../../lifecycle/index.ts"
-import {
-  DockerUnavailable,
-  ForgeAlreadyConnected,
-  ForgeAuthFailed,
-  ForgeUnreachable,
-} from "../Errors.ts"
+import { ForgeAlreadyConnected, ForgeAuthFailed, ForgeUnreachable } from "../Errors.ts"
 import {
   ForgeConnectionStore,
   type SavedConnection,
@@ -14,7 +8,7 @@ import {
 } from "../ForgeConnectionStore.ts"
 import { ForgeConnector } from "../ForgeConnector.ts"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
-import { LocalForgeContainer } from "../LocalForgeContainer.ts"
+import { LocalForge } from "../LocalForge.ts"
 
 /**
  * The forge connection use case (journey step 3). See `ForgeConnector` for what each method
@@ -30,8 +24,7 @@ export const ForgeConnectorLive = Layer.effect(
   Effect.gen(function* () {
     const store = yield* ForgeConnectionStore
     const health = yield* ForgeHealthCheck
-    const container = yield* LocalForgeContainer
-    const tools = yield* ToolProbe
+    const localForge = yield* LocalForge
 
     const check = (url: string, token: Option.Option<Redacted.Redacted<string>>) =>
       health.check({ provider: "gitea", url, token })
@@ -53,11 +46,7 @@ export const ForgeConnectorLive = Layer.effect(
 
     const connectManaged = (saved: Option.Option<SavedConnection>) =>
       Effect.gen(function* () {
-        const docker = yield* tools.find("docker")
-        if (docker.path === undefined) {
-          return yield* new DockerUnavailable({ reason: "the docker command is not installed" })
-        }
-        const { url } = yield* container.start
+        const { url } = yield* localForge.start
         // Reuse the saved token while Gitea still accepts it.
         if (Option.isSome(saved) && saved.value.connection.url === url) {
           const again = yield* check(url, Option.some(saved.value.token))
@@ -66,7 +55,7 @@ export const ForgeConnectorLive = Layer.effect(
             return yield* save(connection, saved.value.token, again)
           }
         }
-        const issued = yield* container.issueToken
+        const issued = yield* localForge.issueToken
         const h = yield* check(url, Option.some(issued.token))
         const user = yield* mustPass(url, h)
         const at = yield* connectedAt(Option.filter(saved, (s) => s.connection.url === url))
@@ -78,7 +67,7 @@ export const ForgeConnectorLive = Layer.effect(
           connectedAt: at,
         }
         return yield* save(connection, issued.token, h)
-      }).pipe(Effect.map((s): ForgeStatus => ({ ...s, container: "running" })))
+      }).pipe(Effect.map((s): ForgeStatus => ({ ...s, localForge: "running" })))
 
     const connectExternal = (
       saved: Option.Option<SavedConnection>,
@@ -98,29 +87,29 @@ export const ForgeConnectorLive = Layer.effect(
         return (yield* save(connection, token, h)) satisfies ForgeStatus
       })
 
-    const containerState = container.state.pipe(Effect.option)
+    const localForgeState = localForge.state.pipe(Effect.option)
 
     const statusOf = (saved: SavedConnection) =>
       Effect.gen(function* () {
         const { connection, token } = saved
-        const state = connection.mode === "managed" ? yield* containerState : Option.none()
+        const state = connection.mode === "managed" ? yield* localForgeState : Option.none()
         const h = yield* check(connection.url, Option.some(token))
         return {
           connection,
           health: h,
-          ...(Option.isSome(state) ? { container: state.value } : {}),
+          ...(Option.isSome(state) ? { localForge: state.value } : {}),
         } satisfies ForgeStatus
       })
 
-    /** It also waits for a container that runs while its forge still starts. */
-    const startContainer = container.start.pipe(
-      Effect.tapError((e) => Effect.logWarning(`forge container did not start: ${e.reason}`)),
+    /** It also waits for a local Gitea that is still starting. */
+    const startLocalForge = localForge.start.pipe(
+      Effect.tapError((e) => Effect.logWarning(`local forge did not start: ${e.reason}`)),
       Effect.result,
     )
 
-    const startContainerThenGiveStatus = (saved: SavedConnection) =>
+    const startLocalForgeThenGiveStatus = (saved: SavedConnection) =>
       Effect.gen(function* () {
-        const started = yield* startContainer
+        const started = yield* startLocalForge
         const status = yield* statusOf(saved)
         if (Result.isSuccess(started) || status.health.reachable) return status
         const health = { ...status.health, problem: started.failure.reason }
@@ -151,7 +140,7 @@ export const ForgeConnectorLive = Layer.effect(
         if (Option.isNone(saved)) return Option.none()
         const status =
           saved.value.connection.mode === "managed"
-            ? yield* startContainerThenGiveStatus(saved.value)
+            ? yield* startLocalForgeThenGiveStatus(saved.value)
             : yield* statusOf(saved.value)
         if (status.health.problem !== undefined) {
           yield* Effect.logWarning(`forge ${status.connection.url}: ${status.health.problem}`)
@@ -169,7 +158,7 @@ export const ForgeConnectorLive = Layer.effect(
       disconnect: Effect.gen(function* () {
         const saved = yield* savedConnection(store)
         yield* store.remove
-        if (saved.connection.mode === "managed") yield* container.stop
+        if (saved.connection.mode === "managed") yield* localForge.stop
       }),
     })
   }),

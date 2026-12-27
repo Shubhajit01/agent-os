@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { SetupPartState } from "@agent-os/domain"
-import { downloadProgressOf, statusOfSetupLine, userActionInWords } from "./setup-lines.ts"
+import { statusOfSetupLine, userActionInWords } from "./setup-lines.ts"
 
 describe("statusOfSetupLine", () => {
   test("says what Install will do, and what only the user can do", () => {
@@ -11,23 +11,6 @@ describe("statusOfSetupLine", () => {
     expect(statusOfSetupLine({ _tag: "Stopped", canStart: false }).mark).toBe("NeedsTheUser")
     expect(inWords({ _tag: "SignedOut", canSignIn: true })).toBe("Not signed in")
     expect(statusOfSetupLine({ _tag: "SignedOut", canSignIn: false }).mark).toBe("NeedsTheUser")
-  })
-})
-
-describe("downloadProgressOf", () => {
-  test("a download with a known size has a bar and megabytes", () => {
-    const work = {
-      _tag: "Downloading",
-      receivedBytes: 312_400_000,
-      totalBytes: 640_000_000,
-    } as const
-    expect(downloadProgressOf({ _tag: "InProgress", work })?.words).toBe("312 of 640 MB")
-  })
-
-  test("a download with no known size, and other work, has no bar", () => {
-    const work = { _tag: "Downloading", receivedBytes: 5 } as const
-    expect(downloadProgressOf({ _tag: "InProgress", work })).toBeUndefined()
-    expect(downloadProgressOf({ _tag: "Ready" })).toBeUndefined()
   })
 })
 

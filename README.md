@@ -12,7 +12,7 @@ Knowledge base (how it works), and plans (what is next): [docs/README.md](docs/R
 | Slice               | State                                                                                                          |
 | ------------------- | -------------------------------------------------------------------------------------------------------------- |
 | 1. Install, start   | Done: `setup`, `daemon start/run/stop/restart`, `status`, `doctor` over Effect RPC (Unix socket)               |
-| 2. Forge connection | Done: `forge setup/status/disconnect` (managed Gitea in Docker, or your own Gitea), secret backend consent     |
+| 2. Forge connection | Done: `forge setup/status/disconnect` (managed local Gitea, or your own Gitea), secret backend consent         |
 | 3. Init (part 1)    | Done: `init` (forge repo, `agent-os` remote, push), `projects`, `projects forget`                              |
 | 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                           |
 | 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter). SDK drivers are planned              |
@@ -22,14 +22,14 @@ Knowledge base (how it works), and plans (what is next): [docs/README.md](docs/R
 
 ## Use the CLI
 
-Needs [Bun](https://bun.sh) 1.4 or later, and git. Docker is needed for the managed Gitea.
+Needs [Bun](https://bun.sh) 1.4 or later, and git. Managed Gitea downloads its binary automatically on first setup.
 
 ```sh
 bun install
 bun apps/cli/src/main.ts doctor          # tools on this device; works without the daemon
 bun apps/cli/src/main.ts setup           # asks before it creates ~/.agent-os (--yes for scripts)
 bun apps/cli/src/main.ts daemon start    # background daemon, log in ~/.agent-os/daemon.log
-bun apps/cli/src/main.ts forge setup     # runs Gitea in Docker on 127.0.0.1:3330 and makes its token
+bun apps/cli/src/main.ts forge setup     # runs local Gitea on 127.0.0.1:3330 and makes its token
 bun apps/cli/src/main.ts forge setup --url https://git.example.com   # your Gitea; asks for the token (hidden)
 echo "$TOKEN" | bun apps/cli/src/main.ts forge setup --url https://git.example.com --token-stdin
 bun apps/cli/src/main.ts forge status    # checks the forge now
@@ -70,7 +70,7 @@ the OpenAPI file of the pinned Gitea version. It uses Effect `HttpClient` and `S
 holds only the operations we call. To add one: put its `operationId` in `OPERATIONS` in
 `packages/gitea-client/scripts/generate.ts`, then run
 `bun run --cwd packages/gitea-client generate`. Do not edit the generated file. Keep
-`GITEA_VERSION` in step with the pinned image in `packages/daemon/src/forge/live/GiteaLocalForgeContainerLive.ts`.
+`GITEA_VERSION` in step with the pinned binary in `packages/daemon/src/forge/live/GiteaBinaryForgeLive.ts`.
 
 ## Secrets and credentials
 
@@ -101,5 +101,4 @@ bun run format  # Biome fixes
   needs a `biome-ignore` comment with its reason.
 - Commits and PR titles: Conventional Commits, checked in CI. See
   [CONTRIBUTING.md](CONTRIBUTING.md).
-- CI (GitHub Actions) has Docker, so the real Gitea container test runs there; it skips where
-  Docker does not answer.
+- Set `AGENT_OS_GITEA_BIN` to run the real Gitea binary test in `GiteaBinaryForgeLive.test.ts` (skips when unset).

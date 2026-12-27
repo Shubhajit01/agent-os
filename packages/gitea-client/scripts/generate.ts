@@ -13,7 +13,7 @@ import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-/** Keep in step with GITEA_IMAGE in packages/daemon/src/forge/GiteaLocalForgeContainerLive.ts. */
+/** Keep in step with GITEA_VERSION in packages/daemon/src/forge/live/GiteaBinaryForgeLive.ts. */
 export const GITEA_VERSION = "1.26.4"
 
 /** Gitea operationIds that Agent OS calls. */

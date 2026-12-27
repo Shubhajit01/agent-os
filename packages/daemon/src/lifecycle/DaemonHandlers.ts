@@ -9,7 +9,6 @@ import { ToolProbe } from "./ToolProbe.ts"
 /** The tools `agent-os doctor` checks. Only git is required in Phase 1. */
 export const DOCTOR_TOOLS = [
   { name: "git", required: true },
-  { name: "docker", required: false },
   { name: "claude-agent-acp", required: false },
   { name: "codex-acp", required: false },
 ] as const

@@ -31,7 +31,7 @@ const WHERE_THE_FOLDER_COMES_FROM: ColorPanelMessage = {
 
 const WHAT_SETUP_CHECKS_NEXT: ColorPanelMessage = {
   title: "Next, the tools for your agents",
-  text: "Agent OS looks for Git, Docker and your coding agents.",
+  text: "Agent OS looks for Git and your coding agents.",
 }
 
 function SetupPage(props: {

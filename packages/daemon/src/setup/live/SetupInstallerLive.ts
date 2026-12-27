@@ -4,6 +4,7 @@ import {
   type AgentLaunch,
   AgentName,
   type ComputerSetup,
+  type ForgeMode,
   type ForgeStatus,
   launchName,
   type SetupPart,
@@ -31,7 +32,6 @@ import {
 } from "effect"
 import { AgentAdapters, AgentRuntime, AgentSignInFailed, Agents } from "../../agent/index.ts"
 import { ForgeConnector, type ForgeTarget, ForgeUnreachable } from "../../forge/index.ts"
-import { DockerDesktop } from "../DockerDesktop.ts"
 import { GitInstaller } from "../GitInstaller.ts"
 import { SetupInstaller } from "../SetupInstaller.ts"
 
@@ -111,6 +111,11 @@ const stateOfConnectedForge = ({ connection, health }: ForgeStatus): SetupPartSt
 
 type PartsOnComputer = ComputerSetup["parts"]
 
+interface PartsWithMode {
+  readonly parts: PartsOnComputer
+  readonly forgeMode: ForgeMode | undefined
+}
+
 const agentOsCanStart = (state: SetupPartState | undefined) =>
   state?._tag === "Stopped" && state.canStart
 
@@ -122,7 +127,6 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
     SetupInstaller,
     Effect.gen(function* () {
       const git = yield* GitInstaller
-      const docker = yield* DockerDesktop
       const forge = yield* ForgeConnector
       const adapters = yield* AgentAdapters
       const { add: addAgent, list: listAgents } = yield* Agents
@@ -174,17 +178,17 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         ),
       )
 
-      const findPartsOnComputer = Effect.gen(function* () {
-        const [gitState, dockerState, forgeNow] = yield* Effect.all(
-          [git.state, docker.state, connectedForge],
-          { concurrency: "unbounded" },
-        )
-        const parts: ReadonlyArray<SetupPart> = [
-          { name: "git", state: gitState },
-          { name: "docker", state: dockerState },
-          { name: "forge", state: forgeNow.state },
-        ]
-        return forgeNow.mode === "external" ? parts.filter(({ name }) => name !== "docker") : parts
+      const findPartsOnComputer: Effect.Effect<PartsWithMode> = Effect.gen(function* () {
+        const [gitState, forgeNow] = yield* Effect.all([git.state, connectedForge], {
+          concurrency: "unbounded",
+        })
+        return {
+          parts: [
+            { name: "git", state: gitState },
+            { name: "forge", state: forgeNow.state },
+          ],
+          forgeMode: forgeNow.mode,
+        }
       })
 
       const stateOfAddedAgent = ({ name, launch }: Agent): Effect.Effect<SetupPartState> =>
@@ -216,14 +220,23 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         return [...found, ...missing].sort((a, b) => placeOf(a.name) - placeOf(b.name))
       })
 
-      const lookAtTheComputerWith = (findParts: Effect.Effect<PartsOnComputer>) =>
+      const lookAtTheComputerWith = (findParts: Effect.Effect<PartsWithMode>) =>
         Effect.all(
-          { parts: findParts, agents: findAgentsOnComputer },
+          { foundParts: findParts, agents: findAgentsOnComputer },
           { concurrency: "unbounded" },
         ).pipe(
-          Effect.flatMap((foundOnComputer) =>
+          Effect.flatMap(({ foundParts, agents }) =>
             SubscriptionRef.update(knowledge, (now) =>
-              forgetFailuresOfReadyLines({ ...now, foundOnComputer }),
+              forgetFailuresOfReadyLines({
+                ...now,
+                foundOnComputer: {
+                  parts: foundParts.parts,
+                  agents,
+                  ...(foundParts.forgeMode !== undefined
+                    ? { forgeMode: foundParts.forgeMode }
+                    : {}),
+                },
+              }),
             ),
           ),
           Semaphore.withPermits(oneLookAtATime, 1),
@@ -294,22 +307,6 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           )
         })
 
-      const makeDockerReadyThenStartForge = (
-        makeDockerReady: DockerDesktop["Service"]["installAndStart"],
-        startForge: Effect.Effect<boolean>,
-      ) =>
-        Effect.gen(function* () {
-          yield* showWorkOf("forge")({ _tag: "WaitingForDocker" })
-          const dockerRuns = yield* installLine("docker", makeDockerReady)
-          if (!dockerRuns) yield* forgetInstallState("forge")
-          yield* rememberResultOfForgeStart(dockerRuns && (yield* startForge))
-        }).pipe(Effect.onError(() => forgetInstallState("forge")))
-
-      const installDockerThenManagedForge = makeDockerReadyThenStartForge(
-        docker.installAndStart,
-        connectForge({ _tag: "Managed" }),
-      )
-
       const startForgeAgain = installLine("forge", (showWork) =>
         Effect.gen(function* () {
           yield* showWork({ _tag: "Starting" })
@@ -323,16 +320,7 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         }),
       )
 
-      const startForgeAgainAsDockerRuns = Effect.flatMap(
-        startForgeAgain,
-        rememberResultOfForgeStart,
-      )
-
-      const startDockerThenForgeAgain = makeDockerReadyThenStartForge(
-        (showWork) =>
-          Effect.andThen(showWork({ _tag: "Starting" }), docker.startInstalled(showWork)),
-        startForgeAgain,
-      )
+      const startForgeAndRemember = Effect.flatMap(startForgeAgain, rememberResultOfForgeStart)
 
       const installForge = (chosen: ForgeTarget | undefined) =>
         Effect.gen(function* () {
@@ -340,9 +328,8 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           const { state, mode } = yield* connectedForge
           const nothingToDo = state._tag === "Ready" || (chosen === undefined && mode !== "managed")
           if (nothingToDo) return
-          // The connector refuses this change of forge. Docker must not be installed before it does.
-          if (mode === "external") return yield* connectForge({ _tag: "Managed" })
-          yield* installDockerThenManagedForge
+          const started = yield* connectForge({ _tag: "Managed" })
+          yield* rememberResultOfForgeStart(started)
         })
 
       const signInToAgent = (
@@ -446,18 +433,13 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
       const startForgeIfItStopped = (parts: PartsOnComputer) =>
         Effect.gen(function* () {
           const forgeState = stateOfPart({ parts }, "forge")
-          const dockerState = stateOfPart({ parts }, "docker")
           if (forgeState?._tag === "Ready") return yield* Ref.set(automaticStart, ALLOWED)
           if (!agentOsCanStart(forgeState) || !(yield* automaticStartIsAllowed)) return
-          if (dockerState?._tag === "Ready") {
-            yield* installInBackground("forge", startForgeAgainAsDockerRuns)
-          } else if (agentOsCanStart(dockerState)) {
-            yield* installInBackground("forge", startDockerThenForgeAgain)
-          }
+          yield* installInBackground("forge", startForgeAndRemember)
         })
 
       const lookAndStartStoppedForge = lookAtTheComputerWith(
-        Effect.tap(findPartsOnComputer, startForgeIfItStopped),
+        Effect.tap(findPartsOnComputer, ({ parts }) => startForgeIfItStopped(parts)),
       )
 
       const lookAgainWhileWatched = Stream.tick(options.timeBetweenLooks ?? "10 seconds").pipe(
@@ -496,7 +478,6 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
   )
 
 /**
- * Needs `GitInstaller`, `DockerDesktop`, `ForgeConnector`, `AgentAdapters`, `AgentRuntime` and
- * `Agents`.
+ * Needs `GitInstaller`, `ForgeConnector`, `AgentAdapters`, `AgentRuntime` and `Agents`.
  */
 export const SetupInstallerLive = makeSetupInstaller()

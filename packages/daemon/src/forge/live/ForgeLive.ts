@@ -4,8 +4,8 @@ import { SecretStore, SecretStoreError, SecretStoreLive } from "../../secrets/in
 import { ForgeConnectionStoreSqlite } from "./ForgeConnectionStoreSqlite.ts"
 import { ForgeConnectorLive } from "./ForgeConnectorLive.ts"
 import { ForgeHealthCheckLive } from "./ForgeHealthCheckLive.ts"
+import { GiteaBinaryForgeLive } from "./GiteaBinaryForgeLive.ts"
 import { GiteaForgeApiLive } from "./GiteaForgeApiLive.ts"
-import { GiteaLocalForgeContainerLive } from "./GiteaLocalForgeContainerLive.ts"
 
 /**
  * When no secret backend can be used (no OS secret manager and no file consent), the daemon
@@ -31,18 +31,19 @@ export const ForgeConnectionStoreLive = ForgeConnectionStoreSqlite.pipe(
   Layer.provide(SecretStoreForDaemon),
 )
 
-/** The managed forge container (Gitea in Docker), with its health check over `fetch`. */
-export const ManagedForgeContainerLive = GiteaLocalForgeContainerLive.pipe(
+/** The managed local forge (native Gitea binary), with its health check and downloader over `fetch`. */
+export const ManagedLocalForgeLive = GiteaBinaryForgeLive.pipe(
   Layer.provide(HealthLive),
+  Layer.provide(FetchHttpClient.layer),
 )
 
 /**
  * The forge services, wired: `ForgeConnector` (slice 2), `ForgeApi` for Gitea (slice 3) and the
  * `ForgeConnectionStore` they share (secrets in the OS secret manager, or files with consent).
  * HTTP goes over `fetch`. Needs `SqlClient` (`StateDatabaseSqlite`) and the platform: Home,
- * DeviceGuard, ToolProbe, FileSystem, Path, ChildProcessSpawner.
+ * DeviceGuard, FileSystem, Path, ChildProcessSpawner.
  */
 export const ForgeLive = Layer.mergeAll(
-  ForgeConnectorLive.pipe(Layer.provide(ManagedForgeContainerLive), Layer.provide(HealthLive)),
+  ForgeConnectorLive.pipe(Layer.provide(ManagedLocalForgeLive), Layer.provide(HealthLive)),
   GiteaForgeApiLive.pipe(Layer.provide(FetchHttpClient.layer)),
 ).pipe(Layer.provideMerge(ForgeConnectionStoreLive))

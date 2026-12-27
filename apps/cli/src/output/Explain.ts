@@ -40,10 +40,8 @@ export const explainApiError = (error: ApiError, root: string): string => {
       return "No forge is connected. Run: agent-os forge setup"
     case "ForgeAlreadyConnected":
       return `This device is already connected to a forge (${error.message}). To change it, run: agent-os forge disconnect`
-    case "DockerUnavailable":
-      return `The local forge needs Docker: ${error.message}\nStart Docker and try again, or connect your own Gitea: agent-os forge setup --url <url>`
-    case "LocalForgeContainerError":
-      return `The local Gitea did not work: ${error.message}\nSee: docker logs agent-os-gitea`
+    case "LocalForgeError":
+      return `The local Gitea did not work: ${error.message}`
     case "ForgeUnreachable":
       return `No forge answered: ${error.message}\nCheck the URL. Nothing was saved.`
     case "ForgeAuthFailed":

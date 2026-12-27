@@ -16,7 +16,7 @@ export type ForgeTarget = typeof ForgeTarget.Type
 
 /**
  * The forge API. Errors are `ApiError` with `code` = the daemon error tag
- * (`ForgeAlreadyConnected`, `ForgeNotConnected`, `DockerUnavailable`, `LocalForgeContainerError`,
+ * (`ForgeAlreadyConnected`, `ForgeNotConnected`, `LocalForgeError`,
  * `ForgeUnreachable`, `ForgeAuthFailed`, `ForgeConnectionStoreError`); the CLI explains each code.
  */
 export class ForgeRpcs extends RpcGroup.make(
@@ -26,6 +26,6 @@ export class ForgeRpcs extends RpcGroup.make(
     error: ApiError,
   }),
   Rpc.make("forge.status", { success: ForgeStatus, error: ApiError }),
-  /** In managed mode it also stops the Gitea container; the data is kept. */
+  /** In managed mode it also stops the local Gitea process; the data is kept. */
   Rpc.make("forge.disconnect", { error: ApiError }),
 ) {}

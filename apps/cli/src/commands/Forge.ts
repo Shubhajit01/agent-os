@@ -17,7 +17,7 @@ export const forgeLines = (s: ForgeStatus): Array<string> => {
   return [
     `forge    ${c.provider} ${c.mode} at ${c.url}, user ${c.user}`,
     `health   ${health}`,
-    ...(s.container ? [`docker   container ${s.container}`] : []),
+    ...(s.localForge ? [`local    process ${s.localForge}`] : []),
     `since    ${DateTime.formatIso(c.connectedAt)}`,
   ]
 }
@@ -41,7 +41,7 @@ const tokenFromPrompt = Effect.gen(function* () {
 const url = Flag.String("url").pipe(
   Flag.optional,
   Flag.withDescription(
-    "Connect a Gitea that you run. Without it, Agent OS runs Gitea in Docker on this device.",
+    "Connect a Gitea that you run. Without it, Agent OS runs a local Gitea process on this device.",
   ),
 )
 
@@ -62,7 +62,7 @@ const setup = Command.make("setup", { url, tokenStdin }, ({ url, tokenStdin }) =
         if (tokenStdin) return yield* userError("--token-stdin needs --url.")
         target = { _tag: "Managed" }
         yield* Console.log(
-          "Starting Gitea in Docker on this device. The first time, Docker downloads the image: this can take some minutes.",
+          "Starting local Gitea on this device. The first time, it downloads the Gitea binary: this can take a moment.",
         )
       } else {
         const forgeUrl = url.value.replace(/\/+$/, "")

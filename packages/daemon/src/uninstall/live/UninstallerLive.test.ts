@@ -6,9 +6,9 @@ import { BunServices } from "@effect/platform-bun"
 import { Effect, Layer, Option } from "effect"
 import { DeviceGuard, GuardError, Home } from "../../device/index.ts"
 import {
-  DockerUnavailable,
   ForgeConnectionStore,
-  LocalForgeContainer,
+  LocalForge,
+  LocalForgeError,
   type SavedConnection,
 } from "../../forge/index.ts"
 import { Git, GitError } from "../../git/index.ts"
@@ -25,7 +25,7 @@ const uninstallOnFakes = async (options: {
   readonly removeForgeData: boolean
   readonly forgeMode?: "managed" | "external"
   readonly brokenRepo?: string
-  readonly dockerDown?: boolean
+  readonly forgeRemoveFails?: boolean
   readonly homeNotRemovable?: boolean
 }) => {
   const calls: Array<string> = []
@@ -57,14 +57,14 @@ const uninstallOnFakes = async (options: {
         save: () => Effect.die("unused"),
         remove: Effect.sync(() => void calls.push("remove forge token")),
       }),
-      Layer.succeed(LocalForgeContainer, {
+      Layer.succeed(LocalForge, {
         state: Effect.die("unused"),
         start: Effect.die("unused"),
         issueToken: Effect.die("unused"),
         stop: Effect.die("unused"),
-        remove: options.dockerDown
-          ? Effect.fail(new DockerUnavailable({ reason: "no docker" }))
-          : Effect.sync(() => void calls.push("remove container")),
+        remove: options.forgeRemoveFails
+          ? Effect.fail(new LocalForgeError({ step: "remove", reason: "still running" }))
+          : Effect.sync(() => void calls.push("remove local forge")),
       }),
       Layer.succeed(DeviceGuard, {
         state: Effect.succeed("ready" as const),
@@ -94,7 +94,7 @@ const uninstallOnFakes = async (options: {
 }
 
 describe("UninstallerLive", () => {
-  test("managed forge: remotes, token, container, then home without the forge data", async () => {
+  test("managed forge: remotes, token, local forge, then home without the forge data", async () => {
     const { report, calls } = await uninstallOnFakes({
       removeForgeData: false,
       forgeMode: "managed",
@@ -103,7 +103,7 @@ describe("UninstallerLive", () => {
       "removeRemote /work/app agent-os",
       "removeRemote /work/lib agent-os",
       "remove forge token",
-      "remove container",
+      "remove local forge",
       "removeHome [forge]",
       "pruneWorktrees /work/app",
       "pruneWorktrees /work/lib",
@@ -120,16 +120,16 @@ describe("UninstallerLive", () => {
     expect(calls).toContain("removeHome []")
   })
 
-  test("no saved forge: no token and no container to remove", async () => {
+  test("no saved forge: no token and no local forge to remove", async () => {
     const { report, calls } = await uninstallOnFakes({ removeForgeData: false })
     expect(calls).not.toContain("remove forge token")
-    expect(calls).not.toContain("remove container")
+    expect(calls).not.toContain("remove local forge")
     expect(report.problems).toEqual([])
   })
 
-  test("an external forge has no container to remove", async () => {
+  test("an external forge has no local forge to remove", async () => {
     const { calls } = await uninstallOnFakes({ removeForgeData: false, forgeMode: "external" })
-    expect(calls).not.toContain("remove container")
+    expect(calls).not.toContain("remove local forge")
   })
 
   test("a failed step is a problem in words, and the next steps still run", async () => {
@@ -137,12 +137,12 @@ describe("UninstallerLive", () => {
       removeForgeData: false,
       forgeMode: "managed",
       brokenRepo: "/work/app",
-      dockerDown: true,
+      forgeRemoveFails: true,
     })
     expect(report.cleanedRepos).toEqual(["/work/lib"])
     expect(report.problems).toHaveLength(2)
     expect(report.problems[0]).toContain('/work/app: remove the git remote "agent-os" by hand')
-    expect(report.problems[1]).toContain("remove the Docker container agent-os-gitea by hand")
+    expect(report.problems[1]).toContain("stop and remove the local Gitea binary by hand")
     expect(calls).toContain("removeHome [forge]")
   })
 
@@ -153,7 +153,7 @@ describe("UninstallerLive", () => {
       homeNotRemovable: true,
     })
     expect(report.problems).toHaveLength(1)
-    expect(report.problems[0]).toContain("can need sudo")
+    expect(report.problems[0]).toContain("delete what is left of")
     expect(report.problems[0]).toContain("EACCES")
     expect(calls.at(-1)).toBe("pruneWorktrees /work/lib")
   })

@@ -8,7 +8,7 @@ import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 
-/** For a user with projects: something that the agents need stopped, such as Docker. */
+/** For a user with projects: something that the agents need stopped, such as the forge. */
 export function SetupProblemNotice() {
   const { setupNow } = useComputerSetup()
   const problem = () => {

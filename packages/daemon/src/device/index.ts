@@ -1,7 +1,6 @@
 // Public API of the device feature.
 export * from "./DeviceGuard.ts"
 export * from "./DeviceIdentity.ts"
-export * from "./DockerSearchPath.ts"
 export * from "./FolderBrowser.ts"
 export * from "./FolderBrowserHandlers.ts"
 export * from "./GuiSetup.ts"

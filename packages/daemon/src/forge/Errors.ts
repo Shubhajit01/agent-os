@@ -25,30 +25,21 @@ export class ForgeNotConnected extends Schema.TaggedError<ForgeNotConnected>()(
   {},
 ) {}
 
-/** Local mode needs Docker: the `docker` command is missing, or its engine does not answer. */
-export class DockerUnavailable extends Schema.TaggedError<DockerUnavailable>()(
-  "DockerUnavailable",
-  { reason: Schema.String },
-) {}
-
-/** A step of the local Gitea failed (pull, create, start, wait for ready, make user or token). */
-export class LocalForgeContainerError extends Schema.TaggedError<LocalForgeContainerError>()(
-  "LocalForgeContainerError",
-  {
-    step: Schema.Literals([
-      "inspect",
-      "pull",
-      "create",
-      "start",
-      "ready",
-      "user",
-      "token",
-      "stop",
-      "remove",
-    ]),
-    reason: Schema.String,
-  },
-) {}
+/** A step of the local Gitea failed (download, verify, configure, start, wait for ready, make user or token). */
+export class LocalForgeError extends Schema.TaggedError<LocalForgeError>()("LocalForgeError", {
+  step: Schema.Literals([
+    "download",
+    "verify",
+    "configure",
+    "start",
+    "ready",
+    "user",
+    "token",
+    "stop",
+    "remove",
+  ]),
+  reason: Schema.String,
+}) {}
 
 /** Setup found no forge at the URL. Nothing was saved. */
 export class ForgeUnreachable extends Schema.TaggedError<ForgeUnreachable>()("ForgeUnreachable", {

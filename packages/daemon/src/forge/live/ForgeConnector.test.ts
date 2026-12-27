@@ -1,32 +1,27 @@
 import { describe, expect, test } from "bun:test"
-import type { LocalForgeContainerState } from "@agent-os/domain"
+import type { LocalForgeState } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Option, Redacted } from "effect"
-import { ToolProbe } from "../../lifecycle/index.ts"
-import { DockerUnavailable } from "../Errors.ts"
 import { ForgeConnectionStore, type SavedConnection } from "../ForgeConnectionStore.ts"
 import { ForgeConnector } from "../ForgeConnector.ts"
 import { ForgeHealthCheck } from "../ForgeHealthCheck.ts"
-import { LocalForgeContainer } from "../LocalForgeContainer.ts"
+import { LocalForge } from "../LocalForge.ts"
 import { ForgeConnectorLive } from "./ForgeConnectorLive.ts"
 
 const MANAGED_URL = "http://127.0.0.1:3330"
 const EXTERNAL_URL = "https://git.example.com"
 
-/** A world of fakes: a saved connection, a forge that knows some tokens, a container. */
+/** A world of fakes: a saved connection, a forge that knows some tokens, a local forge. */
 const world = (opts: {
   saved?: SavedConnection
-  docker?: boolean
-  dockerDown?: boolean
-  state?: LocalForgeContainerState
+  state?: LocalForgeState
   reachable?: boolean
   tokens?: Record<string, string>
 }) => {
   const log: string[] = []
   let saved = opts.saved
-  let state: LocalForgeContainerState = opts.state ?? "absent"
+  let state: LocalForgeState = opts.state ?? "absent"
   const tokens = { ...(opts.tokens ?? {}) }
   let issued = 0
-  const down = () => new DockerUnavailable({ reason: "engine down" })
 
   const layer = ForgeConnectorLive.pipe(
     Layer.provide([
@@ -60,12 +55,9 @@ const world = (opts: {
               : { reachable: true, authenticated: true, user, serverVersion: "1.26.4", checkedAt }
           }),
       }),
-      Layer.succeed(LocalForgeContainer, {
-        state: Effect.suspend(() =>
-          opts.dockerDown ? Effect.fail(down()) : Effect.succeed(state),
-        ),
+      Layer.succeed(LocalForge, {
+        state: Effect.sync(() => state),
         start: Effect.suspend(() => {
-          if (opts.dockerDown) return Effect.fail(down())
           log.push(`start ${state}`)
           state = "running"
           return Effect.succeed({ url: MANAGED_URL })
@@ -82,14 +74,6 @@ const world = (opts: {
           log.push("stop")
         }),
         remove: Effect.die("unused"),
-      }),
-      Layer.succeed(ToolProbe, {
-        find: (name) =>
-          Effect.succeed({
-            name,
-            path: opts.docker === false ? undefined : `/usr/bin/${name}`,
-            version: undefined,
-          }),
       }),
     ]),
   )
@@ -120,14 +104,14 @@ const external = (token: string, url = EXTERNAL_URL) => ({
 })
 
 describe("ForgeConnectorLive.connect (managed)", () => {
-  test("first time: start the container, issue a token, check it, save", async () => {
+  test("first time: start the local forge, issue a token, check it, save", async () => {
     const w = world({})
     const status = await w.run((c) => c.connect(managed))
     expect(w.log).toEqual(["start absent", "issue tok-1", "save tok-1"])
     expect(status).toMatchObject({
       connection: { mode: "managed", url: MANAGED_URL, user: "agent-os" },
       health: { reachable: true, authenticated: true },
-      container: "running",
+      localForge: "running",
     })
   })
 
@@ -146,13 +130,6 @@ describe("ForgeConnectorLive.connect (managed)", () => {
     const w = world({ saved: savedConnection("managed", "revoked"), state: "running" })
     await w.run((c) => c.connect(managed))
     expect(w.log).toEqual(["start running", "issue tok-1", "save tok-1"])
-  })
-
-  test("no docker command: DockerUnavailable, nothing saved", async () => {
-    const w = world({ docker: false })
-    const error = await w.run((c) => Effect.flip(c.connect(managed)))
-    expect(error._tag).toBe("DockerUnavailable")
-    expect(w.saved()).toBeUndefined()
   })
 
   test("connected to an external forge: ForgeAlreadyConnected", async () => {
@@ -207,22 +184,15 @@ describe("ForgeConnectorLive.status", () => {
     expect(error._tag).toBe("ForgeNotConnected")
   })
 
-  test("managed and stopped: shows it, and never starts the container", async () => {
+  test("managed and stopped: shows it, and never starts the local forge", async () => {
     const w = world({
       saved: savedConnection("managed", "t"),
       state: "stopped",
       tokens: { t: "agent-os" },
     })
     const status = await w.run((c) => c.status)
-    expect(status).toMatchObject({ container: "stopped", health: { reachable: false } })
+    expect(status).toMatchObject({ localForge: "stopped", health: { reachable: false } })
     expect(w.log).toEqual([])
-  })
-
-  test("managed with Docker down: no container field, health shows the problem", async () => {
-    const w = world({ saved: savedConnection("managed", "t"), dockerDown: true })
-    const status = await w.run((c) => c.status)
-    expect(status.container).toBeUndefined()
-    expect(status.health.reachable).toBe(false)
   })
 })
 
@@ -242,7 +212,7 @@ describe("ForgeConnectorLive.startConnectedForge", () => {
     const status = await w.run((c) => c.startConnectedForge)
     expect(w.log).toEqual(["start stopped"])
     expect(Option.getOrThrow(status)).toMatchObject({
-      container: "running",
+      localForge: "running",
       health: { authenticated: true },
     })
   })
@@ -255,15 +225,6 @@ describe("ForgeConnectorLive.startConnectedForge", () => {
     })
     await w.run((c) => c.startConnectedForge)
     expect(w.log).toEqual(["start running"])
-  })
-
-  test("Docker down: never fails, returns the status with the reason", async () => {
-    const w = world({ saved: savedConnection("managed", "t"), dockerDown: true })
-    const status = await w.run((c) => c.startConnectedForge)
-    expect(Option.getOrThrow(status).health).toMatchObject({
-      reachable: false,
-      problem: "engine down",
-    })
   })
 
   test("external: only checks", async () => {

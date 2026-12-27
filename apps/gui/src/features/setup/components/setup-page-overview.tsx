@@ -10,7 +10,7 @@ import { type Accessor, For, Loading, Match, Show, Switch } from "solid-js"
 import { PageBesideColorPanel } from "@/components/page-beside-color-panel.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
-import { dockerNameOn, systemOfThisComputer } from "@/lib/computer-system.ts"
+import { systemOfThisComputer } from "@/lib/computer-system.ts"
 import { START_PATH } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
@@ -28,7 +28,6 @@ import { createSetupInstall, type SetupInstall } from "../stores/setup-install.t
 import {
   canBeSignedIn,
   choicesToInstall,
-  dockerIsNeeded,
   forgeQuestionOf,
   installButtonLabel,
   phaseOfSetup,
@@ -43,7 +42,6 @@ import { SetupMark, SetupStateDetails, SetupStatusWords, SetupStep } from "./set
 import { ToolHelpBox } from "./tool-help-box.tsx"
 
 const THIS_SYSTEM = systemOfThisComputer()
-const DOCKER_NAME = dockerNameOn(THIS_SYSTEM)
 
 const HEADING: Record<SetupPhase, { readonly title: string; readonly lead?: string }> = {
   Choosing: {
@@ -254,7 +252,7 @@ function SetupActions(props: {
           <ButtonLink href={START_PATH} variant="quiet" size="large">
             Do the rest later
           </ButtonLink>
-          <Show when={installButtonLabel(props.setup, choicesOnThePage(), DOCKER_NAME)}>
+          <Show when={installButtonLabel(props.setup, choicesOnThePage())}>
             {(label) => (
               <Button
                 variant="primary"
@@ -305,16 +303,13 @@ function SetupWizard(props: { setup: ComputerSetup }) {
   const install = createSetupInstall()
   const forgeTarget = () =>
     forgeQuestionOf(props.setup) === "NewToken" ? forge.ownGitea() : forge.target()
-  const steps = () => countSetupSteps(props.setup, forgeTarget())
+  const steps = () => countSetupSteps(props.setup)
   const refusal = () => {
     const state = install.requestState()
     return state._tag === "Refused" ? state.reason : undefined
   }
   return (
-    <PageBesideColorPanel
-      message={panelMessageOfSetup(props.setup, forgeTarget())}
-      contentPlace="top"
-    >
+    <PageBesideColorPanel message={panelMessageOfSetup(props.setup)} contentPlace="top">
       <PageHeader title={HEADING[phase()].title} lead={HEADING[phase()].lead} />
       <GuideCard top={<StepCount ready={steps().ready} total={steps().total} />}>
         <ul class="flex flex-col gap-1">
@@ -324,13 +319,6 @@ function SetupWizard(props: { setup: ComputerSetup }) {
             description="Keeps the history of your code."
             setup={props.setup}
             isNeeded
-          />
-          <ToolStep
-            tool="docker"
-            title={DOCKER_NAME}
-            description="Runs the managed forge."
-            setup={props.setup}
-            isNeeded={dockerIsNeeded(props.setup, forgeTarget())}
           />
           <ForgeStep setup={props.setup} choice={forge} />
           <CodingAgentsStep setup={props.setup} phase={phase()} choice={agents} install={install} />

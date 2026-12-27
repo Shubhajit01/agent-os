@@ -17,7 +17,7 @@ export interface UninstallReport {
 /**
  * Removes Agent OS from this device, for `agent-os uninstall`. The daemon must be stopped first.
  * In order: the `agent-os` git remote of each project clone (the task branches stay: they are the
- * user's code), the forge token in the OS keychain, the managed forge container (its data folder
+ * user's code), the forge token in the OS keychain, the local Gitea binary (its data folder
  * stays), the home folder through `DeviceGuard.removeHome`, then `git worktree prune` in each
  * clone, so git forgets the task work trees that were in the home folder. With `removeForgeData`, the
  * forge data folder goes too, and with it the code and PRs in the forge.

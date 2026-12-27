@@ -6,7 +6,7 @@ export interface ToolInfo {
   readonly version: string | undefined
 }
 
-/** Finds external tools on this device (git, docker, ACP adapters). Journey step 1 (`doctor`). */
+/** Finds external tools on this device (git, ACP adapters). Journey step 1 (`doctor`). */
 export class ToolProbe extends Context.Service<
   ToolProbe,
   { readonly find: (name: string) => Effect.Effect<ToolInfo> }

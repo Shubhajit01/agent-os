@@ -27,7 +27,7 @@ flowchart LR
 | **CLI**          | The `agent-os` command. It reads your command, calls one RPC on the daemon, and prints the answer.        |
 | **Daemon**       | A program that runs in the background on your computer. It holds all state and does all the work.         |
 | **SQLite file**  | `~/.agent-os/agent-os.sqlite`. All requirements, tasks, projects and settings. Nothing goes in your repo. |
-| **Forge**        | Gitea (in Docker, or your own). It holds code, branches and PRs only.                                     |
+| **Forge**        | Gitea (managed local binary, or your own). It holds code, branches and PRs only.                          |
 | **Coding agent** | Any program that speaks ACP, such as Claude or Codex through their ACP adapters.                          |
 
 ## Words you need
@@ -90,7 +90,7 @@ feature's `live/` folder. Tests give fake Layers instead.
 
 **You:** `agent-os doctor`
 
-**System:** It looks for `git`, `docker` and the agent adapters (`claude-agent-acp`, `codex-acp`)
+**System:** It looks for `git` and the agent adapters (`claude-agent-acp`, `codex-acp`)
 and prints what is missing. It runs without the daemon.
 
 **Code:** `commands/Doctor.ts`, `ToolProbe` (`lifecycle/`).
@@ -100,7 +100,7 @@ and prints what is missing. It runs without the daemon.
 **You:** `agent-os setup` (it asks yes or no; `--yes` for scripts)
 
 **System:** It makes `~/.agent-os` with mode 0700 and writes a marker file `.agent-os-home`. Agent OS
-writes nowhere else on your computer, except `Docker.app` in Applications when you say yes to its install. If the folder has other files and no marker, setup refuses.
+writes nowhere else on your computer. If the folder has other files and no marker, setup refuses.
 
 From the GUI: `agent-os open` starts the daemon in setup mode (`agent-os daemon run --setup`)
 when there is no home folder, or one that is not ours. It keeps its socket, pid lock and log in a
@@ -175,25 +175,25 @@ So after an upgrade you run your next command as usual. There is no `agent-os up
 
 ### Step 4. Connect a forge
 
-**You:** `agent-os forge setup` (managed Gitea in Docker), or `--url <url>` for your own Gitea.
+**You:** `agent-os forge setup` (managed local Gitea), or `--url <url>` for your own Gitea.
 
-**System:** In managed mode it starts a Gitea container, makes a user and a token, and checks that
+**System:** In managed mode it downloads and starts a local Gitea binary, makes a user and a token, and checks that
 the token works. It saves the connection in the `forge` table. It saves the token in your OS
-keychain, never in the database, a log or a command line.
+keychain, never in the database, a log or a command line. The managed Gitea stops when the daemon stops.
 
 In the GUI, the Setup page (`/setup`, also "Set up a forge" in Settings) does steps 4 and 6 with one
-press. It lists git, Docker, the forge and the coding agents, and says what is ready. You pick the
+press. It lists git, the forge and the coding agents, and says what is ready. You pick the
 forge ("Managed Gitea", or "My own Gitea" with its address and a token), the agents and desktop
-alerts, then press "Install" (`computerSetup.install`). Agent OS installs git and Docker Desktop on
-a Mac, then the managed Gitea, and the agents. The page shows what it does now
+alerts, then press "Install" (`computerSetup.install`). Agent OS installs git on
+a Mac, downloads and starts the managed Gitea, and adds the agents. The page shows what it does now
 (`computerSetup.watch`). The install runs in the daemon, so a closed window does not stop it. You
-accept Docker's terms in Docker's own window, and you sign in to the agent on its page in your browser.
+sign in to the agent on its page in your browser.
 The computer is ready only when one agent is installed, starts and is signed in.
 
-While the GUI is open, the daemon looks every 10 seconds. If Docker Desktop or the managed Gitea
-stopped, it starts them again on its own (`startForgeIfItStopped`), and the sidebar says so. Full rules: [setup.md](setup.md).
+While the GUI is open, the daemon looks every 10 seconds. If the managed Gitea
+stopped, it starts it again on its own (`startForgeIfItStopped`), and the sidebar says so. Full rules: [setup.md](setup.md).
 
-**Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForgeContainer`, `ForgeHealthCheck`,
+**Code:** `commands/Forge.ts`, `ForgeConnector`, `LocalForge`, `ForgeHealthCheck`,
 `ForgeConnectionStore` (`forge/`), `SecretStore` (`secrets/`). Full rules: [forge.md](forge.md).
 
 ### Step 5. Add your repo as a project
@@ -517,20 +517,18 @@ scripts). `--remove-forge` also deletes the forge data.
 
 1. It stops the daemon, if it runs. Running agents stop.
 2. In each project clone, it removes the git remote `agent-os`. Your branches and your files stay.
-3. It removes the forge token from the OS keychain, and the managed forge container from Docker.
+3. It removes the forge token from the OS keychain, and stops/removes the local Gitea binary.
 4. It removes `~/.agent-os` (only if the marker shows that Agent OS made it), but keeps
    `~/.agent-os/forge`: the code and PRs of the managed forge. With `--remove-forge` that goes too.
 5. In each project clone, git forgets the task work trees, which were in `~/.agent-os/work`.
-6. It lists each step that did not work, with what to do by hand. The other steps still run. For
-   example, files that the forge container wrote can belong to another user: then you delete what
-   is left of the folder yourself (this can need `sudo`). Agent OS never asks for more rights.
+6. It lists each step that did not work, with what to do by hand. The other steps still run.
 
 To use a kept forge again: `agent-os setup` (agree to use the folder), or `agent-os open` and "Use
 this folder", then `agent-os forge setup` (or the forge step of the Setup page).
-It makes a new container on the old data.
+It starts the local Gitea process on the kept data.
 
 **Code:** `commands/Uninstall.ts`, `Uninstaller` (`uninstall/`), `DeviceGuard.removeHome`,
-`LocalForgeContainer.remove`, `Git.removeRemote`.
+`LocalForge.remove`, `Git.removeRemote`.
 
 ## Life of a task
 
@@ -568,21 +566,21 @@ also shows the tokens beside each requirement and task; on hover, where they wen
 
 ## Questions you may ask
 
-| Question                             | Answer                                                                                                                                                            |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                                                                     |
-| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                                                                         |
-| What does Agent OS write in my repo? | The merged code, on your open branch (step 11), and the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                                     |
-| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                                         |
-| What if the forge is down?           | Agents keep working. The PR check tries again in the next round. While the GUI is open, Agent OS starts a stopped managed forge again, with Docker Desktop (Mac). |
-| Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                         |
-| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                             |
-| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                   |
-| Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready.  |
-| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                  |
-| What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                  |
-| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                 |
-| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                           |
+| Question                             | Answer                                                                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where is the state?                  | One SQLite file, `~/.agent-os/agent-os.sqlite`. Tables: [state.md](state.md).                                                                                    |
+| Who changes the state?               | Only `ProjectStateStore.applyChange`, one transaction per change, with one `history` row.                                                                        |
+| What does Agent OS write in my repo? | The merged code, on your open branch (step 11), and the `agent-os` remote. Agents work in worktrees under `~/.agent-os/work`.                                    |
+| What if the daemon crashes?          | At the next start, its tasks go back to `planned`. A merged PR is seen at the next round.                                                                        |
+| What if the forge is down?           | Agents keep working. The PR check tries again in the next round. While the GUI is open, Agent OS starts a stopped managed forge again.                           |
+| Why did my project pause?            | `agent-os scheduler` or the project's Tasks tab says why, and which task met the error. Fix it, then resume (CLI or GUI).                                        |
+| How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                            |
+| Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                  |
+| Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready. |
+| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                 |
+| What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                 |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                |
+| How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                          |
 
 ## Where to look in the code
 

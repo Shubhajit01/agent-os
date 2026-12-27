@@ -405,7 +405,7 @@ describe("the design system in a browser", () => {
   })
 
   test("a progress bar says how far the work is; a spinner says only that it runs", async () => {
-    const download = page.getByRole("progressbar", { name: "Download of Docker Desktop" })
+    const download = page.getByRole("progressbar", { name: "Download of Gitea" })
     expect(await download.getAttribute("aria-valuenow")).toBe("312")
     const spinner = page.getByRole("progressbar", { name: "Installing Claude Code" })
     expect(await spinner.getAttribute("aria-valuenow")).toBeNull()

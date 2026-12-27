@@ -88,7 +88,7 @@ describe("DaemonServerUnixSocket", () => {
         expect(status.deviceName.length).toBeGreaterThan(0)
 
         const tools = yield* withClient((c) => c["daemon.doctor"]())
-        expect(tools.map((t) => t.name)).toEqual(["git", "docker", "claude-agent-acp", "codex-acp"])
+        expect(tools.map((t) => t.name)).toEqual(["git", "claude-agent-acp", "codex-acp"])
         expect(tools.find((t) => t.name === "git")?.required).toBe(true)
 
         yield* withClient((c) => c["daemon.shutdown"]())

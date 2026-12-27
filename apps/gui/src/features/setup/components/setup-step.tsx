@@ -2,11 +2,9 @@ import type { SetupPartState } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { Match, Show, Switch } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { ProgressBar } from "@/ui/progress-bar.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
 import {
-  downloadProgressOf,
   type SetupLineMark,
   type SetupLineStatus,
   userActionInWords,
@@ -66,23 +64,11 @@ export function SetupStatusWords(props: { status: SetupLineStatus }) {
   )
 }
 
-/** What a state has to say under its line: the download, what the user must do now, why it failed. */
+/** What a state has to say under its line: what the user must do now, why it failed. */
 export function SetupStateDetails(props: { title: string; state: SetupPartState }) {
   const failure = () => (props.state._tag === "Failed" ? props.state.reason : undefined)
   return (
     <>
-      <Show when={downloadProgressOf(props.state)}>
-        {(download) => (
-          <div class="flex items-center gap-4">
-            <ProgressBar
-              label={`Download of ${props.title}`}
-              value={download().receivedBytes}
-              max={download().totalBytes}
-            />
-            <span class="shrink-0 text-xs text-zinc-500 tabular-nums">{download().words}</span>
-          </div>
-        )}
-      </Show>
       <Show when={userActionInWords(props.state)}>
         {(action) => (
           <p class="arrival-motion rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
