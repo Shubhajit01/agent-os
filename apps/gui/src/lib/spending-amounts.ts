@@ -103,6 +103,13 @@ export const spendingNoteInWords = (total: SpendingTotal): string => {
     : `${estimate} ${total.runsWithoutCost} of ${total.runs} agent runs gave no cost.`
 }
 
+/** What one of `count` equal parts of `total` used. */
+export const averageSpending = (total: SpendingTotal, count: number): SpendingTotal => ({
+  ...total,
+  tokens: Math.round(total.tokens / count),
+  costs: total.costs.map(({ amount, currency }) => ({ amount: amount / count, currency })),
+})
+
 /** One line of what an amount is made of. */
 export interface SpendingPart {
   readonly name: string

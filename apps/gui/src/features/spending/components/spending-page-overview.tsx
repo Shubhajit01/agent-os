@@ -42,7 +42,7 @@ export function SpendingPageOverview() {
             />
           }
         >
-          <SpendingTotals total={overview().total} />
+          <SpendingTotals overview={overview()} />
           <SpendingOverTime
             overview={overview()}
             period={periodChoice.period()}

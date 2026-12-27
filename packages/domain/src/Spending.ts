@@ -1,5 +1,6 @@
 import { DateTime, Order, Schema } from "effect"
 import { AgentName } from "./Agent.ts"
+import type { AttemptOfTask } from "./AttemptHistory.ts"
 import { AgentRunId, ProjectId, RequirementId, TaskId } from "./Ids.ts"
 import { ModelInUse } from "./ModelRouting.ts"
 import { RequirementNumber } from "./WorkNumbers.ts"
@@ -123,6 +124,10 @@ export type SpendingInterval = typeof SpendingInterval.Type
 /** What the Spending page shows: all agent work on this device in one period. No group is ranked. */
 export const SpendingOverview = Schema.Struct({
   total: SpendingTotal,
+  /** Part of `total`: the attempts that failed (`failedAttemptsIn`). */
+  failedAttempts: SpendingTotal,
+  /** The tasks whose pull request was merged in the period. */
+  mergedTasks: Schema.Int,
   /** Every day (or month) of the period, oldest first, the ones with no run too. */
   intervals: Schema.Array(SpendingInterval),
   byWork: SpendingByWork,
@@ -147,6 +152,16 @@ export const SpendingOverview = Schema.Struct({
   ),
 })
 export type SpendingOverview = typeof SpendingOverview.Type
+
+/** The runs of these attempts. */
+export const runsOfAttempts = (
+  runs: ReadonlyArray<AgentRun>,
+  attempts: ReadonlyArray<AttemptOfTask>,
+): ReadonlyArray<AgentRun> => {
+  const nameOf = ({ task, attempt }: AttemptOfTask) => `${task} ${attempt}`
+  const names = new Set(attempts.map(nameOf))
+  return runs.filter(({ work }) => work._tag === "TaskAttempt" && names.has(nameOf(work)))
+}
 
 /** The groups of `runs` by `keyOf`, in the order of their first run. A run with no key is left out. */
 export const groupRunsBy = <K>(
