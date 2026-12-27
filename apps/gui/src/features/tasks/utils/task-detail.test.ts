@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import type { Discussion, Task, TaskStatus } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import { doneCountText, taskStatusWords, whyTaskIsWhereItIs } from "./task-detail.ts"
+import {
+  doneCountText,
+  taskPositionText,
+  taskStatusWords,
+  whyTaskIsWhereItIs,
+} from "./task-detail.ts"
 import type { TaskRow } from "./task-groups.ts"
 
 const rowWith = (
@@ -75,9 +80,10 @@ describe("a task that ended or stopped", () => {
   })
 })
 
-describe("the count", () => {
-  test("done tasks", () => {
+describe("the counts", () => {
+  test("place of the task, and done tasks", () => {
     const tasks = [rowWith("done").task, rowWith("planned").task]
+    expect(taskPositionText(tasks[1] as Task, tasks)).toBe("2 of 2")
     expect(doneCountText(tasks)).toBe("1 of 2 done")
   })
 })
