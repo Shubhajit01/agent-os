@@ -10,7 +10,11 @@ import type { ProjectSummary } from "@agent-os/protocol"
 import { DateTime } from "effect"
 import type { RequirementRow } from "./requirement-groups.ts"
 import type { RequirementPlanning } from "./requirement-planning.ts"
-import { groupRequirementsOfProject, tabGroupOfRequirement } from "./requirements-tab-groups.ts"
+import {
+  groupRequirementsOfProject,
+  requirementsInOneList,
+  tabGroupOfRequirement,
+} from "./requirements-tab-groups.ts"
 
 const projectNamed = (id: string, name: string) =>
   ({ id, name, path: `/code/${name}`, status: "ok" }) as typeof ProjectSummary.Type
@@ -89,5 +93,18 @@ describe("groupRequirementsOfProject", () => {
   test("one project: only its rows", () => {
     const groups = groupRequirementsOfProject(rows, "prj_2" as ProjectId)
     expect(groups.flatMap((group) => group.rows.map((row) => row.project.name))).toEqual(["blog"])
+  })
+})
+
+describe("requirementsInOneList", () => {
+  test("one project's rows in the order of the groups, with no group names", () => {
+    const rows = [
+      rowWith("done"),
+      rowWith("draft"),
+      rowWith("failed"),
+      rowWith("draft", { project: blog }),
+    ]
+    const list = requirementsInOneList(rows, "prj_1" as ProjectId)
+    expect(list.map((row) => row.requirement.status)).toEqual(["failed", "draft", "done"])
   })
 })

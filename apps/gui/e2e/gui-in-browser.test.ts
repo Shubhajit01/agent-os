@@ -85,6 +85,7 @@ const callOverUnixSocket = <A, E>(
   )
 
 const SEEDED_PROJECT = "prj_01JGQ5000000000000000000P1" as ProjectId
+const PROJECT_WITHOUT_REQUIREMENT = "prj_01JGQ5000000000000000000P2" as ProjectId
 
 /** The daemon's state database, for a test that puts state in it before the page reads it. */
 const stateDatabaseForSeeding = () =>
@@ -111,6 +112,19 @@ const seedHomeRequirements = () =>
         url: "http://127.0.0.1:3330",
         owner: "agent-os",
         name: "shop-api",
+        branch: "main",
+      },
+    })
+    yield* registry.save({
+      id: PROJECT_WITHOUT_REQUIREMENT,
+      repo: join(userHome, "code", "blog"),
+      name: "blog",
+      createdAt: DateTime.makeUnsafe("2026-12-25T00:00:01Z"),
+      forge: {
+        provider: "gitea",
+        url: "http://127.0.0.1:3330",
+        owner: "agent-os",
+        name: "blog",
         branch: "main",
       },
     })
@@ -576,10 +590,42 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("a project's Requirements tab groups its requirements by what happens next", async () => {
+  test("the Requirements tab opens while its requirements load", async () => {
+    const page = await browser.newPage()
+    await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
+      const daemon = tab.connectToServer()
+      tab.onMessage((text) => {
+        if (!String(text).includes("requirement.planningProgress")) daemon.send(text)
+      })
+    })
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "shop-api" }).waitFor()
+    await page.goto(projectTabUrl(page, "requirements"))
+    await page.getByLabel("Loading requirements").waitFor({ timeout: 5_000 })
+    await page.getByRole("button", { name: "New requirement" }).waitFor({ timeout: 5_000 })
+    await page.close()
+  }, 30_000)
+
+  test("the rows of the one list touch each other, as in a group", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await openProjectTab(page, "Requirements")
+    const rows = page.locator('main a[href*="/requirements/"]')
+    await rows.nth(1).waitFor()
+    const first = await rows.nth(0).boundingBox()
+    const second = await rows.nth(1).boundingBox()
+    if (first === null || second === null) throw new Error("The rows are not on the page.")
+    expect(second.y - (first.y + first.height)).toBeLessThan(4)
+    await page.close()
+  }, 30_000)
+
+  test("a project's Requirements tab shows one list, and groups it by what happens next when asked", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    await page.getByRole("link", { name: /Log in by email/ }).waitFor()
+    expect(await page.getByRole("region", { name: "ON TRACK" }).count()).toBe(0)
+    await page.getByRole("switch", { name: "Group by status" }).click()
     await page
       .getByRole("region", { name: "ON TRACK" })
       .getByRole("link", { name: /Log in by email/ })
@@ -596,6 +642,11 @@ describe("the GUI in a browser", () => {
       )
       if (round === 1) await openProjectTab(page, "Requirements")
     }
+    await page.goto(
+      new URL(`/projects/${PROJECT_WITHOUT_REQUIREMENT}/requirements`, page.url()).href,
+    )
+    await page.getByText("No requirement yet").waitFor()
+    expect(await page.getByRole("switch", { name: "Group by status" }).count()).toBe(0)
     await page.close()
   }, 30_000)
 
@@ -1029,7 +1080,7 @@ describe("the GUI in a browser", () => {
     await desktopAlerts.click()
     await running.locator('[role="switch"][aria-checked="true"]').waitFor()
     const projects = page.getByRole("region", { name: "Projects" })
-    await projects.getByRole("button", { name: "Forget" }).click()
+    await projects.getByRole("button", { name: "Forget" }).first().click()
     await projects.getByRole("button", { name: "Forget it?" }).waitFor()
     await page
       .getByRole("region", { name: "Forge" })
@@ -1290,7 +1341,7 @@ describe("the GUI in a browser", () => {
       .getByRole("link", { name: "Settings" })
       .click()
     const projects = page.getByRole("region", { name: "Projects" })
-    await projects.getByRole("button", { name: "Icon and color" }).click()
+    await projects.getByRole("button", { name: "Icon and color" }).first().click()
     await projects.getByRole("radio", { name: "teal" }).click()
     await projects.getByRole("button", { name: "Save icon and color" }).click()
     await page
