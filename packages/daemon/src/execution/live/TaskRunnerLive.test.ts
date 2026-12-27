@@ -355,6 +355,26 @@ describe("TaskRunnerLive", () => {
     expect(await stat(join(home, "work", P, T(1))).catch(() => "gone")).toBe("gone")
   })
 
+  test("the requirement's own effort limit replaces the agent's limit for its task attempts", async () => {
+    const exit = await run(work(["src/a.ts"]), [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        yield* store.applyChange(
+          P,
+          {
+            type: "requirement.effortLimit.changed",
+            payload: { requirement: R, effortLimit: { _tag: "UpTo", effort: "high" } },
+          },
+          me,
+        )
+        return yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.modelRequests).toEqual([
+      { model: { _tag: "Tier", tier: "everyday" }, effortLimit: { _tag: "UpTo", effort: "high" } },
+    ])
+  })
+
   // One test for each check: each attempt runs git many times, and on a 2-core CI runner a
   // test with all of them went over the 5 second limit.
   test("check: a branch not pushed fails", async () => {

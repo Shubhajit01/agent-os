@@ -5,6 +5,7 @@ import {
   ProjectId,
   Requirement,
   RequirementDetail,
+  RequirementEffortLimit,
   RequirementId,
   RequirementName,
   RequirementText,
@@ -45,6 +46,19 @@ export const RequirementRpcs = RpcGroup.make(
   /** Another name in lists and titles. The text, the chat and the status stay. Only in the GUI. */
   Rpc.make("requirement.rename", {
     payload: { project: ProjectId, requirement: RequirementId, name: RequirementName },
+    success: Requirement,
+    error: ApiError,
+  }),
+  /**
+   * The highest reasoning effort for the requirement's chat, planning and tasks, at any status.
+   * Only in the GUI.
+   */
+  Rpc.make("requirement.changeEffortLimit", {
+    payload: {
+      project: ProjectId,
+      requirement: RequirementId,
+      effortLimit: RequirementEffortLimit,
+    },
     success: Requirement,
     error: ApiError,
   }),

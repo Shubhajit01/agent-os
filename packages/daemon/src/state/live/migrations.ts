@@ -234,4 +234,9 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       json('{"_tag":"UpTo","effort":"medium"}'))
       WHERE json_extract(model_settings, '$.effortLimit._tag') = 'NoLimit'`,
   ]),
+  // The highest effort that the user chose for one requirement, none until then (JSON of
+  // `RequirementEffortLimit`).
+  "15_requirement_effort_limit": statements([
+    `ALTER TABLE requirements ADD COLUMN effort_limit TEXT`,
+  ]),
 }

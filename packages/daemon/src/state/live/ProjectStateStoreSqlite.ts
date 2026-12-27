@@ -39,6 +39,7 @@ import {
   DiscussionFromRow,
   DiscussionRow,
   EdgeRow,
+  EffortLimitColumn,
   HistoryFromRow,
   HistoryRow,
   HistoryWithPositionFromRow,
@@ -73,6 +74,7 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
     case "requirement.cancelled":
     case "requirement.discarded":
     case "requirement.renamed":
+    case "requirement.effortLimit.changed":
     case "requirement.plan.approval.asked":
     case "requirement.plan.approved":
       return change.payload.requirement
@@ -495,6 +497,16 @@ const ProjectStateStoreOnly = Layer.effect(
               return yield* invalid(`requirement ${requirement} does not exist`)
             }
             yield* run(sql`UPDATE requirements SET name = ${name}
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.effortLimit.changed": {
+            const { requirement, effortLimit } = change.payload
+            if ((yield* requirementRow(project, requirement)) === undefined) {
+              return yield* invalid(`requirement ${requirement} does not exist`)
+            }
+            const json = yield* run(Schema.encodeEffect(EffortLimitColumn)(effortLimit))
+            yield* run(sql`UPDATE requirements SET effort_limit = ${json}
               WHERE project_id = ${project} AND id = ${requirement}`)
             return
           }

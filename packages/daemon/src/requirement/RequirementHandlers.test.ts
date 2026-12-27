@@ -64,6 +64,10 @@ const withClient = <A, E>(
                 id === R
                   ? Effect.succeed({ ...requirement, name })
                   : Effect.fail(new RequirementNotFound({ requirement: id })),
+              changeEffortLimit: (_project, id, effortLimit) =>
+                id === R
+                  ? Effect.succeed({ ...requirement, effortLimit })
+                  : Effect.fail(new RequirementNotFound({ requirement: id })),
               list: () => Effect.succeed([requirement]),
               get: (_project, id) =>
                 id === R
@@ -117,6 +121,11 @@ describe("RequirementHandlersLive", () => {
           requirement: R,
           name: "Sign in" as RequirementName,
         }),
+        effortLimitChanged: c["requirement.changeEffortLimit"]({
+          project: P,
+          requirement: R,
+          effortLimit: { _tag: "UpTo", effort: "high" },
+        }),
         list: c["requirement.list"]({ project: P }),
         detail: c["requirement.get"]({ project: P, requirement: R }),
         open: c["discussion.list"]({ project: P }),
@@ -131,6 +140,10 @@ describe("RequirementHandlersLive", () => {
     expect(result.changed).toMatchObject({ replaces: R, text: "Login by link" })
     expect(result.cancelled).toEqual({ discarded: [T] })
     expect(result.renamed).toEqual({ ...requirement, name: "Sign in" as RequirementName })
+    expect(result.effortLimitChanged).toEqual({
+      ...requirement,
+      effortLimit: { _tag: "UpTo", effort: "high" },
+    })
     expect(result.list).toEqual([requirement])
     expect(result.detail.openDiscussions).toEqual([discussion])
     expect(result.open).toEqual([discussion])

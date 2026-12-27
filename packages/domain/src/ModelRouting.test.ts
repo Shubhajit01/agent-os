@@ -9,6 +9,7 @@ import {
   chooseModelTier,
   findModelForTier,
   type ModelTier,
+  modelSettingsForRequirement,
   sessionModelRequestFor,
   type TaskComplexity,
   type TaskSpec,
@@ -107,6 +108,28 @@ describe("chooseModelTier", () => {
         expect(rankOf(retry)).toBeGreaterThanOrEqual(rankOf(first))
       }),
     )
+  })
+})
+
+describe("modelSettingsForRequirement", () => {
+  const agentSettings = {
+    modelChoice: { _tag: "Auto" },
+    effortLimit: { _tag: "UpTo", effort: "medium" },
+  } as const
+  test("the agent's limit stays until the requirement has its own", () => {
+    expect(modelSettingsForRequirement(agentSettings, { _tag: "AgentsLimit" })).toEqual(
+      agentSettings,
+    )
+  })
+  test("the requirement's limit replaces the agent's, also above it; the model choice stays", () => {
+    expect(modelSettingsForRequirement(agentSettings, { _tag: "UpTo", effort: "high" })).toEqual({
+      modelChoice: { _tag: "Auto" },
+      effortLimit: { _tag: "UpTo", effort: "high" },
+    })
+    expect(modelSettingsForRequirement(agentSettings, { _tag: "NoLimit" })).toEqual({
+      modelChoice: { _tag: "Auto" },
+      effortLimit: { _tag: "NoLimit" },
+    })
   })
 })
 

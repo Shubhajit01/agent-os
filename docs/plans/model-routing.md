@@ -27,6 +27,16 @@ For each agent, in Settings (GUI) or with an RPC. Saved on the agent's row (`age
 Domain: `AgentModelSettings` = `AgentModelChoice` (`AgentsOwnChoice` | `Auto` | `OneModel`) and
 `AgentEffortLimit` (`NoLimit` | `UpTo`), in `packages/domain/src/ModelRouting.ts`.
 
+### The effort of one requirement
+
+The owner (2026-12-27): the user also chooses the highest effort in the requirement.
+`Requirement.effortLimit` (`RequirementEffortLimit`: `AgentsLimit` | `NoLimit` | `UpTo`) is not set
+until the user chooses (`effortLimitOfRequirement` gives `AgentsLimit`). `NoLimit` and `UpTo`
+replace the agent's limit for the requirement's chat, planning and task attempts, also above it:
+High in a requirement runs High there only. `modelSettingsForRequirement` makes the settings that
+`sessionModelRequestFor` gets. RPC `requirement.changeEffortLimit`, change
+`requirement.effortLimit.changed`, at any status; a session that runs keeps its effort.
+
 ## How Auto chooses
 
 Three tiers. Each agent preset (`AGENT_PRESETS[...].modelTiers`) maps a tier to a part of a model
@@ -112,7 +122,9 @@ Rules:
    The daemon log names the model, effort and tier of each session. Handbook and KB pages.
 5. GUI: two selects on the agent in Settings. The run log and the task detail show the model in use
    (`AgentSession.modelInUse`).
-6. Later: `agent_runs.model`, and Spending by model.
+6. The effort of one requirement: domain, change, RPC and callers; then a select in the
+   requirement panel.
+7. Later: `agent_runs.model`, and Spending by model.
 
 ## Risks
 

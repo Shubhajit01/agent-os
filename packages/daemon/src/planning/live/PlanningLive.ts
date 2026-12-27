@@ -1,7 +1,9 @@
 import {
   deriveDependenciesAndConflicts,
+  effortLimitOfRequirement,
   FinalTaskStatus,
   type GraphEdge,
+  modelSettingsForRequirement,
   PlanInProgress,
   PlanNotWaitingForApproval,
   type ProjectId,
@@ -181,7 +183,10 @@ export const PlanningLive = Layer.effect(
             agent: agent.name,
             work: { _tag: "Planning", requirement: id },
           }),
-          model: sessionModelRequestFor(agent.modelSettings, { _tag: "Planning" }),
+          model: sessionModelRequestFor(
+            modelSettingsForRequirement(agent.modelSettings, effortLimitOfRequirement(requirement)),
+            { _tag: "Planning" },
+          ),
           repo,
           requirement,
           openWork,

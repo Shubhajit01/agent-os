@@ -3,9 +3,11 @@ import {
   type AgentUpdate,
   conflictReasonBetween,
   type DeviceSettings,
+  effortLimitOfRequirement,
   type HistoryEntry,
   isAppendFile,
   MAX_REWORK_ROUNDS,
+  modelSettingsForRequirement,
   type ProjectId,
   type PullRequestText,
   pathsOverlap,
@@ -385,6 +387,10 @@ export const TaskRunnerLive = Layer.effect(
         const settingsNow = yield* settings.get
         const agent = yield* agents.default
         const work = yield* workForModelOf(project, task)
+        const requirement = yield* store.requirement(project, task.requirementId).pipe(
+          // A task is planned from its requirement, and a requirement row is never deleted.
+          Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)),
+        )
         const session = yield* openSession({
           launch: agent.launch,
           cwd: workspace.path,
@@ -405,7 +411,10 @@ export const TaskRunnerLive = Layer.effect(
             task: task.id,
             attempt: task.attempts,
           }),
-          model: sessionModelRequestFor(agent.modelSettings, work),
+          model: sessionModelRequestFor(
+            modelSettingsForRequirement(agent.modelSettings, effortLimitOfRequirement(requirement)),
+            work,
+          ),
         })
         yield* store.applyChange(
           project,
