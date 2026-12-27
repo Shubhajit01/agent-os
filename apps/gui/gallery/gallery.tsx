@@ -32,6 +32,7 @@ import { GuideCard, GuideCardFocus } from "@/ui/guide-card.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
+import { LimitBar } from "@/ui/limit-bar.tsx"
 import { LineList } from "@/ui/line-list.tsx"
 import { LinkStack, LinkStackRow } from "@/ui/link-stack.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
@@ -317,8 +318,8 @@ function WorkInProgress() {
       <Spinner label="Installing Claude Code" />
       <div class="flex w-80 flex-col gap-3">
         <ProgressBar label="Download of Docker Desktop" value={312} max={640} />
-        <ProgressBar label="Weekly limit" value={86} max={100} tone="near" />
-        <ProgressBar label="5-hour limit" value={100} max={100} tone="reached" />
+        <LimitBar label="5-hour limit" left={58} mark={80} note="Resets in 3h 59m" />
+        <LimitBar label="Weekly limit" left={14} tone="near" />
       </div>
       <div class="w-80">
         <StepCount ready={2} total={4} />

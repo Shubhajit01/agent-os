@@ -24,14 +24,25 @@ const amountOf = ({ unit, used, limit, remaining }: QuotaMeter): PlanLimitAmount
   }
 }
 
+/** ACP gives an ISO 8601 duration, such as `PT5H` or `P7D`. A month has no fixed length, so none. */
+const windowMinutesOf = (window: string): number | undefined => {
+  const parts = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(window)
+  if (parts === null) return undefined
+  const [days = 0, hours = 0, minutes = 0] = parts.slice(1).map((part) => Number(part ?? 0))
+  const total = (days * 24 + hours) * 60 + minutes
+  return total > 0 ? total : undefined
+}
+
 const planLimitOf = (meter: QuotaMeter): PlanLimit => {
   const amount = amountOf(meter)
   const resetsAt = DateTime.make(meter.resetsAt ?? "")
+  const windowMinutes = windowMinutesOf(meter.window ?? "")
   return {
     ...(meter.label ? { name: meter.label } : {}),
     ...(meter.usedPercent == null ? {} : { usedPercent: meter.usedPercent }),
     ...(amount === undefined ? {} : { amount }),
     ...(Option.isSome(resetsAt) ? { resetsAt: DateTime.toUtc(resetsAt.value) } : {}),
+    ...(windowMinutes === undefined ? {} : { windowMinutes }),
     status: limitStatusOf(meter),
   }
 }

@@ -232,12 +232,12 @@ Rows are grouped into days.
 
 ## Usage
 
-The Usage page shows how much of each agent's plan is used and when each limit resets
-(`agent.planLimits`), then what the agents used in the chosen period (`spending.overview`, in the browser's
-time zone): the tokens, a bar for each day or month (tasks, planning, requirement chats), and the projects,
-agents and requirements that used the most. Money shows only for agents without plan limits. The tokens
-also show beside each requirement and task on the other screens. What the numbers mean, and how they stay
-live: [spending.md](spending.md#where-the-gui-shows-it).
+The Usage page has two views. "Tokens" shows what the agents used in the chosen period
+(`spending.overview`, in the browser's time zone): the tokens, a bar for each day or month (tasks,
+planning, requirement chats), and the projects, agents and requirements that used the most. "Limits" shows
+what is left of each agent's plan and when it resets (`agent.planLimits`). Money shows only for agents
+without plan limits. The tokens also show beside each requirement and task on the other screens. What the
+numbers mean, and how they stay live: [spending.md](spending.md#where-the-gui-shows-it).
 
 ## Logs
 

@@ -35,6 +35,13 @@ test("a reset time with an offset becomes UTC", () => {
   )
 })
 
+test("a window is counted in minutes; a month has no fixed length", () => {
+  expect(onlyLimitOf({ window: "PT5H" })?.windowMinutes).toBe(300)
+  expect(onlyLimitOf({ window: "P7D" })?.windowMinutes).toBe(10_080)
+  expect(onlyLimitOf({ window: "PT90M" })?.windowMinutes).toBe(90)
+  expect(onlyLimitOf({ window: "P1M" })).toEqual({ status: "WithinLimit" })
+})
+
 test("an agent can refuse work below 100 percent: the group is used up", () => {
   const meters = [{ meterId: "primary", usedPercent: 97 }]
   expect(planLimitsOfQuotaPools([{ poolId: "codex", state: "exhausted", meters }])).toEqual([
