@@ -49,6 +49,11 @@ export const schedulerStatusText = (status: SchedulerStatus, projectTasks: Reado
     status.paused
       ? `Paused: ${status.reason === undefined ? "no reason given" : pauseReasonText(status.reason)}. To go on: agent-os scheduler resume`
       : "Not paused: ready tasks start on their own.",
+    ...(status.paused || status.usageLimitWait === undefined
+      ? []
+      : [
+          `The agent reached its usage limit: tasks start again at ${DateTime.formatIso(status.usageLimitWait.triesAgainAt)}. To try now: agent-os scheduler resume`,
+        ]),
     `Limit: ${status.parallel} ${status.parallel === 1 ? "attempt" : "attempts"} at a time on this device.`,
     ...(status.inFlight.length === 0
       ? ["No attempt runs now."]
@@ -96,7 +101,11 @@ const pause = Command.make("pause", {}, () =>
 // agent-os scheduler resume
 const resume = Command.make("resume", {}, () =>
   showSchedulerStatusAfter((client, project) => client.schedulerResume(project)),
-).pipe(Command.withDescription("Start ready tasks again after a pause."))
+).pipe(
+  Command.withDescription(
+    "Start ready tasks again after a pause, or before the usage limit resets.",
+  ),
+)
 
 // agent-os scheduler: the status
 export const scheduler = Command.make("scheduler", {}, () => showSchedulerStatus).pipe(

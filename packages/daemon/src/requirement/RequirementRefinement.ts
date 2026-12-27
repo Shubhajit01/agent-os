@@ -17,6 +17,7 @@ import type {
   AgentNotFound,
   AgentProtocolError,
   AgentStartError,
+  AgentUsageLimitReached,
 } from "../agent/index.ts"
 import type { ChangeError, StateError } from "../state/index.ts"
 
@@ -61,6 +62,7 @@ export class RequirementRefinement extends Context.Service<
       | AgentStartError
       | AgentProtocolError
       | AgentAuthRequired
+      | AgentUsageLimitReached
       | ChangeError
     >
     /** ProjectStateStore.requirement (else `RequirementNotFound`), then its messages, oldest first. */

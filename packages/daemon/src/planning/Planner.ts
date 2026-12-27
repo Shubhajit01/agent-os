@@ -13,6 +13,7 @@ import type {
   AgentAuthRequired,
   AgentProtocolError,
   AgentStartError,
+  AgentUsageLimitReached,
   UsageRecorder,
 } from "../agent/index.ts"
 
@@ -70,7 +71,11 @@ export class Planner extends Context.Service<
       readonly replacement?: ReplacementContext
     }) => Effect.Effect<
       PlanDraft,
-      InvalidPlan | AgentStartError | AgentProtocolError | AgentAuthRequired
+      | InvalidPlan
+      | AgentStartError
+      | AgentProtocolError
+      | AgentAuthRequired
+      | AgentUsageLimitReached
     >
   }
 >()("@agent-os/daemon/planning/Planner") {}

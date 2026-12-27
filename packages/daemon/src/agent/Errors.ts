@@ -45,3 +45,13 @@ export class AgentAuthRequired extends Schema.TaggedError<AgentAuthRequired>()(
   "AgentAuthRequired",
   { command: Schema.String, methods: Schema.Array(Schema.String) },
 ) {}
+
+/**
+ * The account that the agent is signed in with has reached its usage limit (ACP `Quota exceeded`):
+ * a plan limit, or a spend limit. Each prompt fails until it resets. `resetsAt`: absent when the
+ * agent does not say it.
+ */
+export class AgentUsageLimitReached extends Schema.TaggedError<AgentUsageLimitReached>()(
+  "AgentUsageLimitReached",
+  { reason: Schema.String, resetsAt: Schema.optionalKey(Schema.DateTimeUtcFromString) },
+) {}

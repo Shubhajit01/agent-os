@@ -100,6 +100,13 @@ describe("project run machine", () => {
     expect(run.actor.getSnapshot().context.pauseReason).toEqual({ _tag: "PausedByUser" })
   })
 
+  test("resume starts a round also when the project is not paused", async () => {
+    const run = startMachine()
+    await run.endRound()
+    run.actor.send({ type: "Resume" })
+    expect(run.rounds()).toBe(2)
+  })
+
   test("a paused project ignores wakes and the timer until it resumes", async () => {
     const run = startMachine()
     run.actor.send({ type: "Pause" })

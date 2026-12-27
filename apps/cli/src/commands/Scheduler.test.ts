@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { reviewStatusLine } from "./Scheduler.ts"
+import { DateTime } from "effect"
+import { reviewStatusLine, schedulerStatusText } from "./Scheduler.ts"
 
 describe("review status line", () => {
   test("each review state gives one line for people", () => {
@@ -26,4 +27,18 @@ describe("review status line", () => {
       "Review: paused: AgentAuthRequired: command claude.",
     ])
   })
+})
+
+test("the status says when tasks start again after a usage limit", () => {
+  const triesAgainAt = DateTime.makeUnsafe("2026-12-27T18:00:00Z")
+  const status = { paused: false, parallel: 2, inFlight: [], usageLimitWait: { triesAgainAt } }
+  expect(schedulerStatusText(status, [])).toContain(
+    "The agent reached its usage limit: tasks start again at 2026-12-27T18:00:00.000Z.",
+  )
+})
+
+test("a paused project does not say that tasks start again after a usage limit", () => {
+  const triesAgainAt = DateTime.makeUnsafe("2026-12-27T18:00:00Z")
+  const status = { paused: true, parallel: 2, inFlight: [], usageLimitWait: { triesAgainAt } }
+  expect(schedulerStatusText(status, [])).not.toContain("tasks start again")
 })

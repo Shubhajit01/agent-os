@@ -34,6 +34,7 @@ export const planningOfRequirement = (
 const WHAT_HAPPENED_BY_ERROR_CODE: Readonly<Record<string, string>> = {
   AgentNotFound: "No agent is added.",
   AgentAuthRequired: "The agent is not signed in.",
+  AgentUsageLimitReached: "The agent reached its usage limit.",
   AgentStartError: "The agent did not start.",
   AgentProtocolError: "The agent stopped before the plan was ready.",
   InvalidPlan: "The agent made a plan that cannot work.",

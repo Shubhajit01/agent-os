@@ -12,8 +12,8 @@ import {
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Deferred, Effect, Exit, Layer, Stream } from "effect"
-import { AgentAuthRequired, AgentProtocolError } from "../../agent/index.ts"
+import { DateTime, Deferred, type Duration, Effect, Exit, Layer, Stream } from "effect"
+import { AgentAuthRequired, AgentProtocolError, AgentUsageLimitReached } from "../../agent/index.ts"
 import { DeviceIdentity } from "../../device/index.ts"
 import { ForgeApiError, ForgeNotConnected } from "../../forge/index.ts"
 import { GitError } from "../../git/index.ts"
@@ -113,6 +113,7 @@ const run = <A, E>(
     readonly tasks?: number
     readonly parallel?: number
     readonly claimsOnItsOwn?: boolean
+    readonly shortestUsageLimitWait?: Duration.Input
     /** The fake PR check of each round; with none, rounds check no PR. */
     readonly syncPullRequests?: PullRequestSync["Service"]["syncPullRequestsOfProject"]
     readonly reopenPullRequest?: PullRequestSync["Service"]["reopenPullRequestOfRetriedTask"]
@@ -135,6 +136,9 @@ const run = <A, E>(
       const schedulerLayer = makeSchedulerLive({
         claimsOnItsOwn: options.claimsOnItsOwn ?? false,
         checksPullRequestsOnItsOwn: options.syncPullRequests !== undefined,
+        ...(options.shortestUsageLimitWait === undefined
+          ? {}
+          : { shortestUsageLimitWait: options.shortestUsageLimitWait }),
       }).pipe(
         Layer.provide([
           runner.layer,
@@ -617,6 +621,75 @@ describe("SchedulerLive", () => {
     )
     expect(result.started).toEqual([])
     expect(result.status).toMatchObject({ paused: true, review: { _tag: "Paused" } })
+  })
+
+  const RESETS_AT = DateTime.makeUnsafe("2999-01-01T00:00:00Z")
+  const usageLimitReached = (resetsAt?: DateTime.Utc) =>
+    Exit.fail(
+      new AgentUsageLimitReached({
+        reason: "weekly limit",
+        ...(resetsAt === undefined ? {} : { resetsAt }),
+      }),
+    )
+
+  test("a usage limit: no task starts until it resets, the project is not paused, and resume tries now", async () => {
+    const result = await run(
+      ({ scheduler, store, finish }) =>
+        Effect.gen(function* () {
+          yield* scheduler.claimAndStartReadyTasks(P)
+          yield* finish(T(1), usageLimitReached(RESETS_AT))
+          const startedWhileWaiting = yield* scheduler.claimAndStartReadyTasks(P)
+          const waiting = yield* scheduler.status(P)
+          const resumed = yield* scheduler.resume(P)
+          const startedAfterResume = yield* scheduler.claimAndStartReadyTasks(P)
+          const task = yield* store.task(P, T(1))
+          return { startedWhileWaiting, waiting, resumed, startedAfterResume, task }
+        }),
+      { tasks: 1 },
+    )
+    expect(result.startedWhileWaiting).toBe(0)
+    expect(result.waiting).toMatchObject({
+      paused: false,
+      usageLimitWait: { triesAgainAt: RESETS_AT },
+    })
+    expect(result.resumed.usageLimitWait).toBeUndefined()
+    expect(result.startedAfterResume).toBe(1)
+    expect(result.task.failedAttempts).toBe(0)
+  })
+
+  test("a usage limit whose reset time has passed: tasks start again after the shortest wait", async () => {
+    const statusAfterWait = await run(
+      ({ scheduler, finish }) =>
+        Effect.gen(function* () {
+          yield* scheduler.claimAndStartReadyTasks(P)
+          yield* finish(T(1), usageLimitReached(DateTime.makeUnsafe(0)))
+          yield* waitUntil(
+            "a task started again",
+            Effect.map(scheduler.claimAndStartReadyTasks(P), (count) => count === 1),
+          )
+          return yield* scheduler.status(P)
+        }),
+      { tasks: 1, shortestUsageLimitWait: "20 millis" },
+    )
+    expect(statusAfterWait.usageLimitWait).toBeUndefined()
+  })
+
+  test("a usage limit with no reset time waits 30 minutes, and a second one never makes it shorter", async () => {
+    const minutesToWait = await run(
+      ({ scheduler, finish }) =>
+        Effect.gen(function* () {
+          yield* scheduler.claimAndStartReadyTasks(P)
+          yield* finish(T(1), usageLimitReached())
+          yield* finish(T(2), usageLimitReached(DateTime.makeUnsafe(0)))
+          const { usageLimitWait } = yield* scheduler.status(P)
+          const now = yield* DateTime.now
+          return usageLimitWait === undefined
+            ? 0
+            : (usageLimitWait.triesAgainAt.epochMilliseconds - now.epochMilliseconds) / 60_000
+        }),
+      { tasks: 2 },
+    )
+    expect(Math.round(minutesToWait)).toBe(30)
   })
 
   test("reasonOf: the tag, and the text when there is one", () => {

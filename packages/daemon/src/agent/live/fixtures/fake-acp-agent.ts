@@ -1,5 +1,5 @@
 // A fake ACP adapter for AgentRuntimeAcp tests, written with the ACP SDK's agent app.
-// Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, auth-at-prompt, error-at-prompt, crash, silent, refine (answers a
+// Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, auth-at-prompt, limit-at-prompt, error-at-prompt, crash, silent, refine (answers a
 // refinement turn: a question first, then a reply with the structured form; and a planning
 // turn: two tasks, the second needs the first's contract), models (a model and an effort select,
 // as claude-agent-acp: `haiku` offers only low and medium; the prompt `model` answers with the
@@ -157,6 +157,12 @@ const app = agent()
   })
   .onRequest("session/prompt", async ({ params }) => {
     if (mode === "auth-at-prompt" || isSignedOut()) throw RequestError.authRequired()
+    if (mode === "limit-at-prompt") {
+      throw new RequestError(-32003, "You've hit your weekly limit", {
+        poolId: "plan",
+        resetsAt: "2026-12-31T10:00:00.000Z",
+      })
+    }
     if (mode === "error-at-prompt") throw new Error("the model is not available")
     const sessionId = params.sessionId
     cancelled.delete(sessionId)

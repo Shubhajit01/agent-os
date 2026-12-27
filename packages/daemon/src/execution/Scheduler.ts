@@ -21,6 +21,7 @@ export class Scheduler extends Context.Service<
      * are released. In memory: a daemon restart resumes.
      */
     readonly pause: (project: ProjectId) => Effect.Effect<SchedulerStatus>
+    /** Also ends the wait for a usage limit, in every project: the user knows that it is over. */
     readonly resume: (project: ProjectId) => Effect.Effect<SchedulerStatus>
     readonly status: (project: ProjectId) => Effect.Effect<SchedulerStatus>
     /**

@@ -416,6 +416,15 @@ describe.concurrent("AgentRuntimeAcp", () => {
     expect(e.methods).toEqual(["fake-login"])
   })
 
+  test("a JSON turn: a refused prompt at the usage limit says when it resets", async () => {
+    const e = await errorOfJsonTurn("limit-at-prompt")
+    expect(e).toMatchObject({
+      _tag: "AgentUsageLimitReached",
+      reason: "You've hit your weekly limit",
+      resetsAt: DateTime.makeUnsafe("2026-12-31T10:00:00Z"),
+    })
+  })
+
   test("a JSON turn: an error of the agent keeps its cause", async () => {
     const e = await errorOfJsonTurn("error-at-prompt")
     expect(e._tag).toBe("AgentProtocolError")

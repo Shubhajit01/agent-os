@@ -21,6 +21,7 @@ export type ChatTurnState =
       readonly messageCountBefore: number
     }
   | { readonly _tag: "AgentNotSignedIn" }
+  | { readonly _tag: "UsageLimitReached" }
   | { readonly _tag: "TurnFailed" }
 
 /** The part of the turn the saved chat does not hold yet. `userText`: `undefined` once saved. */
@@ -40,10 +41,11 @@ export interface RequirementChat {
   readonly turnNotLoadedYet: (savedMessageCount: number) => TurnNotLoadedYet | undefined
 }
 
-const stateAfterFailedTurn = (error: unknown): ChatTurnState =>
-  daemonErrorCodeIs(error, "AgentAuthRequired")
-    ? { _tag: "AgentNotSignedIn" }
-    : { _tag: "TurnFailed" }
+const stateAfterFailedTurn = (error: unknown): ChatTurnState => {
+  if (daemonErrorCodeIs(error, "AgentAuthRequired")) return { _tag: "AgentNotSignedIn" }
+  if (daemonErrorCodeIs(error, "AgentUsageLimitReached")) return { _tag: "UsageLimitReached" }
+  return { _tag: "TurnFailed" }
+}
 
 /** The chat of one draft requirement: the text the user writes, and the turn that streams. */
 export function createRequirementChat(project: ProjectId, id: RequirementId): RequirementChat {

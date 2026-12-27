@@ -18,6 +18,7 @@ import type {
   AgentProtocolError,
   AgentSignInFailed,
   AgentStartError,
+  AgentUsageLimitReached,
 } from "./Errors.ts"
 
 /** One prompt turn's options. */
@@ -60,7 +61,7 @@ export interface AgentSession {
    */
   readonly planLimits?: Effect.Effect<
     PlanLimits,
-    AgentStartError | AgentProtocolError | AgentAuthRequired
+    AgentStartError | AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached
   >
   /**
    * Sends one prompt. The stream has the turn's updates and ends with `TurnEnded`, which holds
@@ -70,7 +71,7 @@ export interface AgentSession {
   readonly prompt: (
     text: string,
     options?: PromptOptions,
-  ) => Stream.Stream<AgentUpdate, AgentProtocolError | AgentAuthRequired>
+  ) => Stream.Stream<AgentUpdate, AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached>
 }
 
 /**
@@ -143,7 +144,7 @@ export class AgentRuntime extends Context.Service<
       readonly model?: SessionModelRequest
     }) => Effect.Effect<
       AgentSession,
-      AgentStartError | AgentProtocolError | AgentAuthRequired,
+      AgentStartError | AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached,
       Scope.Scope
     >
   }

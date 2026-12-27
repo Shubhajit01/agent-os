@@ -178,6 +178,8 @@ project:
 - a notice when the project is paused (`pausedProjects`): the reason in plain words with the number of the task that met
   the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",
   "Sign in", "Add an agent") and "Resume" (`scheduler.resume`);
+- a notice when the agent reached its usage limit and the project is not paused (`usageLimitWait`): when tasks
+  start again, and "Try now" (`scheduler.resume`);
 - when there is a task and the project is not paused: "Pause project" (`scheduler.pause`);
 - every task in one list, each with its number, its status and a link to its requirement (`REQ-3`): first what waits for you, then
   running, in review, planned and done. "Group by status" shows the groups: waiting for you
