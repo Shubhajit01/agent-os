@@ -11,12 +11,15 @@ const fewestChangedLinesThatNeedReview = 100
 
 /** State, secrets, git, disk, permissions, the scheduler, and the checks and review themselves. */
 const riskyPaths: ReadonlyArray<RegExp> = [
-  /^packages\/daemon\/src\/(device|execution|forge|git|gui|lifecycle|log|permission|project|rpc|secrets|setup|sql|state|uninstall)\//,
+  /^packages\/daemon\/src\/(agent|device|execution|forge|git|gui|lifecycle|log|permission|project|rpc|secrets|setup|sql|state|uninstall)\//,
   /^packages\/daemon\/src\/(planning|requirement)\/live\//,
-  /(Sqlite|AgentAdapters|Permission|Secret|Credential|migrations)[^/]*\.ts$/,
-  /^(\.agents|\.githooks|\.github|lint|review)\//,
+  /(Sqlite|Permission|Secret|Credential|migrations)[^/]*\.ts$/,
+  /^apps\/cli\/src\/commands\//,
+  /^apps\/gui\/src\/features\/(connection|permissions|setup)\//,
+  /^packages\/protocol\//,
+  /^(\.agents|\.claude|\.githooks|\.github|lint|review)\//,
   /(^|\/)(package\.json|bun\.lock|tsconfig\.json)$/,
-  /^(AGENTS\.md|biome\.json|bunfig\.toml|commitlint\.config\.ts|test-preload\.ts)$/,
+  /^(AGENTS\.md|CLAUDE\.md|CONTRIBUTING\.md|biome\.json|bunfig\.toml|commitlint\.config\.ts|test-preload\.ts)$/,
 ]
 
 const isRiskyPath = (path: string): boolean => riskyPaths.some((pattern) => pattern.test(path))

@@ -1,7 +1,7 @@
 ---
 
 name: pull-request-second-reviewer
-description: Second review of one agent-os pull request: checks only the fixes of the open comments. Start it with only the PR number.
+description: Second review of one agent-os pull request. Checks only the fixes of the open comments. Start it with only the PR number.
 model: sonnet
 effort: medium
 tools: Bash, Read, Grep, Glob, Write, Edit

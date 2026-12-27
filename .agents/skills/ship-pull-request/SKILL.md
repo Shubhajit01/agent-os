@@ -26,6 +26,9 @@ stateDiagram-v2
   WaitingForSecondReview --> FixingSmallPoints: ACCEPT AFTER FIXES
   WaitingForReview --> Merged: ACCEPT
   WaitingForSecondReview --> Merged: ACCEPT
+  WaitingForReview --> WaitingForShubhajit: ASK SHUBHAJIT
+  WaitingForSecondReview --> WaitingForShubhajit: ASK SHUBHAJIT
+  WaitingForShubhajit --> WaitingForSecondReview: answer is on the PR
 ```
 
 1. **Open the PR.** Run `bun run hooks` once in each clone: each push then runs the checks and records
