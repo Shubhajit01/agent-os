@@ -4,6 +4,7 @@ import type {
   AgentModelOffer,
   AgentModelSettings,
   AgentName,
+  PlanLimits,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { StateError } from "../state/index.ts"
@@ -65,6 +66,16 @@ export class Agents extends Context.Service<
       name: AgentName,
     ) => Effect.Effect<
       AgentModelOffer,
+      AgentNotFound | AgentStartError | AgentProtocolError | AgentAuthRequired | StateError
+    >
+    /**
+     * How much of the user's plan is used now, from the agent, in the same way as `modelOffer`.
+     * Empty: the agent has no limit (an API key), or cannot tell now.
+     */
+    readonly planLimits: (
+      name: AgentName,
+    ) => Effect.Effect<
+      PlanLimits,
       AgentNotFound | AgentStartError | AgentProtocolError | AgentAuthRequired | StateError
     >
   }
