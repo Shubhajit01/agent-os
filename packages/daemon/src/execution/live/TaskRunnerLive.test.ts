@@ -307,6 +307,8 @@ const run = <A, E>(
   )
 }
 
+const isRepair = (prompt: string) => prompt.includes("Correct only this problem")
+
 const outcomeOf = async (behaviour: Behaviour, footprints = [["src/"]]) => {
   const exit = await run(behaviour, footprints, (runner, store) =>
     Effect.flatMap(store.task(P, T(1)), (t) => runner.runAttempt(P, t)),
@@ -401,8 +403,9 @@ describe("TaskRunnerLive", () => {
   })
 
   test("check: a merge conflict that the agent did not resolve fails", async () => {
-    const leavesConflict: Behaviour = (cwd) =>
+    const leavesConflict: Behaviour = (cwd, prompt) =>
       Effect.promise(async () => {
+        if (isRepair(prompt)) return met()
         const other = join(dir, "other")
         sh(dir, "clone", "-q", bare, other)
         await writeFile(join(other, "README.md"), "theirs")
@@ -591,6 +594,77 @@ describe("TaskRunnerLive: a task sent back to the agent", () => {
   })
 })
 
+describe("TaskRunnerLive: a small mistake goes back to the agent once", () => {
+  /** The attempt with an agent that makes `mistake` first, then does `repair`. */
+  const attemptWithRepair = async (mistake: Behaviour, repair: Behaviour) => {
+    const prompts: Array<string> = []
+    const exit = await run(
+      (cwd, prompt) => {
+        prompts.push(prompt)
+        return isRepair(prompt) ? repair(cwd, prompt) : mistake(cwd, prompt)
+      },
+      [["src/"]],
+      (runner, store) => Effect.flatMap(store.task(P, T(1)), (task) => runner.runAttempt(P, task)),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    return { outcome: exit.value.value, prompts, sessions: exit.value.runs.length }
+  }
+  const answers =
+    (answer: Partial<RunOutcome>): Behaviour =>
+    () =>
+      Effect.succeed({ ...met(), ...answer })
+
+  test("an answer that is not a run outcome: the same session gives it again", async () => {
+    const { outcome, prompts, sessions } = await attemptWithRepair(
+      (cwd) => Effect.map(work(["src/a.ts"])(cwd), () => ({}) as RunOutcome),
+      answers({}),
+    )
+    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain("the answer is not a run outcome")
+    expect(sessions).toBe(1)
+  })
+
+  test("too few criteria lines: the repaired answer is in the pull request", async () => {
+    const { outcome, prompts } = await attemptWithRepair(
+      (cwd) => Effect.map(work(["src/a.ts"])(cwd), (answer) => ({ ...answer, criteria: [] })),
+      answers({ summary: "counted again" }),
+    )
+    expect(outcome).toMatchObject({
+      _tag: "Verified",
+      pullRequest: { body: expect.stringContaining("counted again") },
+    })
+    expect(prompts[1]).toContain("the answer has 0 criteria lines, the task has 1")
+  })
+
+  test("a git repository in the work tree: the agent removes it, and the work is pushed", async () => {
+    const { outcome } = await attemptWithRepair(
+      (cwd) =>
+        Effect.tap(work(["src/app/b.ts"])(cwd), () =>
+          Effect.sync(() => sh(join(cwd, "src/app"), "init", "-q")),
+        ),
+      (cwd) =>
+        Effect.promise(() => rm(join(cwd, "src/app/.git"), { recursive: true })).pipe(
+          Effect.as(met()),
+        ),
+    )
+    expect(outcome).toMatchObject({ _tag: "Verified" })
+    expect(sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`)).toContain("src/app/b.ts")
+  })
+
+  test("not sent back: only secrets changed, or a criterion is not met", async () => {
+    const onlySecret = await attemptWithRepair(work(["src/server.key"]), answers({}))
+    expect(onlySecret.prompts).toHaveLength(1)
+    expect(onlySecret.outcome).toMatchObject({ _tag: "Failed" })
+    const notMet = await attemptWithRepair(
+      answers({ criteria: [{ text: "works", met: false, evidence: "no" }] }),
+      answers({}),
+    )
+    expect(notMet.prompts).toHaveLength(1)
+    expect(notMet.outcome).toMatchObject({ _tag: "Failed" })
+  })
+})
+
 describe("TaskRunnerLive: an attempt that stops before its end", () => {
   const filesOnTheBranch = () => sh(bare, "ls-tree", "-r", "--name-only", `agent-os/${T(1)}`)
 
@@ -598,7 +672,7 @@ describe("TaskRunnerLive: an attempt that stops before its end", () => {
     const prompts: Array<string> = []
     const breaksThenEnds: Behaviour = (cwd, prompt) => {
       prompts.push(prompt)
-      return prompts.length === 1
+      return prompts.length <= 2
         ? Effect.map(work(["src/half.ts"])(cwd), () => ({}) as RunOutcome)
         : work(["src/rest.ts"])(cwd)
     }
@@ -618,7 +692,8 @@ describe("TaskRunnerLive: an attempt that stops before its end", () => {
     )
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
     expect(String(exit.value.value.broken)).toContain("AgentProtocolError")
-    expect(prompts[1]).toContain("stopped before its end")
+    expect(prompts.map(isRepair)).toEqual([false, true, false])
+    expect(prompts[2]).toContain("stopped before its end")
     expect(exit.value.value.next).toMatchObject({ _tag: "Verified" })
     expect(filesOnTheBranch().split("\n")).toEqual(["README.md", "src/half.ts", "src/rest.ts"])
   })

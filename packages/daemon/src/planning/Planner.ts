@@ -55,7 +55,8 @@ export class Planner extends Context.Service<
      *    provide again.
      * 3. `TaskGraph.derive` with the open tasks and the folders on `main`: V1 to V7 (and V8 with
      *    `replacement`), else `InvalidPlan` (with close contract names).
-     * The agent stops when the turn ends.
+     * An answer that fails step 2 or 3 goes back to the agent once, in the same session.
+     * The agent stops at the end.
      */
     readonly askAgentForTasks: (input: {
       readonly launch: AgentLaunch

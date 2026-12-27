@@ -431,6 +431,28 @@ describe.concurrent("AgentRuntimeAcp", () => {
     expect(e.reason).toBe("session/prompt: Internal error: the model is not available")
   })
 
+  test("a JSON turn: an answer that breaks a rule is repaired in the same session", async () => {
+    const checkedAnswers: Array<unknown> = []
+    const exit = await run(
+      agentJsonTurn({
+        launch: fake("ok"),
+        cwd: import.meta.dir,
+        access: "read-only",
+        recordUsage: recordNoUsage,
+        model: { model: { _tag: "AgentsOwnChoice" }, effortLimit: { _tag: "NoLimit" } },
+        prompt: "hello",
+        schema: Schema.Struct({ ok: Schema.Boolean }),
+        what: "an ok",
+        checkAnswer: (answer) => {
+          checkedAnswers.push(answer)
+          return checkedAnswers.length === 1 ? Effect.fail({ reason: "try again" }) : Effect.void
+        },
+      }),
+    )
+    expect(exit).toEqual(Exit.succeed({ ok: true }))
+    expect(checkedAnswers).toHaveLength(2)
+  })
+
   /** A fake agent whose login is a file. `bad`: its sign-in ends with no login. */
   const withFakeLogin = async (
     mode: "sign-in-by-command" | "sign-in-by-agent",

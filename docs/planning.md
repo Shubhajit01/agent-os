@@ -71,7 +71,11 @@ sequenceDiagram
   PL->>R: open cwd = repo, access read-only
   PL->>R: prompt: instructions + requirement + open contracts, outputSchema = PlanDraft
   R-->>PL: TurnEnded.result JSON
-  PL->>PL: decode PlanDraft (facts per task), TaskGraph.deriveDependenciesAndConflicts: V1 to V7, else InvalidPlan
+  PL->>PL: decode PlanDraft (facts per task), TaskGraph.deriveDependenciesAndConflicts: V1 to V7
+  opt not a plan, or it breaks a rule: once
+    PL->>R: prompt: the problem, same session
+    R-->>PL: TurnEnded.result JSON, checked again, else AgentProtocolError or InvalidPlan
+  end
   PL-->>P: PlanDraft (local keys, no IDs)
   P->>I: make tsk id per key
   P->>S: transaction: locked again, TaskGraph.deriveDependenciesAndConflicts again (V1), task.planned per task, task.edge.added per derived edge
@@ -81,7 +85,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  L[locked] -- req plan --> PL{agent plan valid?}
+  L[locked] -- req plan --> PL{agent plan valid, at most one repair?}
   PL -- yes --> P[planned: tasks stored]
   PL -- no: InvalidPlan or agent error --> L
   D[draft] -- req plan --> E[RequirementNotLocked]

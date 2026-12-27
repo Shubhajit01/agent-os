@@ -60,7 +60,7 @@ sequenceDiagram
   R-->>F: Message chunks (the JSON answer as it is written)
   F-->>CLI: AgentWritingReply textSoFar (the reply field so far)
   R-->>F: TurnEnded.result JSON
-  F->>F: decode RefinementTurn { reply, structured? }, else AgentProtocolError (no login: AgentAuthRequired)
+  F->>F: decode RefinementTurn { reply, structured? }, else one repair prompt in the same session, then AgentProtocolError (no login: AgentAuthRequired)
   F->>S: transaction: requirement.message role agent; requirement.shaped if structured
   F->>R: close the scope (agent stops)
   D-->>CLI: ChatTurnFinished turn (the last item)

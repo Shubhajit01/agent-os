@@ -43,8 +43,8 @@ export class RequirementRefinement extends Context.Service<
      *    access `read-only`.
      * 3. prompt: the refinement instructions, the requirement text and all messages so far,
      *    with `outputSchema` = `RefinementTurn`. While the agent writes, the `reply` field so
-     *    far goes out. Decode `TurnEnded.result` (bad JSON: `AgentProtocolError`; the user
-     *    message stays, so the user can send again).
+     *    far goes out. Decode `TurnEnded.result` (bad JSON: the agent repairs it
+     *    once, then `AgentProtocolError`; the user message stays, so the user can send again).
      * 4. One transaction: requirement.message (role agent, the reply), and requirement.shaped
      *    when the turn has a structured form.
      * 5. `ChatTurnFinished`, after the commit. The agent stops when the stream ends.
