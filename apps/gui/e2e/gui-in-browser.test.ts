@@ -606,6 +606,19 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("the rows of the one list touch each other, as in a group", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    const rows = page.locator('main a[href*="/requirements/"]')
+    await rows.nth(1).waitFor()
+    const first = await rows.nth(0).boundingBox()
+    const second = await rows.nth(1).boundingBox()
+    if (first === null || second === null) throw new Error("The rows are not on the page.")
+    expect(second.y - (first.y + first.height)).toBeLessThan(4)
+    await page.close()
+  }, 30_000)
+
   test("a project's Requirements tab shows one list, and groups it by what happens next when asked", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())

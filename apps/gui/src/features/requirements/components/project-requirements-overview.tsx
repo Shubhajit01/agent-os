@@ -78,7 +78,7 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
 
 function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
   return (
-    <>
+    <div class="flex flex-col">
       <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
         <span />
         <span>Name</span>
@@ -93,7 +93,7 @@ function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
           />
         )}
       </For>
-    </>
+    </div>
   )
 }
 
