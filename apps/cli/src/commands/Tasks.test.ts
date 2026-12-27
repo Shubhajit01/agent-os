@@ -6,7 +6,7 @@ import {
   type TaskId,
   TaskNumber,
 } from "@agent-os/domain"
-import { taskLine } from "./Tasks.ts"
+import { failedTasksHint, taskLine } from "./Tasks.ts"
 
 const plannedTask: Task = {
   id: "tsk_01JF0000000000000000000001" as TaskId,
@@ -26,6 +26,7 @@ const plannedTask: Task = {
   },
   status: "planned",
   attempts: 0,
+  attemptsBeforeLastRetry: 0,
   reworkRounds: 0,
 }
 
@@ -61,6 +62,15 @@ describe("task line", () => {
     ).toBe(
       "TASK-4  in_review  Add the login page" +
         "  PR #12 http://localhost:3000/me/app/pulls/12  (sent back 1x)  [attempt 2]",
+    )
+  })
+})
+
+describe("failed tasks hint", () => {
+  test("a failed task gets the command that tries it again; no failed task gets nothing", () => {
+    expect(failedTasksHint([plannedTask])).toEqual([])
+    expect(failedTasksHint([plannedTask, { ...plannedTask, status: "failed" }])).toContain(
+      "To try a failed task again: agent-os tasks retry TASK-4",
     )
   })
 })

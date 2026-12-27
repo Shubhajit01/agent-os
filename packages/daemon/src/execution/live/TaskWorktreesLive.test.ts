@@ -76,6 +76,7 @@ const layer = () =>
         readPullRequestFacts: () => Effect.die("unused"),
         squashMergePullRequest: () => Effect.die("unused"),
         closePullRequest: () => Effect.die("unused"),
+        reopenPullRequest: () => Effect.die("unused"),
         rebasePullRequestBranchOnBase: () => Effect.die("unused"),
       }),
       Layer.succeed(ProjectRegistry, {

@@ -12,8 +12,8 @@ import { TaskNumber } from "./WorkNumbers.ts"
  * `done`, no open discussion names it (invariant 8), and no task in flight or older ready task
  * conflicts with it (R4, R5 in docs/execution.md).
  * The status says why a task ended, so there is no separate reason enum:
- * `done`, `failed` and `discarded` are final, and no change applies to them again (invariant 7).
- * A `failed` task is planned again only as a new task, in a new subtree.
+ * `done`, `failed` and `discarded` are final (invariant 7). Only the user moves a task out of one:
+ * `task.retried` makes a `failed` task `planned` again.
  */
 export const TaskStatus = Schema.Literals([
   "planned",
@@ -27,12 +27,13 @@ export const TaskStatus = Schema.Literals([
 ])
 export type TaskStatus = typeof TaskStatus.Type
 
-/** The final statuses: no change applies to a task in one of them again (invariant 7). */
+/** The final statuses: the system never changes a task in one of them again (invariant 7). */
 export const FinalTaskStatus = TaskStatus.pick(["done", "failed", "discarded"])
 
 /**
  * The final statuses without a result: a task in one of them never provides its contracts, so a
- * task that waits for it waits forever until a change of its requirement provides them again.
+ * task that waits for it waits until the user retries it (`task.retried`, only `failed`) or a change
+ * of its requirement provides them again.
  */
 export const UnsuccessfulTaskStatus = TaskStatus.pick(["failed", "discarded"])
 
@@ -98,10 +99,12 @@ export const Task = Schema.Struct({
   leaseUntil: Schema.optionalKey(Schema.DateTimeUtcFromString),
   /** How many times the task was claimed. All attempts use one branch: `agent-os/<task>`. */
   attempts: Schema.Int,
+  /** The value of `attempts` when the user last retried the failed task; 0 when they never did. */
+  attemptsBeforeLastRetry: Schema.Int,
   pr: Schema.optionalKey(TaskPr),
   /** The PR text from the last `task.verified`. */
   pullRequestText: Schema.optionalKey(PullRequestText),
-  /** How many times the PullRequestSync sent the task back to the agent (`task.rework.needed`). */
+  /** How often the PullRequestSync sent the task back to the agent, from the last retry on. */
   reworkRounds: Schema.Int,
   /** Why the task ended or was released, for people. */
   note: Schema.optionalKey(Schema.String),

@@ -223,6 +223,7 @@ describe("PlannerAgent", () => {
       spec: { ...openTask.spec, title: "Session table" },
       status: "done",
       attempts: 1,
+      attemptsBeforeLastRetry: 0,
       reworkRounds: 0,
     }
     const text = planningPrompt(

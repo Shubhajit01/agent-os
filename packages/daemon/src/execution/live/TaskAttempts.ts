@@ -103,7 +103,7 @@ export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
       pauseReason: pausedByErrorOf(error, task.id),
     }
   }
-  if (task.attempts >= MAX_ATTEMPTS) {
+  if (task.attempts - task.attemptsBeforeLastRetry >= MAX_ATTEMPTS) {
     return {
       change: {
         type: "task.failed",

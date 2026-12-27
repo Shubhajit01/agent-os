@@ -10,6 +10,8 @@ const taskRow = (id: string, number: number): TaskRow => ({
   numberLinks: new Map(),
   task: { id, number } as Task,
   blockingQuestion: undefined,
+  canBeRetried: false,
+  failedDependencyNumber: undefined,
   unfinishedDependencyNumbers: [],
   projectIsPaused: true,
 })

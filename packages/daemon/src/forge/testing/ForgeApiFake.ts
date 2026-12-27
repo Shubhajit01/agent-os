@@ -188,6 +188,15 @@ export const forgeApiFake = (forge: FakeForge) =>
         forge.changePullRequest(number, { state: "closed" })
       }),
 
+    reopenPullRequest: (_repo, number) =>
+      Effect.gen(function* () {
+        yield* forge.recordCall("reopenPullRequest", String(number))
+        if (forge.pullRequestNumbered(number).state === "merged") {
+          return yield* refused("reopenPullRequest", "merged")
+        }
+        forge.changePullRequest(number, { state: "open" })
+      }),
+
     rebasePullRequestBranchOnBase: (_repo, number) =>
       Effect.gen(function* () {
         yield* forge.recordCall("rebasePullRequestBranchOnBase", String(number))

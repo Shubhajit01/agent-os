@@ -303,6 +303,15 @@ const seedRunningTask = (requirement: RequirementId, task: TaskId) =>
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
+const failRunningTask = (task: TaskId, note: string) =>
+  Effect.gen(function* () {
+    yield* (yield* ProjectStateStore).applyChange(
+      SEEDED_PROJECT,
+      { type: "task.failed", payload: { task, note } },
+      { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId },
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
 const seedQuestionThatBlocks = (requirement: RequirementId, task: TaskId) =>
   Effect.gen(function* () {
     const state = yield* ProjectStateStore
@@ -1687,6 +1696,47 @@ describe("the GUI in a browser", () => {
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
     )
+  }, 30_000)
+
+  test("a failed task says what to do, and Try again plans it again, in the list and in the detail", async () => {
+    const retriedInList = {
+      requirement: "req_01JGQ5000000000000000000R9" as RequirementId,
+      task: "tsk_01JGQ5000000000000000000T9" as TaskId,
+    }
+    const retriedInDetail = {
+      requirement: "req_01JGQ5000000000000000000RA" as RequirementId,
+      task: "tsk_01JGQ5000000000000000000TA" as TaskId,
+    }
+    for (const { requirement, task } of [retriedInList, retriedInDetail]) {
+      await Effect.runPromise(seedLockedRequirement(requirement))
+      await Effect.runPromise(seedRunningTask(requirement, task))
+      await Effect.runPromise(failRunningTask(task, "attempt 3: AgentStartError: no answer"))
+    }
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Tasks")
+    const linkOf = (task: TaskId) => page.locator(`a[href$="${task}"]`)
+    await linkOf(retriedInList.task).getByText("It failed after 3 attempts: no answer").waitFor()
+    const tryAgain = page.getByRole("button", { name: "Try again" })
+    expect(await tryAgain.count()).toBe(2)
+    await linkOf(retriedInList.task)
+      .locator("..")
+      .getByRole("button", { name: "Try again" })
+      .click()
+    await linkOf(retriedInList.task)
+      .getByText("Failed", { exact: true })
+      .waitFor({ state: "detached" })
+    await linkOf(retriedInDetail.task).click()
+    const detail = page.getByRole("complementary", { name: "Task" })
+    await detail.getByText(/the agent goes on from the work on its branch\./).waitFor()
+    await detail.getByRole("button", { name: "Try again" }).click()
+    await tryAgain.waitFor({ state: "detached" })
+    await detail.getByText(/It starts when/).waitFor()
+    await page.close()
+    for (const { requirement } of [retriedInList, retriedInDetail])
+      await callOverUnixSocket((client) =>
+        client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+      )
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {

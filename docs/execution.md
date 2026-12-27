@@ -16,6 +16,7 @@ provider is `done` (merged).
 | `agent-os settings`                        | `settings.get`                        | The settings of this device                                      |
 | `agent-os settings set <key> <value>`      | `settings.set`                        | Change a setting, such as `execution.parallel`                   |
 | `agent-os tasks`                           | `task.list`                           | Each task with its attempt number and its last note              |
+| `agent-os tasks retry <task>`              | `task.retry`                          | Plans a failed task again                                        |
 | `agent-os logs <task> [-a <n>]`            | `task.logs`                           | Past lines of an attempt (the last by default), then live lines  |
 | `agent-os git-credential` (git only)       | `task.gitCredential`                  | The credential helper of a task's work tree                      |
 
@@ -184,7 +185,7 @@ The daemon log line "Agent ... started" names the model, effort and tier. Rules:
 | ------------------------------------------------------- | ------------------------------------- | ---------------------------------------- |
 | `changed`, all criteria met, diff check passes, pushed  | `task.verified` (with the PR text)    | Branch `agent-os/<task>` in the forge    |
 | `no-change`, all criteria met, empty diff               | `task.done` (no PR)                   |                                          |
-| `failed`, or a criterion not met                        | `task.failed` (note: the criteria)    | The requirement goes `failed`            |
+| `failed`, or a criterion not met                        | `task.failed` (note: the criteria)    | The requirement goes `failed`; see Retry |
 | Diff writes a path that conflicts with a task in flight | `task.failed` (note: the paths)       | D11                                      |
 | Diff writes extra paths with no conflict                | `task.footprint.grown`, then as above | D11                                      |
 | Not pushed, dirty tree, or a bad commit message         | `task.failed` (note: what failed)     | D4                                       |
@@ -195,6 +196,19 @@ The reason is a `PauseReason`: `PausedByUser` (`scheduler.pause`), or `PausedByE
 error's tag as `errorCode`, its text as `message` and, when an attempt met the error, its `task`. The CLI prints the code and the text; the GUI
 names the task and the codes it knows in plain words (`pausedProjects`), and shows the text of any
 other.
+
+### Retry a failed task
+
+`task.retry` (the GUI's "Try again", `agent-os tasks retry TASK-12`) applies `task.retried`: the task is
+`planned` again, its requirement is `planned` again, and the project wakes.
+
+- It is the same task, with the same number, branch and PR (invariant 4). The next attempt resumes the branch,
+  and its prompt has the note of the last `task.failed`.
+- The limits start again: 3 attempts (`attempts` - `attempts_before_last_retry`) and `MAX_REWORK_ROUNDS`.
+  `attempts` itself only grows, because it names the run logs.
+- A PR that a person closed opens again in the round before that attempt ([review.md](review.md), R15).
+- Refused (`TaskCannotBeRetried`) when the requirement was replaced or cancelled, or when another task
+  provides one of its contracts now.
 
 ### Diff check
 

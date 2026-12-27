@@ -250,4 +250,8 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       WHERE older.project_id = tasks.project_id AND older.id <= tasks.id)`,
     `CREATE UNIQUE INDEX tasks_number ON tasks (project_id, number)`,
   ]),
+  // The attempts from before the user's last retry do not count toward the limit of attempts.
+  "17_attempts_before_last_retry": statements([
+    `ALTER TABLE tasks ADD COLUMN attempts_before_last_retry INTEGER NOT NULL DEFAULT 0`,
+  ]),
 }

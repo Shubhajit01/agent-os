@@ -182,6 +182,11 @@ export class DaemonClient extends Context.Service<
       task: TaskId,
       attempt: number | undefined,
     ) => Stream.Stream<typeof RunLogLine.Type, DaemonCallError | ApiError>
+    /** `agent-os tasks retry <task>`: a failed task is planned again. */
+    readonly taskRetry: (
+      project: ProjectId,
+      task: TaskId,
+    ) => Effect.Effect<void, DaemonCallError | ApiError>
     /** `agent-os discuss`: the open questions. */
     readonly discussionList: (
       project: ProjectId,

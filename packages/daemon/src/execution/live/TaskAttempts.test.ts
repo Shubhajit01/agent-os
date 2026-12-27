@@ -8,10 +8,15 @@ import { runAttemptToItsEnd } from "./TaskAttempts.ts"
 
 const PULL_REQUEST = { title: "feat: do it", body: "did it" }
 const TASK = "tsk_01ARZ3NDEKTSV4RRFFQ69G5FA1" as TaskId
-const claimedTask = (attempts: number) => ({ id: TASK, attempts }) as Task
+const claimedTask = (attempts: number, attemptsBeforeLastRetry = 0) =>
+  ({ id: TASK, attempts, attemptsBeforeLastRetry }) as Task
 
 /** Runs one attempt to its end and gives what it did, in order. */
-const runToEnd = async (attempts: number, runAttempt: Effect.Effect<AttemptOutcome, unknown>) => {
+const runToEnd = async (
+  attempts: number,
+  runAttempt: Effect.Effect<AttemptOutcome, unknown>,
+  attemptsBeforeLastRetry = 0,
+) => {
   const steps: Array<string> = []
   await Effect.runPromise(
     runAttemptToItsEnd(
@@ -27,7 +32,7 @@ const runToEnd = async (attempts: number, runAttempt: Effect.Effect<AttemptOutco
           Effect.sync(() => void steps.push(`pause: ${JSON.stringify(reason)}`)),
         wakeProject: Effect.sync(() => void steps.push("wake")),
       },
-      claimedTask(attempts),
+      claimedTask(attempts, attemptsBeforeLastRetry),
     ),
   )
   return steps
@@ -56,6 +61,19 @@ describe("an attempt in the background", () => {
     ])
     expect(await runToEnd(3, agentError)).toEqual([
       "apply task.failed (attempt 3: AgentProtocolError: broken pipe)",
+      "forget",
+    ])
+  })
+
+  test("after a retry the task has 3 attempts again", async () => {
+    const agentError = Effect.fail(new AgentProtocolError({ reason: "broken pipe" }))
+    const attemptsBeforeLastRetry = 3
+    expect(await runToEnd(5, agentError, attemptsBeforeLastRetry)).toEqual([
+      "apply task.released (AgentProtocolError: broken pipe)",
+      "forget",
+    ])
+    expect(await runToEnd(6, agentError, attemptsBeforeLastRetry)).toEqual([
+      "apply task.failed (attempt 6: AgentProtocolError: broken pipe)",
       "forget",
     ])
   })

@@ -20,6 +20,7 @@ import {
   RequirementNumber,
   type RequirementStatus,
   type RequirementVersion,
+  requirementNumberText,
   type Task,
   TaskAlreadyClaimed,
   type TaskId,
@@ -27,6 +28,7 @@ import {
   TaskNotFound,
   TaskNumber,
   type TaskStatus,
+  taskNumberText,
   UnsuccessfulTaskStatus,
 } from "@agent-os/domain"
 import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
@@ -407,6 +409,35 @@ const ProjectStateStoreOnly = Layer.effect(
           ),
           ([row]) => row?.next ?? 1,
         )
+      const failedTaskOfOpenRequirement = (id: string) =>
+        Effect.gen(function* () {
+          const task = yield* findTask(project, id)
+          if (task === undefined) return yield* invalid(`task ${id} does not exist`)
+          if (task.status !== "failed") {
+            return yield* invalid(`${taskNumberText(task)} did not fail: it is ${task.status}`)
+          }
+          const requirement = yield* requirementRow(project, task.requirementId)
+          if (requirement !== undefined && FINAL_REQUIREMENT.includes(requirement.status)) {
+            return yield* invalid(
+              `${requirementNumberText(requirement)} was ${requirement.status}, so its tasks do not start again`,
+            )
+          }
+          return task
+        })
+      /** One task provides a contract (V1): the plan of a change may have given it to a new task. */
+      const refuseWhenAnotherTaskProvidesItsContracts = (task: Task) =>
+        Effect.gen(function* () {
+          const otherProvider = (yield* taskRows(project, "", [])).find(
+            (other) =>
+              other.id !== task.id &&
+              !UNSUCCESSFUL_TASK_STATUSES.has(other.status) &&
+              other.spec.provides.some((contract) => task.spec.provides.includes(contract)),
+          )
+          if (otherProvider === undefined) return
+          return yield* invalid(
+            `${taskNumberText(otherProvider)} does the work of ${taskNumberText(task)} now`,
+          )
+        })
       const endTask = (id: string, status: TaskStatus, note: string | null) =>
         run(sql`UPDATE tasks SET status = ${status}, note = ${note},
               claimed_by = NULL, lease_until = NULL
@@ -615,6 +646,7 @@ const ProjectStateStoreOnly = Layer.effect(
                 spec,
                 status: "planned",
                 attempts: 0,
+                attemptsBeforeLastRetry: 0,
                 reworkRounds: 0,
                 prNumber: null,
                 prUrl: null,
@@ -715,6 +747,15 @@ const ProjectStateStoreOnly = Layer.effect(
             const { task, note } = change.payload
             const t = yield* openTask(task)
             yield* endTask(task, "failed", note)
+            yield* refreshRequirement(project, t.requirementId)
+            return
+          }
+          case "task.retried": {
+            const t = yield* failedTaskOfOpenRequirement(change.payload.task)
+            yield* refuseWhenAnotherTaskProvidesItsContracts(t)
+            yield* run(sql`UPDATE tasks SET status = 'planned', note = NULL, rework_rounds = 0,
+                attempts_before_last_retry = attempts
+              WHERE project_id = ${project} AND id = ${t.id}`)
             yield* refreshRequirement(project, t.requirementId)
             return
           }

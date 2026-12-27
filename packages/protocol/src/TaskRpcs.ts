@@ -20,6 +20,11 @@ export const TaskRpcs = RpcGroup.make(
     error: ApiError,
     stream: true,
   }),
+  /** The user tries a failed task again. `TaskCannotBeRetried` says why, in words for the user. */
+  Rpc.make("task.retry", {
+    payload: { project: ProjectId, task: TaskId },
+    error: ApiError,
+  }),
   /**
    * For `agent-os git-credential`, the git credential helper of a task's work tree. Answers only
    * while this device holds the claim of the task (`ClaimLost` after). The token is the forge's

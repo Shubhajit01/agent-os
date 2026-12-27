@@ -107,6 +107,11 @@ export class ForgeApi extends Context.Service<
       repo: RepoRef,
       input: { readonly number: number; readonly comment: string },
     ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
+    /** Opens a closed PR again. The forge refuses it for a merged PR. */
+    readonly reopenPullRequest: (
+      repo: RepoRef,
+      number: number,
+    ) => Effect.Effect<void, ForgeApiError | ForgeAccessError>
     /** Rebases the PR branch on the latest commit of its base branch, on the forge. */
     readonly rebasePullRequestBranchOnBase: (
       repo: RepoRef,

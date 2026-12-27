@@ -115,6 +115,22 @@ describe("agent-os CLI: req refinement", () => {
       expect(paused.text).toContain("To go on: agent-os scheduler resume")
       expect(paused.text).toContain("Limit: 2 attempts at a time on this device.")
       expect((await at("scheduler", "pause")).text).toContain("Paused: paused by the user.")
+
+      const notFailed = await at("tasks", "retry", api)
+      expect(notFailed.code).toBe(1)
+      expect(notFailed.text).toContain(`${api} did not fail: it is planned. See: agent-os tasks`)
+      const database = new Database(join(home, "agent-os.sqlite"))
+      database.run("PRAGMA busy_timeout = 5000")
+      database.run("UPDATE tasks SET status = 'failed', note = 'gave up' WHERE id = ?", [
+        idOfTask(api),
+      ])
+      database.close()
+      expect((await at("tasks")).text).toContain(`agent-os tasks retry ${api}`)
+      const retried = await at("tasks", "retry", api)
+      expect(retried.text).toContain(`${api} is planned again.`)
+      expect(retried.text).toContain("To start it: agent-os scheduler resume")
+      expect((await at("tasks")).text).toContain(`  ${api}  planned  Add the login API`)
+
       // Nothing logged: the attempt ended before the agent started.
       const noLog = await at("logs", api)
       expect(noLog.code).toBe(0)

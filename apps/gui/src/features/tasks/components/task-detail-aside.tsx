@@ -10,11 +10,13 @@ import {
   taskPositionText,
   taskStatusWords,
   taskWorkPlace,
+  whatToDoAboutFailedTask,
   whyTaskIsWhereItIs,
 } from "../utils/task-detail.ts"
 import type { TaskRow } from "../utils/task-groups.ts"
 import { neighborsOfTask } from "../utils/task-order.ts"
 import { AgentActivityLog } from "./agent-activity-log.tsx"
+import { RetryTaskButton } from "./retry-task-button.tsx"
 
 /** Opens the task before or after the shown one. */
 function PreviousAndNextTask(props: {
@@ -97,13 +99,26 @@ export function TaskDetailAside(props: {
               links={props.row.numberLinks}
             />
           </p>
-          <Show when={task().pr}>
-            {(pr) => (
-              <ButtonLink href={pr().url} opensNewTab>
-                Open PR #{pr().number}
-              </ButtonLink>
-            )}
+          <Show when={task().status === "failed"}>
+            <p class="wrap-anywhere text-zinc-600">
+              <TextWithNumberLinks
+                text={whatToDoAboutFailedTask(props.row)}
+                links={props.row.numberLinks}
+              />
+            </p>
           </Show>
+          <div class="flex flex-wrap items-start gap-2 empty:hidden">
+            <Show when={props.row.canBeRetried}>
+              <RetryTaskButton row={props.row} variant="primary" />
+            </Show>
+            <Show when={task().pr}>
+              {(pr) => (
+                <ButtonLink href={pr().url} opensNewTab>
+                  Open PR #{pr().number}
+                </ButtonLink>
+              )}
+            </Show>
+          </div>
         </div>
       </CollapsibleCard>
       <Show when={task().attempts > 0 && `${task().id}/${task().attempts}`} keyed>

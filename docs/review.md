@@ -35,13 +35,14 @@ Code: `execution/PullRequestSync.ts`, `execution/live/PullRequestSyncLive.ts`, `
 | R5  | The base branch moved            | No conflict: the forge rebases the PR branch on the base (`rebasePullRequestBranchOnBase`), and M3 waits for the checks of the new head. Conflict: the task goes back to the agent.         |
 | R6  | Back to the agent                | The change `task.rework.needed {task, reason, details}`: `in_review` to `planned`; the PR and branch stay. The next attempt resumes the branch and has the reason in its prompt.            |
 | R7  | Rework rounds                    | `MAX_REWORK_ROUNDS` is 3, counted in `rework_rounds` (not the attempt count). The next need fails the task.                                                                                 |
-| R8  | A person closes the PR           | `task.failed` with the note "PR closed with no merge". The requirement then fails.                                                                                                          |
+| R8  | A person closes the PR           | `task.failed` with the note "PR closed with no merge". The requirement then fails. The user can retry the task (R15).                                                                       |
 | R9  | PR title and body                | The agent gives `pullRequestTitle` in `RunOutcome` (Conventional Commits, checked by the runner). `task.verified` stores the title and the body (summary and criteria with evidence).       |
 | R10 | Where the `PullRequestSync` runs | In each round of the project run machine, before ready tasks start.                                                                                                                         |
 | R11 | When it runs                     | In each round: at start, on a wake (for example when an attempt ends), and every `review.pollSeconds` (default 30, minimum 5).                                                              |
 | R12 | Forge errors                     | A `ForgeApiError`: the next round tries again. No forge connection or token: the project pauses with the reason.                                                                            |
 | R13 | Proof of a merge                 | The forge's `merged` state and merge commit only.                                                                                                                                           |
 | R14 | Clean up after `done`            | After `task.done`, `TaskWorktrees.deleteTaskBranch` deletes the local branch `agent-os/<task>` and its remote-tracking ref. An error is only logged. The work tree goes after each attempt. |
+| R15 | The user retries a failed task   | A PR that a person closed opens again (`reopenPullRequest`) in the round before the next attempt, so the forge sees the next push and the task keeps one PR.                                |
 
 A project whose code is not pushed to the forge yet (`forge.pushedAt` not set) has nothing to
 syncPullRequests.

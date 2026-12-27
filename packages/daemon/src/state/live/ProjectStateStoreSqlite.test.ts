@@ -7,6 +7,7 @@ import { join } from "node:path"
 import {
   type Actor,
   type Change,
+  type Contract,
   type DeviceId,
   type DiscussionId,
   type HistoryPage,
@@ -569,6 +570,73 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     expect(result.fourthTime).toMatchObject({
       _tag: "InvalidChange",
       reason: expect.stringContaining("went back to the agent 3 times"),
+    })
+  })
+
+  test("task.retried: a failed task is planned again, and its limits start again", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        const notFailed = yield* failure(
+          apply(s, { type: "task.retried", payload: { task: T(1) } }),
+        )
+        yield* s.claim(P, T(1), "10 minutes")
+        yield* apply(s, { type: "task.failed", payload: { task: T(1), note: "the agent gave up" } })
+        const requirementAfterFailure = yield* s.requirement(P, R)
+        yield* apply(s, { type: "task.retried", payload: { task: T(1) } })
+        const retried = yield* s.task(P, T(1))
+        const requirementAfterRetry = yield* s.requirement(P, R)
+        const ready = (yield* s.readyTasks(P)).map((task) => task.id)
+        return { notFailed, requirementAfterFailure, retried, requirementAfterRetry, ready }
+      }),
+    )
+    expect(result.notFailed).toMatchObject({
+      _tag: "InvalidChange",
+      reason: "TASK-1 did not fail: it is planned",
+    })
+    expect(result.requirementAfterFailure.status).toBe("failed")
+    expect(result.retried).toMatchObject({
+      status: "planned",
+      attempts: 1,
+      attemptsBeforeLastRetry: 1,
+      reworkRounds: 0,
+    })
+    expect(result.retried.note).toBeUndefined()
+    expect(result.requirementAfterRetry.status).toBe("planned")
+    expect(result.ready).toEqual([T(1)])
+  })
+
+  test("task.retried: refused when the requirement ended or another task does the work", async () => {
+    const result = await run((s) =>
+      Effect.gen(function* () {
+        yield* plan(s, 1)
+        const providesLogin = { ...specOf(1), provides: ["rpc:login" as Contract] }
+        const planProviderOfLogin = (task: TaskId) =>
+          apply(s, {
+            type: "task.planned",
+            payload: { task, requirement: R, version: v(1), spec: providesLogin },
+          })
+        yield* planProviderOfLogin(T(2))
+        yield* planProviderOfLogin(T(3))
+        for (const task of [T(1), T(2)]) {
+          yield* apply(s, { type: "task.failed", payload: { task, note: "no" } })
+        }
+        const workIsDoneByOther = yield* failure(
+          apply(s, { type: "task.retried", payload: { task: T(2) } }),
+        )
+        yield* apply(s, { type: "task.discarded", payload: { task: T(3) } })
+        yield* apply(s, { type: "requirement.cancelled", payload: { requirement: R } })
+        const requirementEnded = yield* failure(
+          apply(s, { type: "task.retried", payload: { task: T(1) } }),
+        )
+        return { workIsDoneByOther, requirementEnded }
+      }),
+    )
+    expect(result.workIsDoneByOther).toMatchObject({
+      reason: "TASK-3 does the work of TASK-2 now",
+    })
+    expect(result.requirementEnded).toMatchObject({
+      reason: "REQ-1 was cancelled, so its tasks do not start again",
     })
   })
 

@@ -15,6 +15,10 @@ export interface TaskRow {
   readonly blockingQuestion: Discussion | undefined
   /** The numbers (`TASK-12`) of the tasks it needs that are not done yet, in `dependsOn` order. */
   readonly unfinishedDependencyNumbers: ReadonlyArray<string>
+  /** The number of the first task it needs that failed: it waits until the user retries that one. */
+  readonly failedDependencyNumber: string | undefined
+  /** The task failed, and its requirement is not replaced, cancelled or discarded. */
+  readonly canBeRetried: boolean
   /** No task of the project starts until the user resumes it. */
   readonly projectIsPaused: boolean
 }
@@ -93,6 +97,8 @@ export const taskIsMerged = (task: Task): boolean =>
 const plannedTaskNote = (row: TaskRow): string => {
   const [firstNeeded] = row.unfinishedDependencyNumbers
   if (row.task.note !== undefined) return lastAttemptProblemInWords(row.task.note)
+  if (row.failedDependencyNumber !== undefined)
+    return `Waits for ${row.failedDependencyNumber}, which failed`
   if (firstNeeded !== undefined) return `Starts after ${firstNeeded}`
   return row.projectIsPaused ? "Starts when you resume the project" : "Ready to start"
 }

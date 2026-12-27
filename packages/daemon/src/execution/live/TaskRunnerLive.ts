@@ -65,6 +65,21 @@ export const lastReworkRequest = (
   return last === undefined ? undefined : { reason: last.reason, details: last.details }
 }
 
+/** Why the task failed before the user retried it: the last `task.failed` of its history, if any. */
+export const lastFailureNote = (history: ReadonlyArray<HistoryEntry>): string | undefined =>
+  history
+    .flatMap((entry) => (entry.change.type === "task.failed" ? [entry.change.payload.note] : []))
+    .at(-1)
+
+/** The part of the prompt for a failed task that the user retried. */
+const retryPrompt = (
+  workspace: Pick<TaskWorktree, "branch">,
+  failureNote: string,
+): ReadonlyArray<string> => [
+  `An earlier attempt of this task failed: ${failureNote}`,
+  `Branch ${workspace.branch} has its commits, if it made any. Go on from them, and fix the cause.`,
+]
+
 /** What the agent must fix on its branch, for each reason the PullRequestSync sends a task back. */
 const reworkInstructions = (request: ReworkRequest, baseBranch: string): ReadonlyArray<string> => {
   switch (request.reason) {
@@ -93,14 +108,43 @@ const reworkPrompt = (
   ...reworkInstructions(request, workspace.baseBranch),
 ]
 
+/** What happened with the task before this attempt that the agent must know. */
+export type EarlierWork =
+  | { readonly _tag: "Nothing" }
+  | { readonly _tag: "SentBack"; readonly request: ReworkRequest }
+  | { readonly _tag: "Retried"; readonly failureNote: string }
+
+/** After a retry, `reworkRounds` starts at 0 again: a rework request is always newer than the retry. */
+export const earlierWorkOf = (task: Task, history: ReadonlyArray<HistoryEntry>): EarlierWork => {
+  const request = task.reworkRounds === 0 ? undefined : lastReworkRequest(history)
+  if (request !== undefined) return { _tag: "SentBack", request }
+  const failureNote = lastFailureNote(history)
+  return failureNote === undefined ? { _tag: "Nothing" } : { _tag: "Retried", failureNote }
+}
+
+const earlierWorkPrompt = (
+  task: Task,
+  workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
+  earlierWork: EarlierWork,
+): ReadonlyArray<string> => {
+  switch (earlierWork._tag) {
+    case "Nothing":
+      return []
+    case "SentBack":
+      return reworkPrompt(task, workspace, earlierWork.request)
+    case "Retried":
+      return retryPrompt(workspace, earlierWork.failureNote)
+  }
+}
+
 /**
  * The prompt of one attempt: the task, its footprint, the rules for git and, when the
- * PullRequestSync sent the task back, what to fix.
+ * PullRequestSync sent the task back or the user retried it, what to fix.
  */
 export const attemptPrompt = (
   task: Task,
   workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
-  reworkRequest: ReworkRequest | undefined,
+  earlierWork: EarlierWork,
 ): string => {
   const spec = task.spec
   const branch = workspace.branch
@@ -115,7 +159,7 @@ export const attemptPrompt = (
     `Write only these paths: ${listOrNone(spec.writes)}. Ask before you need another path.`,
     `Contracts you create: ${listOrNone(spec.provides)}. Contracts from other tasks you use: ${listOrNone(spec.needs)}.`,
     `Contracts on main you change: ${listOrNone(spec.alters)}.`,
-    ...(reworkRequest === undefined ? [] : reworkPrompt(task, workspace, reworkRequest)),
+    ...earlierWorkPrompt(task, workspace, earlierWork),
     "Commit your work with Conventional Commits messages (type(scope): subject).",
     `Then push it: git push ${FORGE_REMOTE} HEAD:refs/heads/${branch}. Never force-push. Push no other branch.`,
     "Leave no change that is not committed.",
@@ -356,11 +400,8 @@ export const TaskRunnerLive = Layer.effect(
         )
       })
 
-    /** Why the PullRequestSync sent the task back, if it did: from the task's history. */
-    const reworkRequestOf = (project: ProjectId, task: Task) =>
-      task.reworkRounds === 0
-        ? Effect.undefined
-        : Effect.map(store.history(project, task.id), lastReworkRequest)
+    const readEarlierWork = (project: ProjectId, task: Task) =>
+      Effect.map(store.history(project, task.id), (history) => earlierWorkOf(task, history))
 
     /** The facts of the attempt that choose the tier in Auto (`chooseModelTier`). */
     const workForModelOf = (project: ProjectId, task: Task) =>
@@ -382,7 +423,7 @@ export const TaskRunnerLive = Layer.effect(
     /** One agent turn in the work tree, raced with the heartbeat; each update to the run log. */
     const runAgentTurn = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
-        const reworkRequest = yield* reworkRequestOf(project, task)
+        const earlierWork = yield* readEarlierWork(project, task)
         const settingsNow = yield* settings.get
         const agent = yield* agents.default
         const work = yield* workForModelOf(project, task)
@@ -421,7 +462,7 @@ export const TaskRunnerLive = Layer.effect(
           actor,
         )
         const updates = session
-          .prompt(attemptPrompt(task, workspace, reworkRequest), {
+          .prompt(attemptPrompt(task, workspace, earlierWork), {
             outputSchema: jsonSchemaOf(RunOutcome),
           })
           .pipe(Stream.tap((update) => runLog.write(project, task.id, task.attempts, update)))

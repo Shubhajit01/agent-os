@@ -405,12 +405,18 @@ Each claim starts one **attempt** in the background, outside the machine.
 | ------------------------------------------- | --------------- | -------------------------------------- |
 | Code changed, all criteria met, checks pass | `task.verified` | A PR opens in the next round (step 11) |
 | Nothing to change, criteria met             | `task.done`     | Dependents can start                   |
-| Agent said failed, or a check did not pass  | `task.failed`   | The requirement becomes `failed`       |
+| Agent said failed, or a check did not pass  | `task.failed`   | You choose "Try again" (below)         |
 | Agent start or protocol error               | `task.released` | Tries again; fails at attempt 3        |
 | Device problem (no login, git, disk, forge) | `task.released` | The project pauses with the reason     |
 | You paused, or the daemon stopped           | `task.released` | Starts again later                     |
 
 A `task.failed` also gives a notice on any page of the GUI. "See why" opens the task.
+
+**A task failed: what now?** Press "Try again" on the Tasks tab or in the task's panel, or run
+`agent-os tasks retry TASK-12`. The same task is planned again (`task.retried`). The agent goes on from the work on its
+branch, knows why the last attempt failed, and has 3 attempts again. If you closed the PR, it opens again. Tasks that
+wait for the failed one stay planned, and start after it merges. If the task fails again for the same reason, change
+the requirement (step 12).
 
 **Code:** `execution/live/ProjectRunMachine.ts` (the machine), `execution/live/SchedulerLive.ts`
 (starts machines, runs rounds and attempts), `execution/live/TaskRunnerLive.ts` (one attempt),
@@ -515,12 +521,13 @@ stateDiagram-v2
   claimed --> planned: released
   running --> planned: released
   running --> failed
+  failed --> planned: you try it again
   in_review --> failed: PR closed, or too many rework rounds
   planned --> discarded: requirement replaced or cancelled
 ```
 
 Any unfinished task can become `discarded`, not only a `planned` one. `done`, `failed` and
-`discarded` are final. A final task takes no more changes (only `pr.closed`).
+`discarded` are final: the system does not change them again (only `pr.closed`). You can try a `failed` task again.
 
 ## What the agents cost
 

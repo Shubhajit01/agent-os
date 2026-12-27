@@ -1,6 +1,12 @@
-import { requirementNumberText, type Task, taskNumberText } from "@agent-os/domain"
+import {
+  FinalRequirementStatus,
+  type Requirement,
+  requirementNumberText,
+  type Task,
+  taskNumberText,
+} from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
@@ -23,6 +29,18 @@ const unfinishedDependencyNumbers = (task: Task, projectTasks: ReadonlyArray<Tas
       : [taskNumberText(dependency)]
   })
 
+const failedDependencyNumber = (task: Task, projectTasks: ReadonlyArray<Task>) => {
+  const failedDependency = projectTasks.find(
+    (candidate) => candidate.status === "failed" && task.dependsOn.includes(candidate.id),
+  )
+  return failedDependency === undefined ? undefined : taskNumberText(failedDependency)
+}
+
+const requirementHasEnded = Schema.is(FinalRequirementStatus)
+
+const taskCanBeRetried = (task: Task, requirement: Requirement | undefined): boolean =>
+  task.status === "failed" && requirement !== undefined && !requirementHasEnded(requirement.status)
+
 /** One project's task rows, its requirements and its scheduler. */
 export const loadTasksOfProject = (daemon: DaemonClient, project: typeof ProjectSummary.Type) =>
   Effect.all(
@@ -36,9 +54,13 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
   ).pipe(
     Effect.map(({ projectTasks, requirements, discussions, scheduler }) => {
       const numberLinks = workNumberLinksOf(project.id, { requirements, tasks: projectTasks })
-      const requirementNumbers = new Map(
-        requirements.map((requirement) => [requirement.id, requirementNumberText(requirement)]),
+      const requirementById = new Map(
+        requirements.map((requirement) => [requirement.id, requirement]),
       )
+      const requirementNumberOf = (task: Task) => {
+        const requirement = requirementById.get(task.requirementId)
+        return requirement === undefined ? "" : requirementNumberText(requirement)
+      }
       return {
         requirements,
         scheduler: {
@@ -50,13 +72,15 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
         rows: projectTasks.map(
           (task): TaskRow => ({
             project,
-            requirementNumber: requirementNumbers.get(task.requirementId) ?? "",
+            requirementNumber: requirementNumberOf(task),
             numberLinks,
             task,
             blockingQuestion: discussions.find(
               (discussion) => discussion.status === "open" && discussion.blocks.includes(task.id),
             ),
             projectIsPaused: scheduler.paused,
+            canBeRetried: taskCanBeRetried(task, requirementById.get(task.requirementId)),
+            failedDependencyNumber: failedDependencyNumber(task, projectTasks),
             unfinishedDependencyNumbers: unfinishedDependencyNumbers(task, projectTasks),
           }),
         ),

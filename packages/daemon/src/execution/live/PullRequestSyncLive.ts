@@ -32,6 +32,7 @@ const NOTHING_DONE: PullRequestSyncReport = {
   tasksSentBackToAgent: 0,
   failedTasks: 0,
   closedPullRequests: 0,
+  reopenedPullRequests: 0,
 }
 
 type ReportCount = keyof PullRequestSyncReport
@@ -49,6 +50,11 @@ const projectForgeOf = (record: ProjectRecord): ProjectForge => ({
   baseBranch: record.forge.branch,
 })
 
+const waitsForFirstAttemptAfterRetry = (task: Task): boolean =>
+  task.status === "planned" &&
+  task.attemptsBeforeLastRetry > 0 &&
+  task.attempts === task.attemptsBeforeLastRetry
+
 /**
  * The PR text of a verified task. A task verified before `task.verified` carried the text has
  * none: its title stands in.
@@ -60,7 +66,7 @@ const pullRequestTextOf = (task: Task): PullRequestText =>
  * `PullRequestSync` on the forge (`ForgeApi`) and the Core state (docs/review.md).
  * Each `syncPullRequests` lists the tasks of the project and does at most one step for each, on the
  * task as it is right before the step: open a PR for a `verified` task, act on the PR of an
- * `in_review` task as `nextReviewStep` says, or close the PR of a `discarded` task. A forge error stops the round; the review machine tries again later.
+ * `in_review` task as `nextReviewStep` says, open the closed PR of a retried task again, or close the PR of a `discarded` task. A forge error stops the round; the review machine tries again later.
  */
 export const PullRequestSyncLive = Layer.effect(
   PullRequestSync,
@@ -313,6 +319,25 @@ export const PullRequestSyncLive = Layer.effect(
         return ["closedPullRequests"] as const
       })
 
+    /**
+     * A person closed the PR, the task failed, and the user retried it: the PR opens again before the
+     * next attempt starts, so one task keeps one PR and the forge sees the agent's next push.
+     */
+    const reopenClosedPullRequestOfRetriedTask = (
+      projectForge: ProjectForge,
+      task: Task,
+      pr: TaskPr,
+    ) =>
+      Effect.gen(function* () {
+        const facts = yield* forge.readPullRequestFacts(projectForge.repo, {
+          number: pr.number,
+          branch: taskBranch(task.id),
+        })
+        if (facts.state !== "closed") return NO_COUNT
+        yield* forge.reopenPullRequest(projectForge.repo, pr.number)
+        return ["reopenedPullRequests"] as const
+      })
+
     /** The one step for a task: by its status. Other statuses have nothing on the forge. */
     const syncPullRequestOfTask = (
       project: ProjectId,
@@ -322,6 +347,9 @@ export const PullRequestSyncLive = Layer.effect(
     ) => {
       if (task.status === "verified")
         return openPullRequestForVerifiedTask(project, projectForge, task)
+      if (task.pr !== undefined && waitsForFirstAttemptAfterRetry(task)) {
+        return reopenClosedPullRequestOfRetriedTask(projectForge, task, task.pr)
+      }
       if (task.status === "in_review" && task.pr !== undefined) {
         return reviewPullRequestOfTask(project, projectForge, mergeMode, task, task.pr)
       }

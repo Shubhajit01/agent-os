@@ -19,6 +19,8 @@ export interface PullRequestSyncReport {
   readonly failedTasks: number
   /** PRs of discarded tasks that the PullRequestSync closed, or found closed: `pr.closed`. */
   readonly closedPullRequests: number
+  /** PRs that a person closed, opened again because the user retried the task. */
+  readonly reopenedPullRequests: number
 }
 
 /**

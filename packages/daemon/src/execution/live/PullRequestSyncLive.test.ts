@@ -298,6 +298,39 @@ describe("PullRequestSyncLive", () => {
     })
   })
 
+  test("a retried task whose PR a person closed gets the same PR open again, then merges", async () => {
+    const result = await run(({ syncPullRequests, store, forge, verify, statusOf }) =>
+      Effect.gen(function* () {
+        yield* verify(1)
+        yield* syncPullRequests
+        forge.closeAsPerson(1)
+        yield* syncPullRequests
+        yield* store.applyChange(P, { type: "task.retried", payload: { task: T(1) } }, me)
+        const roundAfterRetry = counts(yield* syncPullRequests)
+        const nextRound = counts(yield* syncPullRequests)
+        yield* verify(1)
+        const linked = counts(yield* syncPullRequests)
+        const merged = counts(yield* syncPullRequests)
+        return {
+          roundAfterRetry,
+          nextRound,
+          linked,
+          merged,
+          status: yield* statusOf(1),
+          pullRequestCount: forge.pullRequests.size,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      roundAfterRetry: { reopenedPullRequests: 1 },
+      nextRound: {},
+      linked: { linkedPullRequests: 1 },
+      merged: { mergedPullRequests: 1, completedTasks: 1 },
+      status: "done",
+      pullRequestCount: 1,
+    })
+  })
+
   test("a failed check sends the task back; after MAX_REWORK_ROUNDS it fails", async () => {
     const result = await run(({ syncPullRequests, store, forge, verify, statusOf }) =>
       Effect.gen(function* () {

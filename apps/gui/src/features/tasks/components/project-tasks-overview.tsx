@@ -34,11 +34,15 @@ import {
 } from "../utils/task-groups.ts"
 import { NewestAgentActivity } from "./agent-activity-log.tsx"
 import { PausedProjectNotice } from "./paused-project-notice.tsx"
+import { RetryTaskButton } from "./retry-task-button.tsx"
 
 const ROW_COLUMNS = "grid-cols-[72px_112px_minmax(0,1fr)_100px]"
 
 /** The requirement stands beside the row's link, because it is a link of its own. */
 const REQUIREMENT_COLUMN = "w-28 shrink-0 pr-3 pl-1"
+
+/** Only in a table with a failed task. */
+const RETRY_COLUMN = "w-28 shrink-0 pr-3"
 
 /** "Pause project" while the project's tasks may start; a paused project has its own "Resume". */
 function PauseProjectButton(props: { scheduler: ProjectScheduler; pausing: SchedulerPausing }) {
@@ -82,15 +86,24 @@ function TaskRowNote(props: { row: TaskRow }) {
   )
 }
 
-function TaskTableRow(props: { row: TaskRow }) {
+function TaskTableRow(props: { row: TaskRow; hasRetryColumn: boolean }) {
   return (
     <ListRow
       href={taskGraphPath(props.row.project.id, props.row.task.requirementId, props.row.task.id)}
       class={ROW_COLUMNS}
       actions={
-        <span class={`${REQUIREMENT_COLUMN} text-sm text-zinc-600`}>
-          <TextWithNumberLinks text={props.row.requirementNumber} links={props.row.numberLinks} />
-        </span>
+        <>
+          <span class={`${REQUIREMENT_COLUMN} text-sm text-zinc-600`}>
+            <TextWithNumberLinks text={props.row.requirementNumber} links={props.row.numberLinks} />
+          </span>
+          <Show when={props.hasRetryColumn}>
+            <span class={RETRY_COLUMN}>
+              <Show when={props.row.canBeRetried}>
+                <RetryTaskButton row={props.row} variant="outline" />
+              </Show>
+            </span>
+          </Show>
+        </>
       }
     >
       <span class="text-xs whitespace-nowrap text-zinc-500">{taskNumberText(props.row.task)}</span>
@@ -109,6 +122,7 @@ function TaskTableRow(props: { row: TaskRow }) {
 }
 
 function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
+  const hasRetryColumn = () => props.rows.some((row) => row.canBeRetried)
   return (
     <div class="flex flex-col">
       <div class="flex py-2 text-xs text-zinc-400">
@@ -119,9 +133,12 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
           <span class="text-right">Spent</span>
         </div>
         <span class={REQUIREMENT_COLUMN}>Requirement</span>
+        <Show when={hasRetryColumn()}>
+          <span class={RETRY_COLUMN} />
+        </Show>
       </div>
       <For each={props.rows} keyed={(row) => row.task.id}>
-        {(row) => <TaskTableRow row={row()} />}
+        {(row) => <TaskTableRow row={row()} hasRetryColumn={hasRetryColumn()} />}
       </For>
     </div>
   )

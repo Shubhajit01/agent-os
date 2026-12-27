@@ -25,6 +25,9 @@ export const taskPositionText = (task: Task, requirementTasks: ReadonlyArray<Tas
 }
 
 const whenPlannedTaskStarts = (row: TaskRow): string => {
+  if (row.failedDependencyNumber !== undefined) {
+    return `It waits for ${row.failedDependencyNumber}, which failed. Try that task again first.`
+  }
   const [firstNeeded, ...otherNeeded] = row.unfinishedDependencyNumbers
   if (firstNeeded !== undefined) {
     return otherNeeded.length === 0
@@ -38,7 +41,7 @@ const whenPlannedTaskStarts = (row: TaskRow): string => {
 }
 
 const whatFollowsTheAgent = (task: Task): string =>
-  task.pr === undefined
+  task.pr === undefined || task.reworkRounds === 0
     ? "When it finishes, the PR opens on its own."
     : "Its PR needs changes. When the agent finishes, the PR is checked again."
 
@@ -70,6 +73,15 @@ export const whyTaskIsWhereItIs = (row: TaskRow): string => {
     case "discarded":
       return task.note ?? "The requirement changed, so this task is not needed."
   }
+}
+
+/** What the user can do about a failed task, in the words beside "Try again". */
+export const whatToDoAboutFailedTask = (row: TaskRow): string => {
+  if (!row.canBeRetried) {
+    return `${row.requirementNumber} was replaced or cancelled, so there is nothing to do.`
+  }
+  const whenItStarts = row.projectIsPaused ? " The work starts when you resume the project." : ""
+  return `When you try again, the agent goes on from the work on its branch.${whenItStarts} If it fails again, change ${row.requirementNumber}.`
 }
 
 /** "4 of 6 done" for the graph's header. */
