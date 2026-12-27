@@ -733,6 +733,9 @@ describe("TaskRunnerLive helpers", () => {
     const prompt = attemptPrompt(task, workspaceNames, earlierWorkOf(task, [], 1))
     expect(prompt).toContain("stopped before its end")
     expect(prompt).toContain("git diff abc123 HEAD")
+    expect(prompt).toContain(
+      "when it has the work already, from you or an earlier attempt, answer changed",
+    )
   })
 
   test("lastReworkRequest: the last task.rework.needed of the history, or none", () => {

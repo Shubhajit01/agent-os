@@ -157,8 +157,8 @@ const earlierWorkPrompt = (
 }
 
 /**
- * The prompt of one attempt: the task, its footprint, the rules for git and, when the
- * PullRequestSync sent the task back or the user retried it, what to fix.
+ * The prompt of one attempt: the task, its footprint, the rules for git and what is there from
+ * earlier attempts: a task that was sent back, one that the user retried, or unfinished work.
  */
 export const attemptPrompt = (
   task: Task,
@@ -184,7 +184,9 @@ export const attemptPrompt = (
     `repository in it. New files that look like secrets are not committed: ${SECRET_FILE_PATTERNS.join(", ")}.`,
     "The work must not need them: a test can make its own key.",
     "Your final answer is JSON: outcome (changed, no-change or failed), summary, and one",
-    "criteria line per acceptance criterion, in order: text, met, evidence. For changed, also",
+    "criteria line per acceptance criterion, in order: text, met, evidence. The outcome is about the",
+    "whole branch: when it has the work already, from you or an earlier attempt, answer changed, not",
+    "no-change. For changed, also",
     "pullRequestTitle: a Conventional Commits subject, type(scope): subject, for the commit and the",
     "pull request.",
   ].join("\n")
