@@ -30,6 +30,7 @@ export function SettingsSection(props: {
 /** One setting: its name, what it is for, its value, and the controls that change it. */
 export function SettingRow(props: {
   name: string
+  icon?: JSX.Element
   description?: string
   value?: JSX.Element
   children?: JSX.Element
@@ -37,7 +38,10 @@ export function SettingRow(props: {
   return (
     <div class="flex min-h-14 flex-wrap items-center gap-4 border-t border-zinc-100 py-2">
       <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
-        <span class="text-sm font-medium">{props.name}</span>
+        <span class="flex items-center gap-2 text-sm font-medium">
+          {props.icon}
+          {props.name}
+        </span>
         <Show when={props.description}>
           <span class="text-sm text-zinc-500">{props.description}</span>
         </Show>

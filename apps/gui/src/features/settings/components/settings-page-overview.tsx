@@ -7,6 +7,7 @@ import {
 } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
+import { AgentIcon } from "@/components/icons/agent-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
@@ -206,6 +207,7 @@ function CodingAgents(props: {
             <>
               <SettingRow
                 name={agentDisplayName(agent().name)}
+                icon={<AgentIcon agent={agent().name} />}
                 value={
                   <Show when={agent().isDefault}>
                     <span>Default</span>
@@ -234,7 +236,7 @@ function CodingAgents(props: {
               busy={props.change.changeState()._tag === "Saving"}
               onClick={() => props.change.addPresetAgent(name)}
             >
-              <span aria-hidden="true">+</span>
+              <AgentIcon agent={name} />
               Add {agentDisplayName(name)}
             </Button>
           )}
