@@ -43,7 +43,7 @@ export function PageBesideColorPanel(props: {
           when={props.picture}
           fallback={
             <>
-              <AgentOsMark size="large" />
+              <AgentOsMark />
               {props.children}
             </>
           }

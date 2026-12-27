@@ -1,12 +1,13 @@
 import type { JSX } from "@solidjs/web"
 
 /**
- * Underlined tabs that are links: each tab has its own address. They look like `Tabs`. The router
- * marks the tab of the open address with `data-active`.
+ * Underlined tabs that are links: each tab has its own address. The router marks the tab of the open
+ * address with `data-active`. They have no line of their own: the open tab's line lies on the line under
+ * the `PageTop` that holds them.
  */
 export function TabLinkList(props: { label: string; children: JSX.Element }) {
   return (
-    <nav aria-label={props.label} class="flex flex-wrap items-end gap-6 border-b border-line">
+    <nav aria-label={props.label} class="flex flex-wrap items-end gap-6">
       {props.children}
     </nav>
   )

@@ -1,12 +1,14 @@
 import { SettingsPageOverview } from "@/features/settings/components/settings-page-overview.tsx"
-import { PageHeader } from "@/ui/page-header.tsx"
+import { PageTop } from "@/ui/page-header.tsx"
 
 /** Settings: this computer, its agents, its forge, how tasks run, and the projects. */
 export function SettingsPage() {
   return (
-    <main class="mx-auto flex w-full max-w-220 grow flex-col gap-12 px-8 pt-16 pb-16">
-      <PageHeader title="Settings" />
-      <SettingsPageOverview />
+    <main class="flex grow flex-col">
+      <PageTop title="Settings" />
+      <div class="flex w-full max-w-220 flex-col gap-12 px-8 pt-8 pb-16">
+        <SettingsPageOverview />
+      </div>
     </main>
   )
 }

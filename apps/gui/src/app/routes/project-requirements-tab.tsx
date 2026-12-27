@@ -20,7 +20,7 @@ export function ProjectRequirementsTab() {
       } satisfies HomeOpening,
     })
   return (
-    <div class="mx-auto flex w-full max-w-260 grow flex-col gap-8 px-8 pt-8 pb-12">
+    <div class="flex w-full grow flex-col gap-8 px-8 pt-8 pb-12">
       <Show when={project()} keyed>
         {(shownProject) => (
           <ProjectRequirementsOverview
