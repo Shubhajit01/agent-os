@@ -221,18 +221,48 @@ export const PullRequestSyncLive = Layer.effect(
         "failedTasks" as const,
       ])
 
+    /** The logs only help the agent: when the forge cannot give them, the task goes back without. */
+    const readFailedCheckLogs = (projectForge: ProjectForge, facts: PullRequestFacts) => {
+      const checks = facts.requiredChecks
+        .filter((check) => check.state === "failure")
+        .map((check) => check.name)
+      if (checks.length === 0) return Effect.succeed([])
+      return forge
+        .readLogsOfFailedChecks(projectForge.repo, { commit: facts.pullRequestHead, checks })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.as(Effect.logWarning("logs of failed checks not read", error), []),
+          ),
+        )
+    }
+
     /** Sends the task back to the agent, or fails it after `MAX_REWORK_ROUNDS` (R7). */
-    const sendTaskBackOrFailIt = (project: ProjectId, task: Task, request: ReworkRequest) =>
+    const sendTaskBackOrFailIt = (
+      project: ProjectId,
+      projectForge: ProjectForge,
+      task: Task,
+      facts: PullRequestFacts,
+      request: ReworkRequest,
+    ) =>
       task.reworkRounds >= MAX_REWORK_ROUNDS
         ? failTask(
             project,
             task,
             `sent back to the agent ${task.reworkRounds} times; still ${request.reason}: ${request.details}`,
           )
-        : Effect.as(
-            apply(project, { type: "task.rework.needed", payload: { task: task.id, ...request } }),
-            ["tasksSentBackToAgent" as const],
-          )
+        : Effect.gen(function* () {
+            const failedCheckLogs = yield* readFailedCheckLogs(projectForge, facts)
+            yield* apply(project, {
+              type: "task.rework.needed",
+              payload: {
+                task: task.id,
+                reason: request.reason,
+                details: request.details,
+                ...(failedCheckLogs.length === 0 ? {} : { failedCheckLogs }),
+              },
+            })
+            return ["tasksSentBackToAgent" as const]
+          })
 
     /** Merges with the PR head that was checked, then reads the merge commit back. */
     const mergeAndCompleteTask = (
@@ -283,7 +313,7 @@ export const PullRequestSyncLive = Layer.effect(
           case "FailTask":
             return yield* failTask(project, task, nextStep.note)
           case "SendTaskBackToAgent":
-            return yield* sendTaskBackOrFailIt(project, task, nextStep)
+            return yield* sendTaskBackOrFailIt(project, projectForge, task, facts, nextStep)
           case "UpdatePullRequestBranch":
             yield* forge.rebasePullRequestBranchOnBase(projectForge.repo, facts.number)
             return ["updatedPullRequestBranches"] as const

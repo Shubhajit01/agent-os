@@ -113,6 +113,12 @@ The next attempt reads the reason and the details from the task's last `task.rew
 (`lastReworkRequest`). The prompt gives the round, the reason and what to fix. The reasons are
 `ReworkReason`: `conflict`, `checks-failed`, `changes-requested`.
 
+For a failed check, the prompt also has the end of its CI log, so the agent does not look for the
+failure itself. The `PullRequestSync` reads it when it sends the task back
+(`ForgeApi.readLogsOfFailedChecks`: at most 3 logs, 80 lines each) and stores it in
+`task.rework.needed` (`failedCheckLogs`). Only Gitea Actions jobs have a log here. A log that the
+forge cannot give does not stop the rework.
+
 For a conflict, the runner first fetches the base branch and merges it into the work tree, with no
 commit (`mergeWithoutCommit`). The prompt names only the files with a conflict, and the agent
 resolves them. When no file has a conflict and the rework has no other problem, no agent runs: the

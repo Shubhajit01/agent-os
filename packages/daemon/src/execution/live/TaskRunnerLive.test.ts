@@ -168,6 +168,7 @@ const setUp = (
         findPullRequestByBranch: () => Effect.die("unused"),
         openPullRequest: () => Effect.die("unused"),
         readPullRequestFacts: () => Effect.die("unused"),
+        readLogsOfFailedChecks: () => Effect.die("unused"),
         squashMergePullRequest: () => Effect.die("unused"),
         closePullRequest: () => Effect.die("unused"),
         reopenPullRequest: () => Effect.die("unused"),
@@ -842,11 +843,16 @@ describe("TaskRunnerLive helpers", () => {
     expect(conflict).toContain("Also fix: Failed checks: ci")
     const checks = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
-      request: { reason: "checks-failed", details: "ci/test" },
+      request: {
+        reason: "checks-failed",
+        details: "ci/test",
+        failedCheckLogs: [{ check: "ci/test", lastLines: "expected 1, got 2" }],
+      },
       anAttemptStartedSinceThen: false,
       baseBranchMerge: { _tag: "Committed" },
     })
     expect(checks).toContain("Required checks failed on your pull request: ci/test")
+    expect(checks).toContain("<ci-log>\nexpected 1, got 2\n</ci-log>")
     const review = attemptPrompt(sentBack, workspaceNames, {
       _tag: "SentBack",
       request: { reason: "changes-requested", details: "rename x" },

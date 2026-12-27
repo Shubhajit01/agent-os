@@ -28,6 +28,7 @@ import {
 import { PullRequestSync } from "../PullRequestSync.ts"
 import { TaskWorktrees } from "../TaskWorktrees.ts"
 import { PullRequestSyncLive } from "./PullRequestSyncLive.ts"
+import { lastReworkRequest } from "./TaskRunnerLive.ts"
 
 const P = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV" as ProjectId
 const R = "req_01ARZ3NDEKTSV4RRFFQ69G5FAV" as RequirementId
@@ -373,6 +374,33 @@ describe("PullRequestSyncLive", () => {
     ])
     expect(result.status).toBe("failed")
     expect(result.note).toContain("sent back to the agent 3 times; still checks-failed")
+  })
+
+  test("the CI log of a failed check goes with the task; without the log it goes back too", async () => {
+    const { withLog, withoutLog } = await run(({ syncPullRequests, store, forge, verify }) =>
+      Effect.gen(function* () {
+        const sendBackForFailedCheck = Effect.gen(function* () {
+          yield* verify(1)
+          yield* syncPullRequests
+          forge.setRequiredChecks(1, [
+            { name: "test", state: "failure" },
+            { name: "lint", state: "success" },
+          ])
+          yield* syncPullRequests
+          return lastReworkRequest(yield* store.history(P, T(1)))
+        })
+        forge.logsOfFailedChecks.set("test", "expected 1, got 2").set("lint", "ok")
+        const withLog = yield* sendBackForFailedCheck
+        forge.failNextCall("readLogsOfFailedChecks")
+        return { withLog, withoutLog: yield* sendBackForFailedCheck }
+      }),
+    )
+    const request = { reason: "checks-failed", details: "Failed checks: test" } as const
+    expect(withLog).toEqual({
+      ...request,
+      failedCheckLogs: [{ check: "test", lastLines: "expected 1, got 2" }],
+    })
+    expect(withoutLog).toEqual(request)
   })
 
   test("a PR behind its base is rebased on the forge; a pending check and a discussion wait", async () => {

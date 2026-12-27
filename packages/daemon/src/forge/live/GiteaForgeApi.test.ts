@@ -18,6 +18,9 @@ let seenPullRequestCalls: Array<string> = []
 
 const APP = "/api/v1/repos/agent-os/app"
 const BRANCH = "agent-os/tsk_1"
+/** The link that Gitea puts on the status of an Actions job. */
+const jobLink = (runId: number, jobId: number) =>
+  `/agent-os/app/actions/runs/${runId}/jobs/${jobId}`
 
 /**
  * PR 7 of the fake Gitea: open, from `agent-os/tsk_1` into `main`, behind `main`. Empty fields
@@ -78,6 +81,24 @@ const pullRequestAnswer = async (req: Request, path: string): Promise<Response |
           { context: "ci/build", status: "failure" },
         ],
       })
+    case `GET ${APP}/commits/head-3/status`:
+      return Response.json({
+        statuses: [
+          { context: "ci/test", status: "failure", target_url: jobLink(12, 34) },
+          { context: "ci/link-with-positions", status: "failure", target_url: jobLink(2, 35) },
+          { context: "ci/other-system", status: "failure", target_url: "https://ci.test/1" },
+          { context: "ci/lint", status: "success", target_url: jobLink(12, 36) },
+          { context: "not-required", status: "failure", target_url: jobLink(12, 37) },
+        ],
+      })
+    case `GET ${APP}/actions/jobs/34`:
+    case `GET ${APP}/actions/jobs/35`:
+      return Response.json({ id: Number(path.split("/").at(-1)), run_id: 12 })
+    case `GET ${APP}/actions/jobs/34/logs`:
+      seenPullRequestCalls.push(`${route} ${req.headers.get("range")}`)
+      return new Response(
+        "2026-12-27T18:00:00.0000000Z \u001b[31mfailed\u001b[0m: a test\n2026-12-27T18:00:01.0000000Z exit 1\n",
+      )
     case `GET ${APP}/pulls/7/reviews`:
       return Response.json([
         { id: 1, user: { login: "ann" }, state: "REQUEST_CHANGES", body: "rename it" },
@@ -328,6 +349,15 @@ describe("GiteaForgeApiLive: pull requests", () => {
         ],
       }),
     )
+  })
+
+  test("readLogsOfFailedChecks: the end of the log of each failed required check that the forge ran", async () => {
+    seenPullRequestCalls = []
+    const logs = await run(saved("good"), (api) =>
+      api.readLogsOfFailedChecks(repo, { commit: "head-3", checks: ["ci/*"] }),
+    )
+    expect(logs).toEqual(Exit.succeed([{ check: "ci/test", lastLines: "failed: a test\nexit 1" }]))
+    expect(seenPullRequestCalls).toEqual([`GET ${APP}/actions/jobs/34/logs bytes=-16000`])
   })
 
   test("readPullRequestFacts: a merged PR with its merge commit; the deleted branch gives the PR head", async () => {
