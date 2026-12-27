@@ -2,10 +2,13 @@ import type {
   AgentAccess,
   AgentHandshake,
   AgentLaunch,
+  AgentModelOffer,
   AgentSignInState,
   AgentUpdate,
   AgentUsage,
+  ModelInUse,
   RequestedToolCall,
+  SessionModelRequest,
   ToolCallVerdict,
 } from "@agent-os/domain"
 import { Context, type Effect, type Scope, type Stream } from "effect"
@@ -42,6 +45,13 @@ export type UsageRecorder = (usageSoFar: AgentUsage) => Effect.Effect<void>
 
 export interface AgentSession {
   readonly sessionId: string
+  /**
+   * The models and efforts that the agent offers in this session. Absent: the driver does not
+   * read them yet, or the agent has no model option.
+   */
+  readonly modelOffer?: AgentModelOffer
+  /** The model and effort that the session runs with, after `open` applied `model`. */
+  readonly modelInUse?: ModelInUse
   /**
    * Sends one prompt. The stream has the turn's updates and ends with `TurnEnded`, which holds
    * the final answer in `result`. Interrupting the stream cancels the turn. One turn at a time;
@@ -113,6 +123,14 @@ export class AgentRuntime extends Context.Service<
        * `AskTheUser`.
        */
       readonly answerToolCall?: ToolCallAnswerer
+      /**
+       * The model and effort for this session (`ModelRouter.requestFor`). The driver picks from
+       * what the agent offers (ACP: the `model` and `thought_level` session config options):
+       * a tier through the preset's `modelTiers`, and never an effort above `effortLimit`. A
+       * value that the agent does not offer leaves the agent's own. Absent: as
+       * `AgentsOwnChoice` with `NoLimit`.
+       */
+      readonly model?: SessionModelRequest
     }) => Effect.Effect<
       AgentSession,
       AgentStartError | AgentProtocolError | AgentAuthRequired,

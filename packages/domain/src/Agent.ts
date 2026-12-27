@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { AgentId } from "./Ids.ts"
+import type { ModelTierTargets } from "./ModelRouting.ts"
 
 /**
  * Coding agents on this device (journey step 5, slice 4). Agent OS has one interface to every
@@ -46,6 +47,8 @@ export const launchName = (launch: AgentLaunch): string => {
  * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
  * `signIn.acpMethodId` is the ACP auth method that Agent OS starts for the user (it opens the
  * browser). `signIn.command` does the same in a terminal, for when Agent OS cannot.
+ * `modelTiers`: the model and effort of each tier for `Auto` (docs/plans/model-routing.md). An agent
+ * without it runs its own model in `Auto`.
  */
 export const AGENT_PRESETS: Readonly<
   Record<
@@ -55,6 +58,7 @@ export const AGENT_PRESETS: Readonly<
       readonly launch: AgentLaunch
       readonly npmPackage?: string
       readonly signIn: { readonly acpMethodId: string; readonly command: string }
+      readonly modelTiers?: ModelTierTargets
     }
   >
 > = {
@@ -63,12 +67,22 @@ export const AGENT_PRESETS: Readonly<
     launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
     npmPackage: "@agentclientprotocol/claude-agent-acp",
     signIn: { acpMethodId: "claude-ai-login", command: "claude auth login" },
+    modelTiers: {
+      best: { modelNameHas: "opus", effort: "high" },
+      everyday: { modelNameHas: "sonnet", effort: "medium" },
+      light: { modelNameHas: "haiku", effort: "low" },
+    },
   },
   codex: {
     displayName: "Codex",
     launch: { _tag: "Acp", command: "codex-acp", args: [] },
     npmPackage: "@agentclientprotocol/codex-acp",
     signIn: { acpMethodId: "chat-gpt", command: "codex login" },
+    modelTiers: {
+      best: { effort: "high" },
+      everyday: { effort: "medium" },
+      light: { modelNameHas: "mini", effort: "low" },
+    },
   },
 }
 

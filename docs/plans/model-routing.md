@@ -1,0 +1,113 @@
+# Model routing
+
+Agent OS chooses the model and the reasoning effort of each agent session. Hard work gets the best
+model, usual work an everyday model. The user sets, for each agent, which model to use and the
+highest effort. This is the first step of cost control. Owner's ask: 2026-12-27.
+
+## What the user sets
+
+For each agent, in Settings (GUI) or with an RPC:
+
+| Setting                  | Values                                                           | Default        |
+| ------------------------ | ---------------------------------------------------------------- | -------------- |
+| Model                    | Auto, the agent's own choice, or one model that the agent offers | Agent's choice |
+| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | No limit       |
+
+- **The agent's own choice**: Agent OS sets no model, as before this plan.
+- **Auto**: Agent OS chooses a tier for each session (below).
+- **The effort limit** applies to every choice: Auto, one model, a retry, planning, chat, and also
+  the agent's own choice. The effort is tied directly to the price.
+- Default: nothing changes until the user chooses. Auto becomes the default for new installs after a
+  check with a real Claude Code and Codex sign-in.
+
+Domain: `AgentModelSettings` = `AgentModelChoice` (`AgentsOwnChoice` | `Auto` | `OneModel`) and
+`AgentEffortLimit` (`NoLimit` | `UpTo`), in `packages/domain/src/ModelRouting.ts`.
+
+## How Auto chooses
+
+Three tiers. Each agent preset (`AGENT_PRESETS[...].modelTiers`) maps a tier to a part of a model
+name and an effort. Agent OS never stores a model id: model lists change often.
+
+| Tier       | Claude Code      | Codex                           |
+| ---------- | ---------------- | ------------------------------- |
+| `best`     | Opus, `high`     | the agent's own model, `high`   |
+| `everyday` | Sonnet, `medium` | the agent's own model, `medium` |
+| `light`    | Haiku, `low`     | a `mini` model, `low`           |
+
+`chooseModelTier(work)` (domain, pure):
+
+| Work                                                                  | Tier                          |
+| --------------------------------------------------------------------- | ----------------------------- |
+| Planning, requirement chat                                            | `best`                        |
+| A task: `complexity` `small` / `usual` (or absent) / `hard`           | `light` / `everyday` / `best` |
+| The task `alters` a contract on `main`, or 3 tasks need its contracts | at least `everyday`           |
+| Attempt 2 or later, or a rework round                                 | one tier up                   |
+
+The planner states `TaskSpec.complexity`, as it states the other facts. Code can only raise the
+tier. Planning is always `best`: a bad plan makes every task bad, and planning is a small part of
+the cost.
+
+## How the driver applies it
+
+ACP 1 has session config options. `session/new` answers with `configOptions`; the client changes
+one with `session/set_config_option`. Checked in the adapter code (not yet with a real sign-in):
+
+| Adapter                    | Model option              | Effort option                                |
+| -------------------------- | ------------------------- | -------------------------------------------- |
+| `claude-agent-acp` 0.120.1 | `model`, category `model` | `effort`, category `thought_level`           |
+| `codex-acp` 2.18.0         | `model`, category `model` | `reasoning_effort`, category `thought_level` |
+
+```mermaid
+sequenceDiagram
+  participant U as Use case (chat, planning, task attempt)
+  participant M as ModelRouter
+  participant R as AgentRuntimeAcp
+  participant P as ACP adapter
+  U->>M: requestFor(agent, work)
+  M->>M: settingsOf(agent), chooseModelTier(work) for Auto
+  M-->>U: SessionModelRequest
+  U->>R: open({ ..., model })
+  R->>P: session/new
+  P-->>R: configOptions: models, efforts (low to high), current values
+  R->>R: findModelForTier (preset map) or the one model
+  R->>P: session/set_config_option model (when it changes)
+  R->>R: chooseEffortWithinLimit (wanted effort, current, limit)
+  R->>P: session/set_config_option effort (when it changes)
+  R-->>U: AgentSession with modelOffer and modelInUse
+```
+
+Rules:
+
+- The driver finds the options by **category** (`model`, `thought_level`), not by id.
+- A value that the agent does not offer leaves the agent's own, with one line in the daemon log.
+- Efforts are compared by their place in the agent's list. A limit that the model in use does not
+  offer counts as the highest offered effort below it (by common names such as `low`, `medium`,
+  `high`); an unknown limit counts as the lowest offered effort, because the limit is about price.
+- The change applies to this session only. The user's own settings in the agent stay as they are.
+
+## Interfaces (this PR)
+
+- Domain `ModelRouting.ts`: the types above, `chooseModelTier`, `sessionModelRequestFor`,
+  `findModelForTier`, `chooseEffortWithinLimit`, with property tests. `TaskSpec.complexity`
+  (optional). Presets get `modelTiers`.
+- `AgentRuntime.open` gets `model?`; `AgentSession` gets `modelOffer?` and `modelInUse?`.
+- New service `ModelRouter` (agent feature): `settingsOf`, `changeSettings`, `offerOf`,
+  `requestFor`. New error `ModelChoiceNotOffered`.
+
+## PR order
+
+1. Interfaces and this plan.
+2. `AgentRuntimeAcp` applies `model`; the fake ACP agent gets model and effort options. A check with
+   a real sign-in of both adapters.
+3. `ModelRouterSqlite` (table `agent_model_settings`), RPCs `agent.modelSettings`,
+   `agent.changeModelSettings`, `agent.modelOffer`.
+4. The planner states `complexity`; refinement, planning and the task runner call `requestFor`. The
+   run log and the task detail show the model in use. Handbook and KB pages.
+5. GUI: two selects on the agent in Settings; the model on the task detail.
+6. Later: `agent_runs.model`, and Spending by model.
+
+## Risks
+
+- Not run with a real sign-in yet: PR 2 checks it.
+- With a subscription, a cheaper model saves plan limits, not money. The GUI says so.
+- The planner can judge a task too easy: a retry goes one tier up, and the run log shows the tier.

@@ -39,6 +39,13 @@ export const UnsuccessfulTaskStatus = TaskStatus.pick(["failed", "discarded"])
 export const ClaimedTaskStatus = TaskStatus.pick(["claimed", "running"])
 
 /**
+ * How hard the planner says a task is. One file and clear steps is `small`; a new contract, many
+ * files or a design choice is `hard`.
+ */
+export const TaskComplexity = Schema.Literals(["small", "usual", "hard"])
+export type TaskComplexity = typeof TaskComplexity.Type
+
+/**
  * What the planner writes for one task (payload of `task.planned`): the work, and the facts
  * from which code derives the task graph (docs/planning.md). Edges are never written by the
  * agent: `TaskGraph.derive` makes them from `provides` and `needs`.
@@ -57,6 +64,8 @@ export const TaskSpec = Schema.Struct({
   alters: Schema.Array(Contract),
   /** The write footprint: paths the task creates, changes, renames (both paths) or deletes. */
   writes: Schema.Array(RepoPath),
+  /** How hard the work is; the model router starts from it (`chooseModelTier`). Absent: `usual`. */
+  complexity: Schema.optionalKey(TaskComplexity),
 })
 export type TaskSpec = typeof TaskSpec.Type
 

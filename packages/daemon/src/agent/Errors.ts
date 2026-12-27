@@ -45,3 +45,12 @@ export class AgentAuthRequired extends Schema.TaggedError<AgentAuthRequired>()(
   "AgentAuthRequired",
   { command: Schema.String, methods: Schema.Array(Schema.String) },
 ) {}
+
+/**
+ * A model setting names a value that the agent does not offer now (`ModelRouter.changeSettings`).
+ * `option`: which select. Nothing is saved.
+ */
+export class ModelChoiceNotOffered extends Schema.TaggedError<ModelChoiceNotOffered>()(
+  "ModelChoiceNotOffered",
+  { agent: Schema.String, option: Schema.Literals(["model", "effort"]), value: Schema.String },
+) {}
