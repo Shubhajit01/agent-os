@@ -3,6 +3,7 @@ import type {
   AgentName,
   DeviceSettings,
   ProjectAppearance,
+  ProjectCommands,
   ProjectId,
   SettingKey,
 } from "@agent-os/domain"
@@ -47,6 +48,8 @@ export interface SettingsChange {
   readonly disconnectForge: () => void
   readonly forgetProject: (project: ProjectId) => void
   readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
+  /** `project.confirmCommands`: the user's yes to these install and check commands. */
+  readonly confirmProjectCommands: (project: ProjectId, commands: ProjectCommands) => void
   /** `daemon.shutdown`: the daemon stops after its reply, and the page then shows "Agent OS stopped". */
   readonly stopAgentOs: () => void
   /**
@@ -126,6 +129,8 @@ export function createSettingsChange(): SettingsChange {
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
     setProjectAppearance: (project, appearance) =>
       save(daemon["project.setAppearance"]({ project, appearance })),
+    confirmProjectCommands: (project, commands) =>
+      save(daemon["project.confirmCommands"]({ project, commands })),
     stopAgentOs: () => save(daemon["daemon.shutdown"]()),
     restartAgentOs: restartDaemon,
   }

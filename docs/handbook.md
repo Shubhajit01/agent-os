@@ -224,7 +224,7 @@ with more than 20,000 files stays as it is, and the dialog says why. You pick th
 same `project.init`, which saves the look with the new project. If the
 name is taken, the free name goes in the field for you to add again. The sidebar shows the new
 project at once (`ProjectListChanged` on `daemon.watch`); a press on it opens the project's page,
-with its requirements, tasks, activity, permissions and settings in tabs. Its Settings tab can change the look later, or forget the project (`project.forget`).
+with its requirements, tasks, activity, permissions and settings in tabs. Its Settings tab can change the look later, or forget the project (`project.forget`). The same tab shows the install and check commands that Agent OS found in the project (`project.commands`); no command runs until you press "Confirm commands" (`project.confirmCommands`).
 
 **Code:** `commands/Init.ts`, `Projects`, `ProjectRegistry` (`project/`), `ForgeApi`, `Git`. Full
 rules: [projects.md](projects.md).
