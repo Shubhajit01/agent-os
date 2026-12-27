@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { Contract, RepoPath } from "./Contract.ts"
 import { DeviceId, RequirementId, TaskId } from "./Ids.ts"
-import { RequirementVersion } from "./Requirement.ts"
+import { FinalRequirementStatus, type Requirement, RequirementVersion } from "./Requirement.ts"
 import { PullRequestText } from "./Review.ts"
 import { TaskNumber } from "./WorkNumbers.ts"
 
@@ -110,3 +110,14 @@ export const Task = Schema.Struct({
   note: Schema.optionalKey(Schema.String),
 })
 export type Task = typeof Task.Type
+
+const requirementHasEnded = Schema.is(FinalRequirementStatus)
+
+/**
+ * Whether to offer the user a retry (`task.retried`): the task failed, and its requirement was not
+ * replaced or cancelled. The store also refuses one when another task provides its contracts now.
+ */
+export const taskCanBeRetried = (
+  task: Pick<Task, "status">,
+  requirement: Pick<Requirement, "status">,
+): boolean => task.status === "failed" && !requirementHasEnded(requirement.status)

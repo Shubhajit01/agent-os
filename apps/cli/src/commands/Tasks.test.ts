@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  type Requirement,
   type RequirementId,
   type RequirementVersion,
   type Task,
@@ -67,10 +68,27 @@ describe("task line", () => {
 })
 
 describe("failed tasks hint", () => {
-  test("a failed task gets the command that tries it again; no failed task gets nothing", () => {
-    expect(failedTasksHint([plannedTask])).toEqual([])
-    expect(failedTasksHint([plannedTask, { ...plannedTask, status: "failed" }])).toContain(
+  const failedRequirement = { id: plannedTask.requirementId, status: "failed" } as Requirement
+  const cancelledRequirement = {
+    id: "req_01JF0000000000000000000002" as RequirementId,
+    status: "cancelled",
+  } as Requirement
+  const requirements = [cancelledRequirement, failedRequirement]
+  const failedTask: Task = { ...plannedTask, status: "failed" }
+  const failedTaskOfCancelledRequirement: Task = {
+    ...failedTask,
+    number: TaskNumber.make(2),
+    requirementId: cancelledRequirement.id,
+  }
+
+  test("a failed task gets the command that tries it again", () => {
+    expect(failedTasksHint([plannedTask], requirements)).toEqual([])
+    expect(failedTasksHint([failedTaskOfCancelledRequirement, failedTask], requirements)).toContain(
       "To try a failed task again: agent-os tasks retry TASK-4",
     )
+  })
+
+  test("a failed task of a cancelled requirement gets no command", () => {
+    expect(failedTasksHint([failedTaskOfCancelledRequirement], requirements)).toEqual([])
   })
 })

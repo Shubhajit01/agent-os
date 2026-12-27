@@ -1,12 +1,12 @@
 import {
-  FinalRequirementStatus,
   type Requirement,
   requirementNumberText,
   type Task,
+  taskCanBeRetried,
   taskNumberText,
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
@@ -36,10 +36,8 @@ const failedDependencyNumber = (task: Task, projectTasks: ReadonlyArray<Task>) =
   return failedDependency === undefined ? undefined : taskNumberText(failedDependency)
 }
 
-const requirementHasEnded = Schema.is(FinalRequirementStatus)
-
-const taskCanBeRetried = (task: Task, requirement: Requirement | undefined): boolean =>
-  task.status === "failed" && requirement !== undefined && !requirementHasEnded(requirement.status)
+const canBeRetried = (task: Task, requirement: Requirement | undefined): boolean =>
+  requirement !== undefined && taskCanBeRetried(task, requirement)
 
 /** One project's task rows, its requirements and its scheduler. */
 export const loadTasksOfProject = (daemon: DaemonClient, project: typeof ProjectSummary.Type) =>
@@ -79,7 +77,7 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
               (discussion) => discussion.status === "open" && discussion.blocks.includes(task.id),
             ),
             projectIsPaused: scheduler.paused,
-            canBeRetried: taskCanBeRetried(task, requirementById.get(task.requirementId)),
+            canBeRetried: canBeRetried(task, requirementById.get(task.requirementId)),
             failedDependencyNumber: failedDependencyNumber(task, projectTasks),
             unfinishedDependencyNumbers: unfinishedDependencyNumbers(task, projectTasks),
           }),

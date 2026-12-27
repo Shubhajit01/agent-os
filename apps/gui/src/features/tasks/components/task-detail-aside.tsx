@@ -108,7 +108,7 @@ export function TaskDetailAside(props: {
             </p>
           </Show>
           <div class="flex flex-wrap items-start gap-2 empty:hidden">
-            <Show when={props.row.canBeRetried}>
+            <Show when={props.row.canBeRetried && task().id} keyed>
               <RetryTaskButton row={props.row} variant="primary" />
             </Show>
             <Show when={task().pr}>

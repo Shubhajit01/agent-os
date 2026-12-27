@@ -1,5 +1,11 @@
 import { DaemonClient } from "@agent-os/daemon"
-import { requirementNumberText, type Task, taskNumberText } from "@agent-os/domain"
+import {
+  type Requirement,
+  requirementNumberText,
+  type Task,
+  taskCanBeRetried,
+  taskNumberText,
+} from "@agent-os/domain"
 import { Console, Effect } from "effect"
 import { Argument, Command } from "effect/cli"
 import { withExplain } from "../output/Explain.ts"
@@ -34,12 +40,19 @@ export const taskLine = (task: Task, projectTasks: ReadonlyArray<Task>) =>
   reworkRoundsText(task) +
   lastAttemptText(task)
 
-/** What the user can do about the failed tasks; empty when no task failed. */
-export const failedTasksHint = (projectTasks: ReadonlyArray<Task>): ReadonlyArray<string> => {
-  const failedTask = projectTasks.find((task) => task.status === "failed")
-  return failedTask === undefined
+/** The command for a failed task that the user can try again; empty when there is none. */
+export const failedTasksHint = (
+  projectTasks: ReadonlyArray<Task>,
+  requirements: ReadonlyArray<Requirement>,
+): ReadonlyArray<string> => {
+  const retryableTask = projectTasks.find((task) =>
+    requirements.some(
+      (requirement) => requirement.id === task.requirementId && taskCanBeRetried(task, requirement),
+    ),
+  )
+  return retryableTask === undefined
     ? []
-    : ["", `To try a failed task again: agent-os tasks retry ${taskNumberText(failedTask)}`]
+    : ["", `To try a failed task again: agent-os tasks retry ${taskNumberText(retryableTask)}`]
 }
 
 // agent-os tasks retry <task>
@@ -81,7 +94,7 @@ export const tasks = Command.make("tasks", {}, () =>
             `${requirementNumberText(requirement)}:`,
             ...tasks.map((task) => `  ${taskLine(task, all)}`),
           ])
-          .concat(failedTasksHint(all))
+          .concat(failedTasksHint(all, requirements))
           .join("\n"),
       )
     }),
