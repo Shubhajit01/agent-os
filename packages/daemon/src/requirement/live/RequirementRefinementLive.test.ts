@@ -37,6 +37,7 @@ import {
   RequirementRefinementLive,
   RequirementsLive,
 } from "../index.ts"
+import { RequirementChatSessions } from "../RequirementChatSessions.ts"
 import { RequirementRefinement } from "../RequirementRefinement.ts"
 import { Requirements } from "../Requirements.ts"
 import { nextMessagePrompt, REFINEMENT_OUTPUT_SCHEMA } from "./RequirementRefinementLive.ts"
@@ -132,7 +133,10 @@ const run = <A, E>(
     E,
     RequirementRefinement | Requirements | ProjectStateStore | ChangeManager
   >,
-  options: { readonly noAgent?: boolean } = {},
+  options: {
+    readonly noAgent?: boolean
+    readonly sessions?: typeof RequirementChatSessionsSqlite
+  } = {},
 ) => {
   const seen: Seen = { opens: [], prompts: [], runs: [], closed: 0 }
   return Effect.gen(function* () {
@@ -140,7 +144,7 @@ const run = <A, E>(
     const result = yield* body.pipe(
       Effect.provide(
         Layer.mergeAll(RequirementRefinementLive, RequirementsLive).pipe(
-          Layer.provide(RequirementChatSessionsSqlite),
+          Layer.provide(options.sessions ?? RequirementChatSessionsSqlite),
           Layer.provideMerge(ChangeManagerLive),
           Layer.provideMerge(ProjectStateStoreSqlite),
           Layer.provide([
@@ -312,6 +316,36 @@ describe("RequirementRefinementLive", () => {
     expect(seen.prompts[2]?.text).toContain(
       "User: Add login with email\nYou: Password or magic link?\nUser: Magic link\nUser: Magic link, 30 days",
     )
+  })
+
+  test("chat: a turn that stops before it takes the session loses no stored message", async () => {
+    let takes = 0
+    const takeStopsOnSecondTurn = Layer.effect(
+      RequirementChatSessions,
+      Effect.gen(function* () {
+        const real = yield* RequirementChatSessions
+        return RequirementChatSessions.of({
+          ...real,
+          take: (...input) =>
+            Effect.suspend(() => (++takes === 2 ? Effect.die("stop") : real.take(...input))),
+        })
+      }),
+    ).pipe(Layer.provide(RequirementChatSessionsSqlite))
+    const { result: messages, seen } = await run(
+      [{ result: turnJson("One") }, { result: turnJson("Two") }],
+      Effect.gen(function* () {
+        const f = yield* RequirementRefinement
+        const id = yield* draft
+        yield* finishedTurn(f, P, id, msg("first"))
+        yield* Effect.exit(finishedTurn(f, P, id, msg("only magic links")))
+        yield* finishedTurn(f, P, id, msg("30 days"))
+        return yield* f.messages(P, id)
+      }),
+      { sessions: takeStopsOnSecondTurn },
+    )
+    const allPrompts = seen.prompts.map(({ text }) => text).join("\n")
+    const unknownToAgent = messages.filter((m) => m.role === "user" && !allPrompts.includes(m.text))
+    expect(unknownToAgent).toEqual([])
   })
 
   test("chat: a session that missed a message is not continued", async () => {

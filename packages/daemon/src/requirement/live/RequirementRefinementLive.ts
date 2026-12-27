@@ -144,6 +144,25 @@ export const RequirementRefinementLive = Layer.effect(
         actor,
       )
 
+    /**
+     * One transaction, so a message is never stored while the session that does not know it stays
+     * for a later turn.
+     */
+    const saveUserMessageAndTakeSession = (
+      project: ProjectId,
+      id: RequirementId,
+      text: RequirementMessageText,
+      agent: AgentName,
+    ) =>
+      state.transaction(
+        Effect.gen(function* () {
+          yield* saveUserMessage(project, id, text)
+          const messages = yield* state.messages(project, id)
+          const lastSession = yield* chatSessions.take(project, id, agent)
+          return { messages, lastSession }
+        }),
+      )
+
     const promptWithWholeChat = (
       project: ProjectId,
       requirement: Requirement,
@@ -216,9 +235,12 @@ export const RequirementRefinementLive = Layer.effect(
             const requirement = yield* draft(project, id)
             // Before the user's message is stored: no agent means no turn at all.
             const agent = yield* agents.default
-            yield* saveUserMessage(project, id, text)
-            const messages = yield* state.messages(project, id)
-            const lastSession = yield* chatSessions.take(project, id, agent.name)
+            const { messages, lastSession } = yield* saveUserMessageAndTakeSession(
+              project,
+              id,
+              text,
+              agent.name,
+            )
             return agentJsonTurnProgress({
               launch: agent.launch,
               cwd: path,

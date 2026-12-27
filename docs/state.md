@@ -43,7 +43,7 @@ that `SqlClient` and defines its row schema from its domain model (`sql/` helper
 | `file_secrets_consent`      | consent to keep secrets in files                                                                           | `SecretBackendChoice`           |
 | `agents`                    | connected agents                                                                                           | `AgentsSqlite`                  |
 | `settings`                  | device settings the user set                                                                               | `SettingsSqlite`                |
-| `agent_runs`                | what each agent session used ([spending.md](spending.md))                                                  | `SpendingSqlite`                |
+| `agent_runs`                | what each start of an agent used ([spending.md](spending.md))                                              | `SpendingSqlite`                |
 | `requirement_chat_sessions` | the agent session that the next reply of a requirement chat continues ([requirements.md](requirements.md)) | `RequirementChatSessionsSqlite` |
 | `project_commands`          | the install command and the checks that the user confirmed ([execution.md](execution.md))                  | `CommandsOfProjectsSqlite`      |
 
