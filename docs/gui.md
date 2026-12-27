@@ -418,8 +418,10 @@ daemon looks again every 10 seconds, so the page needs no "Check again".
   the rest later" works);
 - the empty pages and the sidebar show "Finish setup" in the place of "Add a project"
   (`FirstProjectStepButton`), and the + in the sidebar goes to Setup;
-- with projects, the sidebar says what is wrong, such as "Docker Desktop is not running"
-  (`SetupProblemNotice`).
+- with projects, the sidebar says what is wrong (`SetupProblemNotice`). When Docker or the managed
+  forge stops, the daemon starts it again on its own, and the sidebar says "Starting Docker Desktop" or
+  "Starting the forge". "Open setup" shows only when the user can do something
+  (`agentOsSolvesTheProblem` is false).
 
 ## Desktop alerts
 

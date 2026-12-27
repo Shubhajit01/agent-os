@@ -203,12 +203,13 @@ sequenceDiagram
 The daemon owns the Gitea container in managed mode. The user runs only `agent-os daemon start`;
 there is no `forge start` command.
 
-| Event              | Managed mode                                    | External mode          |
-| ------------------ | ----------------------------------------------- | ---------------------- |
-| `forge setup`      | Makes and starts the container (one time)       | Checks URL and token   |
-| `daemon start`     | Starts the container if stopped, then checks it | Checks the forge only  |
-| `daemon stop`      | Leaves Gitea running, so other tools can use it | Nothing                |
-| `forge disconnect` | Stops the container, keeps container and data   | Forgets the connection |
+| Event                          | Managed mode                                                           | External mode                    |
+| ------------------------------ | ---------------------------------------------------------------------- | -------------------------------- |
+| `forge setup`                  | Makes and starts the container (one time)                              | Checks URL and token             |
+| `daemon start`                 | Starts the container if stopped, then checks it                        | Checks the forge only            |
+| It stops while the GUI is open | Starts Docker if it stopped, then the container ([setup.md](setup.md)) | Checks it again every 10 seconds |
+| `daemon stop`                  | Leaves Gitea running, so other tools can use it                        | Nothing                          |
+| `forge disconnect`             | Stops the container, keeps container and data                          | Forgets the connection           |
 
 ## Daemon start with a forge
 

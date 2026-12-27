@@ -17,7 +17,7 @@ export class DockerNotReady extends Schema.TaggedError<DockerNotReady>()("Docker
 export type DockerState = Extract<SetupPartState, { _tag: "Ready" | "Stopped" | "Missing" }>
 
 /**
- * Installs and starts Docker Desktop after the user's yes, as Docker's own guide does by hand:
+ * Installs Docker Desktop after the user's yes and starts it, as Docker's own guide does by hand:
  * download `Docker.dmg` from docker.com, copy `Docker.app` to Applications, open it. It needs no
  * password on a user account that can add apps. Agent OS never accepts Docker's terms: Docker
  * Desktop asks the user at its first start.
@@ -38,6 +38,13 @@ export class DockerDesktop extends Context.Service<
      * each new thing it does.
      */
     readonly installAndStart: (
+      showWork: (work: SetupWork) => Effect.Effect<void>,
+    ) => Effect.Effect<void, DockerNotReady>
+    /**
+     * Starts Docker with no question to the user, so it never installs: a `Missing` Docker fails.
+     * Its window stays behind the others. Ends when the engine answers, like `installAndStart`.
+     */
+    readonly startInstalled: (
       showWork: (work: SetupWork) => Effect.Effect<void>,
     ) => Effect.Effect<void, DockerNotReady>
   }
