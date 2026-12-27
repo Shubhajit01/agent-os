@@ -1,9 +1,9 @@
 import type {
+  AgentEffortLimit,
   ProjectId,
   ProjectNotFound,
   Requirement,
   RequirementDetail,
-  RequirementEffortLimit,
   RequirementId,
   RequirementName,
   RequirementNotFound,
@@ -41,12 +41,13 @@ export class Requirements extends Context.Service<
     ) => Effect.Effect<Requirement, RequirementNotFound | ChangeError>
     /**
      * ProjectStateStore.requirement (else `RequirementNotFound`), then apply
-     * requirement.effortLimit.changed. Works at any status. Returns the row with the new limit.
+     * requirement.effortLimit.changed. Works at any status. `undefined`: the agent's limit again.
+     * Returns the row with the new limit.
      */
     readonly changeEffortLimit: (
       project: ProjectId,
       id: RequirementId,
-      effortLimit: RequirementEffortLimit,
+      effortLimit: AgentEffortLimit | undefined,
     ) => Effect.Effect<Requirement, RequirementNotFound | ChangeError>
     /** ProjectStateStore.requirements: every requirement of the project, oldest first. */
     readonly list: (project: ProjectId) => Effect.Effect<ReadonlyArray<Requirement>, StateError>

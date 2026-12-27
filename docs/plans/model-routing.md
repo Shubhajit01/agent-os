@@ -30,12 +30,12 @@ Domain: `AgentModelSettings` = `AgentModelChoice` (`AgentsOwnChoice` | `Auto` | 
 ### The effort of one requirement
 
 The owner (2026-12-27): the user also chooses the highest effort in the requirement.
-`Requirement.effortLimit` (`RequirementEffortLimit`: `AgentsLimit` | `NoLimit` | `UpTo`) is not set
-until the user chooses (`effortLimitOfRequirement` gives `AgentsLimit`). `NoLimit` and `UpTo`
-replace the agent's limit for the requirement's chat, planning and task attempts, also above it:
+`Requirement.effortLimit` (an `AgentEffortLimit`) is not set until the user chooses; not set means
+the agent's limit. When set, it replaces the agent's limit for the requirement's chat, planning and
+task attempts, also above it:
 High in a requirement runs High there only. `modelSettingsForRequirement` makes the settings that
 `sessionModelRequestFor` gets. RPC `requirement.changeEffortLimit`, change
-`requirement.effortLimit.changed`, at any status; a session that runs keeps its effort.
+`requirement.effortLimit.changed` (no `effortLimit`: the agent's limit again), at any status; a session that runs keeps its effort.
 
 ## How Auto chooses
 

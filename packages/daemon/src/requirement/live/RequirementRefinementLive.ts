@@ -1,6 +1,5 @@
 import {
   type ChatTurnUpdate,
-  effortLimitOfRequirement,
   modelSettingsForRequirement,
   NotStructured,
   type ProjectId,
@@ -194,10 +193,7 @@ export const RequirementRefinementLive = Layer.effect(
                 work: { _tag: "RequirementChat", requirement: id },
               }),
               model: sessionModelRequestFor(
-                modelSettingsForRequirement(
-                  agent.modelSettings,
-                  effortLimitOfRequirement(requirement),
-                ),
+                modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
                 { _tag: "RequirementChat" },
               ),
               prompt,

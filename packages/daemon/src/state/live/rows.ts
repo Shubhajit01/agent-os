@@ -1,12 +1,12 @@
 import {
   Actor,
+  AgentEffortLimit,
   Change,
   Discussion,
   HistoryEntry,
   HistoryPosition,
   PullRequestText,
   Requirement,
-  RequirementEffortLimit,
   RequirementId,
   RequirementMessage,
   StructuredRequirement,
@@ -33,7 +33,7 @@ const projectId = { projectId: Schema.String }
 export const StructuredColumn = json(StructuredRequirement)
 
 /** A requirement's `effort_limit` column. */
-export const EffortLimitColumn = json(RequirementEffortLimit)
+export const EffortLimitColumn = json(AgentEffortLimit)
 
 /** A task's `lease_until` column: epoch milliseconds. */
 export const LeaseColumn = Schema.DateTimeUtcFromMillis

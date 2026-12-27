@@ -1,11 +1,11 @@
 import {
+  AgentEffortLimit,
   Discussion,
   DiscussionAnswer,
   DiscussionId,
   ProjectId,
   Requirement,
   RequirementDetail,
-  RequirementEffortLimit,
   RequirementId,
   RequirementName,
   RequirementText,
@@ -50,14 +50,14 @@ export const RequirementRpcs = RpcGroup.make(
     error: ApiError,
   }),
   /**
-   * The highest reasoning effort for the requirement's chat, planning and tasks, at any status.
-   * Only in the GUI.
+   * The highest reasoning effort for the requirement's chat, planning and tasks, at any status. No
+   * `effortLimit`: the agent's limit again. Only in the GUI.
    */
   Rpc.make("requirement.changeEffortLimit", {
     payload: {
       project: ProjectId,
       requirement: RequirementId,
-      effortLimit: RequirementEffortLimit,
+      effortLimit: Schema.optionalKey(AgentEffortLimit),
     },
     success: Requirement,
     error: ApiError,

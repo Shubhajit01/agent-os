@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { RepoPath } from "./Contract.ts"
 import { DeviceId, DiscussionId, RequirementId, TaskId } from "./Ids.ts"
-import { RequirementEffortLimit } from "./ModelRouting.ts"
+import { AgentEffortLimit } from "./ModelRouting.ts"
 import {
   RequirementMessageRole,
   RequirementMessageText,
@@ -57,12 +57,12 @@ export const Change = Schema.Union([
   /** The user gave it another name, at any status. Nothing else of the requirement changes. */
   def("requirement.renamed", { requirement: RequirementId, name: RequirementName }),
   /**
-   * The user chose the highest reasoning effort for it, at any status. A session that runs keeps its
-   * effort; the next one uses the new limit.
+   * The user chose the highest reasoning effort for it, at any status; no `effortLimit`: the agent's
+   * limit again. A session that runs keeps its effort; the next one uses the new limit.
    */
   def("requirement.effortLimit.changed", {
     requirement: RequirementId,
-    effortLimit: RequirementEffortLimit,
+    effortLimit: Schema.optionalKey(AgentEffortLimit),
   }),
   // Discussion
   def("discussion.opened", {

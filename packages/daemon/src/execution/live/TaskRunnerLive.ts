@@ -3,7 +3,6 @@ import {
   type AgentUpdate,
   conflictReasonBetween,
   type DeviceSettings,
-  effortLimitOfRequirement,
   type HistoryEntry,
   isAppendFile,
   MAX_REWORK_ROUNDS,
@@ -412,7 +411,7 @@ export const TaskRunnerLive = Layer.effect(
             attempt: task.attempts,
           }),
           model: sessionModelRequestFor(
-            modelSettingsForRequirement(agent.modelSettings, effortLimitOfRequirement(requirement)),
+            modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
             work,
           ),
         })

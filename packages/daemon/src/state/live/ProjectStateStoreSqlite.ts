@@ -505,7 +505,10 @@ const ProjectStateStoreOnly = Layer.effect(
             if ((yield* requirementRow(project, requirement)) === undefined) {
               return yield* invalid(`requirement ${requirement} does not exist`)
             }
-            const json = yield* run(Schema.encodeEffect(EffortLimitColumn)(effortLimit))
+            const json =
+              effortLimit === undefined
+                ? null
+                : yield* run(Schema.encodeEffect(EffortLimitColumn)(effortLimit))
             yield* run(sql`UPDATE requirements SET effort_limit = ${json}
               WHERE project_id = ${project} AND id = ${requirement}`)
             return

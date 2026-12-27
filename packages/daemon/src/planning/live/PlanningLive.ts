@@ -1,6 +1,5 @@
 import {
   deriveDependenciesAndConflicts,
-  effortLimitOfRequirement,
   FinalTaskStatus,
   type GraphEdge,
   modelSettingsForRequirement,
@@ -184,7 +183,7 @@ export const PlanningLive = Layer.effect(
             work: { _tag: "Planning", requirement: id },
           }),
           model: sessionModelRequestFor(
-            modelSettingsForRequirement(agent.modelSettings, effortLimitOfRequirement(requirement)),
+            modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
             { _tag: "Planning" },
           ),
           repo,

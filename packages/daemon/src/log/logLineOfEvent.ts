@@ -1,9 +1,9 @@
 import type {
+  AgentEffortLimit,
   Change,
   DaemonLogLevel,
   PauseReason,
   PlanningProgress,
-  RequirementEffortLimit,
   RequirementId,
   SchedulerStatus,
   TaskId,
@@ -31,10 +31,9 @@ export const subjectOfChange = (
   return {}
 }
 
-const effortLimitWords = (limit: RequirementEffortLimit): string => {
+const effortLimitWords = (limit: AgentEffortLimit | undefined): string => {
+  if (limit === undefined) return "the agent's limit"
   switch (limit._tag) {
-    case "AgentsLimit":
-      return "the agent's limit"
     case "NoLimit":
       return "no limit"
     case "UpTo":

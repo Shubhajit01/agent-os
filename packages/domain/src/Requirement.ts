@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { RequirementId } from "./Ids.ts"
-import { RequirementEffortLimit } from "./ModelRouting.ts"
+import { AgentEffortLimit } from "./ModelRouting.ts"
 
 /** Free text from the user (ADR-3: free text in). */
 export const RequirementText = Schema.NonEmptyString.pipe(Schema.brand("RequirementText"))
@@ -83,15 +83,10 @@ export const Requirement = Schema.Struct({
   replaces: Schema.optionalKey(RequirementId),
   /** The newer requirement that replaced this one. Set with the status `replaced`. */
   replacedBy: Schema.optionalKey(RequirementId),
-  /** The highest reasoning effort for its chat, planning and tasks. Read `effortLimitOfRequirement`. */
-  effortLimit: Schema.optionalKey(RequirementEffortLimit),
+  /** The highest reasoning effort for its chat, planning and tasks. Not set: the agent's limit. */
+  effortLimit: Schema.optionalKey(AgentEffortLimit),
 })
 export type Requirement = typeof Requirement.Type
-
-/** The requirement's effort limit; not set until the user chooses one: the agent's limit. */
-export const effortLimitOfRequirement = (
-  requirement: Pick<Requirement, "effortLimit">,
-): RequirementEffortLimit => requirement.effortLimit ?? { _tag: "AgentsLimit" }
 
 /** What people see as the requirement's name: the name the user gave it, else its first text. */
 export const requirementDisplayName = (requirement: Pick<Requirement, "name" | "text">): string =>

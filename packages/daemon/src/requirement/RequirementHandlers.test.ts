@@ -66,7 +66,9 @@ const withClient = <A, E>(
                   : Effect.fail(new RequirementNotFound({ requirement: id })),
               changeEffortLimit: (_project, id, effortLimit) =>
                 id === R
-                  ? Effect.succeed({ ...requirement, effortLimit })
+                  ? Effect.succeed(
+                      effortLimit === undefined ? requirement : { ...requirement, effortLimit },
+                    )
                   : Effect.fail(new RequirementNotFound({ requirement: id })),
               list: () => Effect.succeed([requirement]),
               get: (_project, id) =>

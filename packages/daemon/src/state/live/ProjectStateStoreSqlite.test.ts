@@ -1074,7 +1074,9 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
         const before = (yield* s.requirement(P, R)).effortLimit
         yield* apply(s, upToHigh)
         const { effortLimit, status } = yield* s.requirement(P, R)
-        return { unknown: unknown?._tag, before, effortLimit, status }
+        yield* apply(s, { type: "requirement.effortLimit.changed", payload: { requirement: R } })
+        const afterAgentsLimitAgain = (yield* s.requirement(P, R)).effortLimit
+        return { unknown: unknown?._tag, before, effortLimit, status, afterAgentsLimitAgain }
       }),
     )
     expect(result).toEqual({
@@ -1082,6 +1084,7 @@ describe("ProjectStateStoreSqlite: replace and cancel a requirement (slice 8)", 
       before: undefined,
       effortLimit: { _tag: "UpTo", effort: "high" },
       status: "planned",
+      afterAgentsLimitAgain: undefined,
     })
   })
 
