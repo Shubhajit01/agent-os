@@ -31,7 +31,7 @@ gives the daemon `EmbeddedGuiFiles`: each file's path in the GUI folder and its 
 `AGENT_OS_GUI_FILES` wins over the files in the binary, so a developer can try a new GUI build. It
 names the folder of the built GUI (`bun run --cwd apps/gui build` makes
 `apps/gui/dist`). A path that is a file there gets that file. A path that is not a file, such as
-`/tasks`, gets `index.html`, so the app opens on that page. A missing file name (with a dot, such
+`/projects/<project>/tasks`, gets `index.html`, so the app opens on that page. A missing file name (with a dot, such
 as `/assets/missing.js`), a segment that starts with a dot (a dot file, or `..`), or a path that
 leaves the folder gets 404. Every answer has a strict `Content-Security-Policy`:
 only our own scripts, styles, images and WebSocket. The same rules hold for the files in the binary.
@@ -434,7 +434,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `req list`, `req show`                                      | Home; Requirements                                                                |
 | `discuss`                                                   | Home, Needs you                                                                   |
 | `tasks`, `logs <task>`                                      | Tasks; task graph and its live log                                                |
-| `scheduler status`, `pause`, `resume`                       | Tasks: agents at work, Pause all, Resume                                          |
+| `scheduler status`, `pause`, `resume`                       | Project Tasks tab: agents at work, Pause project, Resume                          |
 | (none: `tail -F ~/.agent-os/daemon.log`)                    | Show logs, beside the device name                                                 |
 | `settings`                                                  | Settings, Permissions                                                             |
 | `open`                                                      | (opens the GUI)                                                                   |

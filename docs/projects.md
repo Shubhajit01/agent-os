@@ -18,7 +18,7 @@ Later work opens PRs there. There are no forge issues ([state.md](state.md)).
 | GUI: the open folder of the picker  | `project.folderUse`        | What init would do with it: use the repository, make it one, or why not (inside a repository, already a project, holds repositories, too many files). Reads only. |
 | GUI: Add a project (sidebar +)      | `project.init`             | Same as `agent-os init --name <name>` on the picked folder, plus `appearance` and `makeRepositoryAndFirstCommitIfMissing`.                                        |
 | GUI: pick an icon and a color       | `project.setAppearance`    | Saves them in the record (`appearance`, JSON). The sidebar shows them.                                                                                            |
-| GUI: the Tasks page                 | `project.mergedCodeStatus` | Says whether your folder has the code merged on the forge. Changes no file or branch of yours.                                                                    |
+| GUI: a project's Tasks tab          | `project.mergedCodeStatus` | Says whether your folder has the code merged on the forge. Changes no file or branch of yours.                                                                    |
 | GUI: Get merged code                | `project.getMergedCode`    | Moves your open branch forward to the merged code (below).                                                                                                        |
 
 `project.init`, `project.forget` and `project.setAppearance` each publish `ProjectListChanged` on
