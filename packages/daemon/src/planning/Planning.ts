@@ -37,7 +37,8 @@ export class Planning extends Context.Service<
      *    `RequirementNotFound`). Status not `locked`: `RequirementNotLocked` (a draft, or
      *    planned already: a change is a new requirement).
      * 2. Open work: unfinished tasks of the project, and locked requirements not planned yet.
-     * 3. Agents.default (none: `AgentNotFound`); Planner.askAgentForTasks in the project's repo.
+     * 3. Small work (`onlyTaskOfSmallWork`): its one task, no agent. Else Agents.default (none:
+     *    `AgentNotFound`) and Planner.askAgentForTasks in the project's repo.
      * 4. IdGenerator.make task for each key of the draft.
      * 5. One transaction: check again that the requirement is `locked`, and `TaskGraph.derive`
      *    again with the open tasks read now (V1); then task.planned for each task (the

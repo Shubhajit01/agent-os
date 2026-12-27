@@ -47,6 +47,32 @@ A cancelled or replaced requirement stops the agent's turn at once. A turn longe
 A plan goes on in the daemon when its caller leaves (the user closes the tab, or stops the CLI), and
 its tasks start.
 
+### Small work: no planning agent
+
+The chat agent has read the code already. When the whole requirement is one small change, it adds
+`smallWork` to the structured form: a task title and the files to change. `onlyTaskOfSmallWork`
+(domain, `Plan.ts`) then makes the one task from the form, and no planning session runs:
+
+| Task fact                             | From                                                   |
+| ------------------------------------- | ------------------------------------------------------ |
+| `title`, `writes`                     | `smallWork.taskTitle`, `smallWork.files`               |
+| `instructions`                        | goal, constraints, out of scope, the user's first text |
+| `acceptanceCriteria`                  | the form                                               |
+| `provides`, `needs`, `uses`, `alters` | empty: small work changes no interface that others use |
+| `complexity`                          | absent (`usual`): nobody wrote clear steps for `light` |
+
+The planning agent still plans the requirement when one of these is true:
+
+- The form has no `smallWork`, no title or no acceptance criteria.
+- The files are not 1 to 3 valid file paths (a folder is not a file).
+- The requirement replaces an older one: what is still to do depends on the older tasks.
+- An unfinished task of the project provides or alters a contract. The chat agent does not know the
+  open work, so it cannot say that this work needs it.
+
+The rest is the same: the graph rules, the approval at Careful, the status. `smallWork` is part of the
+form, so each new form replaces it, and the lock fixes it. If the attempt
+changes another file, its footprint grows, as in any task (D11 in [execution.md](execution.md)).
+
 ## Flow
 
 ```mermaid
@@ -66,6 +92,7 @@ sequenceDiagram
   P->>P: lock the project, else PlanInProgress
   P->>S: requirement: locked? else RequirementNotLocked
   P->>S: open work: unfinished tasks, locked requirements not planned
+  opt not small work (onlyTaskOfSmallWork gives no task)
   P->>A: Agents.default, else AgentNotFound
   P->>PL: Planner.askAgentForTasks launch, repo, requirement, open work
   PL->>R: open cwd = repo, access read-only
@@ -77,6 +104,7 @@ sequenceDiagram
     R-->>PL: TurnEnded.result JSON, checked again, else AgentProtocolError or InvalidPlan
   end
   PL-->>P: PlanDraft (local keys, no IDs)
+  end
   P->>I: make tsk id per key
   P->>S: transaction: locked again, TaskGraph.deriveDependenciesAndConflicts again (V1), task.planned per task, task.edge.added per derived edge
   P-->>D: tasks
@@ -85,7 +113,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  L[locked] -- req plan --> PL{agent plan valid, at most one repair?}
+  L[locked] -- req plan --> SW{small work in the form?}
+  SW -- yes: one task, no agent --> P
+  SW -- no --> PL{agent plan valid, at most one repair?}
   PL -- yes --> P[planned: tasks stored]
   PL -- no: InvalidPlan or agent error --> L
   D[draft] -- req plan --> E[RequirementNotLocked]

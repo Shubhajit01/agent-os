@@ -26,6 +26,17 @@ export const RequirementVersion = Schema.Int.check(Schema.isGreaterThanOrEqualTo
 export type RequirementVersion = typeof RequirementVersion.Type
 
 /**
+ * What the chat agent says when the whole requirement is one small change. It lets the requirement
+ * become its only task with no planning agent (`onlyTaskOfSmallWork`). `files` is plain text, not
+ * `RepoPath`: a bad path must not make the agent's reply fail; the requirement is then planned as usual.
+ */
+export const SmallWork = Schema.Struct({
+  taskTitle: Schema.String,
+  files: Schema.Array(Schema.String),
+})
+export type SmallWork = typeof SmallWork.Type
+
+/**
  * The structured form of a requirement (ADR-3: structured inside). The agent writes it during
  * refinement; each new one replaces the last. Locked with the requirement.
  * DRAFT: the fields will change after the decomposition evals.
@@ -35,6 +46,8 @@ export const StructuredRequirement = Schema.Struct({
   acceptanceCriteria: Schema.Array(Schema.String),
   constraints: Schema.Array(Schema.String),
   outOfScope: Schema.Array(Schema.String),
+  /** Part of the form, so a new form never keeps the small work of an older one. */
+  smallWork: Schema.optionalKey(SmallWork),
 })
 export type StructuredRequirement = typeof StructuredRequirement.Type
 

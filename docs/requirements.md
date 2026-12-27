@@ -98,6 +98,7 @@ Rules:
 - `requirement_chat_sessions` holds the session ID, so a daemon restart loses nothing. A turn stores your message and takes the session out of the table in one transaction, so two turns never continue the same session, and no session misses a stored message. The conversation itself is in the agent's own files.
 - Each turn returns `{ reply, structured? }` from one prompt. No extra agent call on lock.
 - The store keeps the user's messages and the agent's final reply only. It keeps no reasoning and no tool steps.
+- The form can have `smallWork` (a task title and at most 3 files) when the agent finds that the whole requirement is one small change. The requirement then becomes one task with no planning agent ([planning.md](planning.md#small-work-no-planning-agent)).
 - `requirement.shaped` stores the latest structured form. It works on a `draft` only.
 - Lock works only on a `draft` with a structured form. There is no unlock.
 - Discard works only on a `draft` (else `RequirementLocked`). It is final. The rows stay in the database, as all history does. A discarded change leaves the older requirement as it was.

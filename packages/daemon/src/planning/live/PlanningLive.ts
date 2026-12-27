@@ -3,6 +3,7 @@ import {
   FinalTaskStatus,
   type GraphEdge,
   modelSettingsForRequirement,
+  onlyTaskOfSmallWork,
   PlanInProgress,
   PlanNotWaitingForApproval,
   type ProjectId,
@@ -29,7 +30,8 @@ import { planningProgressInMemory } from "./planningProgressInMemory.ts"
 
 /**
  * `Planning` on the Core state (docs/planning.md): the default agent plans a locked
- * requirement through `Planner`; the plan is stored in one transaction. Changes are made by
+ * requirement through `Planner`, or its form gives the only task when the work is small
+ * (`onlyTaskOfSmallWork`); the plan is stored in one transaction. Changes are made by
  * this daemon for the local user. A replacement (slice 8) gets `ChangeManager.replacementContext`,
  * and the tasks that waited for its discarded work wait for the new providers. At Careful the plan
  * waits for the user's approval. Needs `Projects`, `Agents`, `Planner`, `ChangeManager`,
@@ -163,16 +165,14 @@ export const PlanningLive = Layer.effect(
         ? {}
         : { contractsToProvideAgain: replacement.contractsToProvideAgain }
 
-    /** One agent turn, then the tasks and their edges in one transaction. */
-    const makePlan = (project: ProjectId, repo: string, requirement: Requirement) =>
+    const askPlanningAgent = (
+      project: ProjectId,
+      repo: string,
+      requirement: Requirement,
+      openWork: UnfinishedWork,
+    ) =>
       Effect.gen(function* () {
         const id = requirement.id
-        const openWork: UnfinishedWork = {
-          tasks: yield* openTasks(project, id),
-          requirements: (yield* state.requirements(project)).filter(
-            (r) => r.status === "locked" && r.id !== id,
-          ),
-        }
         const agent = yield* agents.default
         yield* Effect.logInfo(`Agent ${agent.name} plans requirement ${id}`)
         const askAgent = planner.askAgentForTasks({
@@ -191,11 +191,36 @@ export const PlanningLive = Layer.effect(
           openWork,
           ...withReplacement(yield* replacementContextOf(project, requirement)),
         })
-        const draft = yield* Effect.raceFirst(
+        return yield* Effect.raceFirst(
           failWhenNoLongerLocked(project, id),
           stopTurnAtTimeLimit(askAgent),
         )
-        const nodes = draft.tasks.map(({ key, ...spec }) => ({ key, spec }))
+      })
+
+    /** From the form when the work is small, else from the planning agent. */
+    const draftTasks = (project: ProjectId, repo: string, requirement: Requirement) =>
+      Effect.gen(function* () {
+        const id = requirement.id
+        const openWork: UnfinishedWork = {
+          tasks: yield* openTasks(project, id),
+          requirements: (yield* state.requirements(project)).filter(
+            (r) => r.status === "locked" && r.id !== id,
+          ),
+        }
+        const onlyTask = onlyTaskOfSmallWork(requirement, openWork.tasks)
+        if (onlyTask === undefined) {
+          return (yield* askPlanningAgent(project, repo, requirement, openWork)).tasks
+        }
+        yield* Effect.logInfo(`Requirement ${id} is small: one task, no planning agent`)
+        return [onlyTask]
+      })
+
+    /** The drafted tasks, then their edges, stored in one transaction. */
+    const makePlan = (project: ProjectId, repo: string, requirement: Requirement) =>
+      Effect.gen(function* () {
+        const id = requirement.id
+        const drafts = yield* draftTasks(project, repo, requirement)
+        const nodes = drafts.map(({ key, ...spec }) => ({ key, spec }))
         const taskIds = new Map<string, TaskId>()
         for (const node of nodes) {
           taskIds.set(node.key, (yield* ids.make("task")) as TaskId)

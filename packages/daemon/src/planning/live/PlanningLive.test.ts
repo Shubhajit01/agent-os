@@ -19,6 +19,7 @@ import {
   type RequirementId,
   type RequirementText,
   type RequirementVersion,
+  type SmallWork,
   type TaskId,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
@@ -156,7 +157,7 @@ const run = <A, E>(
 }
 
 /** Requirement `id` (default R): created, and locked unless `lock` is false. */
-const requirement = (lock = true, id: RequirementId = R) =>
+const requirement = (lock = true, id: RequirementId = R, smallWork?: SmallWork) =>
   Effect.gen(function* () {
     const s = yield* ProjectStateStore
     yield* s.applyChange(
@@ -174,7 +175,13 @@ const requirement = (lock = true, id: RequirementId = R) =>
         type: "requirement.shaped",
         payload: {
           requirement: id,
-          structured: { goal: "g", acceptanceCriteria: [], constraints: [], outOfScope: [] },
+          structured: {
+            goal: "g",
+            acceptanceCriteria: smallWork === undefined ? [] : ["it works"],
+            constraints: [],
+            outOfScope: [],
+            ...(smallWork === undefined ? {} : { smallWork }),
+          },
         },
       },
       me,
@@ -183,6 +190,44 @@ const requirement = (lock = true, id: RequirementId = R) =>
   })
 
 describe("PlanningLive", () => {
+  test("small work: the form becomes one ready task, and no agent plans", async () => {
+    const { result, calls, runs } = await run(
+      { tasks: [task("not-used")] },
+      Effect.gen(function* () {
+        yield* requirement(true, R, { taskTitle: "Fix the login text", files: ["src/login.ts"] })
+        const tasks = yield* (yield* Planning).planRequirement(P, R)
+        const s = yield* ProjectStateStore
+        return {
+          tasks: tasks.map(({ spec }) => [spec.title, spec.writes, spec.acceptanceCriteria]),
+          status: (yield* s.requirement(P, R)).status,
+          ready: (yield* s.readyTasks(P)).length,
+        }
+      }),
+    )
+    expect(result).toEqual({
+      tasks: [["Fix the login text", ["src/login.ts"], ["it works"]]],
+      status: "planned",
+      ready: 1,
+    })
+    expect(calls).toEqual([])
+    expect(runs).toEqual([])
+  })
+
+  test("small work while an unfinished task provides a contract: the agent plans", async () => {
+    const other = `req_${ulid(4)}` as RequirementId
+    const { calls } = await run(
+      [{ tasks: [task("api")] }, { tasks: [task("ui")] }],
+      Effect.gen(function* () {
+        const planning = yield* Planning
+        yield* requirement(true, other)
+        yield* planning.planRequirement(P, other)
+        yield* requirement(true, R, { taskTitle: "Fix the login text", files: ["src/login.ts"] })
+        yield* planning.planRequirement(P, R)
+      }),
+    )
+    expect(calls.map((call) => call.requirement.id)).toEqual([other, R])
+  })
+
   test("Careful: the plan waits for the user's approval; approvePlan lets its tasks start", async () => {
     const { result } = await run(
       { tasks: [task("api")] },
