@@ -464,7 +464,9 @@ each task:
      task goes back to `planned` and keeps its branch and PR. The next attempt gets the reason, and
      the last lines of the CI log for a failed check.
      After 3 rework rounds, the task fails. For a conflict that the merge solves by itself (no file
-     in conflict, no other problem), no agent runs: Agent OS commits and pushes the merge.
+     in conflict, no other problem), Agent OS runs the install command and the checks that you confirmed.
+     If they pass, no agent runs: Agent OS commits and pushes the merge. If one fails, an agent starts and
+     gets the failure.
    - Checks pending, or merge is `manual` (or the project is Careful): it waits.
    - A person merged the PR: `task.done`. A person closed it: `task.failed`.
 3. **`discarded` task with an open PR:** it closes the PR with a comment (`pr.closed`).
