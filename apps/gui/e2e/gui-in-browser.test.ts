@@ -1792,6 +1792,36 @@ describe("the GUI in a browser", () => {
       )
   }, 30_000)
 
+  test("the board has a column for each status; a card moves on its own, and the choice stays after a look at a task", async () => {
+    const requirement = "req_01JGQ5000000000000000000RE" as RequirementId
+    const task = "tsk_01JGQ5000000000000000000TE" as TaskId
+    await Effect.runPromise(seedLockedRequirement(requirement))
+    await Effect.runPromise(seedRunningTask(requirement, task))
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Tasks")
+    await page.getByRole("radio", { name: "Board" }).click()
+    expect(await page.getByRole("switch", { name: "Group by status" }).count()).toBe(0)
+    const board = page.getByRole("region", { name: "Tasks by status" })
+    const cardIn = (column: string) =>
+      board.getByRole("region", { name: column }).locator(`a[href$="${task}"]`)
+    await cardIn("Running").waitFor()
+    await cardIn("Running").click()
+    await page.getByRole("complementary", { name: "Task" }).waitFor()
+    await openTabOfOpenProject(page, "Tasks")
+    await cardIn("Running").waitFor()
+    await Effect.runPromise(failRunningTask(task, "the agent made no commit"))
+    await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
+    await cardIn("Waiting for you").getByText("Failed", { exact: true }).waitFor()
+    expect(await cardIn("Running").count()).toBe(0)
+    await board.getByRole("button", { name: "Try again" }).click()
+    await cardIn("Planned").waitFor()
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+    )
+  }, 30_000)
+
   test("a refused Try again says why, and only for that task", async () => {
     const requirement = "req_01JGQ5000000000000000000RB" as RequirementId
     const printTotal = "rpc:receipt.printTotal" as Contract

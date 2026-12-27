@@ -8,38 +8,47 @@ import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
+import { BoardLoading } from "@/ui/board.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
+import { SegmentedControl } from "@/ui/segmented-control.tsx"
+import { LoadingPlaceholder } from "@/ui/skeleton.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { createTaskListGrouping } from "../stores/task-list-grouping.ts"
+import { createTaskViewChoice, type TaskView } from "../stores/task-view-choice.ts"
 import { pausedProjects } from "../utils/paused-project.ts"
 import { taskStatusWords } from "../utils/task-detail.ts"
 import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
 import {
-  agentWorksOnTask,
   groupOfTask,
   groupTasks,
   type ProjectScheduler,
+  TASK_GROUP_ORDER,
   type TaskGroup,
   type TaskGroupName,
   type TaskRow,
-  taskNote,
   tasksInOneList,
   workingAgentCount,
   workingAgentsText,
 } from "../utils/task-groups.ts"
-import { NewestAgentActivity } from "./agent-activity-log.tsx"
 import { PausedProjectNotice } from "./paused-project-notice.tsx"
 import { RetryTaskButton } from "./retry-task-button.tsx"
+import { TaskBoard } from "./task-board.tsx"
+import { TaskRowNote } from "./task-row-note.tsx"
 
 const ROW_COLUMNS = "grid-cols-[72px_112px_minmax(0,1fr)_100px]"
 
 /** The requirement stands beside the row's link, because it is a link of its own. */
 const REQUIREMENT_COLUMN = "w-28 shrink-0 pr-3 pl-1"
+
+const TASK_VIEWS: ReadonlyArray<{ readonly value: TaskView; readonly label: string }> = [
+  { value: "List", label: "List" },
+  { value: "Board", label: "Board" },
+]
 
 /** Only in a table with a failed task. */
 const RETRY_COLUMN = "w-28 shrink-0 pr-3"
@@ -70,19 +79,6 @@ function TaskStatusCell(props: { row: TaskRow }) {
       <StatusDot tone={look().dotTone} />
       {taskStatusWords(props.row)}
     </span>
-  )
-}
-
-/** The question that blocks the task comes first; then, while an agent works, its newest step. */
-function TaskRowNote(props: { row: TaskRow }) {
-  const attemptToFollow = () =>
-    props.row.blockingQuestion === undefined && agentWorksOnTask(props.row.task)
-      ? props.row.task.attempts
-      : undefined
-  return (
-    <Show when={attemptToFollow()} keyed fallback={taskNote(props.row)}>
-      <NewestAgentActivity row={props.row} textBeforeFirstActivity={taskNote(props.row)} />
-    </Show>
   )
 }
 
@@ -176,17 +172,54 @@ function NoTaskYetState(props: { project: ProjectId }) {
   )
 }
 
+function TaskList(props: { rows: ReadonlyArray<TaskRow>; groups: ReadonlyArray<TaskGroup> }) {
+  const grouping = createTaskListGrouping()
+  const folding = createGroupFolding<TaskGroupName>(["Done"])
+  return (
+    <Show
+      when={grouping.listGrouping() === "GroupedByStatus"}
+      fallback={<TaskTable rows={props.rows} />}
+    >
+      <div class="flex flex-col gap-4">
+        <For each={props.groups} keyed={(group) => group.name}>
+          {(group) => (
+            <TaskGroupSection
+              group={group()}
+              folded={folding.isFolded(group().name)}
+              toggleFolding={() => folding.toggleFolding(group().name)}
+            />
+          )}
+        </For>
+      </div>
+    </Show>
+  )
+}
+
+function TasksLoading(props: { view: TaskView }) {
+  return (
+    <Show
+      when={props.view === "Board"}
+      fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}
+    >
+      <LoadingPlaceholder label="Loading tasks" class="flex grow flex-col">
+        <BoardLoading columnCount={TASK_GROUP_ORDER.length} />
+      </LoadingPlaceholder>
+    </Show>
+  )
+}
+
 /** A project's Tasks tab: agents at work, "Pause project", why work is paused, and the tasks. */
 export function ProjectTasksOverview(props: { project: ProjectId }) {
   const pausing = createSchedulerPausing()
   const overview = createTaskOverview()
   const grouping = createTaskListGrouping()
-  const folding = createGroupFolding<TaskGroupName>(["Done"])
+  const viewChoice = createTaskViewChoice()
   const projectScheduler = () =>
     overview().schedulers.find((scheduler) => scheduler.project === props.project)
   const projectRows = () => overview().rows.filter((row) => row.project.id === props.project)
+  const groups = () => groupTasks(overview().rows, props.project)
   return (
-    <Loading fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}>
+    <Loading fallback={<TasksLoading view={viewChoice.taskView()} />}>
       <Show when={projectRows().length > 0} fallback={<NoTaskYetState project={props.project} />}>
         <Show when={projectScheduler()}>
           {(scheduler) => (
@@ -197,7 +230,15 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
                   {workingAgentsText([scheduler()])}
                 </span>
                 <span class="grow" />
-                <GroupByStatusSwitch grouping={grouping} />
+                <Show when={viewChoice.taskView() === "List"}>
+                  <GroupByStatusSwitch grouping={grouping} />
+                </Show>
+                <SegmentedControl
+                  label="Show tasks as"
+                  items={TASK_VIEWS}
+                  value={viewChoice.taskView()}
+                  onValueChange={viewChoice.showTasksAs}
+                />
                 <PauseProjectButton scheduler={scheduler()} pausing={pausing} />
               </div>
               <For
@@ -210,20 +251,12 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
           )}
         </Show>
         <Show
-          when={grouping.listGrouping() === "GroupedByStatus"}
-          fallback={<TaskTable rows={tasksInOneList(overview().rows, props.project)} />}
+          when={viewChoice.taskView() === "Board"}
+          fallback={
+            <TaskList rows={tasksInOneList(overview().rows, props.project)} groups={groups()} />
+          }
         >
-          <div class="flex flex-col gap-4">
-            <For each={groupTasks(overview().rows, props.project)} keyed={(group) => group.name}>
-              {(group) => (
-                <TaskGroupSection
-                  group={group()}
-                  folded={folding.isFolded(group().name)}
-                  toggleFolding={() => folding.toggleFolding(group().name)}
-                />
-              )}
-            </For>
-          </div>
+          <TaskBoard groups={groups()} />
         </Show>
       </Show>
     </Loading>

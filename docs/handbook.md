@@ -338,7 +338,7 @@ the agent. An agent that does not answer for 30 minutes is stopped, and the plan
 
 ### Step 10. Tasks run on their own
 
-**You:** nothing. To watch: the project's Tasks tab in the GUI, or `agent-os tasks`, `agent-os logs <task>`,
+**You:** nothing. To watch: the project's Tasks tab in the GUI (as a list, or as a board with a column for each status), or `agent-os tasks`, `agent-os logs <task>`,
 `agent-os scheduler`.
 
 **System:** Each project has one **project run machine**. It is an XState machine with 3 states:

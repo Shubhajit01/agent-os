@@ -182,11 +182,17 @@ project:
 - every task in one list, each with its number, its status and a link to its requirement (`REQ-3`): first what waits for you, then
   running, in review, planned and done. "Group by status" shows the groups: waiting for you
   (`failed`, or an open question blocks it), running (`claimed`, `running`, `verified`), in review,
-  planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown.
+  planned, done (folded). The choice stays while the app is open. Discarded tasks are not shown;
+- "Board" shows the same groups as columns, also when one is empty; "List" goes back. A card has the
+  number, the title, the line under it, the amount spent, the link to the requirement and, when the task
+  failed, "Try again". It names a status only when the column does not say it ("Failed", "Starts again").
+  A card cannot be dragged: the status of a task comes from the work, so the card moves on its own. The
+  board fills the window; each column scrolls on its own, and the board scrolls sideways in a narrow
+  window. This choice also stays while the app is open.
 
 The line under a task says what it waits for ("Starts after TASK-12"), or why its last attempt stopped (`Task.note`, in plain
 words). Such a task has the status "Starts again", or "Stopped" while its project is paused. Only a
-task with a merged PR says "Merged"; one that needed no change says "Done". A row opens the task on
+task with a merged PR says "Merged"; one that needed no change says "Done". A row or a card opens the task on
 its graph.
 
 ## Task graph
