@@ -8,7 +8,6 @@ import type {
 import { Context, type Effect } from "effect"
 import type { ForgeAccessError, ForgeApiError } from "../forge/index.ts"
 import type {
-  FilesInTheWay,
   FolderHoldsRepositories,
   FolderTooBigForFirstCommit,
   GitError,
@@ -131,16 +130,11 @@ export class Projects extends Context.Service<
       appearance: ProjectAppearance,
     ) => Effect.Effect<void, ProjectNotFound | StateError>
     /**
-     * Compares the user's folder with the base branch on the forge, after a fetch of it into
-     * `refs/remotes/agent-os/<branch>`. The user's branches and files are not touched.
+     * Gets the merged code into the user's folder: fetches the base branch of the forge into
+     * `refs/remotes/agent-os/<branch>`, then moves the open branch forward to it
+     * (`Git.moveOpenBranchForward`) when the folder only misses commits. In any other case it
+     * changes no branch or file of the user, and the status says why.
      */
-    readonly mergedCodeStatus: (id: ProjectId) => Effect.Effect<MergedCodeStatus, MergedCodeError>
-    /**
-     * Gets the merged code into the user's folder when the status is `ReadyToGet`
-     * (`Git.moveOpenBranchForward`); in any other status it changes nothing. Gives the status now.
-     */
-    readonly getMergedCode: (
-      id: ProjectId,
-    ) => Effect.Effect<MergedCodeStatus, MergedCodeError | FilesInTheWay>
+    readonly getMergedCode: (id: ProjectId) => Effect.Effect<MergedCodeStatus, MergedCodeError>
   }
 >()("@agent-os/daemon/project/Projects") {}

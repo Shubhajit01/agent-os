@@ -55,6 +55,7 @@ import {
   AgentStartError,
 } from "../Errors.ts"
 import { type AcpModelOptions, acpModelOptionsOf } from "./AcpModelOptions.ts"
+import { planLimitsOfQuotaPools } from "./AcpPlanLimits.ts"
 import {
   answerFromAccessAlone,
   requestedToolCallOf,
@@ -748,7 +749,23 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               }),
             )
 
-          const session: AgentSession = { sessionId, prompt, modelOffer, modelInUse }
+          const planLimits = c
+            .request("quota/status", () => c.acp.agent.request("quota/status", {}), timeout)
+            .pipe(
+              Effect.map(({ pools }) => planLimitsOfQuotaPools(pools)),
+              Effect.catchIf(
+                (e): e is RequestError => e instanceof RequestError,
+                (e) => Effect.fail(agentErrorOf("quota/status", e)),
+              ),
+            )
+
+          const session: AgentSession = {
+            sessionId,
+            prompt,
+            modelOffer,
+            modelInUse,
+            ...(init.agentCapabilities?.quota ? { planLimits } : {}),
+          }
           return session
         })
 

@@ -4,6 +4,7 @@ import {
   type AgentLaunch,
   AgentName,
   DEFAULT_AGENT_MODEL_SETTINGS,
+  type PlanLimits,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
 import { Effect, Exit, Layer, Ref, Stream } from "effect"
@@ -16,6 +17,10 @@ import { AgentStartError } from "../Errors.ts"
 import { AgentsSqlite } from "./AgentsSqlite.ts"
 
 const name = (n: string) => AgentName.make(n)
+
+const PLAN_LIMITS: PlanLimits = [
+  { status: "Available", limits: [{ name: "Weekly limit", usedPercent: 86, status: "NearLimit" }] },
+]
 
 /**
  * A fake runtime: records each handshake; a command named `broken` fails to start. An SDK
@@ -39,7 +44,7 @@ const runtime = (calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) =>
           })
         }),
       ),
-    open: ({ cwd }) =>
+    open: ({ cwd, launch }) =>
       Effect.succeed({
         sessionId: "ses-1",
         prompt: () => Stream.die("not used"),
@@ -48,6 +53,9 @@ const runtime = (calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) =>
           efforts: [{ value: "high", name: "High" }],
           currentModel: "opus",
         },
+        ...(launch._tag === "Acp" && launch.command === "claude-agent-acp"
+          ? { planLimits: Effect.succeed(PLAN_LIMITS) }
+          : {}),
       }),
   })
 
@@ -229,6 +237,19 @@ describe("AgentsSqlite", () => {
     )
     expect(offer.models).toEqual([{ value: "opus", name: "Opus, in /agent-os-home" }])
     expect(offer.currentModel).toBe("opus")
+  })
+
+  test("plan limits: from the agent, and none when it cannot tell", async () => {
+    const limits = value(
+      await run((agents) =>
+        Effect.gen(function* () {
+          yield* agents.add({ name: name("claude"), launch: undefined })
+          yield* agents.add({ name: name("codex"), launch: undefined })
+          return [yield* agents.planLimits(name("claude")), yield* agents.planLimits(name("codex"))]
+        }),
+      ),
+    )
+    expect(limits).toEqual([PLAN_LIMITS, []])
   })
 
   test("model settings of an agent that does not exist: AgentNotFound", async () => {

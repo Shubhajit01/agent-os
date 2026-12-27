@@ -7,6 +7,7 @@ import type {
   AgentUpdate,
   AgentUsage,
   ModelInUse,
+  PlanLimits,
   RequestedToolCall,
   SessionModelRequest,
   ToolCallVerdict,
@@ -53,6 +54,14 @@ export interface AgentSession {
   readonly modelOffer?: AgentModelOffer
   /** The model and effort that the session runs with, after `open` applied `model`. */
   readonly modelInUse?: ModelInUse
+  /**
+   * Asks the agent how much of the user's plan is used now. It sends no prompt, so it costs nothing.
+   * ACP: `quota/status`. Absent: the agent cannot tell.
+   */
+  readonly planLimits?: Effect.Effect<
+    PlanLimits,
+    AgentStartError | AgentProtocolError | AgentAuthRequired
+  >
   /**
    * Sends one prompt. The stream has the turn's updates and ends with `TurnEnded`, which holds
    * the final answer in `result`. Interrupting the stream cancels the turn. One turn at a time;

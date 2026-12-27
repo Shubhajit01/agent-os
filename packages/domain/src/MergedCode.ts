@@ -4,15 +4,13 @@ import { Schema } from "effect"
 const missingCommitCount = Schema.Int
 
 /**
- * Whether the user's project folder has the code that is merged on the forge, and what "Get merged
- * code" can do, from `project.mergedCodeStatus`. Agents work in their own folders and merge on the
- * forge, so the user's folder changes only when the user asks for it.
+ * Whether the user's project folder has the code that is merged on the forge, from
+ * `project.getMergedCode`. Agents work in their own folders and merge on the forge; then Agent OS
+ * moves the user's folder forward. Each status but `InFolder` says why it could not.
  */
 export const MergedCodeStatus = Schema.Union([
   /** The folder has all merged code. */
   Schema.TaggedStruct("InFolder", {}),
-  /** The open branch only has to move forward: "Get merged code" does it. */
-  Schema.TaggedStruct("ReadyToGet", { missingCommitCount }),
   /** The folder has another branch open (none at a detached `HEAD`), which stays as it is. */
   Schema.TaggedStruct("AnotherBranchIsOpen", {
     missingCommitCount,
@@ -25,5 +23,7 @@ export const MergedCodeStatus = Schema.Union([
     /** The branch with the merged code, for `git merge`, such as `agent-os/main`. */
     mergedCodeBranch: Schema.String,
   }),
+  /** Git changed nothing, such as when a file with work that is not committed is in the way. */
+  Schema.TaggedStruct("GitDidNotMoveFolder", { missingCommitCount, reason: Schema.String }),
 ])
 export type MergedCodeStatus = typeof MergedCodeStatus.Type

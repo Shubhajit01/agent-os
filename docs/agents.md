@@ -18,6 +18,7 @@ driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor S
 | `agent-os doctor`                             | `daemon.doctor`             | Looks for `claude-agent-acp` and `codex-acp`                                               |
 | Settings page: "Model"                        | `agent.modelOffer`          | Starts the agent, opens a session in `<home>` with no prompt, gives its models and efforts |
 | Settings page: "Highest reasoning effort"     | `agent.changeModelSettings` | Saves the model choice and the highest reasoning effort on the agent's row                 |
+| `agent.planLimits` only                       | `agent.planLimits`          | In the same way as `agent.modelOffer`, gives how much of the user's plan is used           |
 
 The user logs in with the agent's own tool. Agent OS never holds the agent's login or API key.
 
@@ -102,6 +103,7 @@ package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP
 - ACP has no structured output. The driver asks for JSON only in the prompt, removes a code fence, and puts the text in `result`. The caller decodes it and fails on bad JSON.
 - Closing the scope of `open` sends `session/cancel` if a turn runs, then stops the process.
 - Model and effort (`open` with `model`, [plans/model-routing.md](plans/model-routing.md)): after `session/new`, the driver reads the session config options of category `model` and `thought_level` (not by id) into `AgentSession.modelOffer`. It sets the model first (a tier through the preset's `modelTiers`, found by the launch command; or the one model), because the efforts depend on the model, then the effort with `chooseEffortWithinLimit`. Each change is one `session/set_config_option`, only when the value changes. A model that the agent does not offer or refuses leaves its own, with a warning in the daemon log. An effort that it refuses fails `open` with `AgentProtocolError`: the limit is about price. `AgentSession.modelInUse` says what runs. Chat, planning and each task attempt pass `sessionModelRequestFor(agent.modelSettings, work)`. The daemon log line "Agent ... started" names the model and effort in use (and the tier in Auto).
+- Plan limits: an agent with the ACP capability `quota` gets `quota/status` when someone asks (`AgentSession.planLimits`). ACP marks it unstable. `AcpPlanLimits.ts` turns its pools and meters into `PlanLimits` ([spending.md](spending.md#plan-limits)).
 - The handshake is `initialize` only. A missing login shows at first use as `AgentAuthRequired` (`claude-agent-acp` answers `auth_required` to `session/prompt`, not to `session/new`), because `session/new` needs a folder and Agent OS writes nothing in a clone.
 
 ## Flows

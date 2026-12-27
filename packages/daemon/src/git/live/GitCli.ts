@@ -85,7 +85,7 @@ const filesInTheWay = (files: ReadonlyArray<string>) => {
     files.length > MOST_FILES_NAMED ? ` and ${files.length - MOST_FILES_NAMED} more` : ""
   return new FilesInTheWay({
     files,
-    reason: `Nothing changed. The merged code would replace files that have changes you did not commit: ${named}${others}. Commit or move them, then try again.`,
+    reason: `The merged code would replace files that have changes you did not commit: ${named}${others}. Commit or move them.`,
   })
 }
 
@@ -101,7 +101,7 @@ export const rejectedRefs = (stdout: string): ReadonlyArray<string> =>
  * the working folder of the daemon does not matter. Reads only, except: `makeRepositoryWithFirstCommit`
  * (a new repo in a plain folder), `addRemote` (repo
  * config), `push` (the remote), `fetch` (remote-tracking refs), `moveOpenBranchForward` (the open branch
- * and its files, when the user asks), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
+ * and its files, when a task is merged), `deleteLocalCopiesOfBranch` and the work tree calls (`.git/worktrees`
  * and the branch of the work tree). Never a forced push.
  */
 export const makeGitCli = (options: GitCliOptions = {}) =>
