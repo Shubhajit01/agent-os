@@ -102,7 +102,8 @@ its top (`createPageScrollingToTopOnNewPage`).
 
 The sidebar starts with the logo and the name "Agent OS". The top of a project's page, Spending and Settings
 (`PageTop`) is as high as that row, so the page title lines up with the logo. It goes from edge to edge, with a
-thin line under it, and the page's content starts at the same left edge as the title.
+thin line under it. The content of a project's page and of Spending starts at the same left edge as
+the title; the content of Settings is in the middle of the page.
 
 The sidebar has the projects, then what is about all projects and this computer: Spending, Settings
 and the device row. There is no Home of all projects: each project has its own. A project row opens
