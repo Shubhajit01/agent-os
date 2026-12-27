@@ -581,24 +581,44 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
           apply(s, { type: "task.retried", payload: { task: T(1) } }),
         )
         yield* s.claim(P, T(1), "10 minutes")
+        yield* apply(s, {
+          type: "task.attempt.failed",
+          payload: { task: T(1), note: "broken pipe" },
+        })
+        const afterFailedAttempt = yield* s.task(P, T(1))
+        yield* s.claim(P, T(1), "10 minutes")
         yield* apply(s, { type: "task.failed", payload: { task: T(1), note: "the agent gave up" } })
         const requirementAfterFailure = yield* s.requirement(P, R)
         yield* apply(s, { type: "task.retried", payload: { task: T(1) } })
         const retried = yield* s.task(P, T(1))
         const requirementAfterRetry = yield* s.requirement(P, R)
         const ready = (yield* s.readyTasks(P)).map((task) => task.id)
-        return { notFailed, requirementAfterFailure, retried, requirementAfterRetry, ready }
+        return {
+          notFailed,
+          afterFailedAttempt,
+          requirementAfterFailure,
+          retried,
+          requirementAfterRetry,
+          ready,
+        }
       }),
     )
     expect(result.notFailed).toMatchObject({
       _tag: "InvalidChange",
       reason: "TASK-1 did not fail: it is planned",
     })
+    expect(result.afterFailedAttempt).toMatchObject({
+      status: "planned",
+      note: "broken pipe",
+      failedAttempts: 1,
+    })
+    expect(result.afterFailedAttempt.claimedBy).toBeUndefined()
     expect(result.requirementAfterFailure.status).toBe("failed")
     expect(result.retried).toMatchObject({
       status: "planned",
-      attempts: 1,
-      attemptsBeforeLastRetry: 1,
+      attempts: 2,
+      attemptsBeforeLastRetry: 2,
+      failedAttempts: 0,
       reworkRounds: 0,
     })
     expect(result.retried.note).toBeUndefined()
@@ -695,7 +715,11 @@ describe("ProjectStateStoreSqlite: plan, claim, run, review, done", () => {
     )
     expect(result.early).toEqual([])
     expect(result.expired).toEqual([T(1)])
-    expect(result.task).toMatchObject({ status: "planned", note: "lease expired", attempts: 1 })
+    expect(result.task).toMatchObject({
+      status: "planned",
+      note: "lease expired",
+      failedAttempts: 0,
+    })
     expect(result.task.claimedBy).toBeUndefined()
     expect(result.ready).toEqual([T(1)])
     expect(result.lost).toMatchObject({ _tag: "ClaimLost", task: T(1) })

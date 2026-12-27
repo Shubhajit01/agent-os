@@ -10,12 +10,12 @@ import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import { Effect, Exit, Option } from "effect"
 import type { AttemptOutcome } from "../TaskRunner.ts"
 
-/** D7: an attempt that ends with an agent error is released; at this attempt it fails instead. */
-export const MAX_ATTEMPTS = 3
+/** D7: the task fails when this many attempts failed with an error of the agent. */
+export const MAX_FAILED_ATTEMPTS = 3
 
 /**
  * Errors where the agent failed during the attempt: another attempt may work, so the task is
- * released and counts toward `MAX_ATTEMPTS`. Any other error is of the device, not of the task
+ * planned again and the attempt counts toward `MAX_FAILED_ATTEMPTS`. Any other error is of the device, not of the task
  * (no agent or sign-in, forge down, git, disk, a defect): a retry fails the same way and would
  * fail a good task in a second. So the project pauses with the reason, the task is released and
  * never failed for it, and the user resumes after the fix.
@@ -103,7 +103,7 @@ export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
       pauseReason: pausedByErrorOf(error, task.id),
     }
   }
-  if (task.attempts - task.attemptsBeforeLastRetry >= MAX_ATTEMPTS) {
+  if (task.failedAttempts + 1 >= MAX_FAILED_ATTEMPTS) {
     return {
       change: {
         type: "task.failed",
@@ -112,7 +112,10 @@ export const endingAfterError = (task: Task, error: unknown): AttemptEnding => {
       startReadyTasksNow: false,
     }
   }
-  return { change: releaseChange(task.id, note), startReadyTasksNow: false }
+  return {
+    change: { type: "task.attempt.failed", payload: { task: task.id, note } },
+    startReadyTasksNow: false,
+  }
 }
 
 /** What an attempt in the background needs from the device. */

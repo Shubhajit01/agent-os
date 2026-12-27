@@ -100,6 +100,8 @@ export const logLineOfChange = (change: Change, names: NamesForLog): EventLogLin
         `${names.task(change.payload.task)} writes more files`,
         change.payload.paths.join("\n"),
       )
+    case "task.attempt.failed":
+      return info(`The attempt of ${names.task(change.payload.task)} failed`, change.payload.note)
     case "task.released":
       return info(`${names.task(change.payload.task)} went back to planned`, change.payload.note)
     case "task.verified":

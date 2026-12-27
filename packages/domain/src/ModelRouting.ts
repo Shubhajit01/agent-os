@@ -121,8 +121,10 @@ export type WorkForModel =
   | {
       readonly _tag: "TaskAttempt"
       readonly spec: TaskSpec
-      /** 1 for the first attempt. */
-      readonly attempt: number
+      /** Attempts that failed with an error of the agent. A pause or a daemon stop is not one. */
+      readonly failedAttempts: number
+      /** 0 when the user never retried the task after it failed. */
+      readonly attemptsBeforeLastRetry: number
       readonly reworkRounds: number
       /** How many other tasks need a contract that this task provides. */
       readonly tasksThatNeedItsContracts: number
@@ -152,8 +154,8 @@ const TASKS_THAT_MAKE_A_CONTRACT_SHARED = 3
 /**
  * The tier for one session in `Auto`. Planning and chat are always `best`: a bad plan makes every
  * task bad, and planning is a small part of the cost. A task starts from the planner's
- * complexity; code can only raise it: shared work is at least `everyday`, and a second attempt or
- * a rework round goes one tier up.
+ * complexity; code can only raise it: shared work is at least `everyday`, and a task whose earlier work
+ * was not good enough goes one tier up.
  */
 export const chooseModelTier = (work: WorkForModel): ModelTier => {
   if (work._tag !== "TaskAttempt") return "best"
@@ -164,8 +166,9 @@ export const chooseModelTier = (work: WorkForModel): ModelTier => {
   const forSharedWork = isSharedWork
     ? higherTier(fromComplexity, LEAST_TIER_FOR_SHARED_WORK)
     : fromComplexity
-  const isRetry = work.attempt >= 2 || work.reworkRounds >= 1
-  return isRetry ? ONE_TIER_UP[forSharedWork] : forSharedWork
+  const earlierWorkWasNotGoodEnough =
+    work.failedAttempts > 0 || work.attemptsBeforeLastRetry > 0 || work.reworkRounds > 0
+  return earlierWorkWasNotGoodEnough ? ONE_TIER_UP[forSharedWork] : forSharedWork
 }
 
 /**

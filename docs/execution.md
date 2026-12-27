@@ -32,7 +32,7 @@ The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/pro
 | D4  | Who commits              | The agent commits and pushes, with Conventional Commits messages. The runner checks: clean tree, the forge branch is the worktree `HEAD`, the commit messages pass the rules.                                                                                                                                                                                                                                                                 |
 | D5  | Acceptance criteria      | The agent's final answer has the schema `RunOutcome`: `outcome` (`changed`, `no-change`, `failed`), a summary, one line per criterion (`met`, `evidence`), and for `changed` a `pullRequestTitle` (Conventional Commits). Then the diff check (below).                                                                                                                                                                                        |
 | D6  | Settings                 | `execution.parallel` (default 2, minimum 1) attempts per device; `execution.leaseSeconds` (300, minimum 30); `execution.heartbeatSeconds` (60, minimum 5). Rows in the `settings` table. The `review.*` keys are for the `PullRequestSync` ([review.md](review.md)); `alerts.desktop` (`notChosen`, `on`, `off`) is for the desktop alerts ([gui.md](gui.md)); `log.keptForMinutes` is for the daemon's log ([daemon-log.md](daemon-log.md)). |
-| D7  | Retries                  | An agent error (`AgentStartError`, `AgentProtocolError`) releases the task; at attempt 3 it fails. Any other error is of the device: the task is released and the project pauses with the reason.                                                                                                                                                                                                                                             |
+| D7  | Retries                  | An agent error (`AgentStartError`, `AgentProtocolError`) plans the task again (`task.attempt.failed`); the third such attempt fails it. A pause or a daemon stop does not count. Any other error is of the device: the task is released and the project pauses with the reason.                                                                                                                                                               |
 | D8  | Run logs                 | JSONL files `~/.agent-os/runs/<project>/<task>/<attempt>.jsonl`. The daemon deletes logs older than 14 days at start and then each day.                                                                                                                                                                                                                                                                                                       |
 | D9  | Where R4 and R5 run      | In TypeScript with `TaskGraph.keepReadyTasksWithNoConflict`. The Store gives the R1 to R3 candidates and the tasks in flight. `claim` checks R4 again in its transaction.                                                                                                                                                                                                                                                                     |
 | D10 | `claimed` to `running`   | The change `task.started {task, attempt}` when the agent session opens.                                                                                                                                                                                                                                                                                                                                                                       |
@@ -135,8 +135,8 @@ A failure here is only logged: the rounds still start.
 | Ran to its end            | The final change of the outcome (below)                          | yes               |
 | Stopped (pause or daemon) | `task.released` (note `stopped`)                                 | yes               |
 | `ClaimLost`               | none (another device or `releaseTasksWithExpiredClaims` took it) | yes               |
-| Agent error, attempt 1-2  | `task.released` (note: the error)                                | no                |
-| Agent error, attempt 3    | `task.failed` (note: `attempt 3: ` and the error)                | no                |
+| Agent error, 1st or 2nd   | `task.attempt.failed` (note: the error)                          | no                |
+| Agent error, 3rd          | `task.failed` (note: `attempt <n>: ` and the error)              | no                |
 | Any other error (device)  | `DeviceProblem` to the machine first, then `task.released`       | no                |
 
 A daemon stop stops every attempt first and waits, so their tasks are released.
@@ -175,7 +175,7 @@ sequenceDiagram
 
 The model of the attempt: with Auto, the tier comes from the task's `complexity`, at least
 `everyday` when the task `alters` a contract on `main` or 3 tasks need its contracts, and one tier
-up from the second attempt or the first rework round. The effort never goes above the agent's limit.
+up after a failed attempt, a retry by the user or a rework round. The effort never goes above the agent's limit.
 The daemon log line "Agent ... started" names the model, effort and tier. Rules:
 [plans/model-routing.md](plans/model-routing.md).
 
@@ -189,7 +189,7 @@ The daemon log line "Agent ... started" names the model, effort and tier. Rules:
 | Diff writes a path that conflicts with a task in flight | `task.failed` (note: the paths)       | D11                                      |
 | Diff writes extra paths with no conflict                | `task.footprint.grown`, then as above | D11                                      |
 | Not pushed, dirty tree, or a bad commit message         | `task.failed` (note: what failed)     | D4                                       |
-| Agent start or protocol error                           | `task.released`                       | `task.failed` at attempt 3 (D7)          |
+| Agent start or protocol error                           | `task.attempt.failed`                 | `task.failed` at the third one (D7)      |
 | No agent, sign-in needed, git, forge or disk error      | `task.released`, the project pauses   | `scheduler status` shows the reason (D7) |
 
 The reason is a `PauseReason`: `PausedByUser` (`scheduler.pause`), or `PausedByError` with the
@@ -204,7 +204,7 @@ other.
 
 - It is the same task, with the same number, branch and PR (invariant 4). The next attempt resumes the branch,
   and its prompt has the note of the last `task.failed`.
-- The limits start again: 3 attempts (`attempts` - `attempts_before_last_retry`) and `MAX_REWORK_ROUNDS`.
+- The limits start again: 3 failed attempts (`failed_attempts` is 0 again) and `MAX_REWORK_ROUNDS`.
   `attempts` itself only grows, because it names the run logs.
 - A PR that a person closed opens again at the start of the attempt, before the agent ([review.md](review.md), R15).
 - Refused (`TaskCannotBeRetried`) when the requirement was replaced or cancelled, or when another task
