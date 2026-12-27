@@ -9,10 +9,10 @@ highest effort. This is the first step of cost control. Owner's ask: 2026-12-27.
 For each agent, in Settings (GUI) or with an RPC. Saved on the agent's row (`agents.model_settings`,
 `Agent.modelSettings`), because each agent has its own models:
 
-| Setting                  | Values                                                           | Default        |
-| ------------------------ | ---------------------------------------------------------------- | -------------- |
-| Model                    | Auto, the agent's own choice, or one model that the agent offers | Agent's choice |
-| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | Medium         |
+| Setting                  | Values                                                           | Default |
+| ------------------------ | ---------------------------------------------------------------- | ------- |
+| Model                    | Auto, the agent's own choice, or one model that the agent offers | Auto    |
+| Highest reasoning effort | No limit, or one effort that the agent offers (such as Medium)   | Medium  |
 
 - **The agent's own choice**: Agent OS sets no model, as before this plan.
 - **Auto**: Agent OS chooses a tier for each session (below).

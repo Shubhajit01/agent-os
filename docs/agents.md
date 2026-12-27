@@ -53,7 +53,7 @@ The first agent added is the default. When it is removed, the oldest one left be
 The `agents` table has `id`, `name` (unique), `launch` (JSON of `AgentLaunch`), `protocol_version`,
 `adapter_name`, `adapter_version`, `added_at`, `is_default`, `model_settings` (JSON of
 `AgentModelSettings`: which model and highest effort the user wants; `Agents.changeModelSettings`
-saves it (`agent.changeModelSettings`); a new agent starts with its own model choice and Medium as
+saves it (`agent.changeModelSettings`); a new agent starts with Auto and Medium as
 the highest effort: [plans/model-routing.md](plans/model-routing.md)). The row schema is
 the domain `Agent`.
 Nothing is written in the repo clone.
