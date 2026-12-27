@@ -39,7 +39,7 @@ The RPC groups are `SchedulerRpcs`, `SettingsRpcs` and `TaskRpcs` (`packages/pro
 | D11 | Footprint growth         | The change `task.footprint.grown {task, paths}` when the diff writes outside `writes` and no task in flight has a conflict. Else the attempt fails with the extra paths.                                                                                                                                                                                                                                                                                    |
 | D12 | Repair                   | A small mistake goes back to the agent once, in the same session: an answer that is not a `RunOutcome`, a wrong number of criteria lines, `changed` with no changed file or the reverse, a conflict not resolved, a git repository inside. The agent still has its context, so this costs much less than a new attempt. The second time, the attempt ends as in "Outcomes". Not sent back: the agent gave up, a criterion is not met, only secrets changed. |
 
-Git access for the agent, to fetch the base branch when its PR has a conflict: the agent process gets git config in its environment
+Git access for the agent (the runner itself merges the base branch for a conflict, see [review.md](review.md)): the agent process gets git config in its environment
 (`GIT_CONFIG_COUNT`) that names a credential helper for the forge URL only: `agent-os
 git-credential`. The helper asks the daemon (`task.gitCredential`), which answers only while this
 device holds the claim of the task, and only for the host of the project's forge. The token is not
@@ -55,7 +55,7 @@ a push there.
 | `TaskWorktrees`     | `execution` | `prepare(project, task)` gives a worktree on `agent-os/<task>` and the credential env; `remove`; `removeLeftoverWorktrees`                              |
 | `RunLog`            | `agent`     | `write`, `follow`, `attempts`, `prune`. Live: `RunLogFile`                                                                                              |
 | `Settings`          | `settings`  | `get`, `set` of typed keys (`DeviceSettings`, a Schema per key). Live: `SettingsSqlite`                                                                 |
-| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `commitAllChanges`, `push`, `diffNames`, `log`, `mergeBase`                                                   |
+| `Git`               | `git`       | `fetch`, `addWorktree`, `removeWorktree`, `mergeWithoutCommit`, `commitAllChanges`, `push`, `diffNames`, `log`, `mergeBase`                             |
 | `ProjectStateStore` | `state`     | `readyTasks` (R1 to R5), `claim`, `extendClaim`, `releaseTasksWithExpiredClaims`, `releaseTasksOfStoppedDaemon`, `task.started`, `task.footprint.grown` |
 | `AgentRuntime`      | `agent`     | `workspace-write` access in the worktree, an `outputSchema` for the final answer, extra env for the process                                             |
 

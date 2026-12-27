@@ -6,6 +6,7 @@ import {
   type HistoryEntry,
   isAppendFile,
   MAX_REWORK_ROUNDS,
+  MERGE_CONFLICT_DETAILS,
   modelSettingsForRequirement,
   type ProjectId,
   type PullRequestText,
@@ -70,6 +71,12 @@ export const lastReworkRequest = (
   return last === undefined ? undefined : { reason: last.reason, details: last.details }
 }
 
+/** An agent can have worked on the branch after the task was sent back the last time. */
+const anAttemptStartedSinceTheReworkRequest = (history: ReadonlyArray<HistoryEntry>): boolean => {
+  const types = history.map((entry) => entry.change.type)
+  return types.lastIndexOf("task.started") > types.lastIndexOf("task.rework.needed")
+}
+
 /** Why the task failed before the user retried it: the last `task.failed` of its history, if any. */
 export const lastFailureNote = (history: ReadonlyArray<HistoryEntry>): string | undefined =>
   history
@@ -93,15 +100,48 @@ const unfinishedWorkPrompt = (
   `unfinished work: see git diff ${workspace.base} HEAD. Check it, then go on from it. Do not start again.`,
 ]
 
+/** The problems of the pull request that are left after Agent OS merged the base branch. */
+const problemsBesidesTheConflict = (details: string): ReadonlyArray<string> => {
+  const otherProblems = details.replace(MERGE_CONFLICT_DETAILS, "").trim()
+  return otherProblems === "" ? [] : [`Also fix: ${otherProblems}`]
+}
+
+const mergeInstructions = (baseBranch: string, merge: BaseBranchMerge): ReadonlyArray<string> => {
+  if (merge._tag === "Committed") {
+    return [`${baseBranch} is merged into your branch. Check that your work is still correct.`]
+  }
+  return [
+    `Agent OS started the merge of ${baseBranch} into your branch and did not commit it.`,
+    ...(merge.filesInConflict.length === 0
+      ? ["No file has a conflict. Check that your work is still correct."]
+      : [
+          `Resolve the conflict in these files: ${merge.filesInConflict.join(", ")}`,
+          "A file with no conflict marks was deleted on one side, or is binary: see git status,",
+          "and decide if it stays.",
+          "Do not edit a lock file by hand: make it again with the package manager.",
+        ]),
+  ]
+}
+
+const conflictInstructions = (
+  details: string,
+  baseBranch: string,
+  merge: BaseBranchMerge,
+): ReadonlyArray<string> => [
+  `Your pull request had a merge conflict with ${baseBranch}. Do not run git fetch or git merge.`,
+  ...mergeInstructions(baseBranch, merge),
+  ...problemsBesidesTheConflict(details),
+]
+
 /** What the agent must fix on its branch, for each reason the PullRequestSync sends a task back. */
-const reworkInstructions = (request: ReworkRequest, baseBranch: string): ReadonlyArray<string> => {
+const reworkInstructions = (
+  request: ReworkRequest,
+  baseBranch: string,
+  merge: BaseBranchMerge,
+): ReadonlyArray<string> => {
   switch (request.reason) {
     case "conflict":
-      return [
-        `Your pull request has a merge conflict with ${baseBranch}. Files: ${request.details}`,
-        `Merge it into your branch: git fetch ${FORGE_REMOTE} ${baseBranch}, then`,
-        "git merge --no-commit FETCH_HEAD. Resolve the conflict in the files.",
-      ]
+      return conflictInstructions(request.details, baseBranch, merge)
     case "checks-failed":
       return [`Required checks failed on your pull request: ${request.details}`, "Fix the cause."]
     case "changes-requested":
@@ -113,18 +153,34 @@ const reworkInstructions = (request: ReworkRequest, baseBranch: string): Readonl
 const reworkPrompt = (
   task: Task,
   workspace: Pick<TaskWorktree, "branch" | "baseBranch">,
-  request: ReworkRequest,
+  { request, baseBranchMerge, anAttemptStartedSinceThen }: SentBackWork,
 ): ReadonlyArray<string> => [
   `This task went back to you (round ${task.reworkRounds} of ${MAX_REWORK_ROUNDS}).`,
   `Branch ${workspace.branch} has your earlier work and an open pull request. Do not start again:`,
   "fix the problem below in this folder.",
-  ...reworkInstructions(request, workspace.baseBranch),
+  ...reworkInstructions(request, workspace.baseBranch, baseBranchMerge),
+  ...(anAttemptStartedSinceThen
+    ? ["An earlier attempt at this stopped before its end: check the work that it left."]
+    : []),
 ]
+
+/** The merge of the base branch into the work tree, which Agent OS does for a conflict. */
+export type BaseBranchMerge =
+  | { readonly _tag: "WaitingForCommit"; readonly filesInConflict: ReadonlyArray<string> }
+  | { readonly _tag: "Committed" }
+
+type SentBackWork = {
+  readonly _tag: "SentBack"
+  readonly request: ReworkRequest
+  readonly anAttemptStartedSinceThen: boolean
+  /** `Committed` also when the reason is not a conflict: nothing reads it then. */
+  readonly baseBranchMerge: BaseBranchMerge
+}
 
 /** What happened with the task before this attempt that the agent must know. */
 export type EarlierWork =
   | { readonly _tag: "Nothing" }
-  | { readonly _tag: "SentBack"; readonly request: ReworkRequest }
+  | SentBackWork
   | { readonly _tag: "Retried"; readonly failureNote: string }
   | { readonly _tag: "Unfinished" }
 
@@ -135,7 +191,14 @@ export const earlierWorkOf = (
   commitsOnBranch: number,
 ): EarlierWork => {
   const request = task.reworkRounds === 0 ? undefined : lastReworkRequest(history)
-  if (request !== undefined) return { _tag: "SentBack", request }
+  if (request !== undefined) {
+    return {
+      _tag: "SentBack",
+      request,
+      anAttemptStartedSinceThen: anAttemptStartedSinceTheReworkRequest(history),
+      baseBranchMerge: { _tag: "Committed" },
+    }
+  }
   const failureNote = lastFailureNote(history)
   if (failureNote !== undefined) return { _tag: "Retried", failureNote }
   return commitsOnBranch > 0 ? { _tag: "Unfinished" } : { _tag: "Nothing" }
@@ -150,7 +213,7 @@ const earlierWorkPrompt = (
     case "Nothing":
       return []
     case "SentBack":
-      return reworkPrompt(task, workspace, earlierWork.request)
+      return reworkPrompt(task, workspace, earlierWork)
     case "Retried":
       return retryPrompt(workspace, earlierWork.failureNote)
     case "Unfinished":
@@ -236,6 +299,16 @@ type CheckedWork =
   | { readonly _tag: "Final"; readonly outcome: AttemptOutcome }
   | { readonly _tag: "NeedsRepair"; readonly problem: string }
 
+/** The PR text of the last attempt that was verified: the open pull request has it. */
+const lastVerifiedPullRequestText = (
+  history: ReadonlyArray<HistoryEntry>,
+): PullRequestText | undefined =>
+  history
+    .flatMap((entry) =>
+      entry.change.type === "task.verified" ? [entry.change.payload.pullRequest] : [],
+    )
+    .at(-1)
+
 const NOTHING_TO_COMMIT: CommitOfWork = { _tag: "Done", secretsLeftOut: [] }
 
 const decodeOutcome = Schema.decodeEffect(Schema.fromJsonString(RunOutcome))
@@ -249,7 +322,8 @@ const decodePaths = Schema.decodeUnknownEffect(Schema.Array(RepoPath))
  * order: the answer, the criteria, the diff against `spec.writes`. Before them, the runner commits
  * the work and pushes the branch (D4). A small mistake goes back to the agent once, in the same
  * session (D12). The work tree is removed and the run log
- * finished whatever the end.
+ * finished whatever the end. A task sent back for a conflict gets the base branch merged in first;
+ * when nothing else is to do, no agent runs.
  * Needs `TaskWorktrees`, `Agents`, `AgentRuntime`, `RunLog`, `Git`, `ForgeApi`, `Settings`,
  * `Permissions`, `Spending`, `ProjectStateStore`, `DeviceIdentity`.
  */
@@ -379,19 +453,41 @@ export const TaskRunnerLive = Layer.effect(
           : undefined
       })
 
-    /**
-     * Where the task's work starts on the base branch as the forge has it now. The agent may
-     * merge the base branch in (rework of a conflict); the diff from the old fork point would
-     * then hold the base branch's changes too.
-     */
-    const forkPointFromBaseBranchNow = (workspace: TaskWorktree) =>
+    /** For a conflict: merges the base branch into the work, and does not commit. */
+    const mergeBaseBranchForConflict = (workspace: TaskWorktree, earlierWork: EarlierWork) =>
       Effect.gen(function* () {
-        const latestBaseCommit = yield* git.fetch({
+        if (earlierWork._tag !== "SentBack" || earlierWork.request.reason !== "conflict") {
+          return earlierWork
+        }
+        const latestBaseCommit = yield* fetchBaseBranch(workspace)
+        const { filesInConflict } = yield* git.mergeWithoutCommit({
+          worktree: workspace.path,
+          commit: latestBaseCommit,
+        })
+        const baseBranchMerge: BaseBranchMerge = (yield* git.mergeWasStarted(workspace.path))
+          ? { _tag: "WaitingForCommit", filesInConflict }
+          : { _tag: "Committed" }
+        return { ...earlierWork, baseBranchMerge }
+      })
+
+    const fetchBaseBranch = (workspace: TaskWorktree) =>
+      Effect.gen(function* () {
+        return yield* git.fetch({
           repo: workspace.path,
           remote: FORGE_REMOTE,
           branch: workspace.baseBranch,
           auth: yield* forge.gitAuth,
         })
+      })
+
+    /**
+     * Where the task's work starts on the base branch as the forge has it now. A rework of a
+     * conflict merges the base branch in; the diff from the old fork point would then hold the
+     * base branch's changes too.
+     */
+    const forkPointFromBaseBranchNow = (workspace: TaskWorktree) =>
+      Effect.gen(function* () {
+        const latestBaseCommit = yield* fetchBaseBranch(workspace)
         return yield* git.mergeBase(workspace.path, latestBaseCommit, "HEAD")
       })
 
@@ -435,6 +531,50 @@ export const TaskRunnerLive = Layer.effect(
           head: headCommit.sha,
           pullRequest: pullRequestTextOf(title, answer, commit.secretsLeftOut),
         })
+      })
+
+    /**
+     * Ends a rework with no agent: the conflict was the only problem, the merge of the base branch
+     * has none, and no agent worked on the branch since. `undefined`: an agent is needed.
+     */
+    const finishConflictReworkWithoutAgent = (
+      project: ProjectId,
+      task: Task,
+      workspace: TaskWorktree,
+      earlierWork: EarlierWork,
+    ) =>
+      Effect.gen(function* () {
+        const onlyTheMergeIsLeftToCommit =
+          earlierWork._tag === "SentBack" &&
+          earlierWork.request.details === MERGE_CONFLICT_DETAILS &&
+          !earlierWork.anAttemptStartedSinceThen &&
+          (earlierWork.baseBranchMerge._tag === "Committed" ||
+            earlierWork.baseBranchMerge.filesInConflict.length === 0)
+        if (!onlyTheMergeIsLeftToCommit) return undefined
+        const pullRequest = lastVerifiedPullRequestText(yield* store.history(project, task.id))
+        if (pullRequest === undefined) return undefined
+        const commit = yield* commitWork(workspace, `chore: merge ${workspace.baseBranch}`)
+        if (commit._tag === "Refused") return undefined
+        const commitWhereBranchStarted = yield* forkPointFromBaseBranchNow(workspace)
+        const headCommit = (yield* git.log(workspace.path, commitWhereBranchStarted)).at(-1)
+        const changedPaths = yield* git.diffNames(workspace.path, commitWhereBranchStarted)
+        // The base branch has all of the work already: the agent says what to do with the task.
+        if (headCommit === undefined || changedPaths.length === 0) return undefined
+        yield* markTaskAsStarted(project, task)
+        yield* runLog.write(project, task.id, task.attempts, {
+          _tag: "Message",
+          text: `Agent OS merged ${workspace.baseBranch} with no conflict. No agent was needed.`,
+        })
+        const pushProblem = yield* pushCommits(workspace)
+        if (pushProblem !== undefined) return { _tag: "Failed", reason: pushProblem } as const
+        const footprintProblem = yield* checkChangedPathsAreAllowed(project, task, changedPaths)
+        if (footprintProblem?._tag === "Final") return footprintProblem.outcome
+        return {
+          _tag: "Verified",
+          branch: workspace.branch,
+          head: headCommit.sha,
+          pullRequest,
+        } as const
       })
 
     /**
@@ -517,6 +657,13 @@ export const TaskRunnerLive = Layer.effect(
         }),
       )
 
+    const markTaskAsStarted = (project: ProjectId, task: Task) =>
+      store.applyChange(
+        project,
+        { type: "task.started", payload: { task: task.id, attempt: task.attempts } },
+        actor,
+      )
+
     /** Opens the agent's session in the work tree and marks the task as started. */
     const startAgentSession = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
       Effect.gen(function* () {
@@ -551,11 +698,7 @@ export const TaskRunnerLive = Layer.effect(
             work,
           ),
         })
-        yield* store.applyChange(
-          project,
-          { type: "task.started", payload: { task: task.id, attempt: task.attempts } },
-          actor,
-        )
+        yield* markTaskAsStarted(project, task)
         return session
       })
 
@@ -573,9 +716,13 @@ export const TaskRunnerLive = Layer.effect(
       })
 
     /** The agent works; a small mistake goes back to it once, in the same session. */
-    const runAgentAndCheckItsWork = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
+    const runAgentAndCheckItsWork = (
+      project: ProjectId,
+      task: Task,
+      workspace: TaskWorktree,
+      earlierWork: EarlierWork,
+    ) =>
       Effect.gen(function* () {
-        const earlierWork = yield* readEarlierWork(project, task, workspace)
         const session = yield* startAgentSession(project, task, workspace)
         const runTurn = (prompt: string) => runAgentTurn(project, task, session, prompt)
         const checkWork = (answer: RunOutcome) =>
@@ -597,6 +744,33 @@ export const TaskRunnerLive = Layer.effect(
           : ({ _tag: "Failed", reason: checkAfterRepair.problem } as const)
       })
 
+    const noteWhenTheMergeIsCommitted = (workspace: TaskWorktree, earlierWork: EarlierWork) =>
+      Effect.gen(function* () {
+        if (earlierWork._tag !== "SentBack" || (yield* git.mergeWasStarted(workspace.path))) {
+          return earlierWork
+        }
+        return { ...earlierWork, baseBranchMerge: { _tag: "Committed" } as const }
+      })
+
+    /** The work of one attempt in its work tree: by an agent, when code cannot do it alone. */
+    const getAttemptOutcome = (project: ProjectId, task: Task, workspace: TaskWorktree) =>
+      Effect.gen(function* () {
+        const earlierWork = yield* mergeBaseBranchForConflict(
+          workspace,
+          yield* readEarlierWork(project, task, workspace),
+        )
+        const outcome = yield* finishConflictReworkWithoutAgent(
+          project,
+          task,
+          workspace,
+          earlierWork,
+        )
+        if (outcome !== undefined) return outcome
+        // The no-agent path can have committed the merge before it saw that an agent is needed.
+        const workNow = yield* noteWhenTheMergeIsCommitted(workspace, earlierWork)
+        return yield* runAgentAndCheckItsWork(project, task, workspace, workNow)
+      })
+
     return TaskRunner.of({
       runAttempt: (project, task) =>
         Effect.gen(function* () {
@@ -607,7 +781,7 @@ export const TaskRunnerLive = Layer.effect(
               Effect.catch((error) => Effect.logWarning("work tree not removed", error)),
             ),
           ])
-          return yield* runAgentAndCheckItsWork(project, task, workspace).pipe(
+          return yield* getAttemptOutcome(project, task, workspace).pipe(
             Effect.scoped,
             // After the scope: the agent has stopped, so no file changes under the commit.
             Effect.onError((cause) =>

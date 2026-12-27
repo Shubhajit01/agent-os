@@ -103,6 +103,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     isClean: () => Effect.die("unused"),
     diffNames: () => Effect.die("unused"),
     mergeBase: () => Effect.die("unused"),
+    mergeWithoutCommit: () => Effect.die("unused"),
     countCommitsApart: () => Effect.sync(() => w.commitsApart),
     moveOpenBranchForward: (repo, commit) =>
       Effect.gen(function* () {

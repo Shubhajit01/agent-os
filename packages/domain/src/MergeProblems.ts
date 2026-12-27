@@ -124,12 +124,15 @@ export const nextReviewStep = (
   return { _tag: "MergePullRequest" }
 }
 
+/** The whole `details` of a rework request when the conflict is its only problem. */
+export const MERGE_CONFLICT_DETAILS = "The PR conflicts with its base branch."
+
 const reworkReasonAndDetailsOf = (
   problem: MergeProblem,
 ): ReadonlyArray<{ readonly reason: ReworkReason; readonly details: string }> => {
   switch (problem._tag) {
     case "MergeConflict":
-      return [{ reason: "conflict", details: "The PR conflicts with its base branch." }]
+      return [{ reason: "conflict", details: MERGE_CONFLICT_DETAILS }]
     case "RequiredChecksFailed":
       return [{ reason: "checks-failed", details: `Failed checks: ${problem.checks.join(", ")}` }]
     case "ChangesRequested":
