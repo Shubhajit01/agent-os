@@ -271,6 +271,13 @@ describe("the design system in a browser", () => {
     expect(await rows.getByRole("link", { name: "A row with nothing to open" }).count()).toBe(0)
   })
 
+  test("a card link is one link, named by its text, and opens its page", async () => {
+    const card = part("Card link").getByRole("link", { name: /A card that opens a page/ })
+    await card.focus()
+    await page.keyboard.press("Enter")
+    await page.waitForURL(/#card-link$/)
+  })
+
   test("a group folds, and says so to a screen reader", async () => {
     const name = page.getByRole("button", { name: /ON TRACK/ })
     expect(await name.getAttribute("aria-expanded")).toBe("true")

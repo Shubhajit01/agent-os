@@ -1,4 +1,4 @@
-import type { Discussion, ProjectId } from "@agent-os/domain"
+import type { ProjectId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { type Accessor, createMemo } from "solid-js"
 import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
@@ -7,16 +7,9 @@ import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
 import { groupOfRequirement, type RequirementRow } from "../utils/requirement-groups.ts"
 import { planningOfRequirement } from "../utils/requirement-planning.ts"
 
-/** An open question of a requirement, with where it comes from. */
-export interface OpenQuestion {
-  readonly row: RequirementRow
-  readonly discussion: Discussion
-}
-
-/** The requirements of one project that its Home shows (not the ones with a final status), and their open questions. */
+/** The requirements of one project that have no final status, for its Home cards and its Requirements tab. */
 export interface RequirementOverview {
   readonly rows: ReadonlyArray<RequirementRow>
-  readonly openQuestions: ReadonlyArray<OpenQuestion>
 }
 
 const loadRequirementOverview = (daemon: DaemonClient, shownProject: ProjectId) =>
@@ -56,14 +49,11 @@ const loadRequirementOverview = (daemon: DaemonClient, shownProject: ProjectId) 
       { concurrency: "unbounded" },
     )
     const rows = rowsOfEachProject.flat().filter((row) => groupOfRequirement(row) !== undefined)
-    const openQuestions = rows.flatMap((row) =>
-      row.openQuestions.map((discussion) => ({ row, discussion })),
-    )
-    return { rows, openQuestions }
+    return { rows }
   })
 
 /**
- * The requirements and open questions of `project`, from the daemon. It loads again after each change
+ * The requirements of `project`, from the daemon. It loads again after each change
  * the daemon reports. Read it under `Loading`.
  */
 export function createRequirementOverview(project: ProjectId): Accessor<RequirementOverview> {

@@ -2,13 +2,14 @@ import type { ProjectId, RequirementId } from "@agent-os/domain"
 import { useLocation, useNavigate, useParams } from "@solidjs/router"
 import { Loading, Show } from "solid-js"
 import { QuietAgentOsMark } from "@/components/agent-os-mark.tsx"
-import { MOST_NEEDS_YOU_CARDS, NeedsYouCards } from "@/components/needs-you-cards.tsx"
+import { NeedsYouCards } from "@/components/needs-you-cards.tsx"
 import { createToolCallsThatNeedYou } from "@/features/permissions/api/tool-calls-that-need-you.ts"
 import { createProjectList } from "@/features/projects/api/project-list.ts"
 import { createRequirementsThatNeedYou } from "@/features/requirements/api/requirements-that-need-you.ts"
 import { NewRequirementComposerBox } from "@/features/requirements/components/new-requirement-composer-box.tsx"
 import { greetingForHour } from "@/lib/greeting-for-hour.ts"
 import { projectHomeRequirementPanelPath, projectTabPath } from "@/lib/screen-paths.ts"
+import { tabWithTheRestOfNeedsYou } from "@/lib/tab-with-the-rest-of-needs-you.ts"
 import { ComposerContextItem } from "@/ui/composer.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 
@@ -59,15 +60,16 @@ function ThingsThatNeedYou(props: { project: ProjectId }) {
   const toolCalls = createToolCallsThatNeedYou(props.project)
   const requirements = createRequirementsThatNeedYou(props.project)
   const items = () => [...toolCalls(), ...requirements()]
-  const restIsOnlyToolCalls = () =>
-    toolCalls().length - MOST_NEEDS_YOU_CARDS >= requirements().length
   return (
     <Loading>
       <NeedsYouCards
         items={items()}
         moreHref={projectTabPath(
           props.project,
-          restIsOnlyToolCalls() ? "permissions" : "requirements",
+          tabWithTheRestOfNeedsYou({
+            toolCalls: toolCalls().length,
+            requirements: requirements().length,
+          }),
         )}
       />
     </Loading>
