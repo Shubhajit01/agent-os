@@ -1764,6 +1764,24 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("a project's Settings tab shows the commands to confirm, and Confirm commands saves the typed ones", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Settings")
+    const commands = page.getByRole("region", { name: "Commands" })
+    await commands.getByText("Not confirmed yet").waitFor()
+    await commands.getByRole("textbox", { name: "Install command" }).fill("bun install")
+    await commands.getByRole("button", { name: "Add a check" }).click()
+    await commands.getByRole("textbox", { name: "Check command 1" }).fill("bun run test")
+    await commands.getByRole("button", { name: "Confirm commands" }).click()
+    await commands.getByText("Confirmed", { exact: true }).waitFor()
+    expect(await commands.getByRole("textbox", { name: "Check command 1" }).inputValue()).toBe(
+      "bun run test",
+    )
+    expect(await commands.getByRole("button", { name: "Save commands" }).count()).toBe(0)
+    await page.close()
+  }, 30_000)
+
   test("a planned requirement takes a change as a new draft, and Cancel requirement asks first", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())

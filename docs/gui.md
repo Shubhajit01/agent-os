@@ -334,10 +334,18 @@ that the agent offers by its name ("Medium", "High"), and "No limit". Its effort
 ## Project settings
 
 A project's Settings tab (`/projects/<project>/settings`, `ProjectSettingsOverview` in the settings
-feature, centered like Settings) has one section, "Project": the folder (with "Folder missing" when
+feature, centered like Settings) has two sections. "Project": the folder (with "Folder missing" when
 it is gone), "Change icon and color", which opens the same picker as Add a project ("Save icon and
 color": `project.setAppearance`), and the row "Forget project", whose Forget button
 (`project.forget`) asks once more ("Forget it?"). After Forget, the project's page says that the project is not in Agent OS.
+
+The second section, "Commands" (`ProjectCommandsSection`), shows the install command and the checks
+of the project (`project.commands`). Until the user confirms, they are what the daemon found in the
+project's files, and the row says "Not confirmed yet. No command runs before you confirm." The user
+can change the lines, add or remove checks, and press "Confirm commands" (`project.confirmCommands`);
+later changes use "Save commands", shown only while the lines differ from the confirmed ones. Empty
+lines are left out; empty commands are allowed (the daemon then runs nothing). Confirming sends no
+event, so the section loads again after the save.
 
 ## Add a project
 

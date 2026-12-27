@@ -6,6 +6,7 @@ import { ENTRIES_EACH_STEP } from "@/features/activity/stores/entries-per-projec
 import { projectPermissionsQuestion } from "@/features/permissions/api/permission-overviews.ts"
 import { requirementOverviewQuestion } from "@/features/requirements/api/requirement-overview.ts"
 import { requirementPanelQuestion } from "@/features/requirements/api/requirement-panel-data.ts"
+import { projectCommandsQuestion } from "@/features/settings/api/project-commands.ts"
 import { projectOfSettingsQuestion } from "@/features/settings/api/project-of-settings.ts"
 import { settingsOverviewQuestion } from "@/features/settings/api/settings-overview.ts"
 import { requirementTaskGraphQuestion } from "@/features/tasks/api/requirement-task-graph.ts"
@@ -63,6 +64,7 @@ export const preloadPermissions = preloadOnLinkIntent(() => [projectPermissionsQ
 
 export const preloadProjectSettings = preloadOnLinkIntent((params) => [
   projectOfSettingsQuestion(projectIn(params)),
+  projectCommandsQuestion(projectIn(params)),
 ])
 
 export const preloadSettings = preloadOnLinkIntent(() => [settingsOverviewQuestion])
