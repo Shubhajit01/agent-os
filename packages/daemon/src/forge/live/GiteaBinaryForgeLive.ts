@@ -92,7 +92,7 @@ interface AppIniSecrets {
 }
 
 const extractIniSecret = (content: string, key: string): string | undefined => {
-  const match = content.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+)$`, "m"))
+  const match = content.match(new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*(.+)$`, "m"))
   const value = match?.[1]?.trim()
   return value && value.length > 0 ? value : undefined
 }

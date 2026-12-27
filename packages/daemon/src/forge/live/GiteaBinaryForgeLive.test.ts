@@ -336,7 +336,10 @@ describe("GiteaBinaryForgeLive", () => {
           "[database]",
           "PATH = /var/lib/gitea/data/gitea.db",
           "[security]",
-          "SECRET_KEY = sec-key",
+          "SECRET_KEY =   ",
+          "[service]",
+          "DISABLE_REGISTRATION = true",
+          "[security]",
           "INTERNAL_TOKEN = int-tok",
           "[oauth2]",
           "JWT_SECRET = jwt-sec",
@@ -346,7 +349,7 @@ describe("GiteaBinaryForgeLive", () => {
       const migrated = fs.readFileSync(cfgPath, "utf8")
       expect(migrated).not.toContain("/var/lib/gitea")
       expect(migrated).toContain("HTTP_ADDR = 127.0.0.1")
-      expect(migrated).toContain("SECRET_KEY = sec-key")
+      expect(migrated).not.toMatch(/^SECRET_KEY\s*=\s*\[service\]/m)
       expect(migrated).toContain("INTERNAL_TOKEN = int-tok")
       expect(migrated).toContain("JWT_SECRET = jwt-sec")
       expect(migrated).toContain("LFS_JWT_SECRET = lfs-sec")
