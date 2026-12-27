@@ -5,6 +5,8 @@ export const HOME_PATH = "/"
 /** The setup of this computer. It takes the whole window, without the sidebar. */
 export const SETUP_PATH = "/setup"
 
+export const TASKS_PATH = "/tasks"
+
 /** The address of a requirement's panel. */
 export const requirementPanelPath = (project: ProjectId, requirement: RequirementId) =>
   `/requirements/${project}/${requirement}`
@@ -12,8 +14,8 @@ export const requirementPanelPath = (project: ProjectId, requirement: Requiremen
 /** The address of a task on its requirement's graph; with no task, the graph alone. */
 export const taskGraphPath = (project: ProjectId, requirement: RequirementId, task?: TaskId) =>
   task === undefined
-    ? `/tasks/${project}/${requirement}`
-    : `/tasks/${project}/${requirement}/${task}`
+    ? `${TASKS_PATH}/${project}/${requirement}`
+    : `${TASKS_PATH}/${project}/${requirement}/${task}`
 
 const isRequirementPanelPath = (path: string) => /^\/requirements\/./.test(path)
 

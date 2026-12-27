@@ -24,6 +24,7 @@ import { Input, InputGroup } from "@/ui/input.tsx"
 import { Label } from "@/ui/label.tsx"
 import { LineList } from "@/ui/line-list.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
+import { createNoticeQueue, NoticeRegion } from "@/ui/notice-region.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { PageHeader, SectionHeading } from "@/ui/page-header.tsx"
 import { ProgressBar } from "@/ui/progress-bar.tsx"
@@ -381,9 +382,43 @@ function Groups() {
   )
 }
 
+function NoticeExample() {
+  const queue = createNoticeQueue()
+  return (
+    <Example part="Notice">
+      <Button
+        onClick={() =>
+          queue.show({
+            kind: "GoodNews",
+            title: "3 tasks planned",
+            description: "Log in by email",
+            link: { label: "See the tasks", href: "#tasks" },
+          })
+        }
+      >
+        Show good news
+      </Button>
+      <Button
+        onClick={() =>
+          queue.show({
+            kind: "Problem",
+            title: "shop-api is paused",
+            description: "No new task starts before you resume.",
+            link: { label: "See why", href: "#why" },
+          })
+        }
+      >
+        Show a problem
+      </Button>
+      <NoticeRegion queue={queue} />
+    </Example>
+  )
+}
+
 function StatusAndFeedback() {
   return (
     <>
+      <NoticeExample />
       <Example part="Info tip">
         <span class="flex items-center gap-2 text-sm font-medium">
           Agents at once

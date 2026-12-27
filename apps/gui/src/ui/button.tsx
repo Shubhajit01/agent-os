@@ -7,7 +7,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { omit } from "solid-js"
 import { createDelayedPendingLook } from "./spin-delay.ts"
 
-const buttonLook = cva(
+export const buttonLook = cva(
   "focus-ring press-feedback inline-flex shrink-0 items-center justify-center gap-2 text-sm whitespace-nowrap data-dimmed:opacity-50",
   {
     variants: {

@@ -100,6 +100,14 @@ lost.
 The sidebar stays in place; only the page on its right scrolls (`AppLayout`). A new page starts at
 its top (`createPageScrollingToTopOnNewPage`).
 
+## Notices
+
+On every page, a notice at the top center says what the daemon did (`features/notices`, from
+`daemon.watch`): tasks are planned ("See the tasks"), planning failed, an error paused a project, or a
+task failed ("See why"). The link opens the page with the reason. A page that shows the news already
+gets no notice. Good news goes away after 15 seconds; a problem stays until the user closes it or
+opens that page, or until the project works again.
+
 ## Home
 
 Home loads `project.list`, then for each project `requirement.list`, `discussion.list` and

@@ -1432,6 +1432,10 @@ describe("the GUI in a browser", () => {
     await panel.getByText("Waits for another plan").waitFor()
     await otherPlan
     await panel.getByText("This requirement has no tasks yet").waitFor()
+    await page.getByText("2 tasks planned").waitFor()
+    await page.getByRole("link", { name: "See the tasks" }).click()
+    await page.getByRole("heading", { name: "Print a receipt" }).waitFor()
+    await page.getByRole("link", { name: /Add the login API/ }).waitFor()
     await page.close()
     for (const requirement of [plannedRequirement, waitingRequirement])
       await callOverUnixSocket((client) =>

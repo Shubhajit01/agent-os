@@ -1,0 +1,129 @@
+import type { DaemonEvent, ProjectId, RequirementId, Task, TaskId } from "@agent-os/domain"
+import { requirementPanelPath, TASKS_PATH, taskGraphPath } from "@/lib/screen-paths.ts"
+import type { Notice } from "@/ui/notice-region.tsx"
+
+/** Something that the user must hear of on any page, before its names are known. */
+export type NoticeSubject =
+  | {
+      readonly _tag: "TasksPlanned"
+      readonly project: ProjectId
+      readonly requirement: RequirementId
+      readonly taskCount: number
+    }
+  | {
+      readonly _tag: "PlanningFailed"
+      readonly project: ProjectId
+      readonly requirement: RequirementId
+    }
+  | { readonly _tag: "WorkPausedByError"; readonly project: ProjectId }
+  | { readonly _tag: "TaskFailed"; readonly project: ProjectId; readonly task: TaskId }
+
+/** The names that a notice shows. */
+export interface NamesInNotice {
+  readonly projectName: string
+  readonly requirementName: (id: RequirementId) => string
+  readonly task: (id: TaskId) => Task | undefined
+}
+
+/**
+ * What the user hears of an event; nothing for most of them. `projectWasPaused`: before this event.
+ * A status comes many times while a project is paused, and only the first one is news.
+ */
+export const noticeSubjectOfEvent = (
+  event: DaemonEvent,
+  projectWasPaused: boolean,
+): NoticeSubject | undefined => {
+  switch (event._tag) {
+    case "PlanningProgressChanged": {
+      const { project, progress } = event
+      if (progress._tag === "TasksPlanned") {
+        const { requirement, taskCount } = progress
+        return { _tag: "TasksPlanned", project, requirement, taskCount }
+      }
+      return progress._tag === "PlanningFailed"
+        ? { _tag: "PlanningFailed", project, requirement: progress.requirement }
+        : undefined
+    }
+    case "SchedulerStatusChanged":
+      return event.status.reason?._tag === "PausedByError" && !projectWasPaused
+        ? { _tag: "WorkPausedByError", project: event.project }
+        : undefined
+    case "ProjectChangeApplied": {
+      const { change } = event.entry
+      return change.type === "task.failed"
+        ? { _tag: "TaskFailed", project: event.project, task: change.payload.task }
+        : undefined
+    }
+    default:
+      return undefined
+  }
+}
+
+/** The page where the user sees more of `subject`, or can act. */
+const pageOf = (subject: NoticeSubject, names: NamesInNotice): string => {
+  switch (subject._tag) {
+    case "TasksPlanned":
+      return taskGraphPath(subject.project, subject.requirement)
+    case "PlanningFailed":
+      return requirementPanelPath(subject.project, subject.requirement)
+    case "WorkPausedByError":
+      return TASKS_PATH
+    case "TaskFailed": {
+      const requirement = names.task(subject.task)?.requirementId
+      return requirement === undefined
+        ? TASKS_PATH
+        : taskGraphPath(subject.project, requirement, subject.task)
+    }
+  }
+}
+
+export const noticeOf = (subject: NoticeSubject, names: NamesInNotice): Notice => {
+  const href = pageOf(subject, names)
+  switch (subject._tag) {
+    case "TasksPlanned":
+      return {
+        kind: "GoodNews",
+        title: `${subject.taskCount} ${subject.taskCount === 1 ? "task" : "tasks"} planned`,
+        description: names.requirementName(subject.requirement),
+        link: { label: "See the tasks", href },
+      }
+    case "PlanningFailed":
+      return {
+        kind: "Problem",
+        title: "Planning failed",
+        description: names.requirementName(subject.requirement),
+        link: { label: "See why", href },
+      }
+    case "WorkPausedByError":
+      return {
+        kind: "Problem",
+        title: `${names.projectName} is paused`,
+        description: "No new task starts before you resume.",
+        link: { label: "See why", href },
+      }
+    case "TaskFailed":
+      return {
+        kind: "Problem",
+        title: "A task failed",
+        description: names.task(subject.task)?.spec.title,
+        link: { label: "See why", href },
+      }
+  }
+}
+
+/** Whether the page at `path` shows the news already: then a notice only repeats it. */
+export const pageShowsSubject = (path: string, subject: NoticeSubject): boolean => {
+  const isUnder = (parent: string) => path === parent || path.startsWith(`${parent}/`)
+  switch (subject._tag) {
+    case "TasksPlanned":
+    case "PlanningFailed":
+      return (
+        isUnder(requirementPanelPath(subject.project, subject.requirement)) ||
+        isUnder(taskGraphPath(subject.project, subject.requirement))
+      )
+    case "WorkPausedByError":
+      return path === TASKS_PATH || isUnder(`${TASKS_PATH}/${subject.project}`)
+    case "TaskFailed":
+      return path === TASKS_PATH || path.endsWith(`/${subject.task}`)
+  }
+}
