@@ -17,7 +17,7 @@ driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor S
 | `agent-os agent remove <name>`                | `agent.remove`              | Deletes the row; the oldest agent left becomes the default, if any                         |
 | `agent-os doctor`                             | `daemon.doctor`             | Looks for `claude-agent-acp` and `codex-acp`                                               |
 | Settings page: "Model"                        | `agent.modelOffer`          | Starts the agent, opens a session in `<home>` with no prompt, gives its models and efforts |
-| Settings page: "Model", "Highest effort"      | `agent.changeModelSettings` | Saves the model choice and the highest effort on the agent's row                           |
+| Settings page: "Highest reasoning effort"     | `agent.changeModelSettings` | Saves the model choice and the highest reasoning effort on the agent's row                 |
 
 The user logs in with the agent's own tool. Agent OS never holds the agent's login or API key.
 

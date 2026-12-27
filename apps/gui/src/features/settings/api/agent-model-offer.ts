@@ -16,9 +16,11 @@ export type AgentModelOfferState =
  */
 export function createAgentModelOffer(name: Accessor<AgentName>): Accessor<AgentModelOfferState> {
   const daemon = useDaemonClient()
+  // Decision: the name in its own memo, because a page reload gives a new agent with the same name.
+  const sameName = createMemo(name)
   return createMemo(() =>
     askDaemon(
-      Effect.match(daemon["agent.modelOffer"]({ name: name() }), {
+      Effect.match(daemon["agent.modelOffer"]({ name: sameName() }), {
         onSuccess: (offer): AgentModelOfferState => ({ _tag: "Offered", offer }),
         onFailure: (error): AgentModelOfferState => ({
           _tag: "CannotAsk",

@@ -940,6 +940,10 @@ describe("the GUI in a browser", () => {
       }),
     )
     const page = await browser.newPage()
+    const sentFrames: Array<string> = []
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => sentFrames.push(String(payload))),
+    )
     await page.goto(await newSignInLink())
     await page
       .getByRole("navigation", { name: "Main" })
@@ -970,6 +974,11 @@ describe("the GUI in a browser", () => {
       modelChoice: { _tag: "Auto" },
       effortLimit: { _tag: "UpTo", effort: "medium" },
     })
+    expect(
+      sentFrames.filter(
+        (frame) => frame.includes("agent.modelOffer") && frame.includes("modelled"),
+      ),
+    ).toHaveLength(1)
     await page.close()
     await callOverUnixSocket((client) => client["agent.remove"]({ name: modelled }))
   }, 30_000)
