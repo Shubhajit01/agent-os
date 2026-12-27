@@ -7,6 +7,7 @@ Requirements, their refinement chat, and the questions about them.
 - `RequirementRefinement`: use case. `chat`, `messages`, `lock` (`agent-os req chat`, `req log`,
   `req lock`), and `discardDraft` (GUI): a draft is shaped in a chat with an agent, then locked or
   discarded.
+- `RequirementChatSessions`: the agent session that the next reply of a chat resumes.
 - `Discussions`: use case. `listOpen`, `answer` (`agent-os discuss`, `discuss answer`). Deferred:
   nothing opens a discussion now.
 - `RequirementHandlers.ts`: handlers for `RequirementRpcs` (transport-free).
@@ -14,7 +15,8 @@ Requirements, their refinement chat, and the questions about them.
 
 - Docs: [docs/requirements.md](../../../../docs/requirements.md).
 - Live: `RequirementsLive`, `DiscussionsLive` (`live/`), on `ProjectStateStore`, wired in
-  `PlatformLive`; `RequirementRefinementLive` (one `read-only` agent session per turn); the Unix socket server serves `RequirementRpcs` and
+  `PlatformLive`; `RequirementRefinementLive` (one `read-only` agent process per turn; it resumes the session of the last turn); the Unix socket server serves `RequirementRpcs` and
   `RequirementRefinementRpcs`.
-- Writes to disk: only through `ProjectStateStore.applyChange` (SQLite).
+- Writes to disk: through `ProjectStateStore.applyChange` (SQLite), and `RequirementChatSessionsSqlite` (table
+  `requirement_chat_sessions`).
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

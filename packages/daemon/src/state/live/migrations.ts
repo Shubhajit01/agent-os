@@ -274,4 +274,16 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
     `UPDATE agents SET model_settings = json_set(model_settings, '$.modelChoice', json('{"_tag":"Auto"}'))
       WHERE json_extract(model_settings, '$.modelChoice._tag') = 'AgentsOwnChoice'`,
   ]),
+  // The agent session that the next reply in a requirement chat continues (JSON of `ResumableSession`).
+  "22_requirement_chat_sessions": statements([
+    `CREATE TABLE requirement_chat_sessions (
+      project_id TEXT NOT NULL,
+      requirement_id TEXT NOT NULL,
+      agent TEXT NOT NULL,
+      session TEXT NOT NULL,
+      PRIMARY KEY (project_id, requirement_id),
+      FOREIGN KEY (project_id, requirement_id) REFERENCES requirements (project_id, id)
+        ON DELETE CASCADE
+    ) STRICT`,
+  ]),
 }

@@ -60,6 +60,7 @@ import { ChangeManagerLive, PlannerAgent, PlanningLive } from "../planning/index
 import { getMergedCodeOfDoneTasksWhileTheDaemonRuns, ProjectLive } from "../project/index.ts"
 import {
   DiscussionsLive,
+  RequirementChatSessionsSqlite,
   RequirementRefinementLive,
   RequirementsLive,
 } from "../requirement/index.ts"
@@ -109,7 +110,7 @@ export const PlatformLive = Layer.unwrap(
     return Layer.mergeAll(
       RequirementsLive,
       DiscussionsLive,
-      RequirementRefinementLive,
+      RequirementRefinementLive.pipe(Layer.provide(RequirementChatSessionsSqlite)),
       PlanningLive.pipe(Layer.provide(PlannerAgent)),
       SchedulerLive.pipe(
         Layer.provideMerge(PullRequestSyncLive),

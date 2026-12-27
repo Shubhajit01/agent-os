@@ -47,6 +47,7 @@ const runtime = (calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) =>
     open: ({ cwd, launch }) =>
       Effect.succeed({
         sessionId: "ses-1",
+        conversation: "New",
         prompt: () => Stream.die("not used"),
         modelOffer: {
           models: [{ value: "opus", name: `Opus, in ${cwd}` }],
