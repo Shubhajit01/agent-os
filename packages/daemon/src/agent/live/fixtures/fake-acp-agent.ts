@@ -5,6 +5,8 @@
 // as claude-agent-acp: `haiku` offers only low and medium; the prompt `model` answers with the
 // model and effort in use), models-refuses-effort (the same; setting the effort fails).
 // resumes (can resume the session `ses-1`, and says so when asked `resumed?`; its running total goes on after it).
+// own-mode (starts in the mode `auto`, where it edits without asking; in `default` it asks),
+// own-mode-only (the same, and it offers no other mode).
 // limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
 // Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
@@ -47,7 +49,19 @@ const signInMethods =
 const answersRefinement = mode === "refine" || loginFile !== undefined
 
 const hasModelOptions = mode.startsWith("models")
-const chosen = { model: "default", effort: "high" }
+const chosen = { model: "default", effort: "high", mode: "auto" }
+const hasModeOption = mode.startsWith("own-mode")
+const modeOption = (): SessionConfigOption => ({
+  id: "mode",
+  name: "Mode",
+  category: "mode",
+  type: "select",
+  currentValue: chosen.mode,
+  options: (mode === "own-mode-only" ? ["auto"] : ["default", "auto"]).map((value) => ({
+    value,
+    name: value,
+  })),
+})
 const effortsOf = (model: string) =>
   model === "haiku" ? ["low", "medium"] : ["low", "medium", "high", "max"]
 const configOptions = (): Array<SessionConfigOption> => [
@@ -139,6 +153,7 @@ const app = agent()
   .onRequest("session/new", ({ params }) => {
     if (mode === "auth") throw RequestError.authRequired()
     process.stderr.write(`session in ${params.cwd}\n`)
+    if (hasModeOption) return { sessionId: "ses-1", configOptions: [modeOption()] }
     return hasModelOptions
       ? { sessionId: "ses-1", configOptions: configOptions() }
       : { sessionId: "ses-1" }
@@ -149,6 +164,10 @@ const app = agent()
     return {}
   })
   .onRequest("session/set_config_option", ({ params }) => {
+    if (hasModeOption && params.configId === "mode" && typeof params.value === "string") {
+      chosen.mode = params.value
+      return { configOptions: [modeOption()] }
+    }
     if (!hasModelOptions || !("value" in params) || typeof params.value !== "string")
       throw RequestError.invalidParams()
     if (params.configId === "model") {
@@ -252,16 +271,21 @@ const app = agent()
       kind: "edit",
       status: "pending",
     })
-    const answer = await client.request("session/request_permission", {
-      sessionId,
-      toolCall: { toolCallId: "t1", title: "Edit a.txt", kind: "edit" },
-      options: [
-        { optionId: "always", name: "Always", kind: "allow_always" },
-        { optionId: "once", name: "Once", kind: "allow_once" },
-        { optionId: "no", name: "No", kind: "reject_once" },
-      ],
-    })
-    const allowed = answer.outcome.outcome === "selected" && answer.outcome.optionId === "once"
+    const decidesItself = hasModeOption && chosen.mode === "auto"
+    const answer = decidesItself
+      ? undefined
+      : await client.request("session/request_permission", {
+          sessionId,
+          toolCall: { toolCallId: "t1", title: "Edit a.txt", kind: "edit" },
+          options: [
+            { optionId: "always", name: "Always", kind: "allow_always" },
+            { optionId: "once", name: "Once", kind: "allow_once" },
+            { optionId: "no", name: "No", kind: "reject_once" },
+          ],
+        })
+    const allowed =
+      answer === undefined ||
+      (answer.outcome.outcome === "selected" && answer.outcome.optionId === "once")
     await update({
       sessionUpdate: "tool_call_update",
       toolCallId: "t1",

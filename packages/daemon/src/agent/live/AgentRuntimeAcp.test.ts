@@ -90,12 +90,12 @@ const failure = <A, E>(exit: Exit.Exit<A, E>) => {
 
 const recordNoUsage = () => Effect.void
 
-const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions) =>
+const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions, mode = "ok") =>
   Effect.scoped(
     Effect.gen(function* () {
       const runtime = yield* AgentRuntime
       const session = yield* runtime.open({
-        launch: fake("ok"),
+        launch: fake(mode),
         cwd: import.meta.dir,
         access,
         recordUsage: recordNoUsage,
@@ -399,6 +399,25 @@ describe.concurrent("AgentRuntimeAcp", () => {
     const exit = await run(promptOnce("read-only"))
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
     expect(exit.value.at(-3)).toMatchObject({ _tag: "ToolCall", status: "failed" })
+  })
+
+  const withModeForReadOnly = makeAgentRuntimeAcp({
+    timeout: Duration.seconds(2),
+    modeForReadOnlyOf: () => "default",
+  }).pipe(Layer.provide([BunServices.layer, NoInstalledAdapters]))
+
+  test("read-only: an agent that starts in a mode that does not ask is put in one that asks", async () => {
+    const exit = await run(promptOnce("read-only", "hello", {}, "own-mode"), withModeForReadOnly)
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.at(-3)).toMatchObject({ _tag: "ToolCall", status: "failed" })
+  })
+
+  test("read-only: an agent without a mode that asks does not start", async () => {
+    const e = failure(
+      await run(promptOnce("read-only", "hello", {}, "own-mode-only"), withModeForReadOnly),
+    )
+    expect(e._tag).toBe("AgentProtocolError")
+    expect(e.reason).toContain('has no mode "default"')
   })
 
   test("prompt: with an outputSchema the result is the JSON, without its code fence", async () => {

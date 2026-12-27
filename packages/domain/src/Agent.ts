@@ -49,6 +49,8 @@ export const launchName = (launch: AgentLaunch): string => {
  * browser). `signIn.command` does the same in a terminal, for when Agent OS cannot.
  * `modelTiers`: the model and effort of each tier for `Auto` (docs/plans/model-routing.md). An agent
  * without it runs its own model in `Auto`.
+ * `modeForReadOnly`: the agent's permission mode for a `read-only` session, in which it asks
+ * Agent OS before it changes anything. Its own default mode decides without asking.
  */
 export const AGENT_PRESETS: Readonly<
   Record<
@@ -59,6 +61,7 @@ export const AGENT_PRESETS: Readonly<
       readonly npmPackage?: string
       readonly signIn: { readonly acpMethodId: string; readonly command: string }
       readonly modelTiers?: ModelTierTargets
+      readonly modeForReadOnly: string
     }
   >
 > = {
@@ -72,6 +75,7 @@ export const AGENT_PRESETS: Readonly<
       everyday: { modelNameHas: "sonnet", effort: "medium" },
       light: { modelNameHas: "haiku", effort: "low" },
     },
+    modeForReadOnly: "default",
   },
   codex: {
     displayName: "Codex",
@@ -83,6 +87,7 @@ export const AGENT_PRESETS: Readonly<
       everyday: { effort: "medium" },
       light: { modelNameHas: "mini", effort: "low" },
     },
+    modeForReadOnly: "read-only",
   },
 }
 
