@@ -9,7 +9,7 @@ export interface SpendingPeriodChoice {
   readonly showPeriod: (period: SpendingPeriod) => void
 }
 
-/** The period that the whole Spending page shows. */
+/** The period that the whole Usage page shows. */
 export function createSpendingPeriodChoice(): SpendingPeriodChoice {
   const [period, setPeriod] = createSignal<SpendingPeriod>(PERIOD_AT_FIRST)
   return { period, showPeriod: (next) => setPeriod(next) }
@@ -25,18 +25,14 @@ export interface SpendingMeasureChoice {
 }
 
 /**
- * What the charts count. At first that is money, or tokens when no agent gave a cost; also when the
- * chosen currency is not in `total` any more.
+ * What the charts count. At first that is tokens; also when the chosen currency is not in `total` any
+ * more.
  */
 export function createSpendingMeasureChoice(total: Accessor<SpendingTotal>): SpendingMeasureChoice {
   const [chosenName, setChosenName] = createSignal<string>()
   return {
-    measure: () => {
-      const measures = measuresOf(total())
-      return (
-        measures.find((measure) => nameOfMeasure(measure) === chosenName()) ?? measures[0] ?? TOKENS
-      )
-    },
+    measure: () =>
+      measuresOf(total()).find((measure) => nameOfMeasure(measure) === chosenName()) ?? TOKENS,
     showMeasure: (name) => setChosenName(name),
   }
 }

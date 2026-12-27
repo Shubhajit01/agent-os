@@ -1,9 +1,9 @@
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 
-/** The shape of the Spending page while it loads. */
-export function SpendingLoading() {
+/** The shape of the usage in a period while it loads. */
+export function UsageLoading() {
   return (
-    <LoadingPlaceholder label="Loading spending" class="flex flex-col gap-10">
+    <LoadingPlaceholder label="Loading usage" class="flex flex-col gap-10">
       <Skeleton class="h-8 w-64" />
       <Skeleton class="h-16 w-96 max-w-full" />
       <Skeleton class="h-72" />

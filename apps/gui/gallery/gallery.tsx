@@ -315,8 +315,10 @@ function WorkInProgress() {
   return (
     <Example part="Progress">
       <Spinner label="Installing Claude Code" />
-      <div class="w-80">
+      <div class="flex w-80 flex-col gap-3">
         <ProgressBar label="Download of Docker Desktop" value={312} max={640} />
+        <ProgressBar label="Weekly limit" value={86} max={100} tone="near" />
+        <ProgressBar label="5-hour limit" value={100} max={100} tone="reached" />
       </div>
       <div class="w-80">
         <StepCount ready={2} total={4} />

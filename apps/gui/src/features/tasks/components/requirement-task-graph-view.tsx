@@ -7,7 +7,7 @@ import {
 } from "@agent-os/domain"
 import { useNavigate } from "@solidjs/router"
 import { For, Loading, Show } from "solid-js"
-import { SpentAmountWithDetails } from "@/components/spent-amount.tsx"
+import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
@@ -51,7 +51,7 @@ export function RequirementTaskGraphView(props: {
         </h2>
         <span class="grow" />
         <span class="text-sm text-zinc-600">
-          <SpentAmountWithDetails on={{ requirement: props.requirement }} />
+          <TokensUsedWithDetails on={{ requirement: props.requirement }} />
         </span>
         <span class="text-sm text-zinc-600">{doneCountText(requirementTasks())}</span>
         <Show when={!graph().scheduler.status.paused}>

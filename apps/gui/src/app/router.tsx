@@ -8,9 +8,9 @@ import {
   preloadRequirementPanel,
   preloadRequirements,
   preloadSettings,
-  preloadSpending,
   preloadTaskGraph,
   preloadTasks,
+  preloadUsage,
 } from "./preloads.ts"
 import { ProjectActivityTab } from "./routes/project-activity-tab.tsx"
 import { ProjectHomeTab } from "./routes/project-home-tab.tsx"
@@ -25,9 +25,9 @@ import {
 } from "./routes/requirement-panel-page.tsx"
 import { SettingsPage } from "./routes/settings-page.tsx"
 import { SetupPage } from "./routes/setup-page.tsx"
-import { SpendingPage } from "./routes/spending-page.tsx"
 import { StartPage } from "./routes/start-page.tsx"
 import { TaskGraphPage } from "./routes/task-graph-page.tsx"
+import { UsagePage } from "./routes/usage-page.tsx"
 
 /** The screens, by address. Each one is a route in `routes/`. A project's tabs are its children. */
 export const Router = createRouter({
@@ -62,7 +62,7 @@ export const Router = createRouter({
         { path: "/settings", component: ProjectSettingsTab, preload: preloadProjectSettings },
       ],
     },
-    { path: "/spending", component: SpendingPage, preload: preloadSpending },
+    { path: "/usage", component: UsagePage, preload: preloadUsage },
     { path: "/settings", component: SettingsPage, preload: preloadSettings },
     { path: "/setup", component: SetupPage },
   ],

@@ -5,13 +5,9 @@ import {
   amountOf,
   axisAmountInWords,
   costInWords,
-  costsInWords,
   measuresOf,
-  nothingIsSpent,
   partsOfRequirementSpending,
   partsOfTaskSpending,
-  spendingNoteInWords,
-  spentInWords,
   TOKENS,
 } from "./spending-amounts.ts"
 
@@ -32,7 +28,7 @@ test("an agent that gives no cost has no amount in dollars, not zero dollars", (
 })
 
 test("the user can read a total in each of its currencies, and in tokens", () => {
-  expect(measuresOf(claudeAndCodex)).toEqual([DOLLARS, TOKENS])
+  expect(measuresOf(claudeAndCodex)).toEqual([TOKENS, DOLLARS])
   expect(measuresOf(onlyCodex)).toEqual([TOKENS])
 })
 
@@ -73,34 +69,6 @@ describe("amounts in words", () => {
     expect(axisAmountInWords(20, 10, DOLLARS)).toBe("$20")
     expect(axisAmountInWords(0.002, 0.002, DOLLARS)).toBe("$0.002")
     expect(axisAmountInWords(20_000, 10_000, TOKENS)).toBe("20K")
-  })
-})
-
-describe("the amount beside a requirement or a task", () => {
-  test("is the cost, and its details say what the cost leaves out", () => {
-    expect(spentInWords(claudeAndCodex)).toBe("$1.50")
-    expect(spendingNoteInWords(claudeAndCodex)).toBe(
-      "The agent's own estimate at API prices. With a subscription, this is not what you pay. 2 of 3 agent runs gave no cost.",
-    )
-  })
-
-  test("is in tokens when no agent gave a cost", () => {
-    expect(spentInWords(onlyCodex)).toBe("1.2K tokens")
-    expect(costsInWords(onlyCodex)).toBe("No cost given")
-    expect(spendingNoteInWords(onlyCodex)).toBe("The agent gave no cost.")
-  })
-
-  test("never adds two currencies", () => {
-    const twoCurrencies = {
-      ...claudeAndCodex,
-      costs: [...claudeAndCodex.costs, { currency: "credits", amount: 5 }],
-    }
-    expect(spentInWords(twoCurrencies)).toBe("$1.50 + 5 credits")
-  })
-
-  test("an agent that stopped at once spent nothing", () => {
-    expect(nothingIsSpent({ runs: 1, runsWithoutCost: 1, tokens: 0, costs: [] })).toBe(true)
-    expect(nothingIsSpent(onlyCodex)).toBe(false)
   })
 })
 
