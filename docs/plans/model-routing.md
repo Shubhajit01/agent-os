@@ -98,7 +98,7 @@ Rules:
 - Settings are not checked against what the agent offers: the GUI offers only those values, and a
   value that the agent no longer offers leaves the agent's own at the session.
 
-## PR order (1 to 4 are built)
+## PR order (1 to 5 are built, except the model on the run log and task detail)
 
 1. Interfaces and this plan.
 2. `AgentRuntimeAcp` applies `model` and fills `modelOffer`; the fake ACP agent gets model and effort

@@ -1,4 +1,5 @@
 import {
+  type Agent,
   agentDisplayName,
   DaemonLogKeptForMinutes,
   type ForgeStatus,
@@ -20,10 +21,12 @@ import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { Select } from "@/ui/select.tsx"
+import { Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
+import { createAgentModelOffer } from "../api/agent-model-offer.ts"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
@@ -37,6 +40,14 @@ import {
   type SettingsChange,
   type SettingsChangeState,
 } from "../stores/settings-change.ts"
+import {
+  effortLimitItems,
+  effortLimitOfValue,
+  effortLimitValue,
+  modelChoiceItems,
+  modelChoiceOfValue,
+  modelChoiceValue,
+} from "../utils/model-choice-words.ts"
 import { durationInWords, startedAgo } from "../utils/settings-words.ts"
 
 function SettingsSection(props: { title: string; description?: string; children: JSX.Element }) {
@@ -188,6 +199,71 @@ function RestartAndStop(props: { change: SettingsChange; confirmation: Confirmat
   )
 }
 
+/**
+ * The model and highest effort of one agent. The choices come from the agent itself, which takes a
+ * few seconds to start, so they load apart from the page.
+ */
+function AgentModelSettings(props: { agent: Agent; change: SettingsChange }) {
+  const offerState = createAgentModelOffer(() => props.agent.name)
+  const offer = () => {
+    const state = offerState()
+    return state._tag === "Offered" ? state.offer : undefined
+  }
+  const cannotAskReason = () => {
+    const state = offerState()
+    return state._tag === "CannotAsk" ? state.reason : undefined
+  }
+  const saveModelChoice = (value: string) =>
+    props.change.saveModelSettings(props.agent.name, {
+      ...props.agent.modelSettings,
+      modelChoice: modelChoiceOfValue(value),
+    })
+  const saveEffortLimit = (value: string) =>
+    props.change.saveModelSettings(props.agent.name, {
+      ...props.agent.modelSettings,
+      effortLimit: effortLimitOfValue(value),
+    })
+  return (
+    <div class="pl-6">
+      <Loading fallback={<Skeleton class="my-3 h-9 w-full" />}>
+        <SettingRow
+          name="Model"
+          description={
+            cannotAskReason() === undefined
+              ? "Auto uses a stronger model for harder work, and a lighter one for small tasks."
+              : `${agentDisplayName(props.agent.name)} did not list its models: ${cannotAskReason()}`
+          }
+        >
+          <Select
+            label={`Model of ${agentDisplayName(props.agent.name)}`}
+            items={modelChoiceItems({
+              agentName: agentDisplayName(props.agent.name),
+              offer: offer(),
+              saved: props.agent.modelSettings.modelChoice,
+            })}
+            value={modelChoiceValue(props.agent.modelSettings.modelChoice)}
+            onValueChange={saveModelChoice}
+          />
+        </SettingRow>
+        <SettingRow
+          name="Highest reasoning effort"
+          description="More effort costs more. Agent OS never goes above this level."
+        >
+          <Select
+            label={`Highest reasoning effort of ${agentDisplayName(props.agent.name)}`}
+            items={effortLimitItems({
+              offer: offer(),
+              saved: props.agent.modelSettings.effortLimit,
+            })}
+            value={effortLimitValue(props.agent.modelSettings.effortLimit)}
+            onValueChange={saveEffortLimit}
+          />
+        </SettingRow>
+      </Loading>
+    </div>
+  )
+}
+
 function CodingAgents(props: {
   overview: SettingsOverview
   change: SettingsChange
@@ -202,26 +278,29 @@ function CodingAgents(props: {
         when={props.overview.agents.length > 0}
         fallback={<p class="border-t border-zinc-100 py-4 text-sm text-zinc-500">No agent yet.</p>}
       >
-        <For each={props.overview.agents}>
+        <For each={props.overview.agents} keyed={(agent) => agent.name}>
           {(agent) => (
-            <SettingRow
-              name={agentDisplayName(agent.name)}
-              value={
-                <Show when={agent.isDefault}>
-                  <span>Default</span>
-                </Show>
-              }
-            >
-              <ConfirmedButton
-                variant="danger"
-                confirmation={props.confirmation}
-                change={props.change}
-                confirmationKey={`agent:${agent.name}`}
-                label="Remove"
-                askAgain="Remove it?"
-                onConfirmed={() => props.change.removeAgent(agent.name)}
-              />
-            </SettingRow>
+            <>
+              <SettingRow
+                name={agentDisplayName(agent().name)}
+                value={
+                  <Show when={agent().isDefault}>
+                    <span>Default</span>
+                  </Show>
+                }
+              >
+                <ConfirmedButton
+                  variant="danger"
+                  confirmation={props.confirmation}
+                  change={props.change}
+                  confirmationKey={`agent:${agent().name}`}
+                  label="Remove"
+                  askAgain="Remove it?"
+                  onConfirmed={() => props.change.removeAgent(agent().name)}
+                />
+              </SettingRow>
+              <AgentModelSettings agent={agent()} change={props.change} />
+            </>
           )}
         </For>
       </Show>

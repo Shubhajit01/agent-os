@@ -56,8 +56,11 @@ const withClient = <A, E>(
               default: Effect.succeed(claude),
               remove: (name) =>
                 name === "claude" ? Effect.void : Effect.fail(new AgentNotFound({ agent: name })),
-              changeModelSettings: () => Effect.die("unused"),
-              modelOffer: () => Effect.die("unused"),
+              changeModelSettings: (name, modelSettings) =>
+                name === "claude"
+                  ? Effect.succeed({ ...claude, modelSettings })
+                  : Effect.fail(new AgentNotFound({ agent: name })),
+              modelOffer: () => Effect.succeed({ models: [], efforts: [] }),
             }),
           ),
           Layer.provide(
@@ -97,6 +100,25 @@ describe("AgentHandlersLive", () => {
     )
     expect(added).toMatchObject({ name: "mine", command: "my-acp", args: ["-v"], isDefault: false })
     expect(list).toEqual([claude])
+  })
+
+  test("agent.changeModelSettings sends the saved Agent; agent.modelOffer sends the offer", async () => {
+    const auto = {
+      modelChoice: { _tag: "Auto" },
+      effortLimit: { _tag: "UpTo", effort: "medium" },
+    } as const
+    const [changed, offer, missing] = await withClient((c) =>
+      Effect.all([
+        c["agent.changeModelSettings"]({ name: AgentName.make("claude"), modelSettings: auto }),
+        c["agent.modelOffer"]({ name: AgentName.make("claude") }),
+        apiError(
+          c["agent.changeModelSettings"]({ name: AgentName.make("nope"), modelSettings: auto }),
+        ),
+      ]),
+    )
+    expect(changed.modelSettings).toEqual(auto)
+    expect(offer).toEqual({ models: [], efforts: [] })
+    expect(missing.code).toBe("AgentNotFound")
   })
 
   test("errors are ApiError with code = tag; a preset's start error names the install command", async () => {
