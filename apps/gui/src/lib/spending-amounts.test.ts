@@ -38,7 +38,7 @@ test("the user can read a total in each of its currencies, and in tokens", () =>
 })
 
 test("the average has the money of each currency and whole tokens", () => {
-  expect(averageSpending(claudeAndCodex, 3)).toMatchObject({
+  expect(averageSpending(claudeAndCodex, 3)).toEqual({
     tokens: 1667,
     costs: [{ currency: "USD", amount: 0.5 }],
   })

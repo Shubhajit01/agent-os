@@ -117,7 +117,7 @@ start) or 12 months.
 - **Each merged task** is all agent work of the period, with chats, planning and failed attempts, divided by the
   tasks that were merged in the period. A removed project has no history any more, so its merged tasks do not
   count, but its spending does.
-- **Failed tries** is what went into attempts that the agent or the checks failed (`failedAttemptsIn`, from the
+- **Failed attempts** is what went into attempts that the agent or the checks failed (`failedAttemptsIn`, from the
   task's history, so it also works for older runs). A stopped attempt is not in it.
 - The daemon ranks nothing, because amounts in two currencies cannot be compared. The page ranks by
   what the user looks at.

@@ -1964,7 +1964,7 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
-  test("Spending shows the cost of each merged task and of failed tries", async () => {
+  test("Spending shows the cost of each merged task and of failed attempts", async () => {
     const requirement = "req_01JGQ5000000000000000000S7" as RequirementId
     const task = "tsk_01JGQ5000000000000000000S7" as TaskId
     await Effect.runPromise(seedLockedRequirement(requirement))
@@ -1977,7 +1977,7 @@ describe("the GUI in a browser", () => {
       page
         .locator("dl > div", { has: page.getByRole("button", { name: `About ${name}` }) })
         .locator("dd")
-    expect(await amountCalled("Failed tries").textContent()).toBe("$0.75")
+    expect(await amountCalled("Failed attempts").textContent()).toBe("$0.75")
     expect(await amountCalled("Each merged task").textContent()).toMatch(/^\$\d+\.\d\d$/)
     await page.close()
   }, 30_000)

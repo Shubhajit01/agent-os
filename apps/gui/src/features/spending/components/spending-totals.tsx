@@ -19,7 +19,7 @@ const mergedTasksInWords = (mergedTasks: number) =>
 
 /**
  * The whole spending of the period: money in each currency, tokens, how often agents worked, what
- * one merged task cost, and what went into failed tries.
+ * one merged task cost, and what went into failed attempts.
  */
 export function SpendingTotals(props: { overview: SpendingOverview }) {
   const total = () => props.overview.total
@@ -37,20 +37,20 @@ export function SpendingTotals(props: { overview: SpendingOverview }) {
         <Stat
           name="Agent runs"
           value={total().runs.toLocaleString("en-US")}
-          info="A run is one reply in a requirement chat, one plan, or one try at a task. Failed tries count too."
+          info="A run is one reply in a requirement chat, one plan, or one attempt at a task. Failed attempts count too."
         />
         <Show when={props.overview.mergedTasks > 0}>
           <Stat
             name="Each merged task"
             value={spentInWords(averageSpending(total(), props.overview.mergedTasks))}
-            info={`All agent work of this period, shared by ${mergedTasksInWords(props.overview.mergedTasks)}. Chats, planning and failed tries are in it.`}
+            info={`All agent work of this period, shared by ${mergedTasksInWords(props.overview.mergedTasks)}. Chats, planning and failed attempts are in it.`}
           />
         </Show>
         <Show when={!nothingIsSpent(props.overview.failedAttempts)}>
           <Stat
-            name="Failed tries"
+            name="Failed attempts"
             value={spentInWords(props.overview.failedAttempts)}
-            info="What agents used in tries that gave no pull request. It is part of the total."
+            info="What went into attempts that failed. Attempts that were stopped are not in it. It is part of the total."
           />
         </Show>
       </Stats>
