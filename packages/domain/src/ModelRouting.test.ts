@@ -64,9 +64,9 @@ const arbitraryTaskAttempt = fc
   .map((facts) => ({ facts, work: taskAttempt(facts) }))
 
 describe("chooseModelTier", () => {
-  test("planning and requirement chat always get the best tier", () => {
+  test("planning always gets the best tier, and requirement chat the everyday tier", () => {
     expect(chooseModelTier({ _tag: "Planning" })).toBe("best")
-    expect(chooseModelTier({ _tag: "RequirementChat" })).toBe("best")
+    expect(chooseModelTier({ _tag: "RequirementChat" })).toBe("everyday")
   })
 
   test("a first attempt of a task that nothing shares gets the tier of its complexity", () => {

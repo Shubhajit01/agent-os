@@ -152,13 +152,16 @@ const LEAST_TIER_FOR_SHARED_WORK: ModelTier = "everyday"
 const TASKS_THAT_MAKE_A_CONTRACT_SHARED = 3
 
 /**
- * The tier for one session in `Auto`. Planning and chat are always `best`: a bad plan makes every
- * task bad, and planning is a small part of the cost. A task starts from the planner's
+ * The tier for one session in `Auto`. Planning is always `best`: a bad plan makes every task bad,
+ * and planning is a small part of the cost. The requirement chat is `everyday` (cost plan A5): each
+ * reply is a new session that can read the repository, and the plan, not the chat, needs the best
+ * model. A task starts from the planner's
  * complexity; code can only raise it: shared work is at least `everyday`, and a task whose earlier work
  * was not good enough goes one tier up.
  */
 export const chooseModelTier = (work: WorkForModel): ModelTier => {
-  if (work._tag !== "TaskAttempt") return "best"
+  if (work._tag === "Planning") return "best"
+  if (work._tag === "RequirementChat") return "everyday"
   const fromComplexity = TIER_OF_COMPLEXITY[work.spec.complexity ?? "usual"]
   const isSharedWork =
     work.spec.alters.length > 0 ||
