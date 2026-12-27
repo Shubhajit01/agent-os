@@ -251,6 +251,9 @@ attempt or a rework round goes one tier up. The effort never goes above your lim
 agent's own choice. The limit starts at Medium: High only runs when you choose it. The daemon log says which model and effort each session runs. Rules:
 [plans/model-routing.md](plans/model-routing.md).
 
+`agent.planLimits` asks an agent how much of your subscription is used and when each limit resets, also
+with no prompt. No screen shows it yet: [spending.md](spending.md#plan-limits).
+
 **Code:** `commands/Agents.ts`, `Agents`, `AgentAdapters`, `AgentRuntime` (`agent/`). Full rules:
 [agents.md](agents.md).
 

@@ -7,6 +7,7 @@ import {
   AgentModelSettings,
   type AgentName,
   DEFAULT_AGENT_MODEL_SETTINGS,
+  type PlanLimits,
 } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
@@ -30,6 +31,7 @@ export const AgentRow = row({
 })
 
 const NO_MODEL_OFFER: AgentModelOffer = { models: [], efforts: [] }
+const NO_PLAN_LIMITS: PlanLimits = []
 
 /** The adapter of a known agent name (own keys only: `constructor` is a valid name too). */
 const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
@@ -41,7 +43,7 @@ const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
  *   `AgentRuntime.handshake`; only after it: one insert, default when it is the first agent.
  * - `remove`: one transaction; a removed default passes to the oldest agent left.
  * - `changeModelSettings`: one update of the `model_settings` JSON column.
- * - `modelOffer`: a session in the Agent OS home folder, with no prompt.
+ * - `modelOffer`, `planLimits`: a session in the Agent OS home folder, with no prompt.
  * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime`, `IdGenerator` and `Home`.
  */
 export const AgentsSqlite = Layer.effect(
@@ -90,6 +92,17 @@ export const AgentsSqlite = Layer.effect(
             ? Effect.succeed(found.value)
             : Effect.fail(new AgentNotFound({ agent: name })),
         ),
+      )
+
+    /** To ask the agent something with no prompt: Claude Code answers only in a session. */
+    const sessionWithNoWork = (name: AgentName) =>
+      Effect.flatMap(get(name), ({ launch }) =>
+        openAgentSession({
+          launch,
+          cwd: home.root,
+          access: "read-only",
+          recordUsage: () => Effect.void,
+        }),
       )
 
     return Agents.of({
@@ -164,16 +177,15 @@ export const AgentsSqlite = Layer.effect(
         ),
 
       modelOffer: (name) =>
-        Effect.gen(function* () {
-          const agent = yield* get(name)
-          const session = yield* openAgentSession({
-            launch: agent.launch,
-            cwd: home.root,
-            access: "read-only",
-            recordUsage: () => Effect.void,
-          })
-          return session.modelOffer ?? NO_MODEL_OFFER
-        }).pipe(Effect.scoped),
+        Effect.map(sessionWithNoWork(name), ({ modelOffer }) => modelOffer ?? NO_MODEL_OFFER).pipe(
+          Effect.scoped,
+        ),
+
+      planLimits: (name) =>
+        Effect.flatMap(
+          sessionWithNoWork(name),
+          ({ planLimits }) => planLimits ?? Effect.succeed(NO_PLAN_LIMITS),
+        ).pipe(Effect.scoped),
     })
   }),
 )

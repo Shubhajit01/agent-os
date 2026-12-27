@@ -4,6 +4,7 @@ import {
   AgentModelOffer,
   AgentModelSettings,
   AgentName,
+  PlanLimits,
 } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -31,6 +32,12 @@ export const AgentRpcs = RpcGroup.make(
   Rpc.make("agent.modelOffer", {
     payload: { name: AgentName },
     success: AgentModelOffer,
+    error: ApiError,
+  }),
+  /** How much of the user's plan is used now (it starts the agent; no prompt). Empty: no known limit. */
+  Rpc.make("agent.planLimits", {
+    payload: { name: AgentName },
+    success: PlanLimits,
     error: ApiError,
   }),
   /** Saves which model and highest effort the user wants for the agent. */

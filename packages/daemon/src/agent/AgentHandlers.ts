@@ -23,7 +23,7 @@ export const toAgentApiError = (e: TaggedFailure) => {
 export const AgentHandlersLive = AgentRpcs.toLayer(
   Effect.gen(function* () {
     // Destructured: `agents.remove(...)` reads like a FileSystem call to the lint rule.
-    const { add, list, remove, modelOffer, changeModelSettings } = yield* Agents
+    const { add, list, remove, modelOffer, changeModelSettings, planLimits } = yield* Agents
     const adapters = yield* AgentAdapters
 
     const installPresetAdapterWhenMissing = (name: AgentName, installAllowed: boolean) =>
@@ -45,6 +45,7 @@ export const AgentHandlersLive = AgentRpcs.toLayer(
       "agent.list": () => list.pipe(Effect.mapError(toAgentApiError)),
       "agent.remove": ({ name }) => remove(name).pipe(Effect.mapError(toAgentApiError)),
       "agent.modelOffer": ({ name }) => modelOffer(name).pipe(Effect.mapError(toAgentApiError)),
+      "agent.planLimits": ({ name }) => planLimits(name).pipe(Effect.mapError(toAgentApiError)),
       "agent.changeModelSettings": ({ name, modelSettings }) =>
         changeModelSettings(name, modelSettings).pipe(Effect.mapError(toAgentApiError)),
     }

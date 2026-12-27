@@ -12,7 +12,7 @@ import {
   type SessionModelRequest,
 } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { Deferred, Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
+import { DateTime, Deferred, Duration, Effect, Exit, Layer, Schema, Stream } from "effect"
 import { AgentAdapters } from "../AgentAdapters.ts"
 import { AgentRuntime, type PromptOptions } from "../AgentRuntime.ts"
 import { agentJsonTurn } from "./AgentJsonTurn.ts"
@@ -104,6 +104,45 @@ describe.concurrent("AgentRuntimeAcp", () => {
     expect(exit).toEqual(
       Exit.succeed({ protocolVersion: 1, adapterName: "fake-acp", adapterVersion: "1.2.3" }),
     )
+  })
+
+  const planLimitsOf = (mode: string) =>
+    run(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* AgentRuntime
+          const session = yield* runtime.open({
+            launch: fake(mode),
+            cwd: import.meta.dir,
+            access: "read-only",
+            recordUsage: recordNoUsage,
+          })
+          return yield* session.planLimits ?? Effect.succeed("the agent cannot tell")
+        }),
+      ),
+    )
+
+  test("plan limits: the agent's groups and limits, without the ones that are off", async () => {
+    expect(await planLimitsOf("limits")).toEqual(
+      Exit.succeed([
+        {
+          name: "Plan usage",
+          limits: [
+            {
+              name: "5-hour limit",
+              usedPercent: 42.5,
+              resetsAt: DateTime.makeUnsafe("2026-12-27T18:00:00Z"),
+              status: "WithinLimit",
+            },
+            { name: "Weekly limit", usedPercent: 86, status: "NearLimit" },
+          ],
+        },
+      ]),
+    )
+  })
+
+  test("plan limits: an agent without the ACP quota capability is not asked", async () => {
+    expect(await planLimitsOf("ok")).toEqual(Exit.succeed("the agent cannot tell"))
   })
 
   test("handshake: another ACP version is a protocol error", async () => {

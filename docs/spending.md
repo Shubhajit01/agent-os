@@ -68,6 +68,26 @@ only. `agent-os uninstall` deletes them with the database.
   day in which it started.
 - A total has one amount for each currency, the largest first.
 
+## Plan limits
+
+With a subscription, the money is not what the user pays. What counts is how much of the plan is used.
+`agent.planLimits` asks the agent for it and saves nothing:
+
+| Agent       | What it gives                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| Claude Code | The 5-hour limit, the weekly limits (all models, and one model), extra usage in money when on |
+| Codex       | The limits of the plan (such as weekly), and the credit balance or monthly spend limit        |
+
+- Each limit has the percentage used, when it resets, and `WithinLimit`, `NearLimit` or `LimitReached`.
+  A value that the agent does not give is absent, never 0.
+- The limits belong to the account: work outside Agent OS and on other computers counts too. No agent
+  says how much of the plan one task used.
+- No limit: the user pays with an API key, or the adapter is too old to tell.
+- The agent starts for each question and gets no prompt, so it costs nothing. Claude Code answers only
+  in a session, so Agent OS opens one in its home folder.
+- Not yet checked with a real sign-in, only with the fake agent and the code of the adapters
+  (`claude-agent-acp` 0.120.1, `codex-acp` 2.18.0).
+
 ## Where the GUI shows it
 
 **Beside each requirement and task** (`SpentAmount`, `SpentAmountWithDetails`): the rows of Home,

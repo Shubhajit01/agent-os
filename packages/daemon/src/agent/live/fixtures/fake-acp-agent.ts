@@ -4,6 +4,7 @@
 // turn: two tasks, the second needs the first's contract), models (a model and an effort select,
 // as claude-agent-acp: `haiku` offers only low and medium; the prompt `model` answers with the
 // model and effort in use), models-refuses-effort (the same; setting the effort fails).
+// limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
 // Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
 // `waits`: the sign-in ends when the test writes the login file.
@@ -91,7 +92,10 @@ const app = agent()
       ? new Promise<never>(() => {})
       : {
           protocolVersion: mode === "v2" ? 2 : 1,
-          agentCapabilities: loginFile === undefined ? {} : { auth: { status: {} } },
+          agentCapabilities: {
+            ...(loginFile === undefined ? {} : { auth: { status: {} } }),
+            ...(mode === "limits" ? { quota: {} } : {}),
+          },
           authMethods: mode.startsWith("auth")
             ? [{ id: "fake-login", name: "Log in" }]
             : loginFile === undefined
@@ -102,6 +106,26 @@ const app = agent()
   )
   .onRequest("auth/status", () => ({
     state: isSignedOut() ? ("unauthenticated" as const) : ("authenticated" as const),
+  }))
+  .onRequest("quota/status", () => ({
+    pools: [
+      {
+        poolId: "plan",
+        label: "Plan usage",
+        state: "available",
+        meters: [
+          {
+            meterId: "five_hour",
+            label: "5-hour limit",
+            usedPercent: 42.5,
+            resetsAt: "2026-12-27T18:00:00.000Z",
+            status: "ok",
+          },
+          { meterId: "seven_day", label: "Weekly limit", usedPercent: 86, status: "warning" },
+        ],
+      },
+      { poolId: "extra_usage", label: "Extra usage", state: "unavailable", meters: [] },
+    ],
   }))
   .onRequest("authenticate", () => {
     signIn()
