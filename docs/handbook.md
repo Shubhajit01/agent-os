@@ -270,7 +270,8 @@ message (`requirement.add`, then `requirement.chatTurn`).
 **System:** For each turn:
 
 1. It stores your message (`requirement.message`).
-2. It starts the default agent in your repo with **read-only** access.
+2. It starts the default agent in your repo with **read-only** access: it can read and search files, but not
+   change them. With Codex, an MCP tool that your Codex config approves can still change them.
 3. The agent continues its session of the last reply, so it gets only your new message. In a new
    session it gets the instructions and the whole chat so far. It must reply in a fixed shape
    (`RefinementTurn`: a reply, and maybe a structured form).

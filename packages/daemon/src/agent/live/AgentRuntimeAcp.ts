@@ -10,6 +10,7 @@ import {
   type ModelInUse,
   type ModelTier,
   type ModelTierTargets,
+  type ReadOnlySessionOfAgent,
   type RequestedToolCall,
   type SessionModelRequest,
 } from "@agent-os/domain"
@@ -19,6 +20,7 @@ import {
   type ClientCapabilities,
   type ClientConnection,
   client,
+  type NewSessionRequest,
   ndJsonStream,
   PROTOCOL_VERSION,
   RequestError,
@@ -58,7 +60,7 @@ import {
   AgentStartError,
   AgentUsageLimitReached,
 } from "../Errors.ts"
-import { type AcpModelOptions, acpModelOptionsOf } from "./AcpModelOptions.ts"
+import { type AcpModelOptions, acpModelOptionsOf, acpModeOptionOf } from "./AcpModelOptions.ts"
 import { planLimitsOfQuotaPools } from "./AcpPlanLimits.ts"
 import {
   answerFromAccessAlone,
@@ -88,12 +90,24 @@ export interface AgentRuntimeAcpOptions {
    * command (`AGENT_PRESETS`); an agent with none keeps its own model in a tier.
    */
   readonly modelTiersOf?: (launch: { readonly command: string }) => ModelTierTargets | undefined
+  /**
+   * What stops an agent from changing anything in a `read-only` session. Default:
+   * `readOnlySession` of the preset with the same command; an agent with none keeps its own mode.
+   */
+  readonly readOnlySessionOf?: (launch: {
+    readonly command: string
+  }) => ReadOnlySessionOfAgent | undefined
 }
 
-const modelTiersOfPreset = (launch: { readonly command: string }): ModelTierTargets | undefined =>
+const presetOf = (launch: { readonly command: string }) =>
   Object.values(AGENT_PRESETS).find(
     (preset) => preset.launch._tag === "Acp" && preset.launch.command === launch.command,
-  )?.modelTiers
+  )
+
+const modelTiersOfPreset = (launch: { readonly command: string }) => presetOf(launch)?.modelTiers
+
+const readOnlySessionOfPreset = (launch: { readonly command: string }) =>
+  presetOf(launch)?.readOnlySession
 
 /** The model and effort that a session request wants, before the effort limit. */
 interface WantedModelAndEffort {
@@ -201,9 +215,7 @@ const usageLimitReachedOf = (error: RequestError): AgentUsageLimitReached => {
 
 /** The npm package to install, when the command is the adapter of a known agent. */
 export const installHint = (command: string) => {
-  const preset = Object.values(AGENT_PRESETS).find(
-    (p) => p.launch._tag === "Acp" && p.launch.command === command,
-  )
+  const preset = presetOf({ command })
   return preset?.npmPackage === undefined ? {} : { install: `npm i -g ${preset.npmPackage}` }
 }
 
@@ -281,6 +293,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const timeout = options.timeout ?? Duration.seconds(30)
       const modelTiersOf = options.modelTiersOf ?? modelTiersOfPreset
+      const readOnlySessionOf = options.readOnlySessionOf ?? readOnlySessionOfPreset
       const { commandSearchPath } = yield* AgentAdapters
 
       const connect = (
@@ -585,40 +598,71 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           )
         })
 
+      interface OpenedSession {
+        readonly c: Connection
+        readonly sessionId: string
+        readonly command: string
+        readonly configOptions: ReadonlyArray<SessionConfigOption> | null | undefined
+        readonly agentErrorOf: (
+          what: string,
+          e: RequestError,
+        ) => AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached
+      }
+
+      const setConfigOption = (
+        { c, sessionId, agentErrorOf }: OpenedSession,
+        configId: string,
+        value: string,
+      ) =>
+        c
+          .request(
+            "session/set_config_option",
+            () => c.acp.agent.request("session/set_config_option", { sessionId, configId, value }),
+            timeout,
+          )
+          .pipe(
+            Effect.map(({ configOptions }) => configOptions),
+            Effect.catchIf(
+              (e): e is RequestError => e instanceof RequestError,
+              (e) => Effect.fail(agentErrorOf("session/set_config_option", e)),
+            ),
+          )
+
+      /**
+       * Puts the session in the mode in which the agent asks before each change, so that
+       * `decideToolCall` can deny it. An agent that cannot do this does not start. It is set also
+       * when the agent already names this mode: Codex can name it and still have another reviewer.
+       * Returns the config options after the change.
+       */
+      const setModeThatAsks = (opened: OpenedSession, modeThatAsks: string) =>
+        Effect.gen(function* () {
+          const option = acpModeOptionOf(opened.configOptions)
+          if (option === undefined || !option.offeredModes.includes(modeThatAsks)) {
+            return yield* new AgentProtocolError({
+              reason: `${opened.command} has no mode "${modeThatAsks}", in which it asks before it changes files. Update it.`,
+            })
+          }
+          const configOptions = yield* setConfigOption(opened, option.optionId, modeThatAsks)
+          const modeNow = acpModeOptionOf(configOptions)?.currentMode
+          if (modeNow !== modeThatAsks) {
+            return yield* new AgentProtocolError({
+              reason: `${opened.command} did not change to the mode "${modeThatAsks}", in which it asks before it changes files.`,
+            })
+          }
+          return configOptions
+        })
+
       /**
        * Sets the model and the effort of a session that starts or resumes (docs/plans/model-routing.md): first the
        * model, because the efforts depend on it; then the effort, never above the limit. A model
        * that the agent refuses or does not offer leaves its own, with a log line. An effort that it
        * refuses fails the session: the limit is about price.
        */
-      const applyModelRequest = (input: {
-        readonly c: Connection
-        readonly sessionId: string
-        readonly command: string
-        readonly configOptions: ReadonlyArray<SessionConfigOption> | null | undefined
-        readonly request: SessionModelRequest
-        readonly agentErrorOf: (
-          what: string,
-          e: RequestError,
-        ) => AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached
-      }) =>
+      const applyModelRequest = (opened: OpenedSession, request: SessionModelRequest) =>
         Effect.gen(function* () {
-          const { c, sessionId, command, request, agentErrorOf } = input
+          const { command } = opened
           const setOption = (configId: string, value: string) =>
-            c
-              .request(
-                "session/set_config_option",
-                () =>
-                  c.acp.agent.request("session/set_config_option", { sessionId, configId, value }),
-                timeout,
-              )
-              .pipe(
-                Effect.map((answer) => acpModelOptionsOf(answer.configOptions)),
-                Effect.catchIf(
-                  (e): e is RequestError => e instanceof RequestError,
-                  (e) => Effect.fail(agentErrorOf("session/set_config_option", e)),
-                ),
-              )
+            setConfigOption(opened, configId, value).pipe(Effect.map(acpModelOptionsOf))
 
           const setWantedModel = (options: AcpModelOptions, wanted: WantedModelAndEffort) =>
             Effect.gen(function* () {
@@ -653,7 +697,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               return yield* setOption(effortOptionId, effort)
             })
 
-          const offered = acpModelOptionsOf(input.configOptions)
+          const offered = acpModelOptionsOf(opened.configOptions)
           const wanted = wantedModelAndEffort(
             request,
             offered.offer.models,
@@ -679,14 +723,18 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             if (e.code === QUOTA_EXCEEDED) return usageLimitReachedOf(e)
             return new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
           }
+          const readOnlySession = access === "read-only" ? readOnlySessionOf(launch) : undefined
+          const sessionStart: NewSessionRequest = {
+            cwd,
+            mcpServers: [],
+            ...(readOnlySession?.sessionMeta === undefined
+              ? {}
+              : { _meta: { ...readOnlySession.sessionMeta } }),
+          }
           const canResume = init.agentCapabilities?.sessionCapabilities?.resume != null
 
           const startNewSession = c
-            .request(
-              "session/new",
-              () => c.acp.agent.request("session/new", { cwd, mcpServers: [] }),
-              timeout,
-            )
+            .request("session/new", () => c.acp.agent.request("session/new", sessionStart), timeout)
             .pipe(
               Effect.map(({ sessionId, configOptions }) => ({
                 conversation: "New" as const,
@@ -704,7 +752,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               c.usage.reported = nothingReportedSinceResume(runningTotal)
               const { configOptions } = yield* c.request(
                 "session/resume",
-                () => c.acp.agent.request("session/resume", { sessionId, cwd, mcpServers: [] }),
+                () => c.acp.agent.request("session/resume", { sessionId, ...sessionStart }),
                 timeout,
               )
               return { conversation: "Resumed" as const, sessionId, configOptions }
@@ -728,14 +776,15 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           canResume
             ? resumeSession(input.resume)
             : startNewSession
-          const { modelOffer, modelInUse } = yield* applyModelRequest({
-            c,
-            sessionId,
-            command: launch.command,
-            configOptions,
-            request: input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,
-            agentErrorOf,
-          })
+          const opened = { c, sessionId, command: launch.command, configOptions, agentErrorOf }
+          const optionsInMode =
+            readOnlySession === undefined
+              ? configOptions
+              : yield* setModeThatAsks(opened, readOnlySession.modeThatAsks)
+          const { modelOffer, modelInUse } = yield* applyModelRequest(
+            { ...opened, configOptions: optionsInMode },
+            input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,
+          )
           c.usage.chosenModel = modelInUse
           yield* Effect.logInfo(
             `Agent ${launch.command} started in ${cwd}${modelInUseInWords(modelInUse)}`,

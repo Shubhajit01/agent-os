@@ -90,12 +90,12 @@ const failure = <A, E>(exit: Exit.Exit<A, E>) => {
 
 const recordNoUsage = () => Effect.void
 
-const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions) =>
+const promptOnce = (access: AgentAccess, text = "hello", options?: PromptOptions, mode = "ok") =>
   Effect.scoped(
     Effect.gen(function* () {
       const runtime = yield* AgentRuntime
       const session = yield* runtime.open({
-        launch: fake("ok"),
+        launch: fake(mode),
         cwd: import.meta.dir,
         access,
         recordUsage: recordNoUsage,
@@ -399,6 +399,46 @@ describe.concurrent("AgentRuntimeAcp", () => {
     const exit = await run(promptOnce("read-only"))
     if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
     expect(exit.value.at(-3)).toMatchObject({ _tag: "ToolCall", status: "failed" })
+  })
+
+  const withReadOnlySession = makeAgentRuntimeAcp({
+    timeout: Duration.seconds(2),
+    readOnlySessionOf: () => ({ modeThatAsks: "default", sessionMeta: { onlyTools: ["Read"] } }),
+  }).pipe(Layer.provide([BunServices.layer, NoInstalledAdapters]))
+
+  test("read-only: an agent that starts in a mode that does not ask is put in one that asks", async () => {
+    const exit = await run(promptOnce("read-only", "hello", {}, "own-mode"), withReadOnlySession)
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.at(-3)).toMatchObject({ _tag: "ToolCall", status: "failed" })
+  })
+
+  test("read-only: an agent without a mode that asks does not start", async () => {
+    const e = failure(
+      await run(promptOnce("read-only", "hello", {}, "own-mode-only"), withReadOnlySession),
+    )
+    expect(e._tag).toBe("AgentProtocolError")
+    expect(e.reason).toContain('has no mode "default"')
+  })
+
+  test("read-only: an agent that accepts the mode but does not change to it does not start", async () => {
+    const e = failure(
+      await run(promptOnce("read-only", "hello", {}, "own-mode-stays"), withReadOnlySession),
+    )
+    expect(e._tag).toBe("AgentProtocolError")
+    expect(e.reason).toContain('did not change to the mode "default"')
+  })
+
+  test("read-only: the session starts with the preset's meta; a session that writes does not", async () => {
+    const metaSeenBy = async (access: AgentAccess) => {
+      const exit = await run(
+        promptOnce(access, "session meta", {}, "own-mode"),
+        withReadOnlySession,
+      )
+      if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+      return exit.value.find((update) => update._tag === "Message")?.text
+    }
+    expect(await metaSeenBy("read-only")).toBe('{"onlyTools":["Read"]}')
+    expect(await metaSeenBy("workspace-write")).toBe('"none"')
   })
 
   test("prompt: with an outputSchema the result is the JSON, without its code fence", async () => {

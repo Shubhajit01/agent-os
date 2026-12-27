@@ -32,6 +32,19 @@ const valuesOfSelect = (select: SelectOption | undefined): ReadonlyArray<AgentOf
       : [{ value: entry.value, name: entry.name }],
   )
 
+/** The permission mode select of an ACP session, by its category `mode`. */
+export const acpModeOptionOf = (
+  configOptions: ReadonlyArray<SessionConfigOption> | null | undefined,
+) => {
+  const select = selectOfCategory(configOptions ?? [], "mode")
+  if (select === undefined) return undefined
+  return {
+    optionId: select.id,
+    currentMode: select.currentValue,
+    offeredModes: valuesOfSelect(select).map(({ value }) => value),
+  }
+}
+
 /** The model and effort selects of `session/new` or `session/set_config_option`. */
 export const acpModelOptionsOf = (
   configOptions: ReadonlyArray<SessionConfigOption> | null | undefined,

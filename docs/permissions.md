@@ -1,7 +1,8 @@
 # Permissions
 
-What agents may do in a project. Agent OS answers each tool call of an agent in code; the agent
-never decides for itself. `PermissionRpcs` reads and changes it; the project's Permissions tab in the GUI shows
+What agents may do in a project. Agent OS answers each tool call that an agent asks for, in code.
+In chat and planning the agent has no tools that change files, or asks before each change. In a task, Claude Code and Codex now run in
+their own Auto mode: they decide on most calls and do not ask ([agents.md](agents.md)). `PermissionRpcs` reads and changes it; the project's Permissions tab in the GUI shows
 each project's level and rules, and the tool calls that wait. A change of a rule or a level
 publishes `PermissionSettingsChanged` on `daemon.watch`.
 
