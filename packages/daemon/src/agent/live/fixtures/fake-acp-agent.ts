@@ -1,7 +1,9 @@
 // A fake ACP adapter for AgentRuntimeAcp tests, written with the ACP SDK's agent app.
 // Usage: bun fake-acp-agent.ts <mode> [slow]. `slow` waits 1 s before the final answer. Modes: ok, v2, auth, auth-at-prompt, error-at-prompt, crash, silent, refine (answers a
 // refinement turn: a question first, then a reply with the structured form; and a planning
-// turn: two tasks, the second needs the first's contract).
+// turn: two tasks, the second needs the first's contract), models (a model and an effort select,
+// as claude-agent-acp: `haiku` offers only low and medium; the prompt `model` answers with the
+// model and effort in use), models-refuses-effort (the same; setting the effort fails).
 // Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
 // `waits`: the sign-in ends when the test writes the login file.
@@ -11,6 +13,7 @@ import {
   agent,
   ndJsonStream,
   RequestError,
+  type SessionConfigOption,
   type SessionUpdate,
 } from "@agentclientprotocol/sdk/unstable"
 
@@ -41,6 +44,44 @@ const signInMethods =
 
 const answersRefinement = mode === "refine" || loginFile !== undefined
 
+const hasModelOptions = mode.startsWith("models")
+const chosen = { model: "default", effort: "high" }
+const effortsOf = (model: string) =>
+  model === "haiku" ? ["low", "medium"] : ["low", "medium", "high", "max"]
+const configOptions = (): Array<SessionConfigOption> => [
+  {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue: chosen.model,
+    options: [
+      {
+        group: "recommended",
+        name: "Recommended",
+        options: [{ value: "default", name: "Default (recommended)" }],
+      },
+      {
+        group: "claude",
+        name: "Claude",
+        options: [
+          { value: "opus", name: "Opus" },
+          { value: "sonnet", name: "Sonnet" },
+          { value: "haiku", name: "Haiku" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "effort",
+    name: "Effort",
+    category: "thought_level",
+    type: "select",
+    currentValue: chosen.effort,
+    options: effortsOf(chosen.model).map((value) => ({ value, name: value })),
+  },
+]
+
 const cancelled = new Set<string>()
 const waiters = new Map<string, () => void>()
 
@@ -69,7 +110,22 @@ const app = agent()
   .onRequest("session/new", ({ params }) => {
     if (mode === "auth") throw RequestError.authRequired()
     process.stderr.write(`session in ${params.cwd}\n`)
-    return { sessionId: "ses-1" }
+    return hasModelOptions
+      ? { sessionId: "ses-1", configOptions: configOptions() }
+      : { sessionId: "ses-1" }
+  })
+  .onRequest("session/set_config_option", ({ params }) => {
+    if (!hasModelOptions || !("value" in params) || typeof params.value !== "string")
+      throw RequestError.invalidParams()
+    if (params.configId === "model") {
+      chosen.model = params.value
+      const efforts = effortsOf(chosen.model)
+      if (!efforts.includes(chosen.effort)) chosen.effort = efforts.at(-1) ?? "low"
+    } else if (params.configId === "effort") {
+      if (mode === "models-refuses-effort") throw new Error("this effort is not allowed")
+      chosen.effort = params.value
+    }
+    return { configOptions: configOptions() }
   })
   .onNotification("session/cancel", ({ params }) => {
     cancelled.add(params.sessionId)
@@ -83,6 +139,13 @@ const app = agent()
     const first = params.prompt[0]
     const text = first?.type === "text" ? first.text : ""
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u })
+    if (text === "model") {
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: `model: ${chosen.model}, effort: ${chosen.effort}` },
+      })
+      return { stopReason: "end_turn" as const }
+    }
     if (text === "env") {
       await update({
         sessionUpdate: "agent_message_chunk",

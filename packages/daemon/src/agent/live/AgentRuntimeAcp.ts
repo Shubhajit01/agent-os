@@ -2,9 +2,16 @@ import {
   AGENT_PRESETS,
   type AgentAccess,
   type AgentLaunch,
+  type AgentOfferedValue,
   type AgentUpdate,
+  chooseEffortWithinLimit,
+  findModelForTier,
   launchName,
+  type ModelInUse,
+  type ModelTier,
+  type ModelTierTargets,
   type RequestedToolCall,
+  type SessionModelRequest,
 } from "@agent-os/domain"
 import {
   type AuthMethod,
@@ -16,6 +23,7 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type RequestPermissionResponse,
+  type SessionConfigOption,
 } from "@agentclientprotocol/sdk/unstable"
 import {
   type Cause,
@@ -46,6 +54,7 @@ import {
   AgentSignInFailed,
   AgentStartError,
 } from "../Errors.ts"
+import { type AcpModelOptions, acpModelOptionsOf } from "./AcpModelOptions.ts"
 import {
   answerFromAccessAlone,
   requestedToolCallOf,
@@ -60,7 +69,68 @@ import { NOTHING_REPORTED, type ReportedUsage, usageSoFar, withUsageOfUpdate } f
 export interface AgentRuntimeAcpOptions {
   /** Time limit for `initialize` and for `session/new`. Default 30 s (a first `npx` run is slow). */
   readonly timeout?: Duration.Input
+  /**
+   * What each model tier means for an agent. Default: `modelTiers` of the preset with the same
+   * command (`AGENT_PRESETS`); an agent with none keeps its own model in a tier.
+   */
+  readonly modelTiersOf?: (launch: { readonly command: string }) => ModelTierTargets | undefined
 }
+
+const modelTiersOfPreset = (launch: { readonly command: string }): ModelTierTargets | undefined =>
+  Object.values(AGENT_PRESETS).find(
+    (preset) => preset.launch._tag === "Acp" && preset.launch.command === launch.command,
+  )?.modelTiers
+
+/** The model and effort that a session request wants, before the effort limit. */
+interface WantedModelAndEffort {
+  /** Absent: keep the agent's model. */
+  readonly model?: AgentOfferedValue
+  /** Absent: keep the agent's effort (the limit still applies). */
+  readonly effort?: string
+  readonly tier?: ModelTier
+  /** Set when the request named a model that the agent does not offer. */
+  readonly notOffered?: string
+}
+
+const wantedModelAndEffort = (
+  request: SessionModelRequest,
+  models: ReadonlyArray<AgentOfferedValue>,
+  tiers: ModelTierTargets | undefined,
+): WantedModelAndEffort => {
+  switch (request.model._tag) {
+    case "AgentsOwnChoice":
+      return {}
+    case "OneModel": {
+      const name = request.model.model
+      const model = models.find((offered) => offered.value === name)
+      return model === undefined ? { notOffered: name } : { model }
+    }
+    case "Tier": {
+      const tier = request.model.tier
+      const target = tiers?.[tier]
+      if (target === undefined) return { tier }
+      const model = findModelForTier(models, target)
+      const notFound = target.modelNameHas !== undefined && model === undefined
+      return {
+        tier,
+        effort: target.effort,
+        ...(model === undefined ? {} : { model }),
+        ...(notFound ? { notOffered: target.modelNameHas } : {}),
+      }
+    }
+  }
+}
+
+const AGENTS_OWN_MODEL_WITH_NO_LIMIT: SessionModelRequest = {
+  model: { _tag: "AgentsOwnChoice" },
+  effortLimit: { _tag: "NoLimit" },
+}
+
+const modelInUseOf = (options: AcpModelOptions, tier: ModelTier | undefined): ModelInUse => ({
+  ...(options.offer.currentModel === undefined ? {} : { model: options.offer.currentModel }),
+  ...(options.offer.currentEffort === undefined ? {} : { effort: options.offer.currentEffort }),
+  ...(tier === undefined ? {} : { tier }),
+})
 
 /** Lines of the adapter's stderr kept for `AgentStartError.reason`. */
 const STDERR_LINES = 20
@@ -155,6 +225,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const timeout = options.timeout ?? Duration.seconds(30)
+      const modelTiersOf = options.modelTiersOf ?? modelTiersOfPreset
       const { commandSearchPath } = yield* AgentAdapters
 
       const connect = (
@@ -456,6 +527,85 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           )
         })
 
+      /**
+       * Sets the model and the effort of a new session (docs/plans/model-routing.md): first the
+       * model, because the efforts depend on it; then the effort, never above the limit. A model
+       * that the agent refuses or does not offer leaves its own, with a log line. An effort that it
+       * refuses fails the session: the limit is about price.
+       */
+      const applyModelRequest = (input: {
+        readonly c: Connection
+        readonly sessionId: string
+        readonly command: string
+        readonly configOptions: ReadonlyArray<SessionConfigOption> | null | undefined
+        readonly request: SessionModelRequest
+        readonly agentErrorOf: (
+          what: string,
+          e: RequestError,
+        ) => AgentProtocolError | AgentAuthRequired
+      }) =>
+        Effect.gen(function* () {
+          const { c, sessionId, command, request, agentErrorOf } = input
+          const setOption = (configId: string, value: string) =>
+            c
+              .request(
+                "session/set_config_option",
+                () =>
+                  c.acp.agent.request("session/set_config_option", { sessionId, configId, value }),
+                timeout,
+              )
+              .pipe(
+                Effect.map((answer) => acpModelOptionsOf(answer.configOptions)),
+                Effect.catchIf(
+                  (e): e is RequestError => e instanceof RequestError,
+                  (e) => Effect.fail(agentErrorOf("session/set_config_option", e)),
+                ),
+              )
+
+          const setWantedModel = (options: AcpModelOptions, wanted: WantedModelAndEffort) =>
+            Effect.gen(function* () {
+              if (wanted.notOffered !== undefined)
+                yield* Effect.logWarning(
+                  `Agent ${command} offers no model "${wanted.notOffered}": it keeps its own`,
+                )
+              const model = wanted.model
+              const modelOptionId = options.modelOptionId
+              if (model === undefined || modelOptionId === undefined) return options
+              if (model.value === options.offer.currentModel) return options
+              return yield* setOption(modelOptionId, model.value).pipe(
+                Effect.catchTag("AgentProtocolError", (refused) =>
+                  Effect.logWarning(
+                    `Agent ${command} refused model "${model.value}": ${refused.reason}`,
+                  ).pipe(Effect.as(options)),
+                ),
+              )
+            })
+
+          const setEffortWithinLimit = (options: AcpModelOptions, wanted: WantedModelAndEffort) =>
+            Effect.gen(function* () {
+              const effortOptionId = options.effortOptionId
+              if (effortOptionId === undefined) return options
+              const effort = chooseEffortWithinLimit({
+                efforts: options.offer.efforts,
+                currentEffort: options.offer.currentEffort,
+                wanted: wanted.effort,
+                limit: request.effortLimit,
+              })
+              if (effort === undefined) return options
+              return yield* setOption(effortOptionId, effort)
+            })
+
+          const offered = acpModelOptionsOf(input.configOptions)
+          const wanted = wantedModelAndEffort(
+            request,
+            offered.offer.models,
+            modelTiersOf({ command }),
+          )
+          const withModel = yield* setWantedModel(offered, wanted)
+          const withEffort = yield* setEffortWithinLimit(withModel, wanted)
+          return { modelOffer: withEffort.offer, modelInUse: modelInUseOf(withEffort, wanted.tier) }
+        })
+
       const open: AgentRuntime["Service"]["open"] = (input) =>
         Effect.gen(function* () {
           const launch = yield* acpLaunch(input.launch)
@@ -468,7 +618,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             e.code === AUTH_REQUIRED
               ? new AgentAuthRequired({ command: launch.command, methods })
               : new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
-          const { sessionId } = yield* c
+          const { sessionId, configOptions } = yield* c
             .request(
               "session/new",
               () => c.acp.agent.request("session/new", { cwd, mcpServers: [] }),
@@ -480,6 +630,14 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                 (e) => Effect.fail(agentErrorOf("session/new", e)),
               ),
             )
+          const { modelOffer, modelInUse } = yield* applyModelRequest({
+            c,
+            sessionId,
+            command: launch.command,
+            configOptions,
+            request: input.model ?? AGENTS_OWN_MODEL_WITH_NO_LIMIT,
+            agentErrorOf,
+          })
           yield* Effect.logInfo(`Agent ${launch.command} started in ${cwd}`)
           yield* Effect.addFinalizer(() =>
             Effect.logInfo(`Agent ${launch.command} stopped in ${cwd}`),
@@ -558,7 +716,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
               }),
             )
 
-          const session: AgentSession = { sessionId, prompt }
+          const session: AgentSession = { sessionId, prompt, modelOffer, modelInUse }
           return session
         })
 
