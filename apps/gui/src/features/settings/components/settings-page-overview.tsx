@@ -10,6 +10,7 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
+import { AgentIcon } from "@/components/icons/agent-icon.tsx"
 import { DEFAULT_PROJECT_APPEARANCE, ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
@@ -66,6 +67,7 @@ function SettingsSection(props: { title: string; description?: string; children:
 /** One setting: its name, what it is for, its value, and the controls that change it. */
 function SettingRow(props: {
   name: string
+  icon?: JSX.Element
   description?: string
   value?: JSX.Element
   children?: JSX.Element
@@ -73,7 +75,10 @@ function SettingRow(props: {
   return (
     <div class="flex min-h-14 flex-wrap items-center gap-4 border-t border-zinc-100 py-2">
       <div class="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
-        <span class="text-sm font-medium">{props.name}</span>
+        <span class="flex items-center gap-2 text-sm font-medium">
+          {props.icon}
+          {props.name}
+        </span>
         <Show when={props.description}>
           <span class="text-sm text-zinc-500">{props.description}</span>
         </Show>
@@ -282,6 +287,7 @@ function CodingAgents(props: {
             <>
               <SettingRow
                 name={agentDisplayName(agent().name)}
+                icon={<AgentIcon agent={agent().name} />}
                 value={
                   <Show when={agent().isDefault}>
                     <span>Default</span>
@@ -310,7 +316,7 @@ function CodingAgents(props: {
               busy={props.change.changeState()._tag === "Saving"}
               onClick={() => props.change.addPresetAgent(name)}
             >
-              <span aria-hidden="true">+</span>
+              <AgentIcon agent={name} />
               Add {agentDisplayName(name)}
             </Button>
           )}

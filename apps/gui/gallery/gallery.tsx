@@ -5,7 +5,7 @@ import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { CardLink } from "@/ui/card-link.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
-import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
+import { CollapsibleCard, CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { ColorGlow } from "@/ui/color-glow.tsx"
 import { CommandText } from "@/ui/command-text.tsx"
 import {
@@ -418,6 +418,19 @@ function Groups() {
   )
 }
 
+function DetailCard() {
+  const [isOpen, setIsOpen] = createSignal(true)
+  return (
+    <Example part="Collapsible card">
+      <div class="w-100">
+        <CollapsibleCard title="Done when" open={isOpen()} onOpenChange={setIsOpen}>
+          The form shows a sent message
+        </CollapsibleCard>
+      </div>
+    </Example>
+  )
+}
+
 function NoticeExample() {
   const queue = createNoticeQueue()
   return (
@@ -640,6 +653,7 @@ export function Gallery() {
       <ProjectPageTabLinks />
       <Dialogs />
       <Groups />
+      <DetailCard />
       <ListRows />
       <StatusAndFeedback />
       <NumbersAndCharts />

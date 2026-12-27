@@ -19,7 +19,7 @@ import { AppSidebar } from "./app-sidebar.tsx"
 
 /**
  * Every screen: the sidebar on the left, which stays in place, the page on the right, which
- * scrolls, the daemon's changes, the setup of this computer, the notices, and the "Add a project" dialog
+ * scrolls under its `PageTop`, the daemon's changes, the setup of this computer, the notices, and the "Add a project" dialog
  * that the sidebar, the empty pages and Setup open. Setup has the whole window, without the sidebar.
  */
 export function AppLayout(props: ParentProps) {
@@ -50,7 +50,7 @@ export function AppLayout(props: ParentProps) {
               </Show>
               <div
                 ref={pageScrolling.setPageArea}
-                class="flex min-w-0 grow flex-col overflow-y-auto [view-transition-name:page]"
+                class="flex min-w-0 grow flex-col scroll-pt-28 overflow-y-auto [view-transition-name:page]"
               >
                 {props.children}
               </div>
