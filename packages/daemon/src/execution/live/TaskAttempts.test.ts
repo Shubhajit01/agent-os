@@ -30,7 +30,7 @@ const runToEnd = async (
         forgetAttempt: () => Effect.sync(() => void steps.push("forget")),
         pauseProject: (reason) =>
           Effect.sync(() => void steps.push(`pause: ${JSON.stringify(reason)}`)),
-        waitUntilUsageLimitResets: () => Effect.sync(() => void steps.push("wait for the limit")),
+        startUsageLimitWait: () => Effect.sync(() => void steps.push("wait for the limit")),
         wakeProject: Effect.sync(() => void steps.push("wake")),
       },
       claimedTask(attempts, failedAttempts),

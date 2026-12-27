@@ -36,3 +36,9 @@ test("the status says when tasks start again after a usage limit", () => {
     "The agent reached its usage limit: tasks start again at 2026-12-27T18:00:00.000Z.",
   )
 })
+
+test("a paused project does not say that tasks start again after a usage limit", () => {
+  const triesAgainAt = DateTime.makeUnsafe("2026-12-27T18:00:00Z")
+  const status = { paused: true, parallel: 2, inFlight: [], usageLimitWait: { triesAgainAt } }
+  expect(schedulerStatusText(status, [])).not.toContain("tasks start again")
+})

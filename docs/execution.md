@@ -12,7 +12,7 @@ provider is `done` (merged).
 | ------------------------------------------ | ------------------------------------- | ---------------------------------------------------------------- |
 | none                                       |                                       | Ready tasks start on their own after `req plan`                  |
 | `agent-os scheduler` or `scheduler status` | `scheduler.status`                    | Paused or not and why, the limit, the attempts in flight, review |
-| `agent-os scheduler pause`, `resume`       | `scheduler.pause`, `scheduler.resume` | A safety stop: no new claims; attempts in flight are released    |
+| `agent-os scheduler pause`, `resume`       | `scheduler.pause`, `scheduler.resume` | A safety stop: no new claims; attempts in flight are released. `resume` also ends the wait for a usage limit |
 | `agent-os settings`                        | `settings.get`                        | The settings of this device                                      |
 | `agent-os settings set <key> <value>`      | `settings.set`                        | Change a setting, such as `execution.parallel`                   |
 | `agent-os tasks`                           | `task.list`                           | Each task with its attempt number and its last note              |

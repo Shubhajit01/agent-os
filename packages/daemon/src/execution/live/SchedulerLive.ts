@@ -148,7 +148,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
       )
 
       /** The limit is of the account, so no project starts a task. The longest wait counts. */
-      const waitUntilUsageLimitResets = ({ resetsAt }: AgentUsageLimitReached) =>
+      const startUsageLimitWait = ({ resetsAt }: AgentUsageLimitReached) =>
         Effect.gen(function* () {
           const now = yield* DateTime.now
           const triesAgainAt = [
@@ -187,7 +187,7 @@ export const makeSchedulerLive = (options: SchedulerOptions = {}) =>
             publishStatus(project),
           ),
         pauseProject: (reason) => sendWhileActive(project, { type: "DeviceProblem", reason }),
-        waitUntilUsageLimitResets,
+        startUsageLimitWait,
         wakeProject: sendWhileActive(project, { type: "Wake" }),
       })
 

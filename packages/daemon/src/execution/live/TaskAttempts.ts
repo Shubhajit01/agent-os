@@ -137,7 +137,7 @@ export interface AttemptSteps {
   readonly forgetAttempt: (task: TaskId) => Effect.Effect<void>
   /** Sends `DeviceProblem` to the project's machine. */
   readonly pauseProject: (reason: PauseReason) => Effect.Effect<void>
-  readonly waitUntilUsageLimitResets: (reached: AgentUsageLimitReached) => Effect.Effect<void>
+  readonly startUsageLimitWait: (reached: AgentUsageLimitReached) => Effect.Effect<void>
   /** Sends `Wake` to the project's machine. */
   readonly wakeProject: Effect.Effect<void>
 }
@@ -146,7 +146,7 @@ const applyEnding = (steps: AttemptSteps, task: Task, ending: AttemptEnding) =>
   Effect.gen(function* () {
     if (ending.pauseReason !== undefined) yield* steps.pauseProject(ending.pauseReason)
     if (ending.usageLimitReached !== undefined) {
-      yield* steps.waitUntilUsageLimitResets(ending.usageLimitReached)
+      yield* steps.startUsageLimitWait(ending.usageLimitReached)
     }
     if (ending.change !== undefined) yield* steps.applyChange(ending.change)
     yield* steps.forgetAttempt(task.id)
