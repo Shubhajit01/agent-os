@@ -28,6 +28,7 @@ const plannedTask: Task = {
   status: "planned",
   attempts: 0,
   attemptsBeforeLastRetry: 0,
+  failedAttempts: 0,
   reworkRounds: 0,
 }
 

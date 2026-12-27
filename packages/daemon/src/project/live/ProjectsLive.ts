@@ -1,7 +1,7 @@
 import { type FolderUse, type MergedCodeStatus, ProjectId, ProjectNotFound } from "@agent-os/domain"
-import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
+import { DateTime, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
 import { ForgeApi, ForgeConnectionStore, savedConnection } from "../../forge/index.ts"
-import { Git, type GitError } from "../../git/index.ts"
+import { Git, GitError } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import type { StateError } from "../../state/index.ts"
 import {
@@ -16,11 +16,13 @@ import {
 import {
   FORGE_REMOTE,
   type ListedProject,
-  type ProjectForgeLink,
   type ProjectRecord,
   ProjectRegistry,
 } from "../ProjectRegistry.ts"
 import { type Project, Projects } from "../Projects.ts"
+
+/** After this time, a forge that does not answer counts as down. */
+const LONGEST_FETCH_OF_MERGED_CODE = "2 minutes"
 
 /** How many `<name>-<n>` names init tries before it suggests a name with a random end. */
 const MAX_SUGGESTIONS = 50
@@ -56,13 +58,25 @@ const toProject = (repo: string, record: ProjectRecord): Project => ({
 
 const IN_FOLDER: MergedCodeStatus = { _tag: "InFolder" }
 
-/** What "Get merged code" can do for a folder that differs from the forge like this. */
-export const mergedCodeStatusOf = (folder: {
+const gitDidNotMove = (missingCommitCount: number, reason: string): MergedCodeStatus => ({
+  _tag: "GitDidNotMoveFolder",
+  missingCommitCount,
+  reason,
+})
+
+/** A folder that only has to move its open branch forward to have the merged code. */
+interface OnlyMissesCommits {
+  readonly _tag: "OnlyMissesCommits"
+  readonly missingCommitCount: number
+}
+
+/** The status of the user's folder before Agent OS changes it. */
+const compareFolderWithMergedCode = (folder: {
   readonly commitsOnlyInFolder: number
   readonly missingCommitCount: number
   readonly openBranch: string | undefined
   readonly baseBranch: string
-}): MergedCodeStatus => {
+}): MergedCodeStatus | OnlyMissesCommits => {
   const { missingCommitCount, openBranch, baseBranch } = folder
   if (missingCommitCount === 0) return IN_FOLDER
   if (openBranch !== baseBranch) {
@@ -79,7 +93,7 @@ export const mergedCodeStatusOf = (folder: {
         missingCommitCount,
         mergedCodeBranch: `${FORGE_REMOTE}/${baseBranch}`,
       }
-    : { _tag: "ReadyToGet", missingCommitCount }
+    : { _tag: "OnlyMissesCommits", missingCommitCount }
 }
 
 /**
@@ -100,6 +114,8 @@ export const ProjectsLive = Layer.effect(
     const ids = yield* IdGenerator
     const path = yield* Path.Path
     const fs = yield* FileSystem.FileSystem
+    /** The daemon and an open GUI tab both get the merged code when a task is done. */
+    const oneFolderMoveAtATime = yield* Semaphore.make(1)
 
     const connection = Effect.map(savedConnection(connections), (s) => s.connection)
 
@@ -253,51 +269,64 @@ export const ProjectsLive = Layer.effect(
         }),
       )
 
-    /** The commit of the base branch on the forge now, and how the user's folder differs from it. */
-    const compareFolderWithForge = (project: Project, projectForge: ProjectForgeLink) =>
+    const fetchMergedCommit = (folder: string, baseBranch: string) =>
       Effect.gen(function* () {
-        const mergedCommit = yield* git.fetch({
-          repo: project.path,
-          remote: FORGE_REMOTE,
-          branch: projectForge.branch,
-          auth: yield* forge.gitAuth,
-        })
-        const { onlyInHead, onlyInCommit } = yield* git.countCommitsApart(
-          project.path,
-          mergedCommit,
-        )
-        const openBranch = yield* git.currentBranch(project.path)
-        return {
-          folder: project.path,
-          mergedCommit,
-          status: mergedCodeStatusOf({
-            commitsOnlyInFolder: onlyInHead,
-            missingCommitCount: onlyInCommit,
-            openBranch: Option.getOrUndefined(openBranch),
-            baseBranch: projectForge.branch,
-          }),
-        }
+        const auth = yield* forge.gitAuth
+        return yield* git
+          .fetch({ repo: folder, remote: FORGE_REMOTE, branch: baseBranch, auth })
+          .pipe(
+            Effect.timeoutOrElse({
+              duration: LONGEST_FETCH_OF_MERGED_CODE,
+              orElse: () =>
+                new GitError({
+                  command: "git fetch",
+                  exitCode: -1,
+                  stderr: `The forge did not answer in ${LONGEST_FETCH_OF_MERGED_CODE}.`,
+                }),
+            }),
+          )
       })
 
-    /** `undefined` for a project with no code on the forge yet, or whose folder is gone. */
-    const compareProjectWithForge = (id: ProjectId) =>
+    /** Uninterruptible: a git that stops half way leaves the user's files half changed. */
+    const moveFolderForward = (folder: string, mergedCommit: string, missingCommitCount: number) =>
+      git.moveOpenBranchForward(folder, mergedCommit).pipe(
+        Effect.uninterruptible,
+        Effect.as(IN_FOLDER),
+        Effect.catchTags({
+          FilesInTheWay: ({ reason }) => Effect.succeed(gitDidNotMove(missingCommitCount, reason)),
+          GitError: ({ stderr }) => Effect.succeed(gitDidNotMove(missingCommitCount, stderr)),
+        }),
+      )
+
+    const moveFolderForwardIfItOnlyMissesCommits = (
+      folder: string,
+      baseBranch: string,
+      mergedCommit: string,
+    ) =>
       Effect.gen(function* () {
-        const project = yield* find(id)
-        if (project.status === "missing" || project.forge?.pushedAt === undefined) return undefined
-        return yield* compareFolderWithForge(project, project.forge)
-      })
+        const { onlyInHead, onlyInCommit } = yield* git.countCommitsApart(folder, mergedCommit)
+        const status = compareFolderWithMergedCode({
+          commitsOnlyInFolder: onlyInHead,
+          missingCommitCount: onlyInCommit,
+          openBranch: Option.getOrUndefined(yield* git.currentBranch(folder)),
+          baseBranch,
+        })
+        return status._tag === "OnlyMissesCommits"
+          ? yield* moveFolderForward(folder, mergedCommit, status.missingCommitCount)
+          : status
+      }).pipe(Semaphore.withPermits(oneFolderMoveAtATime, 1))
 
     return Projects.of({
-      mergedCodeStatus: (id) =>
-        Effect.map(compareProjectWithForge(id), (comparison) => comparison?.status ?? IN_FOLDER),
-
       getMergedCode: (id) =>
         Effect.gen(function* () {
-          const comparison = yield* compareProjectWithForge(id)
-          if (comparison === undefined) return IN_FOLDER
-          if (comparison.status._tag !== "ReadyToGet") return comparison.status
-          yield* git.moveOpenBranchForward(comparison.folder, comparison.mergedCommit)
-          return IN_FOLDER
+          const { path: folder, forge: projectForge, status } = yield* find(id)
+          if (status === "missing" || projectForge?.pushedAt === undefined) return IN_FOLDER
+          const mergedCommit = yield* fetchMergedCommit(folder, projectForge.branch)
+          return yield* moveFolderForwardIfItOnlyMissesCommits(
+            folder,
+            projectForge.branch,
+            mergedCommit,
+          )
         }),
 
       folderUse: (folder) =>

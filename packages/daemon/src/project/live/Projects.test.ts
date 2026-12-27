@@ -4,10 +4,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type MergedCodeStatus, type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { BunServices } from "@effect/platform-bun"
-import { DateTime, Effect, Exit, Layer, Option, Redacted } from "effect"
+import { DateTime, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect"
+import { TestClock } from "effect/testing"
 import fc from "fast-check"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
-import { FolderHoldsRepositories, Git, GitError } from "../../git/index.ts"
+import { FilesInTheWay, FolderHoldsRepositories, Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
 import { type InitInput, Projects } from "../Projects.ts"
@@ -33,6 +34,10 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     records: new Map<string, ProjectRecord>(),
     /** How the user's folder differs from the merged code on the forge. */
     commitsApart: { onlyInHead: 0, onlyInCommit: 0 },
+    /** Why git does not move the user's folder. */
+    moveError: undefined as FilesInTheWay | GitError | undefined,
+    /** The forge takes the fetch and never answers. */
+    forgeHangs: false,
     failAt: new Map<string, number>(),
     calls: new Map<string, number>(),
     log: [] as Array<string>,
@@ -89,7 +94,7 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
             w.log.push(`push ${remote} ${refspecs.join(" ")} as ${auth?.username}`)
             w.pushes.push(refspecs.join(" "))
           }),
-    fetch: () => Effect.succeed("merged-commit"),
+    fetch: () => (w.forgeHangs ? Effect.never : Effect.succeed("merged-commit")),
     addWorktree: () => Effect.die("unused"),
     removeWorktree: () => Effect.die("unused"),
     deleteLocalCopiesOfBranch: () => Effect.die("unused"),
@@ -98,7 +103,9 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     mergeBase: () => Effect.die("unused"),
     countCommitsApart: () => Effect.sync(() => w.commitsApart),
     moveOpenBranchForward: (repo, commit) =>
-      Effect.sync(() => {
+      Effect.gen(function* () {
+        if (w.moveError !== undefined) return yield* w.moveError
+        yield* Effect.yieldNow
         w.log.push(`moveOpenBranchForward ${repo} ${commit}`)
         w.commitsApart = { onlyInHead: 0, onlyInCommit: 0 }
       }),
@@ -445,7 +452,7 @@ describe("ProjectsLive.init: again (flow 3b)", () => {
 
 describe("ProjectsLive: list, get, forget (flow 3c)", () => {
   const projectWithFolder = async (
-    folder: Partial<Pick<World["w"], "branch" | "commitsApart">>,
+    folder: Partial<Pick<World["w"], "branch" | "commitsApart" | "moveError" | "forgeHangs">>,
   ): Promise<{ wd: World; id: ProjectId }> => {
     const wd = world()
     const made = await init(wd)
@@ -479,16 +486,46 @@ describe("ProjectsLive: list, get, forget (flow 3c)", () => {
     ],
   ]
 
-  test("getMergedCode moves a folder that only misses commits; the status says so before", async () => {
+  test("getMergedCode moves a folder that only misses commits, once for two asks at the same time", async () => {
     const { wd, id } = await projectWithFolder({
       commitsApart: { onlyInHead: 0, onlyInCommit: 2 },
     })
-    const before = await run(wd, (projects) => projects.mergedCodeStatus(id))
-    expect(before).toEqual(Exit.succeed({ _tag: "ReadyToGet", missingCommitCount: 2 }))
-    expect(wd.w.log).toEqual([])
-    const after = await run(wd, (projects) => projects.getMergedCode(id))
-    expect(after).toEqual(Exit.succeed({ _tag: "InFolder" }))
+    const statuses = await run(wd, (projects) =>
+      Effect.all([projects.getMergedCode(id), projects.getMergedCode(id)], {
+        concurrency: "unbounded",
+      }),
+    )
+    expect(statuses).toEqual(Exit.succeed([{ _tag: "InFolder" }, { _tag: "InFolder" }]))
     expect(wd.w.log).toEqual(["moveOpenBranchForward /work/my app merged-commit"])
+  })
+
+  test.each([
+    new FilesInTheWay({ files: ["a.txt"], reason: "a.txt is in the way" }),
+    new GitError({ command: "git merge", exitCode: 128, stderr: "a.txt is in the way" }),
+  ])("getMergedCode says why git did not move the folder ($_tag)", async (moveError) => {
+    const { wd, id } = await projectWithFolder({
+      commitsApart: { onlyInHead: 0, onlyInCommit: 2 },
+      moveError,
+    })
+    expect(await run(wd, (projects) => projects.getMergedCode(id))).toEqual(
+      Exit.succeed({
+        _tag: "GitDidNotMoveFolder",
+        missingCommitCount: 2,
+        reason: "a.txt is in the way",
+      }),
+    )
+  })
+
+  test("getMergedCode does not wait forever for a forge that hangs", async () => {
+    const { wd, id } = await projectWithFolder({ forgeHangs: true })
+    const result = await run(wd, (projects) =>
+      Effect.gen(function* () {
+        const getting = yield* Effect.forkChild(projects.getMergedCode(id))
+        yield* TestClock.adjust("2 minutes")
+        return yield* Fiber.join(getting)
+      }).pipe(Effect.provide(TestClock.layer())),
+    )
+    expect(errorOf(result)).toMatchObject({ _tag: "GitError", command: "git fetch" })
   })
 
   test.each(otherFolders)(

@@ -647,6 +647,7 @@ const ProjectStateStoreOnly = Layer.effect(
                 status: "planned",
                 attempts: 0,
                 attemptsBeforeLastRetry: 0,
+                failedAttempts: 0,
                 reworkRounds: 0,
                 prNumber: null,
                 prUrl: null,
@@ -711,6 +712,14 @@ const ProjectStateStoreOnly = Layer.effect(
               WHERE project_id = ${project} AND id = ${task}`)
             return
           }
+          case "task.attempt.failed": {
+            const { task, note } = change.payload
+            yield* openTask(task, CLAIMED)
+            yield* run(sql`UPDATE tasks SET status = 'planned', claimed_by = NULL,
+                lease_until = NULL, note = ${note}, failed_attempts = failed_attempts + 1
+              WHERE project_id = ${project} AND id = ${task}`)
+            return
+          }
           case "task.released": {
             const { task, note } = change.payload
             yield* openTask(task, CLAIMED)
@@ -754,7 +763,7 @@ const ProjectStateStoreOnly = Layer.effect(
             const t = yield* failedTaskOfOpenRequirement(change.payload.task)
             yield* refuseWhenAnotherTaskProvidesItsContracts(t)
             yield* run(sql`UPDATE tasks SET status = 'planned', note = NULL, rework_rounds = 0,
-                attempts_before_last_retry = attempts
+                attempts_before_last_retry = attempts, failed_attempts = 0
               WHERE project_id = ${project} AND id = ${t.id}`)
             yield* refreshRequirement(project, t.requirementId)
             return

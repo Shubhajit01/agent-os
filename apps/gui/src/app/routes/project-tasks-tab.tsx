@@ -1,7 +1,7 @@
 import type { ProjectId } from "@agent-os/domain"
 import { useParams } from "@solidjs/router"
 import { Show } from "solid-js"
-import { MergedCodeNotices } from "@/features/projects/components/merged-code-notices.tsx"
+import { MissingMergedCodeNotice } from "@/features/projects/components/missing-merged-code-notice.tsx"
 import { ProjectTasksOverview } from "@/features/tasks/components/project-tasks-overview.tsx"
 
 /**
@@ -15,7 +15,7 @@ export function ProjectTasksTab() {
       <Show when={params.project as ProjectId} keyed>
         {(project) => (
           <>
-            <MergedCodeNotices project={project} />
+            <MissingMergedCodeNotice project={project} />
             <ProjectTasksOverview project={project} />
           </>
         )}

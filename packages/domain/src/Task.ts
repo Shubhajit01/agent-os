@@ -101,6 +101,8 @@ export const Task = Schema.Struct({
   attempts: Schema.Int,
   /** The value of `attempts` when the user last retried the failed task; 0 when they never did. */
   attemptsBeforeLastRetry: Schema.Int,
+  /** How many attempts failed with an error of the agent (`task.attempt.failed`) since the last retry. */
+  failedAttempts: Schema.Int,
   pr: Schema.optionalKey(TaskPr),
   /** The PR text from the last `task.verified`. */
   pullRequestText: Schema.optionalKey(PullRequestText),

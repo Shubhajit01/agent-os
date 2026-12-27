@@ -10,6 +10,6 @@ Local git work. Port to the git CLI.
 - Docs: [docs/projects.md](../../../../docs/projects.md). Worktrees: [docs/execution.md](../../../../docs/execution.md).
 - Writes to disk: `GitCli` writes only through git itself, in the user's repo (remote, remote-tracking
   refs, `.git/worktrees`, branches `agent-os/<task>`) and in the work trees it adds.
-  When the user presses "Get merged code", also the user's open branch and its files
+  When a task is merged, also the user's open branch and its files
   (`moveOpenBranchForward`); never a file with work that is not committed.
 - Layout rules: [docs/folder-layout.md](../../../../docs/folder-layout.md).

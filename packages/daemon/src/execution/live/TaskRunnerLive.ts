@@ -410,7 +410,8 @@ export const TaskRunnerLive = Layer.effect(
         (tasks): WorkForModel => ({
           _tag: "TaskAttempt",
           spec: task.spec,
-          attempt: task.attempts,
+          failedAttempts: task.failedAttempts,
+          attemptsBeforeLastRetry: task.attemptsBeforeLastRetry,
           reworkRounds: task.reworkRounds,
           tasksThatNeedItsContracts: tasks.filter(
             (other) =>
