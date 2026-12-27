@@ -1,5 +1,6 @@
 import { type Agent, type AgentEffortLimit, agentDisplayName } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
+import { AgentIconAsName } from "@/components/icons/agent-icon.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
@@ -30,8 +31,8 @@ export function AgentAndEffortChoice(props: {
   }
   return (
     <>
-      <span class="px-1.5 font-medium whitespace-nowrap text-zinc-800">
-        {agentDisplayName(props.agent.name)}
+      <span class="flex items-center px-1.5 font-medium whitespace-nowrap text-zinc-800">
+        <AgentIconAsName agent={props.agent.name} />
       </span>
       <Loading fallback={<Skeleton class="h-7 w-32" />}>
         <Select

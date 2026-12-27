@@ -67,6 +67,7 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Change what a list shows              | `Tabs`                                                         |
 | Do one task over the page             | `Dialog`                                                       |
 | Fold a group of a list                | `CollapsibleGroup`                                             |
+| Fold a part of a detail panel         | `CollapsibleCard`                                              |
 | See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                         |
 | Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                          |
 | Know that someone writes a message    | `WritingDots`, after the text that says who writes             |

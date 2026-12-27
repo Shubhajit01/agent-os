@@ -1,11 +1,23 @@
 import { describe, expect, test } from "bun:test"
 import type { Task } from "@agent-os/domain"
 import fc from "fast-check"
-import { layOutTaskGraph, TASK_CARD_HEIGHT } from "./task-graph-layout.ts"
+import { layOutTaskGraph, TASK_CARD_HEIGHT, TASK_CARD_WIDTH } from "./task-graph-layout.ts"
+import { tasksBreadthFirst } from "./task-order.ts"
 
 const taskNeeding = (id: string, dependsOn: ReadonlyArray<string> = []) => ({
   task: { id, dependsOn } as unknown as Task,
 })
+
+const tasksThatNeedEarlierTasks = fc
+  .array(fc.array(fc.nat(), { maxLength: 3 }), { minLength: 1, maxLength: 10 })
+  .map((needs) =>
+    needs.map((needed, index) =>
+      taskNeeding(
+        `t${index}`,
+        index === 0 ? [] : [...new Set(needed.map((pick) => `t${pick % index}`))],
+      ),
+    ),
+  )
 
 describe("layOutTaskGraph", () => {
   test("a diamond: the start on top, two cards side by side, the end at the bottom", async () => {
@@ -46,13 +58,6 @@ describe("layOutTaskGraph", () => {
   })
 
   test("every needed task sits fully above the task that needs it", async () => {
-    const tasksThatNeedEarlierTasks = fc
-      .array(fc.array(fc.nat(), { maxLength: 3 }), { minLength: 1, maxLength: 10 })
-      .map((needs) =>
-        needs.map((needed, index) =>
-          taskNeeding(`t${index}`, index === 0 ? [] : needed.map((pick) => `t${pick % index}`)),
-        ),
-      )
     await fc.assert(
       fc.asyncProperty(tasksThatNeedEarlierTasks, async (items) => {
         const layout = await layOutTaskGraph(items)
@@ -63,6 +68,36 @@ describe("layOutTaskGraph", () => {
           )
         }
         expect(layout.placedTasks).toHaveLength(items.length)
+      }),
+      { numRuns: 30 },
+    )
+  })
+
+  test("a card sits in the middle over its two waiting cards, and lines join the middles of cards", async () => {
+    const layout = await layOutTaskGraph([
+      taskNeeding("a"),
+      taskNeeding("b", ["a"]),
+      taskNeeding("c", ["a"]),
+      taskNeeding("d", ["b", "c"]),
+    ])
+    const middleOf = (id: string) =>
+      (layout.placedTasks.find((placed) => placed.item.task.id === id)?.x ?? 0) +
+      TASK_CARD_WIDTH / 2
+    expect(middleOf("a")).toBe((middleOf("b") + middleOf("c")) / 2)
+    expect(middleOf("d")).toBe(middleOf("a"))
+    for (const line of layout.dependencyLines) {
+      expect(line.path).toStartWith(`M ${middleOf(line.neededTask)} `)
+      expect(line.path).toContain(`L ${middleOf(line.waitingTask)} `)
+    }
+  })
+
+  test("row by row from left to right, the cards are in breadth first order", async () => {
+    await fc.assert(
+      fc.asyncProperty(tasksThatNeedEarlierTasks, async (items) => {
+        const breadthFirst = tasksBreadthFirst(items)
+        const { placedTasks } = await layOutTaskGraph(breadthFirst)
+        const rowByRow = [...placedTasks].sort((one, other) => one.y - other.y || one.x - other.x)
+        expect(rowByRow.map((placed) => placed.item)).toEqual([...breadthFirst])
       }),
       { numRuns: 30 },
     )

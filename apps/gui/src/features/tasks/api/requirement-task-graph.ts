@@ -6,13 +6,14 @@ import { useDaemonChangeCount } from "@/lib/daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "@/lib/daemon-client.ts"
 import { currentTasksOfRequirement } from "@/lib/requirement-tasks.ts"
 import type { ProjectScheduler, TaskRow } from "../utils/task-groups.ts"
+import { tasksBreadthFirst } from "../utils/task-order.ts"
 import { loadTasksOfProject } from "./task-overview.ts"
 
 /** The task graph of one requirement: its current tasks, its project and the scheduler. */
 export interface RequirementTaskGraph {
   readonly project: typeof ProjectSummary.Type
   readonly requirement: Requirement
-  /** The current version's tasks, without discarded ones, in planning order. */
+  /** The current version's tasks, without discarded ones, breadth first. */
   readonly rows: ReadonlyArray<TaskRow>
   /** The tasks of every requirement: an error or an agent at work can be on any of them. */
   readonly projectRows: ReadonlyArray<TaskRow>
@@ -45,7 +46,7 @@ const loadRequirementTaskGraph = (
     return {
       project,
       requirement,
-      rows: rows.filter((row) => currentTaskIds.has(row.task.id)),
+      rows: tasksBreadthFirst(rows.filter((row) => currentTaskIds.has(row.task.id))),
       projectRows: rows,
       scheduler,
     }

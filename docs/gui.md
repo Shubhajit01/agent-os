@@ -97,7 +97,7 @@ lost.
 
 ## Layout
 
-The sidebar stays in place; only the page on its right scrolls (`AppLayout`). A new page starts at
+The sidebar stays in place; only the page on its right scrolls (`AppLayout`), under its title and tabs, which also stay in place. A new page starts at
 its top (`createPageScrollingToTopOnNewPage`).
 
 The sidebar starts with the logo and the name "Agent OS". The top of a project's page, Spending and Settings
@@ -186,10 +186,13 @@ its graph.
 `/projects/<project>/tasks/<requirement>/<task>`, under the project's tabs, shows the requirement's current tasks (no discarded ones)
 as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
 that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
-each. A task needed from another requirement draws no line. The header has the count of
-done tasks and "Pause project". A paused project shows the same notice as on the Tasks tab. The chosen task's panel says
-why it waits or runs, links its PR, and shows what the agent does (`task.logs` with `attempt`), then
-the acceptance criteria.
+each. Lines leave from the middle of a card and arrive at the middle of a card; a card sits in the middle of the cards
+it is joined to. A task needed from another requirement draws no line. The header has the count of
+done tasks and "Pause project". A paused project shows the same notice as on the Tasks tab. The chosen task's panel has
+a card each for why it waits or runs (with its PR link), what the agent does (`task.logs` with `attempt`)
+and the acceptance criteria. A press on a card's title folds it, and it stays folded for the next task.
+The arrows at the top of the panel open the previous and the next task, breadth first: row by row on the
+graph, from left to right (`tasksBreadthFirst`). The graph scrolls to the chosen card.
 
 "What the agent does now" is live, with the newest step first (`agentActivitiesOf`): the agent's words,
 its thoughts and its tool calls. The small pieces of one message are one step, and a tool call is one
