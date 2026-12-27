@@ -45,4 +45,10 @@ for name in $failed; do
   printf '\n===== %s =====\n' "$name"
   tail -n 60 "$logs/$name"
 done
-[ -z "$failed" ]
+[ -z "$failed" ] || exit 1
+# The merge command reads this file: it merges only a commit that passed here.
+if [ -z "$(git status --porcelain)" ]; then
+  git rev-parse HEAD >>"$(git rev-parse --git-common-dir)/agent-os-checked-commits"
+else
+  echo "Not recorded as checked: the checkout has uncommitted files."
+fi

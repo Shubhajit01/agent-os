@@ -12,7 +12,7 @@
   handbook uses) must update docs/handbook.md and the feature's KB page in the same PR.
 - Checks: `bun run check` and `bun test` must pass.
 - Review and merge: every PR goes through the `ship-pull-request` skill. Another Claude reviews it as
-  the owner does; an accepted PR merges with `bun run merge-accepted-pull-request <n>`.
+  the owner does (small safe PRs need no reviewer); an accepted PR merges with `bun run merge-accepted-pull-request <n>`.
 - Lint rules from past lessons: see lint/README.md. Allow an exception only with a `biome-ignore` reason.
 - Commits and PR titles: Conventional Commits, `type(scope): subject`. CI checks them.
   Types, scopes and examples: CONTRIBUTING.md (source: commitlint.config.ts).

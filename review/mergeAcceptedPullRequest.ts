@@ -1,16 +1,25 @@
 import { Schema } from "effect"
-import { findReasonsNotToMerge, type PullRequestToMerge } from "./findReasonsNotToMerge.ts"
+import { chooseReview } from "./chooseReview.ts"
+import {
+  findLatestReviewWithVerdict,
+  findReasonsNotToMerge,
+  type PullRequestToMerge,
+} from "./findReasonsNotToMerge.ts"
 import {
   GitHubBranchComparison,
   GitHubCommentThreads,
   GitHubPullRequest,
   GitHubReviews,
 } from "./GitHubAnswers.ts"
-
-const repository = "shubhajit01/agent-os"
-
-const callGitHub = (...args: ReadonlyArray<string>): Promise<unknown> =>
-  Bun.$`gh api ${args}`.quiet().json()
+import { isOnlyCleanMergesOfMain } from "./isOnlyCleanMergesOfMain.ts"
+import {
+  callGitHub,
+  pullRequestPathOf,
+  readAllPages,
+  readChangedFiles,
+  readPullRequestNumberArgument,
+  repository,
+} from "./readPullRequest.ts"
 
 const readPullRequestWhenMergeabilityIsKnown = async (
   pullRequestPath: string,
@@ -26,17 +35,18 @@ const readPullRequestWhenMergeabilityIsKnown = async (
 }
 
 const followsConventionalCommits = async (title: string): Promise<boolean> =>
-  (await Bun.$`bunx --bun commitlint < ${Buffer.from(title)}`.quiet().nothrow()).exitCode === 0
+  (
+    await Bun.$`bunx --bun commitlint < ${Buffer.from(title)}`
+      .cwd(`${import.meta.dir}/..`)
+      .quiet()
+      .nothrow()
+  ).exitCode === 0
 
-const readAllReviews = async (pullRequestPath: string): Promise<GitHubReviews> => {
-  const reviews: Array<GitHubReviews[number]> = []
-  for (let page = 1; ; page++) {
-    const reviewsOnPage = Schema.decodeUnknownSync(GitHubReviews)(
-      await callGitHub(`${pullRequestPath}/reviews?per_page=100&page=${page}`),
-    )
-    reviews.push(...reviewsOnPage)
-    if (reviewsOnPage.length < 100) return reviews
-  }
+const commitPassedChecks = async (commit: string): Promise<boolean> => {
+  const gitFolder = (await Bun.$`git rev-parse --git-common-dir`.quiet().text()).trim()
+  const checkedCommits = Bun.file(`${gitFolder}/agent-os-checked-commits`)
+  if (!(await checkedCommits.exists())) return false
+  return (await checkedCommits.text()).split("\n").includes(commit)
 }
 
 const countUnresolvedCommentThreads = async (pullRequestPath: string): Promise<number> => {
@@ -57,16 +67,31 @@ const describePullRequestToMerge = async (
   pullRequestPath: string,
   pullRequest: GitHubPullRequest,
 ): Promise<PullRequestToMerge> => {
+  await Bun.$`git fetch --quiet origin main`.quiet().nothrow()
+  const reviews = (await readAllPages(`${pullRequestPath}/reviews`, GitHubReviews)).map(
+    (review) => ({
+      body: review.body,
+      reviewedCommit: review.commit_id,
+      isByRepositoryOwner: review.author_association === "OWNER",
+    }),
+  )
+  const latestReview = findLatestReviewWithVerdict(reviews)
   const [
-    reviews,
     unresolvedCommentThreads,
     commitsMissingFromMain,
     titleFollowsConventionalCommits,
+    changedFiles,
+    latestCommitPassedChecks,
+    commitsSinceLatestVerdictAreOnlyCleanMergesOfMain,
   ] = await Promise.all([
-    readAllReviews(pullRequestPath),
     countUnresolvedCommentThreads(pullRequestPath),
     countCommitsMissingFromMain(pullRequest.head.sha),
     followsConventionalCommits(pullRequest.title),
+    readChangedFiles(pullRequestPath),
+    commitPassedChecks(pullRequest.head.sha),
+    latestReview === undefined
+      ? false
+      : isOnlyCleanMergesOfMain(".", latestReview.reviewedCommit, pullRequest.head.sha),
   ])
   return {
     isOpen: pullRequest.state === "open",
@@ -77,11 +102,10 @@ const describePullRequestToMerge = async (
     commitsMissingFromMain,
     unresolvedCommentThreads,
     titleFollowsConventionalCommits,
-    reviews: reviews.map((review) => ({
-      body: review.body,
-      reviewedCommit: review.commit_id,
-      isByRepositoryOwner: review.author_association === "OWNER",
-    })),
+    reviews,
+    reviewChoice: chooseReview(changedFiles),
+    latestCommitPassedChecks,
+    commitsSinceLatestVerdictAreOnlyCleanMergesOfMain,
   }
 }
 
@@ -98,13 +122,8 @@ const squashMergeOnlyThisCommit = (pullRequestPath: string, commit: string, comm
     `commit_title=${commitTitle}`,
   )
 
-const pullRequestNumber = Bun.argv[2]
-if (pullRequestNumber === undefined || !/^\d+$/.test(pullRequestNumber)) {
-  console.error("Use: bun run merge-accepted-pull-request <pull request number>")
-  process.exit(1)
-}
-
-const pullRequestPath = `repos/${repository}/pulls/${pullRequestNumber}`
+const pullRequestNumber = readPullRequestNumberArgument("merge-accepted-pull-request")
+const pullRequestPath = pullRequestPathOf(pullRequestNumber)
 const pullRequest = await readPullRequestWhenMergeabilityIsKnown(pullRequestPath)
 const reasonsNotToMerge = findReasonsNotToMerge(
   await describePullRequestToMerge(pullRequestPath, pullRequest),
