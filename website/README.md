@@ -30,7 +30,7 @@ npx wrangler dev      # see it on your computer
 npx wrangler deploy   # put it live
 ```
 
-A merge does not deploy it. After a change, restart `wrangler dev` to build again.
+The repository is connected to Cloudflare, so a merge to `main` deploys it. After a change, restart `wrangler dev` to build again.
 
 `_headers` sets the browser cache. The page is checked on each visit; files with a hash in the name are kept for 1 year. The font keeps its name: if you change the font file, give it a new name.
 
