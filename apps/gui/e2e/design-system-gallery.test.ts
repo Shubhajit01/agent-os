@@ -257,6 +257,7 @@ describe("the design system in a browser", () => {
     await page.getByRole("button", { name: "Open the dialog", exact: true }).click()
     const cancel = page.getByRole("dialog").getByRole("button", { name: "Cancel" })
     await cancel.waitFor()
+    while (whileOpening.size < 2) await page.waitForTimeout(10)
     expect([...whileOpening].sort()).toEqual(["opacity", "scale"])
     const whileClosing = await watchMovingProperties(DIALOG)
     await cancel.click()
