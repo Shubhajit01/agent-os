@@ -216,7 +216,18 @@ For a failed task the first card also says what the user can do, with "Try again
 action and a link to the requirement to change. A failed task on the Tasks tab has the same button in its row.
 A task that waits for a failed one names it.
 The arrows at the top of the panel open the previous and the next task, breadth first: row by row on the
-graph, from left to right (`tasksBreadthFirst`). The graph scrolls to the chosen card.
+graph, from left to right (`tasksBreadthFirst`). The graph moves to the chosen card.
+
+The user moves the graph and its cards:
+
+- A drag on the background, the wheel or two fingers on a trackpad move the graph. A pinch, or the wheel with Ctrl or
+  Command, zooms from 20% to 200% at the pointer. The buttons in the corner zoom out and in, show the actual size and
+  fit the whole graph. On the keyboard: the arrows move the graph, `+` and `-` zoom, `0` fits.
+- A drag on a card moves that card (Shift and the arrows on a focused card). Its lines follow. "Reset layout" shows
+  when a card was moved, and puts every card back.
+- The browser keeps the moved cards (`localStorage`), so they are not daemon state. The daemon takes a free port when
+  it starts, and the browser keeps them for one address, so they are lost when the daemon starts on a new port (a
+  restart from Settings keeps the port).
 
 "What the agent does now" is live, with the newest step first (`agentActivitiesOf`): the agent's words,
 its thoughts and its tool calls. The small pieces of one message are one step, and a tool call is one

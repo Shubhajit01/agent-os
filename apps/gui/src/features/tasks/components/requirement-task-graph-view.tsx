@@ -71,6 +71,7 @@ export function RequirementTaskGraphView(props: {
       </For>
       <div class="flex min-h-0 grow">
         <TaskGraphCanvas
+          requirement={props.requirement}
           rows={graph().rows}
           chosenTask={props.chosenTask}
           hrefOfTask={pathOfTask}
