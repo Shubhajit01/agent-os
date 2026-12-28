@@ -1,8 +1,28 @@
 # Agent OS website
 
-The marketing page for a general audience. Plain HTML and CSS, one tiny script (the copy button). `build.sh` uses Bun to minify the CSS and add hashes to file names; wrangler runs it for you. You need Bun installed.
+The marketing page for a general audience. Plain HTML and CSS, one tiny script (the copy button). It has a build step.
+
+## Build
+
+You need [Bun](https://bun.com) (and `shasum`, which macOS has).
+
+```sh
+cd website
+sh build.sh           # makes dist/
+```
+
+`build.sh` does this:
+
+1. Copies `src/` and `assets/` side by side into a temporary folder.
+2. Puts a hash in the name of the grain image and updates the links to it.
+3. Runs `bun build`, which minifies the CSS and puts a hash in the names of the CSS, JS, logo and PNG icon. It does not minify the HTML.
+4. Copies the other files (font, `robots.txt`, `_headers` and so on) into `dist/`.
+
+Do not edit `dist/`. The next build removes it.
 
 ## Preview and deploy
+
+`wrangler` runs the build for you.
 
 ```sh
 cd website
