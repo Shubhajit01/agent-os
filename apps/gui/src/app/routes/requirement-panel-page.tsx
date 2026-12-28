@@ -24,7 +24,7 @@ function RequirementPanelOverPage(props: {
   return (
     <>
       {props.pageUnder}
-      <Show when={`${params.project}/${params.requirement}`} keyed>
+      <Show when={params.requirement && `${params.project}/${params.requirement}`} keyed>
         <RequirementPanel
           project={project()}
           requirement={params.requirement as RequirementId}
@@ -53,8 +53,11 @@ export function ProjectHomeRequirementPanelPage() {
   )
 }
 
-/** A requirement's panel over its project's Requirements tab. */
-export function ProjectRequirementPanelPage() {
+/**
+ * A project's Requirements tab, with a requirement's panel over it when the address names one. One
+ * route for both, so the list stays on the page while a panel opens and closes.
+ */
+export function ProjectRequirementsPage() {
   return (
     <RequirementPanelOverPage
       pageUnder={<ProjectRequirementsTab />}

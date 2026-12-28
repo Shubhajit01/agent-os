@@ -6,7 +6,7 @@ import {
   preloadProjectHome,
   preloadProjectSettings,
   preloadRequirementPanel,
-  preloadRequirements,
+  preloadRequirementsOrPanel,
   preloadSettings,
   preloadTaskGraph,
   preloadTasks,
@@ -16,12 +16,11 @@ import { ProjectActivityTab } from "./routes/project-activity-tab.tsx"
 import { ProjectHomeTab } from "./routes/project-home-tab.tsx"
 import { ProjectPage } from "./routes/project-page.tsx"
 import { ProjectPermissionsTab } from "./routes/project-permissions-tab.tsx"
-import { ProjectRequirementsTab } from "./routes/project-requirements-tab.tsx"
 import { ProjectSettingsTab } from "./routes/project-settings-tab.tsx"
 import { ProjectTasksTab } from "./routes/project-tasks-tab.tsx"
 import {
   ProjectHomeRequirementPanelPage,
-  ProjectRequirementPanelPage,
+  ProjectRequirementsPage,
 } from "./routes/requirement-panel-page.tsx"
 import { SettingsPage } from "./routes/settings-page.tsx"
 import { SetupPage } from "./routes/setup-page.tsx"
@@ -49,11 +48,10 @@ export const Router = createRouter({
           component: ProjectHomeRequirementPanelPage,
           preload: preloadRequirementPanel,
         },
-        { path: "/requirements", component: ProjectRequirementsTab, preload: preloadRequirements },
         {
-          path: "/requirements/:requirement",
-          component: ProjectRequirementPanelPage,
-          preload: preloadRequirementPanel,
+          path: "/requirements/:requirement?",
+          component: ProjectRequirementsPage,
+          preload: preloadRequirementsOrPanel,
         },
         { path: "/tasks", component: ProjectTasksTab, preload: preloadTasks },
         { path: "/tasks/:requirement/:task?", component: TaskGraphPage, preload: preloadTaskGraph },
