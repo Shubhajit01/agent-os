@@ -3,13 +3,13 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { FolderWithCodeDrawing } from "@/components/empty-state-drawings.tsx"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
+import { createProjectList } from "@/lib/project-list.ts"
 import { PROJECT_TABS, type ProjectTab, projectTabPath, START_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { PageTop } from "@/ui/page-header.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { TabLink, TabLinkList } from "@/ui/tab-links.tsx"
-import { createProjectList } from "../api/project-list.ts"
 
 const TAB_LABEL: Record<ProjectTab, string> = {
   home: "Home",

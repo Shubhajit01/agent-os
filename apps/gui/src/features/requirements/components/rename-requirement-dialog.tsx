@@ -44,7 +44,6 @@ export function RenameRequirementDialog(props: { renaming: RequirementRenaming }
           <Button
             type="submit"
             variant="primary"
-            busy={state()._tag === "SavingTheName"}
             disabled={props.renaming.nameText().trim() === ""}
           >
             Rename

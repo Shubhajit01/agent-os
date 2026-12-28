@@ -5,12 +5,12 @@ import { FirstProjectStepButton } from "@/components/first-project-step-button.t
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { SetupProblemNotice } from "@/components/setup-problem-notice.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
+import { createProjectList } from "@/lib/project-list.ts"
 import { projectPath, projectTabPath } from "@/lib/screen-paths.ts"
 import { IconButton } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
-import { createProjectList } from "../api/project-list.ts"
 
 /** A project's row: it opens the project's Home, and stays marked on every tab of it. */
 function SidebarProjectRow(props: { project: typeof ProjectSummary.Type }) {

@@ -1,12 +1,10 @@
-import type { Discussion, ProjectId } from "@agent-os/domain"
+import type { Discussion, ProjectId, RequirementId } from "@agent-os/domain"
 import { For, Show } from "solid-js"
-import { AlertText } from "@/ui/alert-text.tsx"
 import { ComposerFrame, ShortReply } from "@/ui/composer.tsx"
-import { createQuestionAnswer } from "../stores/question-answer.ts"
+import { createQuestionAnswers, type QuestionAnswers } from "../stores/question-answers.ts"
 
-function QuestionToAnswer(props: { project: ProjectId; discussion: Discussion }) {
-  const answer = createQuestionAnswer(props.project, props.discussion)
-  const canSend = () => answer.answerState()._tag !== "Sending" && answer.answerText().trim() !== ""
+function QuestionToAnswer(props: { discussion: Discussion; answers: QuestionAnswers }) {
+  const answerText = () => props.answers.answerTextOf(props.discussion.id)
   const waitingTasks = () => props.discussion.blocks.length
   return (
     <article class="flex flex-col gap-2 px-3 pt-2.5 pb-3">
@@ -22,14 +20,11 @@ function QuestionToAnswer(props: { project: ProjectId; discussion: Discussion })
         label="Your answer"
         placeholder="Your answer"
         sendLabel="Answer"
-        value={answer.answerText()}
-        onValueChange={(text) => answer.changeAnswerText(text)}
-        canSend={canSend()}
-        onSend={() => void answer.sendAnswer()}
+        value={answerText()}
+        onValueChange={(text) => props.answers.changeAnswerText(props.discussion.id, text)}
+        canSend={answerText().trim() !== ""}
+        onSend={() => props.answers.sendAnswer(props.discussion.id)}
       />
-      <Show when={answer.answerState()._tag === "SendFailed"}>
-        <AlertText>The answer was not sent. Try again.</AlertText>
-      </Show>
     </article>
   )
 }
@@ -40,8 +35,10 @@ function QuestionToAnswer(props: { project: ProjectId; discussion: Discussion })
  */
 export function OpenQuestionsToAnswer(props: {
   project: ProjectId
+  requirement: RequirementId
   discussions: ReadonlyArray<Discussion>
 }) {
+  const answers = createQuestionAnswers(props.project, props.requirement)
   return (
     <Show when={props.discussions.length > 0}>
       <section aria-labelledby="open-questions-heading">
@@ -51,9 +48,7 @@ export function OpenQuestionsToAnswer(props: {
         >
           <div class="flex flex-col divide-y divide-zinc-200/70">
             <For each={props.discussions} keyed={(discussion) => discussion.id}>
-              {(discussion) => (
-                <QuestionToAnswer project={props.project} discussion={discussion()} />
-              )}
+              {(discussion) => <QuestionToAnswer discussion={discussion()} answers={answers} />}
             </For>
           </div>
         </ComposerFrame>

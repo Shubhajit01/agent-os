@@ -21,14 +21,30 @@ export interface DaemonRequests {
   /** Sends one, and holds the others. */
   readonly sendFirstHeldRequest: () => void
   readonly sendHeldRequests: () => void
+  /** The daemon does not get them: the page gets an error with this text. */
+  readonly failHeldRequests: (message: string) => void
 }
+
+interface HeldRequest {
+  readonly send: () => void
+  readonly fail: (message: string) => void
+}
+
+const failedAnswer = (requestId: string | undefined, message: string) => ({
+  _tag: "Exit",
+  requestId,
+  exit: {
+    _tag: "Failure",
+    cause: [{ _tag: "Fail", error: { _tag: "ApiError", code: "FailedByTheTest", message } }],
+  },
+})
 
 /** Watches what the page asks the real daemon, and can hold it. Call it before the page opens. */
 export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> => {
   const rpcOfRequest = new Map<string, string>()
   const answeredRpcs: Array<string> = []
   let heldRpc: string | undefined
-  let sendHeld: Array<() => void> = []
+  let heldRequests: Array<HeldRequest> = []
   await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
     const daemon = tab.connectToServer()
     tab.onMessage((text) => {
@@ -37,7 +53,9 @@ export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> =
         if (message.id !== undefined && message.tag !== undefined) {
           rpcOfRequest.set(message.id, message.tag)
         }
-        if (message.tag !== undefined && message.tag === heldRpc) sendHeld.push(send)
+        const fail = (reason: string) =>
+          tab.send(JSON.stringify([failedAnswer(message.id, reason)]))
+        if (message.tag !== undefined && message.tag === heldRpc) heldRequests.push({ send, fail })
         else send()
       }
     })
@@ -60,13 +78,18 @@ export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> =
       heldRpc = rpc
     },
     waitForHeldRequests: async (count) => {
-      while (sendHeld.length < count) await page.waitForTimeout(10)
+      while (heldRequests.length < count) await page.waitForTimeout(10)
     },
-    sendFirstHeldRequest: () => sendHeld.shift()?.(),
+    sendFirstHeldRequest: () => heldRequests.shift()?.send(),
     sendHeldRequests: () => {
       heldRpc = undefined
-      for (const send of sendHeld) send()
-      sendHeld = []
+      for (const { send } of heldRequests) send()
+      heldRequests = []
+    },
+    failHeldRequests: (message) => {
+      heldRpc = undefined
+      for (const { fail } of heldRequests) fail(message)
+      heldRequests = []
     },
   }
 }

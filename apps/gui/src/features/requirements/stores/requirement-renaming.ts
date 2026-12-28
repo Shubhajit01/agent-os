@@ -5,15 +5,13 @@ import {
   requirementDisplayName,
 } from "@agent-os/domain"
 import { type Accessor, createSignal } from "solid-js"
-import { askDaemon } from "@/lib/daemon-client.ts"
-import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
-import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
+import { createInstantChanges } from "@/lib/instant-change.ts"
+import { renamedRequirement } from "../utils/expected-requirements.ts"
 
 /** Where "Rename" of one requirement is. */
 export type RenamingState =
   | { readonly _tag: "NotRenaming" }
   | { readonly _tag: "WritingTheName" }
-  | { readonly _tag: "SavingTheName" }
   | { readonly _tag: "RenameFailed"; readonly reason: string }
 
 export interface RequirementRenaming {
@@ -23,7 +21,10 @@ export interface RequirementRenaming {
   /** Starts from the name that people see now. */
   readonly startRenaming: () => void
   readonly stopRenaming: () => void
-  /** `requirement.rename`. The text, the chat and the status of the requirement stay. */
+  /**
+   * `requirement.rename`. The text, the chat and the status of the requirement stay. The new name
+   * shows at once. When it was not saved, the dialog is back with the reason.
+   */
   readonly saveName: () => void
 }
 
@@ -32,25 +33,22 @@ export function createRequirementRenaming(
   project: ProjectId,
   requirement: Accessor<Requirement>,
 ): RequirementRenaming {
-  const daemon = useDaemonClientForChanges()
+  const { daemon, changeAtOnce } = createInstantChanges()
   const [nameText, setNameText] = createSignal("")
   const [renamingState, setRenamingState] = createSignal<RenamingState>({ _tag: "NotRenaming" })
-  const saveName = async () => {
-    const name = nameText().trim()
-    if (name === "" || renamingState()._tag === "SavingTheName") return
-    setRenamingState({ _tag: "SavingTheName" })
-    try {
-      await askDaemon(
-        daemon["requirement.rename"]({
-          project,
-          requirement: requirement().id,
-          name: name as RequirementName,
-        }),
-      )
-      setRenamingState({ _tag: "NotRenaming" })
-    } catch (error) {
-      setRenamingState({ _tag: "RenameFailed", reason: daemonErrorMessage(error) })
-    }
+  const saveName = () => {
+    const name = nameText().trim() as RequirementName
+    if (name === "") return
+    const { id } = requirement()
+    setRenamingState({ _tag: "NotRenaming" })
+    changeAtOnce({
+      expectedChanges: renamedRequirement(project, id, name),
+      save: daemon["requirement.rename"]({ project, requirement: id, name }),
+      whenNotSaved: (reason) => {
+        setNameText(name)
+        setRenamingState({ _tag: "RenameFailed", reason })
+      },
+    })
   }
   return {
     renamingState,
@@ -61,6 +59,6 @@ export function createRequirementRenaming(
       setRenamingState({ _tag: "WritingTheName" })
     },
     stopRenaming: () => setRenamingState({ _tag: "NotRenaming" }),
-    saveName: () => void saveName(),
+    saveName,
   }
 }

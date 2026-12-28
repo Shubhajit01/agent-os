@@ -26,12 +26,7 @@ export function PausedProjectNotice(props: { paused: PausedProject; pausing: Sch
       <Show when={props.paused.repair}>
         {(repair) => <ButtonLink href={repair().href}>{repair().label}</ButtonLink>}
       </Show>
-      <Button
-        busy={props.pausing.pausingState()._tag === "Resuming"}
-        onClick={() => props.pausing.resumeProjects([props.paused.project])}
-      >
-        Resume
-      </Button>
+      <Button onClick={() => props.pausing.resumeProject(props.paused.project)}>Resume</Button>
     </section>
   )
 }

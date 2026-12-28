@@ -39,7 +39,6 @@ export function createSettingsOverview(reloadCount: Accessor<number>): Accessor<
   const changeCount = useDaemonChangeCount()
   return createAnswerOnScreen(() => {
     changeCount()
-    reloadCount()
     return settingsOverviewQuestion
-  })
+  }, reloadCount)
 }

@@ -111,10 +111,6 @@ function PlanApprovalControls(props: {
   detail: RequirementDetail
   approval: PlanApproval
 }) {
-  const approvalIsBusy = () => {
-    const tag = props.approval.planApprovalState()._tag
-    return tag === "Approving" || tag === "Approved"
-  }
   return (
     <>
       <div class="flex flex-col gap-1">
@@ -131,22 +127,9 @@ function PlanApprovalControls(props: {
       >
         See the tasks
       </a>
-      <Button
-        variant="primary"
-        size="large"
-        disabled={approvalIsBusy()}
-        onClick={() => props.approval.approvePlan()}
-      >
-        <Show
-          when={props.approval.planApprovalState()._tag === "Approving"}
-          fallback="Approve plan"
-        >
-          Approving
-        </Show>
+      <Button variant="primary" size="large" onClick={() => props.approval.approvePlan()}>
+        Approve plan
       </Button>
-      <Show when={props.approval.planApprovalState()._tag === "Failed"}>
-        <AlertText>The approval did not finish. Try again.</AlertText>
-      </Show>
     </>
   )
 }

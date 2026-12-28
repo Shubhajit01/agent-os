@@ -7,7 +7,6 @@ import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
-import { AlertText } from "@/ui/alert-text.tsx"
 import { BoardLoading } from "@/ui/board.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -57,19 +56,11 @@ const RETRY_COLUMN = "w-28 shrink-0 pr-3"
 /** "Pause project" while the project's tasks may start; a paused project has its own "Resume". */
 function PauseProjectButton(props: { scheduler: ProjectScheduler; pausing: SchedulerPausing }) {
   return (
-    <>
-      <Show when={props.pausing.pausingState()._tag === "Failed"}>
-        <AlertText>The project did not change. Try again.</AlertText>
-      </Show>
-      <Show when={!props.scheduler.status.paused}>
-        <Button
-          busy={props.pausing.pausingState()._tag === "Pausing"}
-          onClick={() => props.pausing.pauseProjects([props.scheduler.project])}
-        >
-          Pause project
-        </Button>
-      </Show>
-    </>
+    <Show when={!props.scheduler.status.paused}>
+      <Button onClick={() => props.pausing.pauseProject(props.scheduler.project)}>
+        Pause project
+      </Button>
+    </Show>
   )
 }
 

@@ -2,7 +2,6 @@ import type {
   AgentModelSettings,
   AgentName,
   DeviceSettings,
-  ProjectAppearance,
   ProjectCommands,
   ProjectId,
   SettingKey,
@@ -47,7 +46,6 @@ export interface SettingsChange {
   readonly saveModelSettings: (name: AgentName, modelSettings: AgentModelSettings) => void
   readonly disconnectForge: () => void
   readonly forgetProject: (project: ProjectId) => void
-  readonly setProjectAppearance: (project: ProjectId, appearance: ProjectAppearance) => void
   /** `project.confirmCommands`: the user's yes to these install and check commands. */
   readonly confirmProjectCommands: (
     project: ProjectId,
@@ -134,8 +132,6 @@ export function createSettingsChange(): SettingsChange {
       save(daemon["agent.changeModelSettings"]({ name, modelSettings })),
     disconnectForge: () => save(daemon["forge.disconnect"]()),
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
-    setProjectAppearance: (project, appearance) =>
-      save(daemon["project.setAppearance"]({ project, appearance })),
     confirmProjectCommands: (project, commands) =>
       save(daemon["project.confirmCommands"]({ project, commands })),
     stopAgentOs: () => save(daemon["daemon.shutdown"]()),

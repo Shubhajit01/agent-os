@@ -1,6 +1,7 @@
 import { Effect, Equal, Stream } from "effect"
-import { type Accessor, createContext, createMemo, from, useContext } from "solid-js"
+import { type Accessor, createContext, createMemo, createSignal, from, useContext } from "solid-js"
 import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
+import { createExpectedChanges, type ExpectedChanges } from "./expected-changes.ts"
 
 /** What a screen asks the daemon, such as "the requirements of this project". */
 export interface DaemonQuestion<Answer> {
@@ -13,18 +14,31 @@ export interface DaemonQuestion<Answer> {
   isWorthKeeping?(answer: Answer): boolean
 }
 
+/** An answer, and when it was asked: a higher `askNumber` was asked later. */
+export interface AnswerFromDaemon<Answer> {
+  readonly questionKey: string
+  readonly askNumber: number
+  readonly answer: Answer
+}
+
 /** The newest answer to each question, for as long as the page is connected. */
 export interface KeptAnswers {
   /** The newest answer that arrived, also an old one. */
   readonly keptAnswerTo: <Answer>(
     question: DaemonQuestion<Answer>,
-  ) => { readonly answer: Answer } | undefined
+  ) => AnswerFromDaemon<Answer> | undefined
   /** The answer that the daemon was asked for and did not give yet, such as of a preload. */
   readonly runningAnswerTo: <Answer>(
     question: DaemonQuestion<Answer>,
-  ) => Promise<Answer> | undefined
+  ) => Promise<AnswerFromDaemon<Answer>> | undefined
   /** Asks the daemon and keeps the answer. An answer that still counts as new is not asked again. */
-  readonly askUnlessNew: <Answer>(question: DaemonQuestion<Answer>) => Promise<Answer>
+  readonly askUnlessNew: <Answer>(
+    question: DaemonQuestion<Answer>,
+  ) => Promise<AnswerFromDaemon<Answer>>
+  /** The number of the last question to the daemon. */
+  readonly newestAskNumber: () => number
+  /** What the user changed and the kept answers may not have yet. */
+  readonly expectedChanges: ExpectedChanges
   /** Asks before a screen needs the answer. A failure says nothing: the screen asks again. */
   readonly preload: (question: DaemonQuestion<unknown>) => void
   /**
@@ -41,16 +55,18 @@ export interface KeptAnswers {
 
 interface AskedQuestion {
   readonly askedAt: number
-  readonly nextAnswer: Promise<unknown>
+  readonly nextAnswer: Promise<AnswerFromDaemon<unknown>>
   readonly isWaiting: boolean
   readonly isSlowToAnswer: boolean
-  readonly kept: { readonly answer: unknown } | undefined
+  readonly kept: AnswerFromDaemon<unknown> | undefined
 }
 
 export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date.now): KeptAnswers {
   const askedQuestions = new Map<string, AskedQuestion>()
   let questionsKeptReady: ReadonlyArray<DaemonQuestion<unknown>> = []
   let startedRounds = 0
+  let newestAskNumber = 0
+  const expectedChanges = createExpectedChanges()
 
   const answerIsNew = (
     asked: AskedQuestion,
@@ -59,14 +75,18 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
 
   /** The same object when nothing changed, so that a screen does not draw itself again. */
   const keptAnswerIfNothingChanged = <Answer>(question: DaemonQuestion<Answer>, answer: Answer) => {
-    const kept = askedQuestions.get(question.key)?.kept as { readonly answer: Answer } | undefined
+    const kept = askedQuestions.get(question.key)?.kept as AnswerFromDaemon<Answer> | undefined
     return kept !== undefined && Equal.equals(kept.answer, answer) ? kept.answer : answer
   }
 
-  const ask = <Answer>(question: DaemonQuestion<Answer>): Promise<Answer> => {
-    const nextAnswer = askDaemon(question.ask(daemon)).then((answer) =>
-      keptAnswerIfNothingChanged(question, answer),
-    )
+  const ask = <Answer>(question: DaemonQuestion<Answer>): Promise<AnswerFromDaemon<Answer>> => {
+    newestAskNumber += 1
+    const askNumber = newestAskNumber
+    const nextAnswer = askDaemon(question.ask(daemon)).then((answer) => ({
+      questionKey: question.key,
+      askNumber,
+      answer: keptAnswerIfNothingChanged(question, answer),
+    }))
     askedQuestions.set(question.key, {
       askedAt: now(),
       nextAnswer,
@@ -78,11 +98,11 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
     const forgetThisAnswer = () => {
       if (nobodyAskedLater()) askedQuestions.delete(question.key)
     }
-    const keep = (answer: Answer) => {
-      if (question.isWorthKeeping?.(answer) === false) return forgetThisAnswer()
+    const keep = (arrived: AnswerFromDaemon<Answer>) => {
+      if (question.isWorthKeeping?.(arrived.answer) === false) return forgetThisAnswer()
       const asked = askedQuestions.get(question.key)
       if (asked === undefined || !nobodyAskedLater()) return
-      askedQuestions.set(question.key, { ...asked, isWaiting: false, kept: { answer } })
+      askedQuestions.set(question.key, { ...asked, isWaiting: false, kept: arrived })
     }
     nextAnswer.then(keep, forgetThisAnswer)
     return nextAnswer
@@ -110,17 +130,19 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
 
   return {
     keptAnswerTo: <Answer>(question: DaemonQuestion<Answer>) =>
-      askedQuestions.get(question.key)?.kept as { readonly answer: Answer } | undefined,
+      askedQuestions.get(question.key)?.kept as AnswerFromDaemon<Answer> | undefined,
     runningAnswerTo: <Answer>(question: DaemonQuestion<Answer>) => {
       const asked = askedQuestions.get(question.key)
-      return asked?.isWaiting ? (asked.nextAnswer as Promise<Answer>) : undefined
+      return asked?.isWaiting ? (asked.nextAnswer as Promise<AnswerFromDaemon<Answer>>) : undefined
     },
     askUnlessNew: <Answer>(question: DaemonQuestion<Answer>) => {
       const asked = askedQuestions.get(question.key)
       return asked !== undefined && answerIsNew(asked, question)
-        ? (asked.nextAnswer as Promise<Answer>)
+        ? (asked.nextAnswer as Promise<AnswerFromDaemon<Answer>>)
         : ask(question)
     },
+    newestAskNumber: () => newestAskNumber,
+    expectedChanges,
     preload: (question) => {
       const asked = askedQuestions.get(question.key)
       if (asked !== undefined && (asked.isWaiting || answerIsNew(asked, question))) return
@@ -171,16 +193,16 @@ export const useDaemonClientForChanges = (): DaemonClient => {
 
 /** Shows what is there first: the kept answer, then the running one, and at the end the new one. */
 const earlierAnswersThenNewOne = <Answer>(answers: {
-  readonly kept: { readonly answer: Answer } | undefined
-  readonly running: Promise<Answer> | undefined
-  readonly newest: Promise<Answer>
+  readonly kept: AnswerFromDaemon<Answer> | undefined
+  readonly running: Promise<AnswerFromDaemon<Answer>> | undefined
+  readonly newest: Promise<AnswerFromDaemon<Answer>>
 }) =>
-  from<Answer>((show, fail) => {
+  from<AnswerFromDaemon<Answer>>((show, fail) => {
     let newestIsHere = false
-    const showUnlessNewestIsHere = (answer: Answer) => {
+    const showUnlessNewestIsHere = (answer: AnswerFromDaemon<Answer>) => {
       if (!newestIsHere) show(answer)
     }
-    if (answers.kept !== undefined) show(answers.kept.answer)
+    if (answers.kept !== undefined) show(answers.kept)
     answers.running?.then(showUnlessNewestIsHere, () => undefined)
     answers.newest.then((answer) => {
       newestIsHere = true
@@ -189,27 +211,63 @@ const earlierAnswersThenNewOne = <Answer>(answers: {
     return () => undefined
   })
 
+interface AnswerOfOneWait<Answer> {
+  readonly wait: string
+  readonly arrived: AnswerFromDaemon<Answer>
+}
+
 /**
  * The answer that a screen shows. It shows a kept answer at once, and the daemon's new answer when it
  * comes (stale-while-revalidate). A preload that still runs shows too, once it ends. With no answer
- * yet it waits: read it under `Loading`.
+ * yet it waits: read it under `Loading`. What the user just changed (`expected-changes.ts`) shows
+ * on top of it.
  *
- * It asks again when a signal that `question` reads changes. For the same question it then keeps
- * the answer on screen until the new one comes, so that a change that the user saved never shows
- * its old value.
+ * It asks again when a signal that `question` reads changes, and keeps the answer on screen until
+ * the new one comes. After a save of this screen, `savedChangeCount` goes up: from then on it waits
+ * for an answer from after the save, in the same transition, so that the old value never shows.
+ *
+ * Decision: an answer that arrived is read from a signal of its own, not from the memo that asks.
+ * Solid holds back each change of a value that waits for an answer, so a press during a reload would
+ * show only after it.
  */
 export function createAnswerOnScreen<Answer>(
   question: Accessor<DaemonQuestion<Answer>>,
+  savedChangeCount: Accessor<number> = () => 0,
 ): Accessor<Answer> {
   const keptAnswers = useKeptAnswers()
+  const [newest, setNewest] = createSignal<AnswerOfOneWait<Answer> | undefined>()
+  const currentWait = createMemo(() => `${savedChangeCount()} ${question().key}`)
   let keyOnScreen: string | undefined
-  return createMemo<Answer>(() => {
+  let askCount = 0
+
+  const showWhenItArrives = (wait: string, answer: Promise<AnswerFromDaemon<Answer>>) => {
+    askCount += 1
+    const thisAsk = askCount
+    const showUnlessAskedAgain = (shown: AnswerOfOneWait<Answer> | undefined) => {
+      if (askCount === thisAsk) setNewest(shown)
+    }
+    answer.then(
+      (arrived) => showUnlessAskedAgain({ wait, arrived }),
+      () => showUnlessAskedAgain(undefined),
+    )
+  }
+
+  const askedAnswer = createMemo<AnswerFromDaemon<Answer>>(() => {
     const asked = question()
+    const wait = currentWait()
     const isOnScreen = keyOnScreen === asked.key
     keyOnScreen = asked.key
-    if (isOnScreen) return keptAnswers.askUnlessNew(asked)
     const kept = keptAnswers.keptAnswerTo(asked)
     const running = keptAnswers.runningAnswerTo(asked)
-    return earlierAnswersThenNewOne({ kept, running, newest: keptAnswers.askUnlessNew(asked) })
+    const newestAnswer = keptAnswers.askUnlessNew(asked)
+    showWhenItArrives(wait, newestAnswer)
+    return isOnScreen
+      ? newestAnswer
+      : earlierAnswersThenNewOne({ kept, running, newest: newestAnswer })
   })
+  const arrivedAnswer = () => {
+    const shown = newest()
+    return shown?.wait === currentWait() ? shown.arrived : askedAnswer()
+  }
+  return createMemo(() => keptAnswers.expectedChanges.answerWithChanges(arrivedAnswer()))
 }

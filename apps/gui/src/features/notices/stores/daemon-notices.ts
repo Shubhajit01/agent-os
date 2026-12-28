@@ -3,7 +3,8 @@ import { useLocation } from "@solidjs/router"
 import { Effect, Fiber, Stream } from "effect"
 import { createEffect, onSettled, untrack } from "solid-js"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
-import { createNoticeQueue, type NoticeQueue } from "@/ui/notice-region.tsx"
+import { useNoticeQueue } from "@/lib/notice-queue.ts"
+import type { NoticeQueue } from "@/ui/notice-region.tsx"
 import { loadNamesInNotice } from "../api/names-in-notice.ts"
 import {
   type NoticeSubject,
@@ -20,7 +21,7 @@ import {
 export function createDaemonNotices(): NoticeQueue {
   const daemon = useDaemonClient()
   const location = useLocation()
-  const queue = createNoticeQueue()
+  const queue = useNoticeQueue()
   const pausedProjects = new Set<ProjectId>()
 
   const subjectsOnScreen = new Map<string, NoticeSubject>()

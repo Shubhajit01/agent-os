@@ -23,7 +23,7 @@ import {
 export function ProjectSettingsOverview(props: { project: ProjectId }) {
   const change = createSettingsChange()
   const confirmation = createConfirmation()
-  const lookEditing = createProjectLookEditing()
+  const lookEditing = createProjectLookEditing(props.project)
   const shownProject = createProjectOfSettings(props.project, change.savedChangeCount)
   return (
     <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={1} />}>
@@ -62,13 +62,7 @@ export function ProjectSettingsOverview(props: { project: ProjectId }) {
                       onChange={(appearance) => lookEditing.pick(appearance)}
                     />
                     <div class="flex gap-2">
-                      <Button
-                        busy={change.changeState()._tag === "Saving"}
-                        onClick={() => {
-                          change.setProjectAppearance(project().id, pickedLook())
-                          lookEditing.stop()
-                        }}
-                      >
+                      <Button onClick={() => lookEditing.savePickedLook()}>
                         Save icon and color
                       </Button>
                       <Button variant="quiet" onClick={() => lookEditing.stop()}>

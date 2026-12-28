@@ -1,7 +1,6 @@
 import type { PermissionAnswer, ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
-import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import {
@@ -9,7 +8,7 @@ import {
   type WaitingToolCall,
   waitingToolCallsOf,
 } from "../api/permission-overviews.ts"
-import { createToolCallAnswer } from "../stores/tool-call-answer.ts"
+import { createToolCallAnswers, type ToolCallAnswers } from "../stores/tool-call-answers.ts"
 import { toolKindInWords } from "../utils/permission-rule-rows.ts"
 
 const ANSWER_BUTTONS: ReadonlyArray<{ readonly answer: PermissionAnswer; readonly label: string }> =
@@ -20,12 +19,9 @@ const ANSWER_BUTTONS: ReadonlyArray<{ readonly answer: PermissionAnswer; readonl
     { answer: "DenyAlways", label: "Always deny" },
   ]
 
-function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
-  const answer = createToolCallAnswer(props.waiting.request.id)
-  const answerButtonsOff = () => {
-    const tag = answer.answerState()._tag
-    return tag === "Sending" || tag === "Sent"
-  }
+function WaitingToolCallRow(props: { waiting: WaitingToolCall; answers: ToolCallAnswers }) {
+  const sendAnswer = (answer: PermissionAnswer) =>
+    props.answers.sendAnswer(props.waiting.request.id, answer)
   return (
     <article class="flex flex-col gap-3 border-t border-line py-5">
       <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
@@ -45,23 +41,12 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
         </span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button
-          variant="primary"
-          disabled={answerButtonsOff()}
-          onClick={() => answer.sendAnswer("AllowOnce")}
-        >
+        <Button variant="primary" onClick={() => sendAnswer("AllowOnce")}>
           Allow once
         </Button>
         <For each={ANSWER_BUTTONS}>
-          {(button) => (
-            <Button disabled={answerButtonsOff()} onClick={() => answer.sendAnswer(button.answer)}>
-              {button.label}
-            </Button>
-          )}
+          {(button) => <Button onClick={() => sendAnswer(button.answer)}>{button.label}</Button>}
         </For>
-        <Show when={answer.answerState()._tag === "SendFailed"}>
-          <AlertText>The answer was not sent. Try again.</AlertText>
-        </Show>
       </div>
     </article>
   )
@@ -70,6 +55,7 @@ function WaitingToolCallRow(props: { waiting: WaitingToolCall }) {
 /** The tool calls that the agents of `project` wait on, with the answer buttons; nothing when none waits. */
 export function WaitingToolCallsSection(props: { project: ProjectId }) {
   const allPermissions = createProjectPermissions()
+  const answers = createToolCallAnswers()
   const permissions = () =>
     allPermissions().filter((permissions) => permissions.project.id === props.project)
   return (
@@ -81,7 +67,7 @@ export function WaitingToolCallsSection(props: { project: ProjectId }) {
           </SectionHeading>
           <div class="flex flex-col border-b border-line">
             <For each={waitingToolCallsOf(permissions())} keyed={(waiting) => waiting.request.id}>
-              {(waiting) => <WaitingToolCallRow waiting={waiting()} />}
+              {(waiting) => <WaitingToolCallRow waiting={waiting()} answers={answers} />}
             </For>
           </div>
         </section>

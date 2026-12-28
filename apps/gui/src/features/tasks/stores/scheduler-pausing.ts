@@ -1,46 +1,29 @@
-import type { ProjectId } from "@agent-os/domain"
-import { Effect } from "effect"
-import { type Accessor, createSignal } from "solid-js"
-import { askDaemon } from "@/lib/daemon-client.ts"
-import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
-
-/** Where "Pause project" or "Resume" is. */
-export type SchedulerPausingState =
-  | { readonly _tag: "Idle" }
-  | { readonly _tag: "Pausing" }
-  | { readonly _tag: "Resuming" }
-  | { readonly _tag: "Failed"; readonly reason: string }
+import type { ProjectId, RequirementId } from "@agent-os/domain"
+import { createInstantChanges } from "@/lib/instant-change.ts"
+import { pausedProject, resumedProject } from "../utils/expected-tasks.ts"
 
 export interface SchedulerPausing {
-  readonly pausingState: Accessor<SchedulerPausingState>
-  /** `scheduler.pause` for each project: a safety stop. Attempts in flight stop. */
-  readonly pauseProjects: (projects: ReadonlyArray<ProjectId>) => void
-  readonly resumeProjects: (projects: ReadonlyArray<ProjectId>) => void
+  /** `scheduler.pause`: a safety stop. Attempts in flight stop. */
+  readonly pauseProject: (project: ProjectId) => void
+  /** `scheduler.resume`. */
+  readonly resumeProject: (project: ProjectId) => void
 }
 
-/** "Pause project" and "Resume" on a project's Tasks tab and on a graph. The new status comes through `daemon.watch`. */
-export function createSchedulerPausing(): SchedulerPausing {
-  const daemon = useDaemonClientForChanges()
-  const [pausingState, setPausingState] = createSignal<SchedulerPausingState>({ _tag: "Idle" })
-
-  const askEachProject = (
-    projects: ReadonlyArray<ProjectId>,
-    rpc: "scheduler.pause" | "scheduler.resume",
-    whileAsking: SchedulerPausingState,
-  ) => {
-    setPausingState(whileAsking)
-    askDaemon(
-      Effect.forEach(projects, (project) => daemon[rpc]({ project }), { discard: true }),
-    ).then(
-      () => setPausingState({ _tag: "Idle" }),
-      (error: unknown) => setPausingState({ _tag: "Failed", reason: String(error) }),
-    )
-  }
-
+/** "Pause project" and "Resume" on a project's Tasks tab, and on the graph of `shownGraph`. */
+export function createSchedulerPausing(shownGraph?: RequirementId): SchedulerPausing {
+  const { daemon, changeAtOnce, showNoticeWhenNotSaved } = createInstantChanges()
   return {
-    pausingState,
-    pauseProjects: (projects) => askEachProject(projects, "scheduler.pause", { _tag: "Pausing" }),
-    resumeProjects: (projects) =>
-      askEachProject(projects, "scheduler.resume", { _tag: "Resuming" }),
+    pauseProject: (project) =>
+      changeAtOnce({
+        expectedChanges: pausedProject(project, shownGraph),
+        save: daemon["scheduler.pause"]({ project }),
+        whenNotSaved: showNoticeWhenNotSaved("The project did not pause"),
+      }),
+    resumeProject: (project) =>
+      changeAtOnce({
+        expectedChanges: resumedProject(project, shownGraph),
+        save: daemon["scheduler.resume"]({ project }),
+        whenNotSaved: showNoticeWhenNotSaved("The project did not resume"),
+      }),
   }
 }

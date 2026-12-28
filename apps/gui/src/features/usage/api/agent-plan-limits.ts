@@ -72,10 +72,11 @@ export function createPlanLimitsOfAgents(): PlanLimitsOfAgents {
     const question = agentPlanLimitsQuestion(name)
     const kept = keptAnswers.keptAnswerTo(question)
     if (kept !== undefined) showState(name, kept.answer)
-    showState(name, await keptAnswers.askUnlessNew(question))
+    showState(name, (await keptAnswers.askUnlessNew(question)).answer)
   }
   const askEachAgent = async () => {
-    const names = (await keptAnswers.askUnlessNew(agentListQuestion)).map(({ name }) => name)
+    const agentList = await keptAnswers.askUnlessNew(agentListQuestion)
+    const names = agentList.answer.map(({ name }) => name)
     setAgents(names)
     setAgentList({ _tag: "Listed" })
     await Promise.all(names.map(askAgent))

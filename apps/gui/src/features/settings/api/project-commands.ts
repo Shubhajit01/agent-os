@@ -22,7 +22,6 @@ export function createProjectCommands(
   const changeCount = useDaemonChangeCount()
   return createAnswerOnScreen(() => {
     changeCount()
-    reloadCount()
     return projectCommandsQuestion(project)
-  })
+  }, reloadCount)
 }
