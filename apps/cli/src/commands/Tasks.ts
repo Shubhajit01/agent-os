@@ -2,7 +2,7 @@ import { DaemonClient } from "@agent-os/daemon"
 import {
   type Requirement,
   requirementNumberText,
-  type Task,
+  type TaskInList,
   taskCanBeRetried,
   taskNumberText,
 } from "@agent-os/domain"
@@ -12,18 +12,18 @@ import { withExplain } from "../output/Explain.ts"
 import { currentProject } from "./CurrentProject.ts"
 import { findTask } from "./FindByNumber.ts"
 
-const waitsForText = (task: Task, projectTasks: ReadonlyArray<Task>) => {
+const waitsForText = (task: TaskInList, projectTasks: ReadonlyArray<TaskInList>) => {
   const neededTasks = projectTasks.filter((other) => task.dependsOn.includes(other.id))
   return neededTasks.length === 0 ? "" : `  (after ${neededTasks.map(taskNumberText).join(", ")})`
 }
 
-const pullRequestText = (task: Task) =>
+const pullRequestText = (task: TaskInList) =>
   task.pr === undefined ? "" : `  PR #${task.pr.number} ${task.pr.url}`
 
-const reworkRoundsText = (task: Task) =>
+const reworkRoundsText = (task: TaskInList) =>
   task.reworkRounds === 0 ? "" : `  (sent back ${task.reworkRounds}x)`
 
-const lastAttemptText = (task: Task) =>
+const lastAttemptText = (task: TaskInList) =>
   task.attempts === 0
     ? ""
     : `  [attempt ${task.attempts}${task.note === undefined ? "" : `: ${task.note}`}]`
@@ -33,7 +33,7 @@ const lastAttemptText = (task: Task) =>
  * and how many times the review sent the task back to the agent. After the first attempt also
  * the attempt number and the last note (why it ended or went back to ready).
  */
-export const taskLine = (task: Task, projectTasks: ReadonlyArray<Task>) =>
+export const taskLine = (task: TaskInList, projectTasks: ReadonlyArray<TaskInList>) =>
   `${taskNumberText(task)}  ${task.status}  ${task.spec.title}` +
   waitsForText(task, projectTasks) +
   pullRequestText(task) +
@@ -42,7 +42,7 @@ export const taskLine = (task: Task, projectTasks: ReadonlyArray<Task>) =>
 
 /** The command for a failed task that the user can try again; empty when there is none. */
 export const failedTasksHint = (
-  projectTasks: ReadonlyArray<Task>,
+  projectTasks: ReadonlyArray<TaskInList>,
   requirements: ReadonlyArray<Requirement>,
 ): ReadonlyArray<string> => {
   const retryableTask = projectTasks.find((task) =>

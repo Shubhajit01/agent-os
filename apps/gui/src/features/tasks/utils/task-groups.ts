@@ -1,4 +1,4 @@
-import type { Discussion, ProjectId, SchedulerStatus, Task } from "@agent-os/domain"
+import type { Discussion, ProjectId, SchedulerStatus, TaskInList } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import type { WorkNumberLinks } from "@/lib/work-number-links.ts"
 import { lastAttemptProblemInWords, taskFailureInWords } from "./problem-in-words.ts"
@@ -10,7 +10,7 @@ export interface TaskRow {
   readonly requirementNumber: string
   /** The links of all numbers of the project: its requirements and tasks. */
   readonly numberLinks: WorkNumberLinks
-  readonly task: Task
+  readonly task: TaskInList
   /** The open question that blocks the task, if any. */
   readonly blockingQuestion: Discussion | undefined
   /** The numbers (`TASK-12`) of the tasks it needs that are not done yet, in `dependsOn` order. */
@@ -48,7 +48,7 @@ export const TASK_GROUP_ORDER: ReadonlyArray<TaskGroupName> = [
 ]
 
 /** Whether an agent has the task now: it starts, or it works. */
-export const agentWorksOnTask = (task: Task): boolean =>
+export const agentWorksOnTask = (task: TaskInList): boolean =>
   task.status === "claimed" || task.status === "running"
 
 /** The group of a task; `undefined` for a discarded task, which the page does not show. */
@@ -91,7 +91,7 @@ export const tasksInOneList = (
  * Whether the task's changes are merged. A task can also be done because the agent found nothing to
  * change: then it has the agent's note, and a PR of an earlier attempt that was not merged.
  */
-export const taskIsMerged = (task: Task): boolean =>
+export const taskIsMerged = (task: TaskInList): boolean =>
   task.status === "done" && task.pr !== undefined && task.note === undefined
 
 const plannedTaskNote = (row: TaskRow): string => {

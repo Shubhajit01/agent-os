@@ -10,7 +10,7 @@ check. The tasks then run on their own: see [execution.md](execution.md).
 | ------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `agent-os req plan <id>` | `requirement.plan`             | An agent makes a plan. The tasks are stored (status `planned`); the requirement becomes `planned`. The CLI prints the tasks |
 | GUI: the state of a plan | `requirement.planningProgress` | The last plan of each requirement: the agent plans, the tasks are there, or why it failed                                   |
-| `agent-os tasks`         | `task.list`                    | Tasks of the project: number, status, title, requirement, depends on                                                        |
+| `agent-os tasks`         | `task.list`                    | Tasks of the project: number, status, title, requirement, depends on. `task.list` sends no instructions (`TaskInList`)      |
 | `agent-os req show <id>` | `requirement.get`              | Progress counts the tasks                                                                                                   |
 | GUI: "Approve plan"      | `requirement.approvePlan`      | Careful only: the requirement waits for this before its tasks can start. Then it is `planned`                               |
 

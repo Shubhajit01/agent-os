@@ -7,6 +7,7 @@ import {
   ScrollAreaViewport,
 } from "@ui-sdk/solid/scroll-area"
 import { createUniqueId, Show } from "solid-js"
+import { NOT_PAINTED_FAR_FROM_SCREEN } from "./far-from-screen.ts"
 import { StatusDot, type StatusDotTone } from "./status-dot.tsx"
 
 const BOARD_PLACE_CLASS = "h-0 min-h-96 grow"
@@ -69,7 +70,10 @@ export function BoardColumn(props: {
 export function BoardCard(props: { href: string; children: JSX.Element; footer?: JSX.Element }) {
   return (
     <li class="flex flex-col wrap-anywhere rounded-[14px] border border-zinc-200 bg-white shadow-xs hover:border-zinc-300">
-      <a href={props.href} class="focus-ring flex flex-col gap-1 rounded-[14px] p-3">
+      <a
+        href={props.href}
+        class={`focus-ring flex flex-col gap-1 rounded-[14px] p-3 ${NOT_PAINTED_FAR_FROM_SCREEN}`}
+      >
         {props.children}
       </a>
       <Show when={props.footer}>

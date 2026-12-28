@@ -1,4 +1,4 @@
-import type { Task } from "@agent-os/domain"
+import type { TaskInList } from "@agent-os/domain"
 import { lastAttemptProblemInWords, taskFailureInWords } from "./problem-in-words.ts"
 import { TASK_GROUP_LOOK } from "./task-group-look.ts"
 import { groupOfTask, type TaskRow, taskIsMerged } from "./task-groups.ts"
@@ -16,10 +16,13 @@ export const taskStatusWords = (row: TaskRow): string => {
 }
 
 /** Where the task works: the first path it writes, or nothing. */
-export const taskWorkPlace = (task: Task): string | undefined => task.spec.writes[0]
+export const taskWorkPlace = (task: TaskInList): string | undefined => task.spec.writes[0]
 
 /** "2 of 5": the place of the task in `requirementTasks`. */
-export const taskPositionText = (task: Task, requirementTasks: ReadonlyArray<Task>): string => {
+export const taskPositionText = (
+  task: TaskInList,
+  requirementTasks: ReadonlyArray<TaskInList>,
+): string => {
   const position = requirementTasks.findIndex((candidate) => candidate.id === task.id) + 1
   return `${position} of ${requirementTasks.length}`
 }
@@ -40,7 +43,7 @@ const whenPlannedTaskStarts = (row: TaskRow): string => {
     : "It starts again on its own when an agent is free."
 }
 
-const whatFollowsTheAgent = (task: Task): string =>
+const whatFollowsTheAgent = (task: TaskInList): string =>
   task.pr === undefined || task.reworkRounds === 0
     ? "When it finishes, the PR opens on its own."
     : "Its PR needs changes. When the agent finishes, the PR is checked again."
@@ -85,7 +88,7 @@ export const whatToDoAboutFailedTask = (row: TaskRow): string => {
 }
 
 /** "4 of 6 done" for the graph's header. */
-export const doneCountText = (requirementTasks: ReadonlyArray<Task>): string => {
+export const doneCountText = (requirementTasks: ReadonlyArray<TaskInList>): string => {
   const done = requirementTasks.filter((task) => task.status === "done").length
   return `${done} of ${requirementTasks.length} done`
 }

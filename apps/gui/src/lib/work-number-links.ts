@@ -4,7 +4,7 @@ import {
   requirementDisplayName,
   requirementNumberText,
   splitTextAtWorkNumbers,
-  type Task,
+  type TaskInList,
   taskNumberText,
 } from "@agent-os/domain"
 import { projectRequirementPanelPath, taskGraphPath } from "./screen-paths.ts"
@@ -20,7 +20,10 @@ export type WorkNumberLinks = ReadonlyMap<string, WorkNumberTarget>
 
 export const workNumberLinksOf = (
   project: ProjectId,
-  work: { readonly requirements?: ReadonlyArray<Requirement>; readonly tasks: ReadonlyArray<Task> },
+  work: {
+    readonly requirements?: ReadonlyArray<Requirement>
+    readonly tasks: ReadonlyArray<TaskInList>
+  },
 ): WorkNumberLinks =>
   new Map([
     ...(work.requirements ?? []).map(
@@ -47,7 +50,7 @@ export const requirementNumberAndName = (requirement: Requirement): string =>
   `${requirementNumberText(requirement)} ${requirementDisplayName(requirement)}`
 
 /** `TASK-12 Add the export API` */
-export const taskNumberAndTitle = (task: Task): string =>
+export const taskNumberAndTitle = (task: TaskInList): string =>
   `${taskNumberText(task)} ${task.spec.title}`
 
 /** A piece of a text: a number that has a link, or the words between two of them. */

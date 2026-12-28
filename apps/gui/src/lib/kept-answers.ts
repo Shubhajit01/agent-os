@@ -1,7 +1,9 @@
+import type { DaemonEvent } from "@agent-os/domain"
 import { Effect, Equal, Stream } from "effect"
 import { type Accessor, createContext, createMemo, createSignal, from, useContext } from "solid-js"
 import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
 import { createExpectedChanges, type ExpectedChanges } from "./expected-changes.ts"
+import { createSharedReads } from "./shared-reads.ts"
 
 /** What a screen asks the daemon, such as "the requirements of this project". */
 export interface DaemonQuestion<Answer> {
@@ -31,6 +33,8 @@ export interface KeptAnswers {
   readonly runningAnswerTo: <Answer>(
     question: DaemonQuestion<Answer>,
   ) => Promise<AnswerFromDaemon<Answer>> | undefined
+  /** The daemon client that shares its reads (`shared-reads.ts`), for what is not kept here. */
+  readonly daemonWithSharedReads: DaemonClient
   /** Asks the daemon and keeps the answer. An answer that still counts as new is not asked again. */
   readonly askUnlessNew: <Answer>(
     question: DaemonQuestion<Answer>,
@@ -45,7 +49,14 @@ export interface KeptAnswers {
    * From now on, these questions (and no others) have an answer before a screen needs it: it asks
    * the ones with no answer soon, and each of them again after a change.
    */
-  readonly keepReady: (questions: ReadonlyArray<DaemonQuestion<unknown>>) => void
+  readonly keepReady: (
+    questions: ReadonlyArray<DaemonQuestion<unknown>>,
+    askedAgainAfterEvents?: ReadonlyArray<DaemonQuestion<unknown>>,
+  ) => void
+  /** Call for each event of `daemon.watch`, before a screen asks again because of it. */
+  readonly forgetWhatTheEventChanged: (event: DaemonEvent) => void
+  /** Asks the second list of `keepReady` again, so that no tab opens with a state from before. */
+  readonly askAgainAfterEvents: () => void
   /**
    * After a change that the user made: no screen shows an answer from before it. Only the answers to
    * slow questions stay. The questions that are kept ready are asked again at once.
@@ -54,6 +65,7 @@ export interface KeptAnswers {
 }
 
 interface AskedQuestion {
+  readonly askNumber: number
   readonly askedAt: number
   readonly nextAnswer: Promise<AnswerFromDaemon<unknown>>
   readonly isWaiting: boolean
@@ -64,9 +76,14 @@ interface AskedQuestion {
 export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date.now): KeptAnswers {
   const askedQuestions = new Map<string, AskedQuestion>()
   let questionsKeptReady: ReadonlyArray<DaemonQuestion<unknown>> = []
+  let questionsAskedAgainAfterEvents: ReadonlyArray<DaemonQuestion<unknown>> = []
+  /** A question that was last asked up to this number is older than the newest event. */
+  let newestAskBeforeEvents = 0
+  let keysOfOldAnswers = new Set<string>()
   let startedRounds = 0
   let newestAskNumber = 0
   const expectedChanges = createExpectedChanges()
+  const sharedReads = createSharedReads(daemon, now)
 
   const answerIsNew = (
     asked: AskedQuestion,
@@ -82,7 +99,7 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
   const ask = <Answer>(question: DaemonQuestion<Answer>): Promise<AnswerFromDaemon<Answer>> => {
     newestAskNumber += 1
     const askNumber = newestAskNumber
-    const nextAnswer = askDaemon(question.ask(daemon)).then((answer) => ({
+    const nextAnswer = askDaemon(question.ask(sharedReads.daemon)).then((answer) => ({
       questionKey: question.key,
       askNumber,
       answer: keptAnswerIfNothingChanged(question, answer),
@@ -92,8 +109,10 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       nextAnswer,
       isWaiting: true,
       isSlowToAnswer: question.answerIsNewForMillis !== undefined,
+      askNumber,
       kept: askedQuestions.get(question.key)?.kept,
     })
+    keysOfOldAnswers.delete(question.key)
     const nobodyAskedLater = () => askedQuestions.get(question.key)?.nextAnswer === nextAnswer
     const forgetThisAnswer = () => {
       if (nobodyAskedLater()) askedQuestions.delete(question.key)
@@ -124,7 +143,8 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
     for (const question of questions) {
       const aNewerRoundStarted = startedRounds !== thisRound
       if (aNewerRoundStarted) return
-      if (!askedQuestions.has(question.key)) await ask(question).catch(() => undefined)
+      const isMissingOrOld = !askedQuestions.has(question.key) || keysOfOldAnswers.has(question.key)
+      if (isMissingOrOld) await ask(question).catch(() => undefined)
     }
   }
 
@@ -143,16 +163,32 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
     },
     newestAskNumber: () => newestAskNumber,
     expectedChanges,
+    daemonWithSharedReads: sharedReads.daemon,
     preload: (question) => {
       const asked = askedQuestions.get(question.key)
       if (asked !== undefined && (asked.isWaiting || answerIsNew(asked, question))) return
       ask(question).catch(() => undefined)
     },
-    keepReady: (questions) => {
+    keepReady: (questions, askedAgainAfterEvents = []) => {
       questionsKeptReady = questions
+      questionsAskedAgainAfterEvents = askedAgainAfterEvents
       void askQuestionsKeptReady()
     },
+    forgetWhatTheEventChanged: (event) => {
+      sharedReads.forgetWhatTheEventChanged(event)
+      if (event._tag !== "SpendingChanged") newestAskBeforeEvents = newestAskNumber
+    },
+    askAgainAfterEvents: () => {
+      keysOfOldAnswers = new Set(
+        questionsAskedAgainAfterEvents
+          .map(({ key }) => key)
+          .filter((key) => (askedQuestions.get(key)?.askNumber ?? 0) <= newestAskBeforeEvents),
+      )
+      // The open page asks first, in the flush that follows the change of the count.
+      setTimeout(() => void askQuestionsKeptReady())
+    },
     forgetAfterChange: () => {
+      sharedReads.forgetAll()
       for (const [key, { isSlowToAnswer }] of askedQuestions) {
         if (!isSlowToAnswer) askedQuestions.delete(key)
       }

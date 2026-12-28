@@ -1,10 +1,10 @@
-import { type ProjectId, type Task, taskNumberText } from "@agent-os/domain"
+import { type ProjectId, type TaskInList, taskNumberText } from "@agent-os/domain"
 import { createInstantChanges } from "@/lib/instant-change.ts"
 import { retriedTask } from "../utils/expected-tasks.ts"
 
 export interface TaskRetrying {
   /** `task.retry`. The task shows as planned at once. */
-  readonly retryTask: (project: ProjectId, task: Task) => void
+  readonly retryTask: (project: ProjectId, task: TaskInList) => void
 }
 
 /** "Try again" on a failed task. */

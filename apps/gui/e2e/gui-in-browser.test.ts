@@ -1498,7 +1498,7 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
-  test("a page shows the answer of a preload that still ran when the page opened", async () => {
+  test("a page that opens while its preload still runs waits for it, and asks nothing twice", async () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
@@ -1508,9 +1508,13 @@ describe("the GUI in a browser", () => {
     await requirementLink.hover()
     await daemonRequests.waitForHeldRequests(1)
     await requirementLink.click()
-    await daemonRequests.waitForHeldRequests(2)
-    daemonRequests.sendFirstHeldRequest()
+    await page.getByRole("dialog").waitFor()
+    daemonRequests.sendHeldRequests()
     await page.getByRole("dialog").getByText("Per API key, 600 a minute.").waitFor()
+    const messageReads = daemonRequests
+      .askedRequests()
+      .filter(({ rpc }) => rpc === "requirement.messages")
+    expect(messageReads).toHaveLength(1)
     await page.close()
   }, 30_000)
 
@@ -1521,6 +1525,38 @@ describe("the GUI in a browser", () => {
     await openProjectTab(page, "Requirements")
     await page.getByRole("link", { name: /Rate-limit the public API/ }).hover()
     await daemonRequests.waitForAnswersTo("requirement.messages", 1)
+    await page.close()
+  }, 30_000)
+
+  test("after a change in another project, Home asks only about that project, and the project list once", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    const waitUntilNoNewRequest = async () => {
+      let seenCount = -1
+      while (seenCount !== daemonRequests.askedRequests().length) {
+        seenCount = daemonRequests.askedRequests().length
+        await page.waitForTimeout(300)
+      }
+    }
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    await waitUntilNoNewRequest()
+    const askedBefore = daemonRequests.askedRequests().length
+    await callOverUnixSocket((client) =>
+      client["permission.setAutonomy"]({
+        project: PROJECT_WITHOUT_REQUIREMENT,
+        autonomy: "Careful",
+      }),
+    )
+    await waitUntilNoNewRequest()
+    const askedAfter = daemonRequests.askedRequests().slice(askedBefore)
+    const readsOfProjectData = askedAfter.filter(({ rpc }) =>
+      /^(requirement|discussion|task|scheduler|permission|project\.(list|history))/.test(rpc),
+    )
+    expect(readsOfProjectData.filter(({ project }) => project === SEEDED_PROJECT)).toEqual([])
+    expect(readsOfProjectData.filter(({ rpc }) => rpc === "project.list")).toHaveLength(1)
+    const asTexts = readsOfProjectData.map(({ rpc, project }) => `${rpc} ${project}`)
+    expect(asTexts).toEqual([...new Set(asTexts)])
     await page.close()
   }, 30_000)
 
@@ -2211,7 +2247,8 @@ describe("the GUI in a browser", () => {
     await openTabOfOpenProject(page, "Tasks")
     await cardIn("Running").waitFor()
     await Effect.runPromise(failRunningTask(task, "the agent made no commit"))
-    await callOverUnixSocket((client) => client["scheduler.pause"]({ project: SEEDED_PROJECT }))
+    // The test wrote the failure past the daemon: this makes the daemon send an event of the project.
+    await chooseLevelOfSeededProject("Careful")
     await cardIn("Waiting for you").getByText("Failed", { exact: true }).waitFor()
     expect(await cardIn("Running").count()).toBe(0)
     await board.getByRole("button", { name: "Try again" }).click()

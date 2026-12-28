@@ -1,7 +1,7 @@
 import {
   type Requirement,
   requirementNumberText,
-  type Task,
+  type TaskInList,
   taskCanBeRetried,
   taskNumberText,
 } from "@agent-os/domain"
@@ -22,7 +22,7 @@ export interface TaskOverview {
   readonly readableProjectCount: number
 }
 
-const unfinishedDependencyNumbers = (task: Task, projectTasks: ReadonlyArray<Task>) =>
+const unfinishedDependencyNumbers = (task: TaskInList, projectTasks: ReadonlyArray<TaskInList>) =>
   task.dependsOn.flatMap((dependencyId) => {
     const dependency = projectTasks.find((candidate) => candidate.id === dependencyId)
     return dependency === undefined || dependency.status === "done"
@@ -30,14 +30,14 @@ const unfinishedDependencyNumbers = (task: Task, projectTasks: ReadonlyArray<Tas
       : [taskNumberText(dependency)]
   })
 
-const failedDependencyNumber = (task: Task, projectTasks: ReadonlyArray<Task>) => {
+const failedDependencyNumber = (task: TaskInList, projectTasks: ReadonlyArray<TaskInList>) => {
   const failedDependency = projectTasks.find(
     (candidate) => candidate.status === "failed" && task.dependsOn.includes(candidate.id),
   )
   return failedDependency === undefined ? undefined : taskNumberText(failedDependency)
 }
 
-const canBeRetried = (task: Task, requirement: Requirement | undefined): boolean =>
+const canBeRetried = (task: TaskInList, requirement: Requirement | undefined): boolean =>
   requirement !== undefined && taskCanBeRetried(task, requirement)
 
 /** One project's task rows, its requirements and its scheduler. */
@@ -56,7 +56,7 @@ export const loadTasksOfProject = (daemon: DaemonClient, project: typeof Project
       const requirementById = new Map(
         requirements.map((requirement) => [requirement.id, requirement]),
       )
-      const requirementNumberOf = (task: Task) => {
+      const requirementNumberOf = (task: TaskInList) => {
         const requirement = requirementById.get(task.requirementId)
         return requirement === undefined ? "" : requirementNumberText(requirement)
       }

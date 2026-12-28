@@ -113,6 +113,15 @@ export const Task = Schema.Struct({
 })
 export type Task = typeof Task.Type
 
+const { instructions: _longTextForTheAgent, ...specFieldsInList } = TaskSpec.fields
+
+/**
+ * A task in a list (`task.list`): without the instructions for the agent, which no list shows and
+ * which are most of a task's size. A `Task` is one too.
+ */
+export const TaskInList = Schema.Struct({ ...Task.fields, spec: Schema.Struct(specFieldsInList) })
+export type TaskInList = typeof TaskInList.Type
+
 const requirementHasEnded = Schema.is(FinalRequirementStatus)
 
 /**

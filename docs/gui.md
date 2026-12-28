@@ -551,10 +551,18 @@ flowchart LR
   The questions that are kept ready are asked again at once.
 - A new answer that says the same as the kept one is not shown again, so the page does not draw itself
   for nothing.
-- A page that opens while its preload still runs shows that answer first, then the new one.
+- A page that opens while its preload still runs waits for it: a shared read (see below) is not asked
+  twice. An answer that is not shared shows first, then the new one.
 - The models and the plan limits of an agent start that agent, so one answer counts as new for a minute. A reason why an
   agent cannot answer, such as "not signed in", is not kept.
-- The project list is always asked, never kept: the start page and the project page decide from it
+- Reads whose every change comes with a `daemon.watch` event (projects, requirements, discussions,
+  tasks, permissions, history, scheduler, amounts) are shared (`lib/shared-reads.ts`): two parts of a
+  page that need the same read ask once. An event makes only the reads of its project, and the reads
+  about all projects, old. So a change in one project loads only that project again. A change by the
+  user makes every read old, and so does an age of 30 seconds.
+- After an event, the answers of the project's tabs are asked again, so that no tab opens with a
+  state from before.
+- The project list is never a kept answer: the start page and the project page decide from it
   where the user goes. The folders of "Add a project" are not read before the dialog opens.
 
 ### The result of a press at once

@@ -4,6 +4,7 @@ interface RpcMessage {
   readonly _tag: string
   readonly id?: string
   readonly tag?: string
+  readonly payload?: { readonly project?: string }
   readonly requestId?: string
 }
 
@@ -12,7 +13,14 @@ const messagesOf = (text: string | Buffer): ReadonlyArray<RpcMessage> => {
   return Array.isArray(parsed) ? parsed : [parsed]
 }
 
+export interface AskedRequest {
+  readonly rpc: string
+  readonly project: string | undefined
+}
+
 export interface DaemonRequests {
+  /** Every request of the page so far, oldest first. */
+  readonly askedRequests: () => ReadonlyArray<AskedRequest>
   /** Ends when the page got `count` answers to `rpc`, counted from the start. */
   readonly waitForAnswersTo: (rpc: string, count: number) => Promise<void>
   /** From now on, requests to `rpc` wait before they go to the daemon. */
@@ -43,6 +51,7 @@ const failedAnswer = (requestId: string | undefined, message: string) => ({
 export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> => {
   const rpcOfRequest = new Map<string, string>()
   const answeredRpcs: Array<string> = []
+  const asked: Array<AskedRequest> = []
   let heldRpc: string | undefined
   let heldRequests: Array<HeldRequest> = []
   await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
@@ -52,6 +61,7 @@ export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> =
         const send = () => daemon.send(JSON.stringify([message]))
         if (message.id !== undefined && message.tag !== undefined) {
           rpcOfRequest.set(message.id, message.tag)
+          asked.push({ rpc: message.tag, project: message.payload?.project })
         }
         const fail = (reason: string) =>
           tab.send(JSON.stringify([failedAnswer(message.id, reason)]))
@@ -69,6 +79,7 @@ export const watchDaemonRequests = async (page: Page): Promise<DaemonRequests> =
     })
   })
   return {
+    askedRequests: () => [...asked],
     waitForAnswersTo: async (rpc, count) => {
       while (answeredRpcs.filter((answered) => answered === rpc).length < count) {
         await page.waitForTimeout(10)

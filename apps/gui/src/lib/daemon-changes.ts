@@ -1,7 +1,15 @@
 import type { DaemonEvent } from "@agent-os/domain"
 import { Effect, Fiber, Stream } from "effect"
-import { type Accessor, createContext, createSignal, onSettled, useContext } from "solid-js"
+import {
+  type Accessor,
+  createContext,
+  createEffect,
+  createSignal,
+  onSettled,
+  useContext,
+} from "solid-js"
 import { type DaemonClient, useDaemonClient } from "./daemon-client.ts"
+import type { KeptAnswers } from "./kept-answers.ts"
 
 /**
  * How many times the daemon's state changed since the page connected. A screen that reads it in
@@ -38,8 +46,24 @@ function createCountOf<E>(changes: Stream.Stream<DaemonEvent, E>): DaemonChangeC
   return changeCount
 }
 
-export const createDaemonChangeCount = (daemon: DaemonClient): DaemonChangeCount =>
-  createCountOf(stateChangesIn(daemon["daemon.watch"]()))
+/**
+ * The change count of the app. Each event first makes the kept reads of its project old, so that a
+ * screen that loads again asks the daemon only about that project. Then the tabs that are kept
+ * ready are asked again.
+ */
+export function createDaemonChangeCount(
+  daemon: DaemonClient,
+  keptAnswers: KeptAnswers,
+): DaemonChangeCount {
+  const events = daemon["daemon.watch"]().pipe(
+    Stream.tap((event) => Effect.sync(() => keptAnswers.forgetWhatTheEventChanged(event))),
+  )
+  const changeCount = createCountOf(stateChangesIn(events))
+  createEffect(changeCount, (count) => {
+    if (count > 0) keptAnswers.askAgainAfterEvents()
+  })
+  return changeCount
+}
 
 /** Also counts `SpendingChanged`: only for a part that shows what the agents cost. */
 export const createSpendingChangeCount = (): DaemonChangeCount =>

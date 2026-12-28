@@ -2,7 +2,8 @@ import type { ProjectSpending, RequirementId, TaskId } from "@agent-os/domain"
 import { Effect } from "effect"
 import { createContext, createMemo, useContext } from "solid-js"
 import { createSpendingChangeCount } from "./daemon-changes.ts"
-import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
+import { askDaemon, type DaemonClient } from "./daemon-client.ts"
+import { useKeptAnswers } from "./kept-answers.ts"
 
 /** What the agents used on one requirement, and on each kind of its work. */
 export type RequirementSpending = ProjectSpending["requirements"][number]
@@ -51,7 +52,7 @@ const loadAgentSpending = (daemon: DaemonClient) =>
  * loads nothing while no amount is on the screen.
  */
 export function createAgentSpending(): AgentSpending {
-  const daemon = useDaemonClient()
+  const daemon = useKeptAnswers().daemonWithSharedReads
   const changeCount = createSpendingChangeCount()
   const spending = createMemo(
     () => {
