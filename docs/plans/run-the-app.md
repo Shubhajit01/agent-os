@@ -45,8 +45,8 @@ first match wins:
 **Install first.** A project that started empty has no `node_modules` in the user's folder, and
 merged code can add packages, so the found command for `package.json` installs first:
 `bun install --frozen-lockfile && bun run dev` (pnpm, yarn the same; Yarn 2 `--immutable`;
-npm `npm install`, because `npm ci` deletes `node_modules` on each run). With all packages there,
-each of these ends in about a second. No lock file: `npm install && npm run dev`. The other rows need
+npm `npm install --no-save`, because `npm ci` deletes `node_modules` on each run). With all packages there,
+each of these ends in about a second. No lock file: `npm install --no-save && npm run dev`. The found command changes no file that git tracks or sees. The other rows need
 no install step (cargo and go fetch on their own; compose pulls images). The user sees the whole line
 and can change it.
 
