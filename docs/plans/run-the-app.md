@@ -83,15 +83,15 @@ user types one there, and Run shows.
 
 RPCs in `ProjectRpcs.ts`:
 
-| RPC                     | Payload              | Answer                                   |
-| ----------------------- | -------------------- | ---------------------------------------- |
-| `project.appRunCommand` | `project`            | `AppRunCommandState`                     |
-| `project.startAppRun`   | `project`, `command` | nothing: confirms `command`, then starts; `AppAlreadyRunning` as `ApiError` |
-| `project.confirmAppRunCommand` | `project`, `command` | nothing |
-| `project.forgetAppRunCommand` | `project` | nothing |
-| `project.stopAppRun`    | `project`            | nothing                                  |
-| `project.appRunStatus`  | `project`            | `AppRunStatus`                           |
-| `project.appRunOutput`  | `project`            | stream of `AppRunOutput`                 |
+| RPC                            | Payload              | Answer                                                                      |
+| ------------------------------ | -------------------- | --------------------------------------------------------------------------- |
+| `project.appRunCommand`        | `project`            | `AppRunCommandState`                                                        |
+| `project.startAppRun`          | `project`, `command` | nothing: confirms `command`, then starts; `AppAlreadyRunning` as `ApiError` |
+| `project.confirmAppRunCommand` | `project`, `command` | nothing                                                                     |
+| `project.forgetAppRunCommand`  | `project`            | nothing                                                                     |
+| `project.stopAppRun`           | `project`            | nothing                                                                     |
+| `project.appRunStatus`         | `project`            | `AppRunStatus`                                                              |
+| `project.appRunOutput`         | `project`            | stream of `AppRunOutput`                                                    |
 
 ## GUI
 
