@@ -231,3 +231,20 @@ describe("daemonClientWith", () => {
     expect(order).toEqual(["ended", "agents", "ended", "failed", "ended", "replied"])
   })
 })
+
+test("a saved answer does not come back after a newer answer", async () => {
+  let asks = 0
+  const question: DaemonQuestion<string> = {
+    key: "plan limits of claude",
+    ask: () => Effect.sync(() => (++asks === 1 ? "58%" : "not signed in")),
+    askSaved: () => Effect.succeed("saved: 10%"),
+    isWorthKeeping: (answer) => answer !== "not signed in",
+  }
+  const keptAnswers = createKeptAnswers({} as DaemonClient)
+  await keptAnswers.keepSavedAnswer(question)
+  await keptAnswers.askUnlessNew(question)
+  await keptAnswers.askUnlessNew(question)
+  await keptAnswers.keepSavedAnswer(question)
+  await Bun.sleep(0)
+  expect(keptAnswers.keptAnswerTo(question)).toBeUndefined()
+})

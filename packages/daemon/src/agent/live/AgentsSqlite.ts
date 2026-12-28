@@ -119,7 +119,11 @@ export const AgentsSqlite = Layer.effect(
         }),
       )
 
-    const saveFact = (name: AgentName, kind: "model_offer" | "plan_limits", value: string) =>
+    const saveFact = (
+      name: AgentName,
+      kind: (typeof SavedAgentFactRow.Type)["kind"],
+      value: string,
+    ) =>
       Effect.gen(function* () {
         const savedAt = DateTime.formatIso(yield* DateTime.now)
         yield* sql`INSERT INTO saved_agent_facts (agent_id, kind, value, saved_at)

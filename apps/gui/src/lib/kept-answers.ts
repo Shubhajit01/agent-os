@@ -94,6 +94,8 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
   let newestAskNumber = 0
   const expectedChanges = createExpectedChanges()
   const savedAnswers = new Map<string, AnswerFromDaemon<unknown>>()
+  /** A saved answer is older than each answer that arrived, so it must not come back after one. */
+  const keysWithArrivedAnswer = new Set<string>()
   const sharedReads = createSharedReads(daemon, now)
 
   const answerIsNew = (
@@ -129,6 +131,8 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       if (nobodyAskedLater()) askedQuestions.delete(question.key)
     }
     const keep = (arrived: AnswerFromDaemon<Answer>) => {
+      keysWithArrivedAnswer.add(question.key)
+      savedAnswers.delete(question.key)
       if (question.isWorthKeeping?.(arrived.answer) === false) return forgetThisAnswer()
       const asked = askedQuestions.get(question.key)
       if (asked === undefined || !nobodyAskedLater()) return
@@ -177,7 +181,7 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
     keepSavedAnswer: async (question) => {
       if (question.askSaved === undefined) return
       const answer = await askDaemon(question.askSaved(daemon)).catch(() => undefined)
-      if (answer === undefined) return
+      if (answer === undefined || keysWithArrivedAnswer.has(question.key)) return
       savedAnswers.set(question.key, { questionKey: question.key, askNumber: 0, answer })
     },
     newestAskNumber: () => newestAskNumber,
