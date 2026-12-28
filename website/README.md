@@ -1,6 +1,6 @@
 # Agent OS website
 
-The marketing page for a general audience. Plain HTML and CSS, no build step, one tiny script (the copy button).
+The marketing page for a general audience. Plain HTML and CSS, one tiny script (the copy button). `build.sh` uses Bun to minify the CSS and add hashes to file names; wrangler runs it for you. You need Bun installed.
 
 ## Preview and deploy
 
@@ -10,7 +10,9 @@ npx wrangler dev      # see it on your computer
 npx wrangler deploy   # put it live
 ```
 
-A merge does not deploy it.
+A merge does not deploy it. After a change, restart `wrangler dev` to build again.
+
+`_headers` sets the browser cache. The page is checked on each visit; files with a hash in the name are kept for 1 year. The font keeps its name: if you change the font file, give it a new name.
 
 ## Files
 
@@ -23,6 +25,7 @@ A merge does not deploy it.
 | `public/preview.png`                       | The 1200x630 picture for social previews. Make it again if the headline changes |
 | `public/fonts/`                            | Mona Sans, cut down to English letters                                          |
 | `public/grain.webp`                        | Fine noise, so that the long gradients show no bands                            |
+| `build.sh`, `_headers`                     | The build and the cache rules. The output is `dist/`                            |
 | `wrangler.jsonc`                           | Cloudflare Workers settings                                                     |
 
 ## When facts change

@@ -1,17 +1,16 @@
 #!/bin/sh
-# Spike. Bun puts url() files under 128 KB into the CSS as data, so the font and the grain stay
-# external and get their hash here. It is done before the build, so that the CSS hash changes too.
+# Bun puts url() files under 128 KB into the CSS as data, so the font and the grain stay external.
+# The grain gets its hash before the build, so that the CSS hash changes with it. The font keeps its
+# name: if the font file changes, give it a new name by hand.
 set -e
 cd "$(dirname "$0")"
 rm -rf dist .stage
 cp -r public .stage
-for file in fonts/mona-sans.woff2 grain.webp; do
-  hashed="${file%.*}-$(shasum -a 256 ".stage/$file" | cut -c1-8).${file##*.}"
-  mv ".stage/$file" ".stage/$hashed"
-  for text in .stage/index.html .stage/styles.css; do
-    sed "s|$file|$hashed|g" "$text" >"$text.new"
-    mv "$text.new" "$text"
-  done
+grain="grain-$(shasum -a 256 .stage/grain.webp | cut -c1-8).webp"
+mv .stage/grain.webp ".stage/$grain"
+for text in .stage/index.html .stage/styles.css; do
+  sed "s|grain\.webp|$grain|g" "$text" >"$text.new"
+  mv "$text.new" "$text"
 done
 bun build .stage/index.html --minify --outdir=dist --external '*.woff2' --external '*.webp'
 cp -r .stage/fonts .stage/grain-*.webp .stage/robots.txt .stage/sitemap.xml .stage/preview.png .stage/favicon.ico _headers dist/
