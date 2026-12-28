@@ -1187,6 +1187,18 @@ describe("the GUI in a browser", () => {
     await page.close()
   })
 
+  test("How Agent OS works opens from the sidebar with its steps, and closes", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTabLink(page, "Home").waitFor()
+    await mainNavigation(page).getByRole("button", { name: "How Agent OS works" }).click()
+    const dialog = page.getByRole("dialog", { name: "How Agent OS works" })
+    await dialog.getByRole("heading", { name: "5. You answer when asked" }).waitFor()
+    await dialog.getByRole("button", { name: "Close" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    await page.close()
+  })
+
   test("Show logs beside the device name shows every kept line, then new ones, only while the dialog is open", async () => {
     const page = await browser.newPage()
     const sentToTheDaemon: Array<string> = []
