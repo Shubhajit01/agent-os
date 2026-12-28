@@ -1,0 +1,15 @@
+# Only for dist/: these file names have a hash, or a version by hand (font, grain).
+/*.css
+  Cache-Control: public, max-age=31536000, immutable
+/*.js
+  Cache-Control: public, max-age=31536000, immutable
+/logo-*
+  Cache-Control: public, max-age=31536000, immutable
+/favicon-*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+/grain.webp
+  Cache-Control: public, max-age=31536000, immutable
+/
+  Cache-Control: public, max-age=60, stale-while-revalidate=86400
