@@ -2110,6 +2110,7 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Rename" }).click()
     await page.keyboard.type("Limits of the API")
     await page.keyboard.press("Enter")
+    await renameDialog.waitFor({ state: "detached" })
     const renamedPanel = page.getByRole("dialog", { name: "Limits of the API" })
     await renamedPanel.getByText("Per API key, 600 a minute.").waitFor()
     await renamedPanel.getByRole("button", { name: "Close" }).click()
