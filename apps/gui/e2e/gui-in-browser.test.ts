@@ -44,6 +44,7 @@ import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium, type Page } from "playwright"
+import { ROWS_IN_FIRST_STEP } from "../src/lib/rows-in-steps.ts"
 import { watchDaemonRequests } from "./daemon-requests.ts"
 import {
   computerSetupWith,
@@ -2329,6 +2330,47 @@ describe("the GUI in a browser", () => {
     await detail.getByRole("button", { name: "Try again" }).waitFor()
     await page.locator(`a[href$="${otherFailedTask}"]`).click()
     await detail.getByRole("button", { name: "Try again" }).waitFor()
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
+    )
+  }, 30_000)
+
+  test("a long task list shows its first rows with the press, then every row without a scroll", async () => {
+    const requirement = "req_01JGQ5000000000000000000RM" as RequirementId
+    const tasks = Array.from(
+      { length: ROWS_IN_FIRST_STEP + 10 },
+      (_, index) => `tsk_01JGQ500000000000000000${String(index).padStart(3, "0")}` as TaskId,
+    )
+    await Effect.runPromise(seedLockedRequirement(requirement))
+    for (const [index, task] of tasks.entries()) {
+      await Effect.runPromise(
+        seedPlannedTask(requirement, task, [], `src/line-${index}.ts` as RepoPath),
+      )
+    }
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    await page.evaluate(() => {
+      const rowCount = () => document.querySelectorAll('main a[href*="/tasks/req"]').length
+      new MutationObserver((_, observer) => {
+        if (rowCount() === 0) return
+        document.body.dataset.firstRowCount = String(rowCount())
+        observer.disconnect()
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    await openTabOfOpenProject(page, "Tasks")
+    for (const task of tasks) {
+      await page.locator(`main a[href$="${task}"]`).waitFor({ state: "attached" })
+    }
+    const firstRowCount = await page.evaluate(() => Number(document.body.dataset.firstRowCount))
+    expect(firstRowCount).toBe(ROWS_IN_FIRST_STEP)
+    await page.getByRole("radio", { name: "Board" }).click()
+    const planned = page.getByRole("region", { name: "Planned" })
+    for (const task of tasks) {
+      await planned.locator(`a[href$="${task}"]`).waitFor({ state: "attached" })
+    }
+    await page.getByRole("radio", { name: "List" }).click()
     await page.close()
     await callOverUnixSocket((client) =>
       client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
