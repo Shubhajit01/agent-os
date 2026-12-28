@@ -5,7 +5,9 @@
 set -e
 cd "$(dirname "$0")"
 rm -rf dist .stage
-cp -r src .stage
+# The page links its files by name, so the code and the assets go side by side before the build.
+mkdir .stage
+cp -r src/. assets/. .stage/
 grain="grain-$(shasum -a 256 .stage/grain.webp | cut -c1-8).webp"
 mv .stage/grain.webp ".stage/$grain"
 for text in .stage/index.html .stage/styles.css; do

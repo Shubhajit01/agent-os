@@ -16,17 +16,19 @@ A merge does not deploy it. After a change, restart `wrangler dev` to build agai
 
 ## Files
 
-| File                                 | What it is                                                                      |
-| :----------------------------------- | :------------------------------------------------------------------------------ |
-| `src/index.html`                     | All the text and the drawing of the app                                         |
-| `src/styles.css`                     | All the styles. Colors are at the top, light and dark                           |
-| `src/logo.svg`                       | A copy of the app logo                                                          |
-| `src/favicon.png`, `src/favicon.ico` | The icon for Google and for old tools                                           |
-| `src/preview.png`                    | The 1200x630 picture for social previews. Make it again if the headline changes |
-| `src/fonts/`                         | Mona Sans, cut down to English letters                                          |
-| `src/grain.webp`                     | Fine noise, so that the long gradients show no bands                            |
-| `build.sh`, `src/_headers`           | The build and the cache rules. The output is `dist/`                            |
-| `wrangler.jsonc`                     | Cloudflare Workers settings                                                     |
+`src/` holds the code, `assets/` holds the pictures and the font, and the build writes `dist/`. Link an asset by its name only (`logo.svg`, not `../assets/logo.svg`): the build puts both folders side by side.
+
+| File                                       | What it is                                                                      |
+| :----------------------------------------- | :------------------------------------------------------------------------------ |
+| `src/index.html`                           | All the text and the drawing of the app                                         |
+| `src/styles.css`                           | All the styles. Colors are at the top, light and dark                           |
+| `assets/logo.svg`                          | A copy of the app logo                                                          |
+| `assets/favicon.png`, `assets/favicon.ico` | The icon for Google and for old tools                                           |
+| `assets/preview.png`                       | The 1200x630 picture for social previews. Make it again if the headline changes |
+| `assets/fonts/`                            | Mona Sans, cut down to English letters                                          |
+| `assets/grain.webp`                        | Fine noise, so that the long gradients show no bands                            |
+| `build.sh`, `src/_headers`                 | The build and the cache rules. The output is `dist/`                            |
+| `wrangler.jsonc`                           | Cloudflare Workers settings                                                     |
 
 ## When facts change
 
