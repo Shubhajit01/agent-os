@@ -275,27 +275,7 @@
       </footer>
     </div>
 
-    <!-- The only script: the copy button. Without JavaScript the button stays hidden and the command can be selected -->
-    <script>
-      {
-        const copyButton = document.getElementById("copy")
-        const installCommand = document.getElementById("command").textContent
-        const sayOnCopyButton = (text) => {
-          copyButton.textContent = text
-        }
-        const copyInstallCommand = () =>
-          navigator.clipboard.writeText(installCommand).then(
-            () => {
-              sayOnCopyButton("Copied")
-              setTimeout(() => sayOnCopyButton("Copy"), 2000)
-            },
-            () => sayOnCopyButton("Select the text"),
-          )
-        if (navigator.clipboard) {
-          copyButton.hidden = false
-          copyButton.onclick = copyInstallCommand
-        }
-      }
-    </script>
+    <!-- The only script, minified on purpose: the copy button. Without JavaScript the button stays hidden and the command can be selected -->
+    <script>(b=>{if(!navigator.clipboard)return;b.hidden=!1;b.onclick=()=>navigator.clipboard.writeText(document.getElementById("command").textContent).then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",2000)},()=>{b.textContent="Select the text"})})(document.getElementById("copy"))</script>
   </body>
 </html>
