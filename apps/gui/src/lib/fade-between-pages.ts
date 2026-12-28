@@ -1,6 +1,6 @@
 import { browserHistory, type RouterHistory, useBeforeLeave } from "@solidjs/router"
 import { flush } from "solid-js"
-import { opensAnotherPage } from "./screen-paths.ts"
+import { fadesToNextPage } from "./screen-paths.ts"
 
 /**
  * Fades from the open page to the next one with a view transition of the browser; the CSS is in
@@ -18,7 +18,7 @@ const fadeToNextPage = (openNextPage: () => void) => {
 }
 
 const canFadeBetween = (openPath: string, nextPath: string) =>
-  document.startViewTransition !== undefined && opensAnotherPage(openPath, nextPath)
+  document.startViewTransition !== undefined && fadesToNextPage(openPath, nextPath)
 
 /** Fades to the page of a pressed link. `browserHistoryWithPageFades` does the same for Back and Forward. */
 export function createPageFadesOfLinks() {

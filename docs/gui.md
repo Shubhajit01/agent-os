@@ -528,7 +528,9 @@ memory, for as long as the tab is connected.
 
 ```mermaid
 flowchart LR
-  start[App opens] -->|settings, models of each agent| ask[Ask the daemon]
+  start[App opens] -->|every tab, Usage, Settings, models of each agent| ask[Ask the daemon]
+  project[Another project opens] -->|every tab| ask
+  change[The user changes something] -->|every tab, Usage, Settings| ask
   link[Pointer or focus on a link] -->|data of its page| ask
   ask --> kept[(Kept answers)]
   open[Page opens] --> has{Kept answer?}
@@ -537,7 +539,9 @@ flowchart LR
   has -->|no| wait[Skeleton] --> again
 ```
 
-- `app/preloads.ts` says what each route and the start of the app ask. The router runs a route's
+- `app/preloads.ts` says what is asked early. The answers for every tab of the open project, Usage and
+  Settings are kept ready (`keepReady`), so these pages open with their data. They are asked one at a
+  time, after the open page has its own answers. The router runs a route's
   `preload` when the pointer rests on a link to it for 20 ms or the link gets the focus
   (`intentPreload`).
 - A page reads its data with `createAnswerOnScreen`. Solid's `from` shows the kept answer with no
@@ -545,6 +549,9 @@ flowchart LR
   until the new answer comes.
 - Every change that the user makes goes through `useDaemonClientForChanges`. When it ends, all kept
   answers go, except the models and the plan limits of the agents, so no page shows a value from before it.
+  The questions that are kept ready are asked again at once.
+- A new answer that says the same as the kept one is not shown again, so the page does not draw itself
+  for nothing.
 - A page that opens while its preload still runs shows that answer first, then the new one.
 - The models and the plan limits of an agent start that agent, so one answer counts as new for a minute. A reason why an
   agent cannot answer, such as "not signed in", is not kept.
@@ -553,7 +560,8 @@ flowchart LR
 
 A page change fades: the page area fades to the next page at once and does not wait for its data
 (`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over
-its project's Home or Requirements tab as a dialog, with no page fade.
+its project's Home or Requirements tab as a dialog, with no page fade. The tabs of one project change at
+once, with no fade.
 
 Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
 `PageSectionsLoading`.

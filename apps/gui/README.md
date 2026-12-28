@@ -160,11 +160,12 @@ screen moves only to answer a press, to show where something came from, or to so
 | Work that runs                  | A spinner turns; a progress bar grows in 300 ms         | `Spinner`, `ProgressBar` |
 | The agent writes a reply        | Three dots jump one after the other, 1.05 s a round     | `WritingDots`            |
 | Agent OS restarts               | A ring turns around the robot                           | `RobotWakingUpPicture`   |
-| The next page                   | The page area fades in 150 ms, the sidebar stays        | `fade-between-pages`     |
+| The next page                   | The page area fades in 150 ms, not between project tabs | `fade-between-pages`     |
 
 - No motion for what the user does all day: tabs, list rows, keyboard moves. No motion for data that
   the user reads: the task graph, the live log.
-- A page change is the exception (Shubhajit, 2026-12-26). The order is: fade to the next page at once,
+- A page change is the exception (Shubhajit, 2026-12-26), but not between the tabs of one project, which
+  have their data before the press (Shubhajit, 2026-12-28). The order is: fade to the next page at once,
   keep its skeletons hidden for 200 ms (`late-appearance`), show the content when it arrives. The
   daemon mostly answers during the fade, so the user sees no skeleton.
 - `arrival-motion` is only for content that comes while the user looks, not for a page that loads.

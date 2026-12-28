@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect"
+import { Effect, Equal, Stream } from "effect"
 import { type Accessor, createContext, createMemo, from, useContext } from "solid-js"
 import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
 
@@ -28,8 +28,13 @@ export interface KeptAnswers {
   /** Asks before a screen needs the answer. A failure says nothing: the screen asks again. */
   readonly preload: (question: DaemonQuestion<unknown>) => void
   /**
+   * From now on, these questions (and no others) have an answer before a screen needs it: it asks
+   * the ones with no answer soon, and each of them again after a change.
+   */
+  readonly keepReady: (questions: ReadonlyArray<DaemonQuestion<unknown>>) => void
+  /**
    * After a change that the user made: no screen shows an answer from before it. Only the answers to
-   * slow questions stay.
+   * slow questions stay. The questions that are kept ready are asked again at once.
    */
   readonly forgetAfterChange: () => void
 }
@@ -44,14 +49,24 @@ interface AskedQuestion {
 
 export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date.now): KeptAnswers {
   const askedQuestions = new Map<string, AskedQuestion>()
+  let questionsKeptReady: ReadonlyArray<DaemonQuestion<unknown>> = []
+  let startedRounds = 0
 
   const answerIsNew = (
     asked: AskedQuestion,
     { answerIsNewForMillis = 0 }: DaemonQuestion<unknown>,
   ) => now() - asked.askedAt < answerIsNewForMillis
 
+  /** The same object when nothing changed, so that a screen does not draw itself again. */
+  const keptAnswerIfNothingChanged = <Answer>(question: DaemonQuestion<Answer>, answer: Answer) => {
+    const kept = askedQuestions.get(question.key)?.kept as { readonly answer: Answer } | undefined
+    return kept !== undefined && Equal.equals(kept.answer, answer) ? kept.answer : answer
+  }
+
   const ask = <Answer>(question: DaemonQuestion<Answer>): Promise<Answer> => {
-    const nextAnswer = askDaemon(question.ask(daemon))
+    const nextAnswer = askDaemon(question.ask(daemon)).then((answer) =>
+      keptAnswerIfNothingChanged(question, answer),
+    )
     askedQuestions.set(question.key, {
       askedAt: now(),
       nextAnswer,
@@ -73,6 +88,26 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
     return nextAnswer
   }
 
+  const waitForTheOpenPage = () =>
+    Promise.allSettled(
+      [...askedQuestions.values()]
+        .filter(({ isWaiting, isSlowToAnswer }) => isWaiting && !isSlowToAnswer)
+        .map(({ nextAnswer }) => nextAnswer),
+    )
+
+  /** One at a time and after the open page, which must not wait longer for its own answers. */
+  const askQuestionsKeptReady = async () => {
+    startedRounds += 1
+    const thisRound = startedRounds
+    const questions = questionsKeptReady
+    await waitForTheOpenPage()
+    for (const question of questions) {
+      const aNewerRoundStarted = startedRounds !== thisRound
+      if (aNewerRoundStarted) return
+      if (!askedQuestions.has(question.key)) await ask(question).catch(() => undefined)
+    }
+  }
+
   return {
     keptAnswerTo: <Answer>(question: DaemonQuestion<Answer>) =>
       askedQuestions.get(question.key)?.kept as { readonly answer: Answer } | undefined,
@@ -91,10 +126,15 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       if (asked !== undefined && (asked.isWaiting || answerIsNew(asked, question))) return
       ask(question).catch(() => undefined)
     },
+    keepReady: (questions) => {
+      questionsKeptReady = questions
+      void askQuestionsKeptReady()
+    },
     forgetAfterChange: () => {
       for (const [key, { isSlowToAnswer }] of askedQuestions) {
         if (!isSlowToAnswer) askedQuestions.delete(key)
       }
+      void askQuestionsKeptReady()
     },
   }
 }

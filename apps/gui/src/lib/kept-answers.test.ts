@@ -48,6 +48,16 @@ describe("createKeptAnswers", () => {
     expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
   })
 
+  test("a new answer that says the same is the kept object, so a screen does not draw it again", async () => {
+    const keptAnswers = createKeptAnswers(noDaemon)
+    const question = {
+      key: "tasks",
+      ask: () => Effect.sync(() => [{ id: "tsk_1", needs: ["api"] }]),
+    }
+    const first = await keptAnswers.askUnlessNew(question)
+    expect(await keptAnswers.askUnlessNew(question)).toBe(first)
+  })
+
   test("preloads share one running question", () => {
     const { question, askedTimes } = questionAnsweredByTheTest()
     const keptAnswers = createKeptAnswers(noDaemon)
@@ -116,6 +126,69 @@ describe("createKeptAnswers", () => {
     await models
     keptAnswers.forgetAfterChange()
     expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "models" })
+  })
+
+  test("a question that is kept ready is asked once, and again after each change", async () => {
+    const { question, askedTimes, answer } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.keepReady([question])
+    keptAnswers.keepReady([question])
+    await Bun.sleep(1)
+    expect(askedTimes).toHaveLength(1)
+    answer(0, "old")
+    await keptAnswers.runningAnswerTo(question)
+    keptAnswers.forgetAfterChange()
+    expect(keptAnswers.keptAnswerTo(question)).toBeUndefined()
+    await Bun.sleep(1)
+    expect(askedTimes).toHaveLength(2)
+    answer(1, "new")
+    await keptAnswers.runningAnswerTo(question)
+    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
+  })
+
+  test("the questions that are kept ready wait for the open page, and go one at a time", async () => {
+    const openPage = questionAnsweredByTheTest({ key: "home" })
+    const tasks = questionAnsweredByTheTest({ key: "tasks" })
+    const activity = questionAnsweredByTheTest({ key: "activity" })
+    const keptAnswers = createKeptAnswers(noDaemon)
+    void keptAnswers.askUnlessNew(openPage.question)
+    keptAnswers.keepReady([openPage.question, tasks.question, activity.question])
+    await Bun.sleep(1)
+    expect(tasks.askedTimes).toHaveLength(0)
+    openPage.answer(0, "home")
+    await Bun.sleep(1)
+    expect(tasks.askedTimes).toHaveLength(1)
+    expect(activity.askedTimes).toHaveLength(0)
+    tasks.answer(0, "tasks")
+    await Bun.sleep(1)
+    expect(activity.askedTimes).toHaveLength(1)
+    expect(openPage.askedTimes).toHaveLength(1)
+  })
+
+  test("after a change, the questions that are kept ready still go one at a time", async () => {
+    const tasks = questionAnsweredByTheTest({ key: "tasks" })
+    const activity = questionAnsweredByTheTest({ key: "activity" })
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.keepReady([tasks.question, activity.question])
+    await Bun.sleep(1)
+    keptAnswers.forgetAfterChange()
+    await Bun.sleep(1)
+    tasks.answer(0, "from before the change")
+    await Bun.sleep(1)
+    expect(activity.askedTimes).toHaveLength(0)
+    tasks.answer(1, "from after the change")
+    await Bun.sleep(1)
+    expect(activity.askedTimes).toHaveLength(1)
+  })
+
+  test("a question that is no longer kept ready is not asked after a change", async () => {
+    const { question, askedTimes } = questionAnsweredByTheTest()
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.keepReady([question])
+    keptAnswers.keepReady([])
+    keptAnswers.forgetAfterChange()
+    await Bun.sleep(1)
+    expect(askedTimes).toHaveLength(0)
   })
 
   test("a failed preload is forgotten, and the screen asks again", async () => {

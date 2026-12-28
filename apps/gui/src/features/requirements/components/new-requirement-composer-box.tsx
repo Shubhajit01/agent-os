@@ -1,6 +1,6 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
-import { Loading, Show } from "solid-js"
+import { Loading, onSettled, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
 import {
@@ -11,8 +11,36 @@ import {
   ComposerTextBox,
 } from "@/ui/composer.tsx"
 import { createChatAgent } from "../api/chat-agent.ts"
-import { createNewRequirementComposer } from "../stores/new-requirement-composer.ts"
+import {
+  createNewRequirementComposer,
+  type NewRequirementComposer,
+} from "../stores/new-requirement-composer.ts"
 import { AgentAndEffortChoice } from "./agent-and-effort-choice.tsx"
+
+function NewRequirementTextBox(props: {
+  composer: NewRequirementComposer
+  focusAtStart: boolean
+  onFocusedAtStart: () => void
+}) {
+  let textBox: HTMLTextAreaElement | undefined
+  onSettled(() => {
+    if (!props.focusAtStart) return
+    textBox?.focus()
+    props.onFocusedAtStart()
+  })
+  return (
+    <ComposerTextBox
+      ref={(element) => {
+        textBox = element
+      }}
+      label="Say what you want built"
+      placeholder="Say what you want built…"
+      value={props.composer.draftText()}
+      onValueChange={(text) => props.composer.changeDraftText(text)}
+      enterSends
+    />
+  )
+}
 
 /**
  * The chat box of a project's Home: the user says what they want built and picks the effort, and the
@@ -33,24 +61,14 @@ export function NewRequirementComposerBox(props: {
     agent() !== undefined &&
     composer.draftText().trim() !== "" &&
     composer.composerState()._tag !== "CreatingRequirement"
-  const focusOnceShown = (textBox: HTMLTextAreaElement) => {
-    if (!props.focusAtStart) return
-    requestAnimationFrame(() => {
-      textBox.focus()
-      props.onFocusedAtStart()
-    })
-  }
   return (
     <Loading>
       <ComposerFrame context={props.context}>
         <Composer canSend={canSend()} onSend={() => composer.createRequirement()}>
-          <ComposerTextBox
-            ref={focusOnceShown}
-            label="Say what you want built"
-            placeholder="Say what you want built…"
-            value={composer.draftText()}
-            onValueChange={(text) => composer.changeDraftText(text)}
-            enterSends
+          <NewRequirementTextBox
+            composer={composer}
+            focusAtStart={props.focusAtStart}
+            onFocusedAtStart={props.onFocusedAtStart}
           />
           <ComposerActions>
             <Show
