@@ -19,7 +19,7 @@ function WithNotices(props: ParentProps) {
 }
 
 /** Shows its children with the daemon client once connected; else what the user must do. */
-export function ConnectionGate(props: ParentProps) {
+export function ConnectionGate(props: ParentProps<{ whileConnecting: Element | null }>) {
   const { connectionState } = createConnectionStore(thisBrowserPage())
   const connected = () => {
     const state = connectionState()
@@ -30,7 +30,7 @@ export function ConnectionGate(props: ParentProps) {
     return state._tag === "SetupNeeded" ? state : undefined
   }
   return (
-    <Switch fallback={<main class="min-h-screen" aria-busy="true" />}>
+    <Switch fallback={props.whileConnecting}>
       <Match when={connected()}>
         {(state) => (
           <DaemonClientContext value={state().daemon}>
