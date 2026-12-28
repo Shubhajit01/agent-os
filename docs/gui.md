@@ -532,10 +532,10 @@ more than 1 s, one thin line moves at the top of the window until it is there (`
 `app.css`). Work that takes real time keeps its sign: the agent writes, a plan runs, an install, a
 restart.
 
-A long task list comes in steps (`lib/rows-in-steps.ts`): the first 40 rows with the press, then
+A long list of tasks or requirements comes in steps (`lib/rows-in-steps.ts`): the first 40 rows with the press, then
 100 more after each paint, until all are there. The one list, each status group and each board column
 have their own steps. It is not a virtual list, so find on page still finds
-every task.
+every row.
 
 Long device and project names end in an ellipsis, with the full name as a tooltip.
 
