@@ -31,7 +31,3 @@ A merge does not deploy it.
 - Address: change `canonical`, `og:url`, `og:image`, both JSON-LD blocks, `robots.txt` and `sitemap.xml`.
 - Product facts: the page must agree with `docs/handbook.md`.
 - Do not write "free" or "open source" until the repository has a license.
-
-## Not set up yet
-
-Cloudflare Web Analytics. It needs a token from the owner.
