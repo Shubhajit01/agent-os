@@ -1,8 +1,15 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: the rules are grouped by page section, not by specificity */
 @font-face {
-  font-family: Geist;
-  src: url("fonts/geist.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: Newsreader;
+  src: url("fonts/newsreader.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("fonts/hanken-grotesk.woff2") format("woff2");
+  font-weight: 400 600;
   font-display: swap;
 }
 
@@ -99,16 +106,22 @@ h3 {
   text-wrap: balance;
 }
 
+h1,
+h2 {
+  font-family: Newsreader, Georgia, serif;
+  font-weight: 400;
+}
+
 h1 {
-  font-size: clamp(2.75rem, 9vw, 5.5rem);
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  font-size: clamp(3rem, 10vw, 6.25rem);
+  line-height: 1;
+  letter-spacing: -0.025em;
 }
 
 h2 {
-  font-size: clamp(2rem, 5.5vw, 3.25rem);
-  line-height: 1.1;
-  letter-spacing: -0.035em;
+  font-size: clamp(2.25rem, 6vw, 3.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
 }
 
 h3 {
