@@ -535,10 +535,10 @@ more than 1 s, one thin line moves at the top of the window until it is there (`
 `app.css`). Work that takes real time keeps its sign: the agent writes, a plan runs, an install, a
 restart.
 
-A long list of tasks or requirements comes in steps (`lib/rows-in-steps.ts`): the first 40 rows with the press, then
-100 more after each paint, until all are there. The one list, each status group and each board column
-have their own steps. It is not a virtual list, so find on page still finds
-every row.
+The lists of the Tasks and Requirements tabs are virtual (`ui/virtual-rows.tsx`): only the rows in
+and near the window are on the page. So the browser's find on page does not see the others, and each
+of the two tabs has a search box. A board column comes in steps (`lib/rows-in-steps.ts`): its first 40
+cards with the press, then 100 more after each paint, until all are there.
 
 The token tips of all rows and cards share one tooltip (`RowDetailsTip` and `RowDetailsTipBubble` in
 `ui/details-tip.tsx`), because a tooltip for each row made a list open slowly.

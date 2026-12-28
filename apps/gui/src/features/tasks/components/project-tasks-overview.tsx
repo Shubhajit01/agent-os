@@ -5,18 +5,21 @@ import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { createRowsShownInSteps } from "@/lib/rows-in-steps.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
+import { matchesSearch } from "@/lib/search-text.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
+import { SearchBox } from "@/ui/search-box.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
+import { VirtualRows } from "@/ui/virtual-rows.tsx"
 import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { createTaskListGrouping } from "../stores/task-list-grouping.ts"
+import { createTaskSearch } from "../stores/task-search.ts"
 import { createTaskViewChoice, type TaskView } from "../stores/task-view-choice.ts"
 import { pausedProjects } from "../utils/paused-project.ts"
 import { taskStatusWords } from "../utils/task-detail.ts"
@@ -109,7 +112,6 @@ function TaskTableRow(props: { row: TaskRow; hasRetryColumn: boolean }) {
 
 function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
   const hasRetryColumn = () => props.rows.some((row) => row.canBeRetried)
-  const shownRows = createRowsShownInSteps(() => props.rows)
   return (
     <div class="flex flex-col">
       <div class="flex py-2 text-xs text-zinc-400">
@@ -124,9 +126,9 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
           <span class={RETRY_COLUMN} />
         </Show>
       </div>
-      <For each={shownRows()} keyed={(row) => row.task.id}>
+      <VirtualRows rows={props.rows} keyOf={(row) => row.task.id}>
         {(row) => <TaskTableRow row={row()} hasRetryColumn={hasRetryColumn()} />}
-      </For>
+      </VirtualRows>
     </div>
   )
 }
@@ -163,7 +165,20 @@ function NoTaskYetState(props: { project: ProjectId }) {
   )
 }
 
-function TaskList(props: { rows: ReadonlyArray<TaskRow>; groups: ReadonlyArray<TaskGroup> }) {
+const taskMatchesSearch = (row: TaskRow, search: string) =>
+  matchesSearch(search, [
+    taskNumberText(row.task),
+    row.task.spec.title,
+    taskStatusWords(row),
+    row.requirementNumber,
+  ])
+
+/** `isSearching`: every group is open, so that no found task hides in a folded one. */
+function TaskList(props: {
+  rows: ReadonlyArray<TaskRow>
+  groups: ReadonlyArray<TaskGroup>
+  isSearching: boolean
+}) {
   const grouping = createTaskListGrouping()
   const folding = createGroupFolding<TaskGroupName>(["Done"])
   return (
@@ -176,7 +191,7 @@ function TaskList(props: { rows: ReadonlyArray<TaskRow>; groups: ReadonlyArray<T
           {(group) => (
             <TaskGroupSection
               group={group()}
-              folded={folding.isFolded(group().name)}
+              folded={!props.isSearching && folding.isFolded(group().name)}
               toggleFolding={() => folding.toggleFolding(group().name)}
             />
           )}
@@ -195,7 +210,9 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
   const projectScheduler = () =>
     overview().schedulers.find((scheduler) => scheduler.project === props.project)
   const projectRows = () => overview().rows.filter((row) => row.project.id === props.project)
-  const groups = () => groupTasks(overview().rows, props.project)
+  const search = createTaskSearch(() => props.project)
+  const foundRows = () => projectRows().filter((row) => taskMatchesSearch(row, search.searchText()))
+  const groups = () => groupTasks(foundRows(), props.project)
   return (
     <Loading fallback={<WaitingForContent label="Loading tasks" />}>
       <Show when={projectRows().length > 0} fallback={<NoTaskYetState project={props.project} />}>
@@ -203,6 +220,11 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
           {(scheduler) => (
             <>
               <div class="flex flex-wrap items-center gap-3">
+                <SearchBox
+                  label="Search tasks"
+                  value={search.searchText()}
+                  onValueChange={search.searchFor}
+                />
                 <span class="flex h-8 items-center gap-2 text-sm text-zinc-600">
                   <StatusDot tone={workingAgentCount([scheduler()]) > 0 ? "green" : "gray"} />
                   {workingAgentsText([scheduler()])}
@@ -230,12 +252,21 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
           )}
         </Show>
         <Show
-          when={viewChoice.taskView() === "Board"}
-          fallback={
-            <TaskList rows={tasksInOneList(overview().rows, props.project)} groups={groups()} />
-          }
+          when={foundRows().length > 0}
+          fallback={<p class="text-sm text-zinc-500">No task matches.</p>}
         >
-          <TaskBoard groups={groups()} />
+          <Show
+            when={viewChoice.taskView() === "Board"}
+            fallback={
+              <TaskList
+                rows={tasksInOneList(foundRows(), props.project)}
+                groups={groups()}
+                isSearching={search.searchText().trim() !== ""}
+              />
+            }
+          >
+            <TaskBoard groups={groups()} />
+          </Show>
         </Show>
       </Show>
     </Loading>

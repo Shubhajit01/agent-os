@@ -44,7 +44,6 @@ import { BunServices, BunSocket } from "@effect/platform-bun"
 import { ConfigProvider, DateTime, Duration, Effect, Fiber, Layer, Redacted, Schema } from "effect"
 import { RpcClient, type RpcClientError, RpcSerialization } from "effect/rpc"
 import { type Browser, chromium, type Page } from "playwright"
-import { ROWS_IN_FIRST_STEP } from "../src/lib/rows-in-steps.ts"
 import { watchDaemonRequests } from "./daemon-requests.ts"
 import {
   computerSetupWith,
@@ -496,19 +495,16 @@ const comeBackToTheWindow = (page: Page) =>
     window.dispatchEvent(new Event("focus"))
   })
 
-/** Call before the press: it keeps how many rows are on the page when the first ones are there. */
-const recordFirstRowCount = (page: Page, rows: string) =>
-  page.evaluate((rows) => {
-    const rowCount = () => document.querySelectorAll(rows).length
-    new MutationObserver((_, observer) => {
-      if (rowCount() === 0) return
-      document.body.dataset.firstRowCount = String(rowCount())
-      observer.disconnect()
-    }).observe(document.body, { childList: true, subtree: true })
-  }, rows)
+/** More rows than a window of the tests and the extra rows around it hold. */
+const MORE_ROWS_THAN_THE_WINDOW = 60
 
-const firstRowCount = (page: Page) =>
-  page.evaluate(() => Number(document.body.dataset.firstRowCount))
+const scrollPageToEnd = (page: Page) =>
+  page.locator("main").evaluate((main) => {
+    for (let above = main.parentElement; above !== null; above = above.parentElement) {
+      above.scrollTop = above.scrollHeight
+    }
+    main.scrollTop = main.scrollHeight
+  })
 
 const projectTabUrl = (page: Page, tab: string) =>
   new URL(`/projects/${SEEDED_PROJECT}/${tab}`, page.url()).href
@@ -2446,10 +2442,10 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
-  test("a long task list shows its first rows with the press, then every row without a scroll", async () => {
+  test("a long task list has only the rows near the window on the page; a scroll and the search reach the others", async () => {
     const requirement = "req_01JGQ5000000000000000000RM" as RequirementId
     const tasks = Array.from(
-      { length: ROWS_IN_FIRST_STEP + 10 },
+      { length: MORE_ROWS_THAN_THE_WINDOW },
       (_, index) => `tsk_01JGQ500000000000000000${String(index).padStart(3, "0")}` as TaskId,
     )
     await Effect.runPromise(seedLockedRequirement(requirement))
@@ -2460,13 +2456,24 @@ describe("the GUI in a browser", () => {
     }
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await openProjectTab(page, "Requirements")
-    await recordFirstRowCount(page, 'main a[href*="/tasks/req"]')
-    await openTabOfOpenProject(page, "Tasks")
-    for (const task of tasks) {
-      await page.locator(`main a[href$="${task}"]`).waitFor({ state: "attached" })
-    }
-    expect(await firstRowCount(page)).toBe(ROWS_IN_FIRST_STEP)
+    await openProjectTab(page, "Tasks")
+    const rows = page.locator('main a[href*="/tasks/req"]')
+    const lastRow = page.locator(`main a[href$="${tasks.at(-1)}"]`)
+    await rows.first().waitFor()
+    expect(await rows.count()).toBeLessThan(tasks.length)
+    expect(await lastRow.count()).toBe(0)
+    await scrollPageToEnd(page)
+    await rows.last().waitFor()
+    expect(await rows.count()).toBeLessThan(tasks.length)
+    const search = page.getByRole("searchbox", { name: "Search tasks" })
+    await search.fill("no task has these words")
+    await page.getByText("No task matches.").waitFor()
+    await search.fill("Print the total")
+    await rows.first().waitFor()
+    const number = (await rows.last().textContent())?.match(/TASK-\d+/)?.[0] ?? ""
+    await search.fill(number)
+    await rows.first().filter({ hasText: number }).waitFor()
+    await search.fill("")
     await page.getByRole("radio", { name: "Board" }).click()
     const planned = page.getByRole("region", { name: "Planned" })
     for (const task of tasks) {
@@ -2500,9 +2507,9 @@ describe("the GUI in a browser", () => {
     await removeAgent("claude")
   }, 30_000)
 
-  test("a long requirement list shows its first rows with the press, then every row", async () => {
+  test("a long requirement list has only the rows near the window on the page, and a search finds the others", async () => {
     const requirements = Array.from(
-      { length: ROWS_IN_FIRST_STEP + 10 },
+      { length: MORE_ROWS_THAN_THE_WINDOW },
       (_, index) => `req_01JGQ500000000000000000${String(index).padStart(3, "0")}` as RequirementId,
     )
     for (const requirement of requirements) {
@@ -2510,20 +2517,21 @@ describe("the GUI in a browser", () => {
     }
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await openProjectTab(page, "Tasks")
-    await recordFirstRowCount(page, 'main a[href*="/requirements/req"]')
-    await openTabOfOpenProject(page, "Requirements")
-    for (const requirement of requirements) {
-      await page.locator(`main a[href$="${requirement}"]`).waitFor({ state: "attached" })
-    }
-    expect(await firstRowCount(page)).toBe(ROWS_IN_FIRST_STEP)
-    const firstRow = page.locator(`main a[href$="${requirements[0]}"]`)
-    const rowBeforeThePanel = await firstRow.elementHandle()
-    await firstRow.click()
+    await openProjectTab(page, "Requirements")
+    const rows = page.locator('main a[href*="/requirements/req"]')
+    await rows.first().waitFor()
+    expect(await rows.count()).toBeLessThan(requirements.length)
+    const search = page.getByRole("searchbox", { name: "Search requirements" })
+    await search.fill("Export tasks as CSV")
+    await page.getByRole("link", { name: /Export tasks as CSV/ }).waitFor()
+    expect(await rows.count()).toBe(1)
+    const rowBeforeThePanel = await rows.first().elementHandle()
+    await rows.first().click()
     const panel = page.getByRole("dialog")
     await panel.getByRole("button", { name: "Close" }).click()
     await panel.waitFor({ state: "detached" })
     expect(await rowBeforeThePanel?.evaluate((row) => row.isConnected)).toBe(true)
+    expect(await search.inputValue()).toBe("Export tasks as CSV")
     await page.close()
   }, 30_000)
 

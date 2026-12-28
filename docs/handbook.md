@@ -357,7 +357,7 @@ the agent. An agent that does not answer for 30 minutes is stopped, and the plan
 
 ### Step 10. Tasks run on their own
 
-**You:** nothing. To watch: the project's Tasks tab in the GUI (as a list, or as a board with a column for each status), or `agent-os tasks`, `agent-os logs <task>`,
+**You:** nothing. To watch: the project's Tasks tab in the GUI (as a list, or as a board with a column for each status; its search finds a task by number, name, status or requirement), or `agent-os tasks`, `agent-os logs <task>`,
 `agent-os scheduler`.
 
 **System:** Each project has one **project run machine**. It is an XState machine with 3 states:
@@ -601,7 +601,7 @@ also shows the tokens beside each requirement and task; on hover, where they wen
 | How do I see what an agent did?      | `agent-os logs <task>` (`-a <n>` for an older attempt), or the project's Tasks tab: the row shows the newest step, a press shows all.                                                    |
 | Something failed. Where do I look?   | The GUI's terminal button beside the device name, or `~/.agent-os/daemon.log` ([daemon-log.md](daemon-log.md)).                                                                          |
 | Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready.                         |
-| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next).                                                         |
+| Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next; its search finds one by number, name or state).          |
 | What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                                         |
 | Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                                        |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                                                  |
