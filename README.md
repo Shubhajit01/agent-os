@@ -1,104 +1,146 @@
 # Agent OS
 
-Requirements in, software out. A local daemon compiles requirements into a task graph and
-runs coding agents (over ACP) on it. The daemon keeps Core state (tasks, questions, claims) in a
-one local SQLite file (`~/.agent-os/agent-os.sqlite`, plain tables); a forge (Phase 1: a local Gitea) keeps the code and the PRs. See
-[docs/state.md](docs/state.md).
+**Requirements in, merged pull requests out.** Agent OS is a local-first orchestrator for AI
+coding agents. You describe what you want in a chat. It turns that into a requirement, plans a
+task dependency graph, runs agents such as Claude Code and Codex in parallel on isolated git
+branches, and reviews and merges their pull requests.
 
-Knowledge base (how it works), and plans (what is next): [docs/README.md](docs/README.md).
+Built with TypeScript, Bun, Effect, XState, SQLite, SolidJS and Tailwind CSS. Agents connect
+through the Agent Client Protocol (ACP).
 
-## Status
+## Why it exists
 
-| Slice               | State                                                                                                          |
-| ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1. Install, start   | Done: `setup`, `daemon start/run/stop/restart`, `status`, `doctor` over Effect RPC (Unix socket)               |
-| 2. Forge connection | Done: `forge setup/status/disconnect` (managed local Gitea, or your own Gitea), secret backend consent         |
-| 3. Init (part 1)    | Done: `init` (forge repo, push), `projects`, `projects forget`                                                 |
-| 3 (Core state)      | Done: one SQLite file, `~/.agent-os/agent-os.sqlite`                                                           |
-| 4. Agents           | Done: `agent add/list/remove` (ACP 1 handshake with the agent's adapter). SDK drivers are planned              |
-| 5. Requirements     | Done: `req add/list/show`, `discuss`, `discuss answer`. 5b: `req add` chats with an agent, `req chat/log/lock` |
-| 6a. Planning        | Done: `req plan <id>`, `tasks`                                                                                 |
-| 6b to 9             | Interfaces only (see [docs/plans](docs/plans/README.md))                                                       |
+A coding agent is good at one task. A real feature is many tasks, with an order between them,
+files they can fight over, and checks to pass. Agent OS does that coordination, so you only give
+requirements and answer questions.
 
-## Use the CLI
-
-Needs [Bun](https://bun.sh) 1.4 or later, and git. Managed Gitea downloads its binary automatically on first setup.
-
-```sh
-bun install
-bun apps/cli/src/main.ts doctor          # tools on this device; works without the daemon
-bun apps/cli/src/main.ts setup           # asks before it creates ~/.agent-os (--yes for scripts)
-bun apps/cli/src/main.ts daemon start    # background daemon, log in ~/.agent-os/daemon.log
-bun apps/cli/src/main.ts forge setup     # runs local Gitea on 127.0.0.1:3330 and makes its token
-bun apps/cli/src/main.ts forge setup --url https://git.example.com   # your Gitea; asks for the token (hidden)
-echo "$TOKEN" | bun apps/cli/src/main.ts forge setup --url https://git.example.com --token-stdin
-bun apps/cli/src/main.ts forge status    # checks the forge now
-cd ~/code/my-app && bun ~/agent-os/apps/cli/src/main.ts init   # forge repo, push
-npm i -g @agentclientprotocol/claude-agent-acp   # the ACP adapter; log in with claude first
-bun apps/cli/src/main.ts agent add claude   # checks the adapter (ACP handshake), saves it
-bun apps/cli/src/main.ts projects        # projects on this device
-bun apps/cli/src/main.ts status          # daemon, device and forge
-bun apps/cli/src/main.ts forge disconnect  # deletes the token; a local Gitea stops, its data stays
-bun apps/cli/src/main.ts daemon stop
-bun apps/cli/src/main.ts daemon run      # foreground, for debugging
+```mermaid
+flowchart LR
+  R[Chat about a requirement] --> P[Plan a task graph] --> E[Run agents in parallel] --> V[Check the pull request] --> M[Merge]
+  V -- changes needed --> E
 ```
 
-`AGENT_OS_HOME=/tmp/aos` uses another home folder. One binary: `cd apps/cli && bun run build`
-gives `apps/cli/dist/agent-os`, with the GUI inside: `agent-os open` opens it in your browser.
+## Features
 
-Agent OS never writes to your home folder without consent: only `setup` makes `~/.agent-os`,
-and every write is checked by the device guard (see "Device guard" in [docs/overview.md](docs/overview.md)).
+- **Requirement refinement by chat.** An agent with read-only access asks and clarifies, then you
+  lock a structured requirement.
+- **Task graph planning.** The agent proposes tasks. Deterministic code derives dependencies and
+  file conflicts from them, and rejects loops and missing providers.
+- **Parallel multi-agent execution.** Each task runs in its own git worktree. Tasks that touch the
+  same files never run at the same time.
+- **Automated pull request flow.** Install and check commands you confirm, merge gates, rework
+  rounds when a check or a review fails, then squash merge.
+- **Human in the loop.** Three autonomy levels, permission rules for agent tool calls, plan
+  approval, and desktop alerts when an agent waits for you.
+- **Cost control.** Model and reasoning effort by task difficulty, a token limit for each attempt,
+  token and cost tracking, and a pause at your plan's usage limit.
+- **Recovery.** Tasks of a crashed daemon are released and run again. Each state change is one
+  SQLite transaction with an append-only history.
+- **Web GUI and CLI.** A live task graph, task board, logs and activity, served by the local daemon.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  GUI[Web GUI: SolidJS] -- WebSocket RPC --> D[Daemon: Bun + Effect]
+  CLI[agent-os CLI] -- Unix socket RPC --> D
+  D --> DB[(SQLite)]
+  D -- ACP over stdio --> A[Claude Code, Codex, other ACP agents]
+  D -- HTTP and git --> F[Gitea: code and pull requests]
+```
+
+One daemon on your computer holds all the state. The forge is a managed local Gitea, or your own
+Gitea server. No Agent OS cloud service is involved. Your agents still call their own model
+providers.
+
+### Engineering highlights
+
+| Area                 | What is in the code                                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| Domain-driven design | Feature folders, service interfaces first, then live implementations (Effect Layers)                |
+| Typed APIs           | One `effect/rpc` contract for CLI and GUI; a Gitea client generated from its OpenAPI file           |
+| Concurrency          | Task claims with leases and heartbeats; an XState state machine runs each project                   |
+| Testing              | `bun test`, property-based tests (fast-check), end-to-end CLI and browser tests (Playwright)        |
+| Code quality         | Strict TypeScript, Biome, custom lint rules (GritQL), Conventional Commits                          |
+| Security             | Tokens in the OS keychain and redacted in logs; loopback-only servers; writes guarded to one folder |
+
+## Quick start
+
+You need macOS or Linux, git, [Bun](https://bun.sh) 1.4 or later, and a Claude or Codex login.
+
+```sh
+git clone https://github.com/Shubhajit01/agent-os.git
+cd agent-os
+bun install
+bun run --cwd apps/cli build   # one binary with the GUI inside
+./apps/cli/dist/agent-os       # starts the daemon and opens the GUI
+```
+
+The GUI guides you through setup: the home folder, the forge, the agents and your first project.
+
+### Use the CLI
+
+Put the binary on your `PATH`, then:
+
+```sh
+agent-os setup                 # makes ~/.agent-os after you say yes
+agent-os daemon start
+agent-os forge setup           # managed local Gitea (--url for your own)
+agent-os agent add claude      # or codex
+cd ~/code/my-app
+agent-os init                  # adds this repo as a project
+agent-os req add "Add login with email"
+agent-os req lock REQ-1
+agent-os req plan REQ-1        # tasks start on their own
+agent-os tasks
+```
+
+`agent-os --help` lists all commands. `agent-os uninstall` removes Agent OS.
+
+## Security and privacy
+
+- Agent OS writes its files in `~/.agent-os` only, and only after you agree.
+- Forge tokens go to the macOS Keychain or libsecret. A file with mode 0600 is the fallback, with
+  your consent.
+- Agent logins stay with the agent's own tool. Agent OS never holds them.
+- The daemon and the managed Gitea listen on your computer only.
 
 ## Repository layout
 
-Code is grouped by feature. Rules and the shape of a feature folder: [docs/folder-layout.md](docs/folder-layout.md).
+| Path                    | Holds                                             |
+| ----------------------- | ------------------------------------------------- |
+| `apps/cli`              | The `agent-os` command                            |
+| `apps/gui`              | The web GUI (SolidJS, Tailwind CSS, Vite)         |
+| `packages/domain`       | Models, IDs and event schemas (`effect/Schema`)   |
+| `packages/protocol`     | The daemon's local API (`effect/rpc`)             |
+| `packages/daemon`       | The daemon, one folder for each feature           |
+| `packages/gitea-client` | Generated, typed Gitea API client                 |
+| `lint`                  | Custom lint rules, with tests                     |
+| `docs`                  | How it works, and plans for what is not built yet |
 
-| Path                    | Holds                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| `packages/domain`       | IDs, models, event schemas, forge types. Pure `effect/Schema`.                         |
-| `packages/protocol`     | The daemon's local API (`effect/rpc`), one file per RPC group, merged in `DaemonRpcs`. |
-| `packages/daemon`       | One folder per feature: interfaces, handlers, live Layers in `live/`, tests.           |
-| `packages/gitea-client` | Typed Gitea API client, generated from Gitea's OpenAPI file (see below).               |
-| `apps/cli`              | The `agent-os` command (`effect/cli`), one file per command in `commands/`.            |
-| `lint`                  | Biome GritQL rules from past lessons, with tests.                                      |
-| `docs`                  | Knowledge base: architecture, state, flows. `docs/plans` holds work not built yet.     |
-
-### Gitea client
-
-`packages/gitea-client/src/GiteaClient.ts` is generated by `@effect/openapi-generator` from
-the OpenAPI file of the pinned Gitea version. It uses Effect `HttpClient` and `Schema`, and
-holds only the operations we call. To add one: put its `operationId` in `OPERATIONS` in
-`packages/gitea-client/scripts/generate.ts`, then run
-`bun run --cwd packages/gitea-client generate`. Do not edit the generated file. Keep
-`GITEA_VERSION` in step with the pinned binary in `packages/daemon/src/forge/live/GiteaBinaryForgeLive.ts`.
-
-## Secrets and credentials
-
-- Tokens go to the OS secret manager (macOS Keychain, libsecret, Windows Credential Manager)
-  through `Bun.secrets`. A 0600 file in `~/.agent-os/secrets/` is only a fallback, and only
-  after the user agrees in `agent-os setup` (prompt, or `--file-secrets`). Restart the daemon
-  after you change it.
-- Every secret is `Redacted` in code, so logs and errors show `<redacted>`. It never goes into
-  events, logs, the state database, a plain CLI flag, or a command argument.
-- Forge tokens get only the scopes Agent OS needs: `write:repository`, `write:user` (Gitea needs `write:user` to make a repo).
-- The managed Gitea runs rootless as your OS user, on `127.0.0.1` only.
-
-## Develop
+## Development
 
 ```sh
-bun install
-bun run check   # Biome (lint + format), bun check (types), Effect diagnostics (@effect/tsgo)
-bun test        # bun test + fast-check; tests use a temp AGENT_OS_HOME, never your real home
-bun run format  # Biome fixes
+bun run check    # lint, format, types, Effect diagnostics
+bun test         # tests use a temporary home folder
+bun run format   # fix lint and format
 ```
 
-- Workflow: domain first. Write the service interfaces and flows, get them accepted in review,
-  then one live Layer per PR. See `AGENTS.md`.
-- Effect 4: services are `Context.Service`; prefer Effect platform services (FileSystem, Path,
-  ChildProcessSpawner, HttpClient) over Node or Bun APIs.
-- Lint rules (no `node:*`/`Bun`/`process` in `src`, third-party libraries only in `live/`,
-  writes only behind the device guard, and more): [lint/README.md](lint/README.md). An exception
-  needs a `biome-ignore` comment with its reason.
-- Commits and PR titles: Conventional Commits, checked in CI. See
-  [CONTRIBUTING.md](CONTRIBUTING.md).
-- Set `AGENT_OS_GITEA_BIN` to run the real Gitea binary test in `GiteaBinaryForgeLive.test.ts` (skips when unset).
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/folder-layout.md](docs/folder-layout.md) first.
+- Set `AGENT_OS_HOME` to use another home folder.
+- To regenerate the Gitea client: add the `operationId` to
+  `packages/gitea-client/scripts/generate.ts`, then run
+  `bun run --cwd packages/gitea-client generate`. Keep `GITEA_VERSION` the same as the pinned
+  binary in `GiteaBinaryForgeLive.ts`.
+- The project is developed with AI agents: one agent writes a pull request and another reviews it.
+
+## Documentation
+
+- [Handbook](docs/handbook.md): the whole flow in plain words. Start here.
+- [Architecture overview](docs/overview.md)
+- [Knowledge base](docs/README.md): state, planning, execution, review, permissions and more
+- [Plans](docs/plans/README.md): what is next
+
+## Author
+
+Designed and built by [Shubhajit](https://github.com/Shubhajit01).
