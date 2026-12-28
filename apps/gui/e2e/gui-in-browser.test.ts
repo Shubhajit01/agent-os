@@ -1560,6 +1560,14 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("the first HTML shows the sidebar's frame, also before the daemon answers", async () => {
+    const page = await browser.newPage()
+    await page.route(/\.js$/, () => undefined)
+    await page.goto(await newSignInLink(), { waitUntil: "commit" })
+    await page.getByText("Agent OS", { exact: true }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("Activity has its data before the press, also after a change that the user made", async () => {
     await chooseLevelOfSeededProject("Careful")
     const projects = await callOverUnixSocket((client) => client["project.list"]())

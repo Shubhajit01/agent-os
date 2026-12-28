@@ -16,7 +16,11 @@ import { useKeptAnswers } from "@/lib/kept-answers.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { projectTabPath, SETUP_PATH } from "@/lib/screen-paths.ts"
 import { createSetupAtTheStart } from "@/lib/setup-at-the-start.ts"
-import { createAgentModelPreloadAtTheStart, createPagesReadyBeforeThePress } from "../preloads.ts"
+import {
+  createAgentModelPreloadAtTheStart,
+  createGraphCodePreloadWhenIdle,
+  createPagesReadyBeforeThePress,
+} from "../preloads.ts"
 import { AppSidebar } from "./app-sidebar.tsx"
 
 /**
@@ -35,6 +39,7 @@ export function AppLayout(props: ParentProps) {
   const addProjectDialog = createAddProjectDialogOpening(computerSetup, goToSetup)
   createSetupAtTheStart(daemon, computerSetup, goToSetup)
   createAgentModelPreloadAtTheStart()
+  createGraphCodePreloadWhenIdle()
   createPagesReadyBeforeThePress()
   createPageFadesOfLinks()
   const pageScrolling = createPageScrollingToTopOnNewPage()

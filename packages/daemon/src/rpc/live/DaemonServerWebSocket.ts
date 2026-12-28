@@ -45,6 +45,16 @@ const GUI_PAGE_HEADERS = {
   "referrer-policy": "no-referrer",
 }
 
+/**
+ * The build puts a hash of the content in the name of each file under `assets/`, so the browser
+ * keeps them. It asks again for every other file, such as the page that names them.
+ */
+const cacheHeadersOfGuiFile = (pathInGui: string) => ({
+  "cache-control": pathInGui.startsWith("assets/")
+    ? "public, max-age=31536000, immutable"
+    : "no-cache",
+})
+
 const NO_GUI_FILES_PAGE =
   "The GUI files are not in this agent-os. Build the binary with `bun run --cwd apps/cli build`, or build them with `bun run --cwd apps/gui build` and set AGENT_OS_GUI_FILES to apps/gui/dist."
 
@@ -97,9 +107,14 @@ const makeGuiFileServer = Effect.gen(function* () {
       ? { _tag: "Installed", pathOf: fileInBinary(embeddedGuiFiles.value.pathInBinaryOf) }
       : { _tag: "NotInstalled" }
 
-  const sendGuiFile = (filePath: string) =>
+  const sendGuiFile = (filePath: string, pathInGui: string) =>
     HttpServerResponse.file(filePath).pipe(
-      Effect.map(HttpServerResponse.setHeaders(GUI_PAGE_HEADERS)),
+      Effect.map(
+        HttpServerResponse.setHeaders({
+          ...GUI_PAGE_HEADERS,
+          ...cacheHeadersOfGuiFile(pathInGui),
+        }),
+      ),
       Effect.orElseSucceed(() => refuse(404)),
     )
 
@@ -111,10 +126,12 @@ const makeGuiFileServer = Effect.gen(function* () {
       const segments = pathname.split("/").filter((segment) => segment !== "")
       if (segments.some((segment) => segment.startsWith("."))) return refuse(404)
       const requested = yield* guiFilesPlace.pathOf(segments.join("/"))
-      if (Option.isSome(requested)) return yield* sendGuiFile(requested.value)
+      if (Option.isSome(requested)) return yield* sendGuiFile(requested.value, segments.join("/"))
       if (isAssetPath(pathname)) return refuse(404)
       const indexPage = yield* guiFilesPlace.pathOf("index.html")
-      return Option.isSome(indexPage) ? yield* sendGuiFile(indexPage.value) : refuse(404)
+      return Option.isSome(indexPage)
+        ? yield* sendGuiFile(indexPage.value, "index.html")
+        : refuse(404)
     })
 })
 
