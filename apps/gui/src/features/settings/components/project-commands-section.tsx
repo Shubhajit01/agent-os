@@ -5,6 +5,7 @@ import { Input } from "@/ui/input.tsx"
 import { createProjectCommands } from "../api/project-commands.ts"
 import { createProjectCommandsEditing } from "../stores/project-commands-editing.ts"
 import type { SettingsChange } from "../stores/settings-change.ts"
+import { RunCommandRow } from "./run-command-row.tsx"
 import { SettingRow, SettingsSection } from "./setting-parts.tsx"
 
 /**
@@ -41,7 +42,7 @@ export function ProjectCommandsSection(props: { project: ProjectId; change: Sett
           <For each={editing.shownLines().checks} keyed={false}>
             {(check, index) => (
               <div class="flex gap-2">
-                <div class="min-w-0 flex-1">
+                <div class="flex min-w-0 flex-1 flex-col">
                   <Input
                     aria-label={`Check command ${index + 1}`}
                     value={check()}
@@ -86,6 +87,7 @@ export function ProjectCommandsSection(props: { project: ProjectId; change: Sett
           </Button>
         </Show>
       </SettingRow>
+      <RunCommandRow project={props.project} change={props.change} />
     </SettingsSection>
   )
 }

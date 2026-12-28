@@ -1,4 +1,5 @@
 import type { DaemonLogEntry, DaemonLogLevel } from "@agent-os/domain"
+import { textInPartsOf } from "@/lib/text-parts.ts"
 
 /** One line of the log on the screen. A long entry has more than one. */
 export interface LogLine {
@@ -10,17 +11,6 @@ export interface LogLine {
 }
 
 const withSpacesForTabs = (text: string) => text.replaceAll("\t", "    ")
-
-/** Whole characters only: an emoji is not cut in two. */
-const textInPartsOf = (text: string, charactersPerLine: number): ReadonlyArray<string> => {
-  if (text.length <= charactersPerLine) return [text]
-  const characters = Array.from(text)
-  const parts: Array<string> = []
-  for (let start = 0; start < characters.length; start += charactersPerLine) {
-    parts.push(characters.slice(start, start + charactersPerLine).join(""))
-  }
-  return parts
-}
 
 /** The lines of one entry, each with at most `charactersPerLine` characters of its text. */
 export const linesOfLogEntry = (

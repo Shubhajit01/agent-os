@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { ProjectCommand } from "./ProjectCommands.ts"
 
 // The project's own app, run on the user's computer from the Run button
-// (docs/plans/run-the-app.md). Agent OS finds the command in the project's files, with no agent.
+// (docs/projects.md). Agent OS finds the command in the project's files, with no agent.
 
 /**
  * The command that starts the project's app, such as `bun run dev`. It runs code of the project with

@@ -58,7 +58,7 @@ const findInMakefile = (folder: UserFolder) =>
 
 /**
  * The command that the files of a folder suggest to start its app, or `None`. Code reads the
- * files: no agent. The first match wins (docs/plans/run-the-app.md).
+ * files: no agent. The first match wins (docs/projects.md).
  */
 export const findAppRunCommandInFolder = (
   fs: FileSystem.FileSystem,

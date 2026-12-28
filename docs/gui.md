@@ -365,7 +365,22 @@ project's files, and the row says "Not confirmed yet. No command runs before you
 can change the lines, add or remove checks, and press "Confirm commands" (`project.confirmCommands`);
 later changes use "Save commands", shown only while the lines differ from the confirmed ones. Empty
 lines are left out; empty commands are allowed (the daemon then runs nothing). Confirming sends no
-event, so the section loads again after the save.
+event, so the section loads again after the save. The last row, "Run", holds the command of the Run
+button, with "Save command" and "Clear command".
+
+## Run button
+
+At the right of a project's name, on every tab (`features/app-run`, passed to `PageTop` as `actions`):
+
+- Nothing, until a command is known (`project.appRunCommand`, `project.appRunStatus`).
+- **Run** (outline: a page keeps its own main action). A command that is not confirmed opens "Run the
+  app" with the command in an input (`project.startAppRun`).
+- While it runs: **Open** (when the app printed a local address), the output button and **Stop**.
+- After a run that failed, the output button stays, with a red dot.
+
+The output dialog streams `project.appRunOutput` only while it is open. The command loads again on
+`AppRunChanged`, `MergedCodeInFolder` and when the user comes back to the window. These two events
+reload nothing else (`isOnlyForTheRunButton`).
 
 ## Add a project
 

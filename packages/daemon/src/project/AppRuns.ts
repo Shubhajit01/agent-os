@@ -5,7 +5,7 @@ import type { AppAlreadyRunning, NoConfirmedAppRunCommand } from "./Errors.ts"
 
 /**
  * Runs the app of each project in the user's folder, from the Run button
- * (docs/plans/run-the-app.md). No agent and no model. It runs only the command that the user
+ * (docs/projects.md). No agent and no model. It runs only the command that the user
  * confirmed (`AppRunCommands`), and the command gets no access to the forge. Each status change is an
  * `AppRunChanged` event of `daemon.watch`. All runs stop when the daemon stops or the project is
  * forgotten.

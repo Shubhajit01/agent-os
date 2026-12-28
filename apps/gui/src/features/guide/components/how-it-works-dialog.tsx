@@ -37,7 +37,7 @@ const STEPS: ReadonlyArray<Step> = [
   {
     title: "Agent OS checks and merges",
     explanation:
-      "Each change becomes a pull request. Agent OS merges it when it passes the checks, and brings the code into your folder. You can choose to merge yourself.",
+      'Each change becomes a pull request. Agent OS merges it when it passes the checks, and brings the code into your folder. You can choose to merge yourself. Press "Run" at the top of a project to start your app.',
     Drawing: MergedCodeDrawing,
   },
   {

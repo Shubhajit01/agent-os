@@ -51,7 +51,10 @@ export const PlanningProgressChanged = Schema.TaggedStruct("PlanningProgressChan
   progress: PlanningProgress,
 })
 
-/** The app of a project started, printed its web address, or ended. */
+/**
+ * The app of a project started, printed its web address, or ended, or the user saved or cleared
+ * its command.
+ */
 export const AppRunChanged = Schema.TaggedStruct("AppRunChanged", {
   project: ProjectId,
   status: AppRunStatus,
