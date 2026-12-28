@@ -522,7 +522,8 @@ more than 1 s, one thin line moves at the top of the window until it is there (`
 restart.
 
 A long task list comes in steps (`lib/rows-in-steps.ts`): the first 40 rows with the press, then
-100 more after each paint, until all are there. It is not a virtual list, so find on page still finds
+100 more after each paint, until all are there. The one list, each status group and each board column
+have their own steps. It is not a virtual list, so find on page still finds
 every task.
 
 Long device and project names end in an ellipsis, with the full name as a tooltip.
