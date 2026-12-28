@@ -9,8 +9,8 @@ import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { matchesSearch } from "@/lib/search-text.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
+import { Input } from "@/ui/input.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
-import { SearchBox } from "@/ui/search-box.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { VirtualRows } from "@/ui/virtual-rows.tsx"
@@ -150,14 +150,16 @@ export function ProjectRequirementsOverview(props: {
     overview().rows.some((row) => row.project.id === props.project)
   const foundRows = () =>
     overview().rows.filter((row) => requirementMatchesSearch(row, search.searchText()))
-  const isSearching = () => search.searchText().trim() !== ""
   return (
     <>
       <div class="flex items-center gap-3">
         <Loading>
           <Show when={projectHasRequirements()}>
-            <SearchBox
-              label="Search requirements"
+            <Input
+              variant="search"
+              type="search"
+              aria-label="Search requirements"
+              placeholder="Search requirements"
               value={search.searchText()}
               onValueChange={search.searchFor}
             />
@@ -196,8 +198,11 @@ export function ProjectRequirementsOverview(props: {
                   {(group) => (
                     <RequirementsTabGroupSection
                       group={group()}
-                      folded={!isSearching() && folding.isFolded(group().name)}
-                      toggleFolding={() => folding.toggleFolding(group().name)}
+                      folded={!search.isSearching() && folding.isFolded(group().name)}
+                      toggleFolding={() => {
+                        // While the user searches, every group is open: a press changes nothing.
+                        if (!search.isSearching()) folding.toggleFolding(group().name)
+                      }}
                     />
                   )}
                 </For>

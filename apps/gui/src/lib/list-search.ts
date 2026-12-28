@@ -6,9 +6,14 @@ import { createSignal } from "solid-js"
  */
 export const defineListSearch = () => {
   const [searchOfProject, setSearchOfProject] = createSignal<ReadonlyMap<string, string>>(new Map())
-  return (project: () => string) => ({
-    searchText: () => searchOfProject().get(project()) ?? "",
-    searchFor: (text: string) =>
-      setSearchOfProject((searches) => new Map(searches).set(project(), text)),
-  })
+  return (project: () => string) => {
+    const searchText = () => searchOfProject().get(project()) ?? ""
+    return {
+      searchText,
+      /** Whether the list shows only what the search finds. */
+      isSearching: () => searchText().trim() !== "",
+      searchFor: (text: string) =>
+        setSearchOfProject((searches) => new Map(searches).set(project(), text)),
+    }
+  }
 }

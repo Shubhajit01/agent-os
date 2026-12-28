@@ -10,8 +10,8 @@ import { matchesSearch } from "@/lib/search-text.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
+import { Input } from "@/ui/input.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
-import { SearchBox } from "@/ui/search-box.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { VirtualRows } from "@/ui/virtual-rows.tsx"
@@ -192,7 +192,10 @@ function TaskList(props: {
             <TaskGroupSection
               group={group()}
               folded={!props.isSearching && folding.isFolded(group().name)}
-              toggleFolding={() => folding.toggleFolding(group().name)}
+              toggleFolding={() => {
+                // While the user searches, every group is open: a press changes nothing.
+                if (!props.isSearching) folding.toggleFolding(group().name)
+              }}
             />
           )}
         </For>
@@ -220,8 +223,11 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
           {(scheduler) => (
             <>
               <div class="flex flex-wrap items-center gap-3">
-                <SearchBox
-                  label="Search tasks"
+                <Input
+                  variant="search"
+                  type="search"
+                  aria-label="Search tasks"
+                  placeholder="Search tasks"
                   value={search.searchText()}
                   onValueChange={search.searchFor}
                 />
@@ -261,7 +267,7 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
               <TaskList
                 rows={tasksInOneList(foundRows(), props.project)}
                 groups={groups()}
-                isSearching={search.searchText().trim() !== ""}
+                isSearching={search.isSearching()}
               />
             }
           >
