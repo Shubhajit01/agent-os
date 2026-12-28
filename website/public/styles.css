@@ -13,6 +13,39 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Mona Sans Fallback: -apple-system";
+  src: local("System Font"), local(".SFNS-Regular");
+  ascent-override: 97.8425%;
+  descent-override: 28.7244%;
+  size-adjust: 111.4035%;
+}
+
+@font-face {
+  font-family: "Mona Sans Fallback: Segoe UI";
+  src: local("Segoe UI"), local("SegoeUI");
+  ascent-override: 104.1512%;
+  descent-override: 30.5765%;
+  size-adjust: 104.6555%;
+}
+
+@font-face {
+  font-family: "Mona Sans Fallback: Roboto";
+  src: local("Roboto Regular"), local("Roboto-Regular");
+  ascent-override: 104.4953%;
+  descent-override: 30.6775%;
+  size-adjust: 104.3109%;
+}
+
+@font-face {
+  font-family: "Mona Sans Fallback: Arial";
+  src: local("Arial"), local("ArialMT");
+  ascent-override: 104.7248%;
+  descent-override: 30.7449%;
+  line-gap-override: 0%;
+  size-adjust: 104.0824%;
+}
+
 :root {
   color-scheme: light dark;
   --paper: #fff;
@@ -86,7 +119,9 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: "Mona Sans", system-ui, sans-serif;
+  font-family:
+    "Mona Sans", "Mona Sans Fallback: -apple-system", "Mona Sans Fallback: Segoe UI",
+    "Mona Sans Fallback: Roboto", "Mona Sans Fallback: Arial", system-ui, sans-serif;
   font-size: 1.0625rem;
   line-height: 1.55;
 }
