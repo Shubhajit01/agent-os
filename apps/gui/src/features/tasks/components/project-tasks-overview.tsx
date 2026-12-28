@@ -5,6 +5,7 @@ import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
+import { createRowsShownInSteps } from "@/lib/rows-in-steps.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -108,6 +109,7 @@ function TaskTableRow(props: { row: TaskRow; hasRetryColumn: boolean }) {
 
 function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
   const hasRetryColumn = () => props.rows.some((row) => row.canBeRetried)
+  const shownRows = createRowsShownInSteps(() => props.rows)
   return (
     <div class="flex flex-col">
       <div class="flex py-2 text-xs text-zinc-400">
@@ -122,7 +124,7 @@ function TaskTable(props: { rows: ReadonlyArray<TaskRow> }) {
           <span class={RETRY_COLUMN} />
         </Show>
       </div>
-      <For each={props.rows} keyed={(row) => row.task.id}>
+      <For each={shownRows()} keyed={(row) => row.task.id}>
         {(row) => <TaskTableRow row={row()} hasRetryColumn={hasRetryColumn()} />}
       </For>
     </div>
