@@ -5,7 +5,7 @@
 set -e
 cd "$(dirname "$0")"
 rm -rf dist .stage
-cp -r public .stage
+cp -r src .stage
 grain="grain-$(shasum -a 256 .stage/grain.webp | cut -c1-8).webp"
 mv .stage/grain.webp ".stage/$grain"
 for text in .stage/index.html .stage/styles.css; do
@@ -13,5 +13,5 @@ for text in .stage/index.html .stage/styles.css; do
   mv "$text.new" "$text"
 done
 bun build .stage/index.html --minify --outdir=dist --external '*.woff2' --external '*.webp'
-cp -r .stage/fonts .stage/grain-*.webp .stage/robots.txt .stage/sitemap.xml .stage/preview.png .stage/favicon.ico _headers dist/
+cp -r .stage/fonts .stage/grain-*.webp .stage/robots.txt .stage/sitemap.xml .stage/preview.png .stage/favicon.ico .stage/_headers dist/
 rm -rf .stage
