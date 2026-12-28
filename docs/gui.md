@@ -551,7 +551,8 @@ flowchart LR
   The questions that are kept ready are asked again at once.
 - A new answer that says the same as the kept one is not shown again, so the page does not draw itself
   for nothing.
-- A page that opens while its preload still runs shows that answer first, then the new one.
+- A page that opens while its preload still runs waits for it: a shared read (see below) is not asked
+  twice. An answer that is not shared shows first, then the new one.
 - The models and the plan limits of an agent start that agent, so one answer counts as new for a minute. A reason why an
   agent cannot answer, such as "not signed in", is not kept.
 - Reads whose every change comes with a `daemon.watch` event (projects, requirements, discussions,

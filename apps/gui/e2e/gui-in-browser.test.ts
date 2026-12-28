@@ -1531,9 +1531,16 @@ describe("the GUI in a browser", () => {
   test("after a change in another project, Home asks only about that project, and the project list once", async () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
+    const waitUntilNoNewRequest = async () => {
+      let seenCount = -1
+      while (seenCount !== daemonRequests.askedRequests().length) {
+        seenCount = daemonRequests.askedRequests().length
+        await page.waitForTimeout(300)
+      }
+    }
     await page.goto(await newSignInLink())
     await openProjectTab(page, "Requirements")
-    await page.waitForTimeout(1_500)
+    await waitUntilNoNewRequest()
     const askedBefore = daemonRequests.askedRequests().length
     await callOverUnixSocket((client) =>
       client["permission.setAutonomy"]({
@@ -1541,7 +1548,7 @@ describe("the GUI in a browser", () => {
         autonomy: "Careful",
       }),
     )
-    await page.waitForTimeout(1_500)
+    await waitUntilNoNewRequest()
     const askedAfter = daemonRequests.askedRequests().slice(askedBefore)
     const readsOfProjectData = askedAfter.filter(({ rpc }) =>
       /^(requirement|discussion|task|scheduler|permission|project\.(list|history))/.test(rpc),
