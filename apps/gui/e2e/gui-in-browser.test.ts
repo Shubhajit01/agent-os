@@ -868,6 +868,55 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("the graph zooms, moves and keeps a card where the user put it", async () => {
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Tasks")
+    await page.getByRole("link", { name: /Add the login form/ }).click()
+    const graph = page.getByRole("region", { name: "Task graph" })
+    const card = graph.getByRole("link", { name: /Add the login form/ })
+    await card.waitFor()
+    const placeOfCard = async () => {
+      const box = await card.boundingBox()
+      if (box === null) throw new Error("the card is not on the screen")
+      return box
+    }
+    const opened = await placeOfCard()
+
+    await page.getByRole("button", { name: "Zoom in" }).click()
+    await page.getByRole("button", { name: "125%" }).click()
+    await page.getByRole("button", { name: "100%" }).waitFor()
+
+    const before = await placeOfCard()
+    await page.mouse.move(before.x + 20, before.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 180, before.y + 100, { steps: 5 })
+    await page.mouse.up()
+    const moved = await placeOfCard()
+    expect(Math.round(moved.x - before.x)).toBe(160)
+    expect(Math.round(moved.y - before.y)).toBe(80)
+
+    await page.reload()
+    await card.waitFor()
+    await page.getByRole("button", { name: "Reset layout" }).click()
+    await page.getByRole("button", { name: "Fit to screen" }).click()
+    expect(Math.round((await placeOfCard()).x)).toBe(Math.round(opened.x))
+
+    const fitted = await placeOfCard()
+    await page.mouse.move(fitted.x - 40, fitted.y - 40)
+    await page.mouse.down()
+    await page.mouse.move(fitted.x + 60, fitted.y - 40, { steps: 5 })
+    await page.mouse.up()
+    expect(Math.round((await placeOfCard()).x - fitted.x)).toBe(100)
+
+    await card.click()
+    await page
+      .getByRole("complementary", { name: "Task" })
+      .getByRole("heading", { name: "Add the login form" })
+      .waitFor()
+    await page.close()
+  }, 30_000)
+
   test("the graph opens after its layout code failed to load when the app was idle", async () => {
     const page = await browser.newPage()
     const failedLoad = page.waitForEvent("requestfailed", (request) =>

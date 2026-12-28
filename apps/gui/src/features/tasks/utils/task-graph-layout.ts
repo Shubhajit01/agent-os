@@ -24,7 +24,7 @@ export interface PlacedTask<Item extends CarriesTask> {
   readonly y: number
 }
 
-interface Dependency {
+export interface Dependency {
   readonly neededTask: TaskId
   readonly waitingTask: TaskId
 }
@@ -140,17 +140,23 @@ const roundedCorner = (before: ElkPoint, corner: ElkPoint, after: ElkPoint): str
   return `L ${start.x} ${start.y} Q ${corner.x} ${corner.y} ${end.x} ${end.y}`
 }
 
-const pathAlong = ({ startPoint, bendPoints = [], endPoint }: ElkEdgeSection): string => {
-  const points = [startPoint, ...bendPoints, endPoint]
-  const corners = bendPoints.map((corner, index) =>
-    roundedCorner(points[index] ?? startPoint, corner, points[index + 2] ?? endPoint),
-  )
-  return [`M ${startPoint.x} ${startPoint.y}`, ...corners, `L ${endPoint.x} ${endPoint.y}`].join(
-    " ",
-  )
+/** An SVG path through the points, with a rounded turn at each point between the ends. */
+export const roundedPathThrough = (points: ReadonlyArray<ElkPoint>): string => {
+  const [first] = points
+  const last = points.at(-1)
+  if (first === undefined || last === undefined) return ""
+  const corners = points
+    .slice(1, -1)
+    .map((corner, index) =>
+      roundedCorner(points[index] ?? first, corner, points[index + 2] ?? last),
+    )
+  return [`M ${first.x} ${first.y}`, ...corners, `L ${last.x} ${last.y}`].join(" ")
 }
 
-const arrowHeadAt = ({ x, y }: { readonly x: number; readonly y: number }): string =>
+const pathAlong = ({ startPoint, bendPoints = [], endPoint }: ElkEdgeSection): string =>
+  roundedPathThrough([startPoint, ...bendPoints, endPoint])
+
+export const arrowHeadAt = ({ x, y }: { readonly x: number; readonly y: number }): string =>
   `M ${x - 4} ${y - 6} L ${x} ${y} L ${x + 4} ${y - 6}`
 
 const dependencyLineOf = (
