@@ -13,12 +13,12 @@ import { buttonLook } from "./button.tsx"
 import { SolarIcon } from "./solar-icon.tsx"
 import { StatusDot } from "./status-dot.tsx"
 
-/** Something happened that the user did not do just now, and the page where they see it. */
+/** Something that happened, or a change that was not saved, and the page where the user sees it. */
 export interface Notice {
   readonly kind: "GoodNews" | "Problem"
   readonly title: string
   readonly description?: string | undefined
-  readonly link: { readonly label: string; readonly href: string }
+  readonly link?: { readonly label: string; readonly href: string }
 }
 
 export interface NoticeQueue {
@@ -40,7 +40,7 @@ export const createNoticeQueue = (): NoticeQueue => {
       const show = kind === "Problem" ? toaster.error : toaster.success
       return show(title, {
         ...(description === undefined ? {} : { description }),
-        action: link,
+        ...(link === undefined ? {} : { action: link }),
         duration: kind === "Problem" ? Number.POSITIVE_INFINITY : GOOD_NEWS_DURATION_MS,
       })
     },

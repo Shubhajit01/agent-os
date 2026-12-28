@@ -30,10 +30,10 @@ describe("createKeptAnswers", () => {
     answer(0, "old")
     await first
     const second = keptAnswers.askUnlessNew(question)
-    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "old" })
+    expect(keptAnswers.keptAnswerTo(question)?.answer).toBe("old")
     answer(1, "new")
     await second
-    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
+    expect(keptAnswers.keptAnswerTo(question)?.answer).toBe("new")
   })
 
   test("an earlier question that answers late does not replace the newer answer", async () => {
@@ -45,7 +45,7 @@ describe("createKeptAnswers", () => {
     await second
     answer(0, "old")
     await first
-    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
+    expect(keptAnswers.keptAnswerTo(question)?.answer).toBe("new")
   })
 
   test("a new answer that says the same is the kept object, so a screen does not draw it again", async () => {
@@ -55,7 +55,8 @@ describe("createKeptAnswers", () => {
       ask: () => Effect.sync(() => [{ id: "tsk_1", needs: ["api"] }]),
     }
     const first = await keptAnswers.askUnlessNew(question)
-    expect(await keptAnswers.askUnlessNew(question)).toBe(first)
+    const second = await keptAnswers.askUnlessNew(question)
+    expect(second.answer).toBe(first.answer)
   })
 
   test("preloads share one running question", () => {
@@ -75,7 +76,7 @@ describe("createKeptAnswers", () => {
     keptAnswers.preload(question)
     const sameAnswer = keptAnswers.askUnlessNew(question)
     answer(0, "models")
-    expect(await sameAnswer).toBe("models")
+    expect((await sameAnswer).answer).toBe("models")
     now = 59_999
     void keptAnswers.askUnlessNew(question)
     expect(askedTimes).toHaveLength(1)
@@ -104,7 +105,7 @@ describe("createKeptAnswers", () => {
     keptAnswers.preload(question)
     const running = keptAnswers.runningAnswerTo(question)
     answer(0, "requirements")
-    expect(await running).toBe("requirements")
+    expect((await running)?.answer).toBe("requirements")
     expect(keptAnswers.runningAnswerTo(question)).toBeUndefined()
   })
 
@@ -125,7 +126,7 @@ describe("createKeptAnswers", () => {
     answer(0, "models")
     await models
     keptAnswers.forgetAfterChange()
-    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "models" })
+    expect(keptAnswers.keptAnswerTo(question)?.answer).toBe("models")
   })
 
   test("a question that is kept ready is asked once, and again after each change", async () => {
@@ -143,7 +144,7 @@ describe("createKeptAnswers", () => {
     expect(askedTimes).toHaveLength(2)
     answer(1, "new")
     await keptAnswers.runningAnswerTo(question)
-    expect(keptAnswers.keptAnswerTo(question)).toEqual({ answer: "new" })
+    expect(keptAnswers.keptAnswerTo(question)?.answer).toBe("new")
   })
 
   test("the questions that are kept ready wait for the open page, and go one at a time", async () => {
@@ -204,7 +205,7 @@ describe("createKeptAnswers", () => {
     const keptAnswers = createKeptAnswers(noDaemon)
     keptAnswers.preload(question)
     await Bun.sleep(1)
-    expect(await keptAnswers.askUnlessNew(question)).toBe("requirements")
+    expect((await keptAnswers.askUnlessNew(question)).answer).toBe("requirements")
   })
 })
 

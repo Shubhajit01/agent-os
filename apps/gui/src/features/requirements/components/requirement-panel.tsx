@@ -81,7 +81,7 @@ export function RequirementPanel(props: {
   const cancelling = createRequirementCancelling(props.project, props.requirement)
   const renaming = createRequirementRenaming(props.project, requirement)
   const effortChoice = createRequirementEffortChoice(props.project, requirement)
-  const discarding = createDraftDiscarding(props.project, props.requirement, () => props.onClose())
+  const discarding = createDraftDiscarding(props.project, requirement, () => props.onClose())
   const agentName = () => {
     const { agent } = panelData()
     return agent === undefined ? undefined : agentDisplayName(agent.name)
@@ -160,6 +160,7 @@ export function RequirementPanel(props: {
             questionsToAnswer={
               <OpenQuestionsToAnswer
                 project={props.project}
+                requirement={props.requirement}
                 discussions={panelData().detail.openDiscussions}
               />
             }

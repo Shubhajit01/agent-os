@@ -28,10 +28,7 @@ export function UsageLimitNotice(props: {
               Tasks start again {momentInWords(wait().triesAgainAt)}.
             </span>
           </div>
-          <Button
-            busy={props.pausing.pausingState()._tag === "Resuming"}
-            onClick={() => props.pausing.resumeProjects([props.scheduler.project])}
-          >
+          <Button onClick={() => props.pausing.resumeProject(props.scheduler.project)}>
             Try now
           </Button>
         </section>

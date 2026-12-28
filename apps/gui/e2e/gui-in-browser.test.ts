@@ -513,8 +513,9 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("a project's Home shows a card for what needs you; the card opens the panel, where the answer goes", async () => {
+  test("a project's Home shows a card for what needs you; the card opens the panel, where the answer goes; an answer that was not sent is back in its box", async () => {
     const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     const needsYou = page.getByRole("navigation", { name: "Needs you" })
@@ -524,7 +525,18 @@ describe("the GUI in a browser", () => {
     await questionCard.click()
     const panel = page.getByRole("dialog", { name: "Export tasks as CSV" })
     await panel.getByText("If the export fails half-way, should the partial file stay?").waitFor()
-    await panel.getByRole("textbox", { name: "Your answer" }).fill("Delete it, and show the error.")
+    const answerBox = panel.getByRole("textbox", { name: "Your answer" })
+    await answerBox.fill("Delete it, and show the error.")
+    daemonRequests.holdRequestsTo("discussion.answer")
+    await panel.getByRole("button", { name: "Answer" }).click()
+    await answerBox.waitFor({ state: "detached" })
+    await daemonRequests.waitForHeldRequests(1)
+    await panel.getByRole("button", { name: "Close" }).click()
+    await panel.waitFor({ state: "detached" })
+    daemonRequests.failHeldRequests("The disk is full.")
+    await page.getByText("The agent did not get your answer").waitFor()
+    await questionCard.click()
+    expect(await answerBox.inputValue()).toBe("Delete it, and show the error.")
     await panel.getByRole("button", { name: "Answer" }).click()
     await panel.getByRole("heading", { name: "Questions for you" }).waitFor({ state: "detached" })
     await panel.getByRole("button", { name: "Close" }).click()
@@ -1343,27 +1355,129 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
-  test("Permissions never shows the level from before the last choice, also when the tab opens again at once", async () => {
+  test("Permissions shows a chosen level at once, also during a save and a reload, and never the old one after it", async () => {
     await chooseLevelOfSeededProject("Careful")
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
     await openProjectTab(page, "Permissions")
-    const chosenLevel = page.getByRole("radio", { name: /Careful|Hands-off/, checked: true })
-    await page.getByRole("radio", { name: /Careful/, checked: true }).waitFor()
+    const chosenLevel = (name: RegExp) => page.getByRole("radio", { name, checked: true })
+    await chosenLevel(/^Careful/).waitFor()
     await daemonRequests.waitForAnswersTo("permission.overview", 1)
-    daemonRequests.holdRequestsTo("permission.overview")
+    daemonRequests.holdRequestsTo("permission.setAutonomy")
     await page.getByText("Hands-off", { exact: true }).click()
-    await daemonRequests.waitForAnswersTo("permission.setAutonomy", 1)
-    await openTabOfOpenProject(page, "Tasks")
-    await chosenLevel.waitFor({ state: "detached" })
-    await openTabOfOpenProject(page, "Permissions")
     await daemonRequests.waitForHeldRequests(1)
-    expect(await chosenLevel.count()).toBe(0)
+    await chosenLevel(/^Hands-off/).waitFor()
     daemonRequests.sendHeldRequests()
-    await page.getByRole("radio", { name: /Hands-off/, checked: true }).waitFor()
+    daemonRequests.holdRequestsTo("permission.overview")
+    await daemonRequests.waitForAnswersTo("permission.setAutonomy", 1)
+    await daemonRequests.waitForHeldRequests(1)
+    await page.getByRole("radio", { name: /^Balanced/ }).click()
+    await chosenLevel(/^Balanced/).waitFor()
+    await daemonRequests.waitForAnswersTo("permission.setAutonomy", 2)
+    await openTabOfOpenProject(page, "Tasks")
+    await chosenLevel(/^(Careful|Balanced|Hands-off)/).waitFor({ state: "detached" })
+    await openTabOfOpenProject(page, "Permissions")
+    await page.waitForTimeout(100)
+    expect(await chosenLevel(/^(Careful|Balanced|Hands-off)/).count()).toBe(0)
+    daemonRequests.sendHeldRequests()
+    await chosenLevel(/^Balanced/).waitFor()
     await page.close()
     await chooseLevelOfSeededProject("Careful")
+  }, 30_000)
+
+  test("a press shows its result before the daemon saved it: a new name, a discarded draft, a paused project", async () => {
+    await callOverUnixSocket((client) =>
+      client["requirement.add"]({
+        project: SEEDED_PROJECT,
+        text: "A draft that goes at once" as RequirementText,
+      }),
+    )
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    daemonRequests.holdRequestsTo("requirement.rename")
+    await page.getByRole("button", { name: "Actions of A draft that goes at once" }).click()
+    await page.getByRole("menuitem", { name: "Rename" }).click()
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Renamed at once")
+    await page.keyboard.press("Enter")
+    await page.getByRole("link", { name: /Renamed at once/ }).waitFor()
+    await daemonRequests.waitForHeldRequests(1)
+    daemonRequests.sendHeldRequests()
+    daemonRequests.holdRequestsTo("requirement.discardDraft")
+    await page.getByRole("link", { name: /Renamed at once/ }).click()
+    const panel = page.getByRole("dialog", { name: "Renamed at once" })
+    await panel.getByRole("button", { name: "Discard draft" }).click()
+    await page
+      .getByRole("dialog", { name: "Discard this draft?" })
+      .getByRole("button", { name: "Discard draft" })
+      .click()
+    await panel.waitFor({ state: "detached" })
+    await page.getByRole("link", { name: /Renamed at once/ }).waitFor({ state: "detached" })
+    await daemonRequests.waitForHeldRequests(1)
+    daemonRequests.sendHeldRequests()
+    await daemonRequests.waitForAnswersTo("requirement.discardDraft", 1)
+    await openTabOfOpenProject(page, "Tasks")
+    daemonRequests.holdRequestsTo("scheduler.resume")
+    await page.getByRole("button", { name: "Resume" }).click()
+    await page.getByRole("button", { name: "Pause project" }).click()
+    await page.getByText("You paused it.").waitFor()
+    await daemonRequests.waitForHeldRequests(1)
+    daemonRequests.sendHeldRequests()
+    await daemonRequests.waitForAnswersTo("scheduler.pause", 1)
+    expect(await page.getByText("You paused it.").count()).toBe(1)
+    await page.close()
+  }, 30_000)
+
+  test("a new name that was not saved: a notice says why, also on another tab", async () => {
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    daemonRequests.holdRequestsTo("requirement.rename")
+    await page.getByRole("button", { name: "Actions of Rate-limit the public API" }).click()
+    await page.getByRole("menuitem", { name: "Rename" }).click()
+    await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("My new name")
+    await page.keyboard.press("Enter")
+    await page.getByRole("link", { name: /My new name/ }).waitFor()
+    await daemonRequests.waitForHeldRequests(1)
+    await openTabOfOpenProject(page, "Tasks")
+    daemonRequests.failHeldRequests("The disk is full.")
+    await page.getByText(/^"My new name" was not saved as the name of REQ-\d+$/).waitFor()
+    await page.getByText("The disk is full.").waitFor()
+    await openTabOfOpenProject(page, "Requirements")
+    await page.getByRole("link", { name: /Rate-limit the public API/ }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("a draft that the daemon did not discard is back in the list, and a notice says why", async () => {
+    const draft = await callOverUnixSocket((client) =>
+      client["requirement.add"]({
+        project: SEEDED_PROJECT,
+        text: "A draft that stays" as RequirementText,
+      }),
+    )
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    await page.getByRole("button", { name: "Actions of A draft that stays" }).click()
+    await page.getByRole("menuitem", { name: "Discard draft" }).click()
+    daemonRequests.holdRequestsTo("requirement.discardDraft")
+    await page
+      .getByRole("dialog", { name: "Discard this draft?" })
+      .getByRole("button", { name: "Discard draft" })
+      .click()
+    await daemonRequests.waitForHeldRequests(1)
+    daemonRequests.failHeldRequests("The disk is full.")
+    await page.getByText('"A draft that stays" was not discarded').waitFor()
+    await page.getByText("The disk is full.").waitFor()
+    await page.getByRole("link", { name: /A draft that stays/ }).waitFor()
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.discardDraft"]({ project: SEEDED_PROJECT, requirement: draft.id }),
+    )
   }, 30_000)
 
   test("a page shows the answer of a preload that still ran when the page opened", async () => {
@@ -2090,7 +2204,7 @@ describe("the GUI in a browser", () => {
     )
   }, 30_000)
 
-  test("a refused Try again says why, and only for that task", async () => {
+  test("a refused Try again names the task and says why, and the task is failed again", async () => {
     const requirement = "req_01JGQ5000000000000000000RB" as RequirementId
     const printTotal = "rpc:receipt.printTotal" as Contract
     const [refusedTask, otherFailedTask, taskWithSameWork] = [
@@ -2112,10 +2226,10 @@ describe("the GUI in a browser", () => {
     await page.locator(`a[href$="${refusedTask}"]`).click()
     const detail = page.getByRole("complementary", { name: "Task" })
     await detail.getByRole("button", { name: "Try again" }).click()
-    const refusal = detail.getByText(/TASK-\d+ does the work of TASK-\d+ now\./)
-    await refusal.waitFor()
+    await page.getByText(/^TASK-\d+ did not start again$/).waitFor()
+    await page.getByText(/TASK-\d+ does the work of TASK-\d+ now/).waitFor()
+    await detail.getByRole("button", { name: "Try again" }).waitFor()
     await page.locator(`a[href$="${otherFailedTask}"]`).click()
-    await refusal.waitFor({ state: "detached" })
     await detail.getByRole("button", { name: "Try again" }).waitFor()
     await page.close()
     await callOverUnixSocket((client) =>

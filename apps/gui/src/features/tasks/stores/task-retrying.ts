@@ -1,39 +1,21 @@
-import type { Task } from "@agent-os/domain"
-import { ApiError } from "@agent-os/protocol"
-import { type Accessor, createSignal } from "solid-js"
-import { askDaemon } from "@/lib/daemon-client.ts"
-import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
-import type { TaskRow } from "../utils/task-groups.ts"
-
-/** Where "Try again" is. `Retried` lasts until the task shows its new status. */
-export type TaskRetryingState =
-  | { readonly _tag: "Idle" }
-  | { readonly _tag: "Retrying" }
-  | { readonly _tag: "Retried" }
-  | { readonly _tag: "Failed"; readonly reason: string }
+import { type ProjectId, type Task, taskNumberText } from "@agent-os/domain"
+import { createInstantChanges } from "@/lib/instant-change.ts"
+import { retriedTask } from "../utils/expected-tasks.ts"
 
 export interface TaskRetrying {
-  readonly retryingState: Accessor<TaskRetryingState>
-  readonly retryTask: (project: TaskRow["project"]["id"], task: Task["id"]) => void
+  /** `task.retry`. The task shows as planned at once. */
+  readonly retryTask: (project: ProjectId, task: Task) => void
 }
 
-const whyRetryFailed = (error: unknown): string =>
-  error instanceof ApiError && error.code === "TaskCannotBeRetried"
-    ? `${error.message}.`
-    : "The task did not start again."
-
-/** "Try again" on a failed task. The new status comes through `daemon.watch`. */
+/** "Try again" on a failed task. */
 export function createTaskRetrying(): TaskRetrying {
-  const daemon = useDaemonClientForChanges()
-  const [retryingState, setRetryingState] = createSignal<TaskRetryingState>({ _tag: "Idle" })
+  const { daemon, changeAtOnce, showNoticeWhenNotSaved } = createInstantChanges()
   return {
-    retryingState,
-    retryTask: (project, task) => {
-      setRetryingState({ _tag: "Retrying" })
-      askDaemon(daemon["task.retry"]({ project, task })).then(
-        () => setRetryingState({ _tag: "Retried" }),
-        (error: unknown) => setRetryingState({ _tag: "Failed", reason: whyRetryFailed(error) }),
-      )
-    },
+    retryTask: (project, task) =>
+      changeAtOnce({
+        expectedChanges: retriedTask(project, task),
+        save: daemon["task.retry"]({ project, task: task.id }),
+        whenNotSaved: showNoticeWhenNotSaved(`${taskNumberText(task)} did not start again`),
+      }),
   }
 }

@@ -2,7 +2,7 @@ import type { ProjectId } from "@agent-os/domain"
 import { useNavigate } from "@solidjs/router"
 import { Loading, onSettled, Show } from "solid-js"
 import { NoProjectYetState } from "@/components/no-project-yet-state.tsx"
-import { createProjectList } from "@/features/projects/api/project-list.ts"
+import { createProjectList } from "@/lib/project-list.ts"
 import { projectTabPath } from "@/lib/screen-paths.ts"
 
 /** Opens the Home of `project` in the place of this page, so that Back does not come here again. */

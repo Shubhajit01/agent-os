@@ -9,7 +9,7 @@ import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
 /** At the end of a requirement's row: "Rename", and "Discard draft" while it is a draft. */
 export function RequirementRowActions(props: { row: RequirementRow }) {
   const renaming = createRequirementRenaming(props.row.project.id, () => props.row.requirement)
-  const discarding = createDraftDiscarding(props.row.project.id, props.row.requirement.id)
+  const discarding = createDraftDiscarding(props.row.project.id, () => props.row.requirement)
   const name = () => requirementDisplayName(props.row.requirement)
   const actions = (): ReadonlyArray<MenuAction> => [
     { name: "Rename", run: () => renaming.startRenaming() },

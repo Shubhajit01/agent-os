@@ -27,7 +27,6 @@ export function createProjectOfSettings(
   const changeCount = useDaemonChangeCount()
   return createAnswerOnScreen(() => {
     changeCount()
-    reloadCount()
     return projectOfSettingsQuestion(project)
-  })
+  }, reloadCount)
 }

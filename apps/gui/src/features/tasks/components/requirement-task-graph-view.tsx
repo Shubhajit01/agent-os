@@ -26,7 +26,7 @@ export function RequirementTaskGraphView(props: {
   chosenTask: TaskId | undefined
 }) {
   const graph = createRequirementTaskGraph(props.project, props.requirement)
-  const pausing = createSchedulerPausing()
+  const pausing = createSchedulerPausing(props.requirement)
   const chosenRow = () => graph().rows.find((row) => row.task.id === props.chosenTask)
   const navigate = useNavigate()
   const pathOfTask = (task: TaskId) => taskGraphPath(props.project, props.requirement, task)
@@ -55,12 +55,7 @@ export function RequirementTaskGraphView(props: {
         </span>
         <span class="text-sm text-zinc-600">{doneCountText(requirementTasks())}</span>
         <Show when={!graph().scheduler.status.paused}>
-          <Button
-            busy={pausing.pausingState()._tag === "Pausing"}
-            onClick={() => pausing.pauseProjects([props.project])}
-          >
-            Pause project
-          </Button>
+          <Button onClick={() => pausing.pauseProject(props.project)}>Pause project</Button>
         </Show>
       </header>
       <For

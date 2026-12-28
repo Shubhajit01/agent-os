@@ -74,7 +74,7 @@ const preloadForEachAgent = async (
   keptAnswers: KeptAnswers,
   questionOf: (name: AgentName) => DaemonQuestion<unknown>,
 ) => {
-  const agents = await keptAnswers.askUnlessNew(agentListQuestion)
+  const { answer: agents } = await keptAnswers.askUnlessNew(agentListQuestion)
   for (const { name } of agents) keptAnswers.preload(questionOf(name))
 }
 

@@ -546,7 +546,7 @@ flowchart LR
   (`intentPreload`).
 - A page reads its data with `createAnswerOnScreen`. Solid's `from` shows the kept answer with no
   loading state. A reload of an open page (a state change, a saved setting) keeps the old content
-  until the new answer comes.
+  until the new answer comes. A press during a reload does not wait for it.
 - Every change that the user makes goes through `useDaemonClientForChanges`. When it ends, all kept
   answers go, except the models and the plan limits of the agents, so no page shows a value from before it.
   The questions that are kept ready are asked again at once.
@@ -557,6 +557,30 @@ flowchart LR
   agent cannot answer, such as "not signed in", is not kept.
 - The project list is always asked, never kept: the start page and the project page decide from it
   where the user goes. The folders of "Add a project" are not read before the dialog opens.
+
+### The result of a press at once
+
+A press shows its result before the daemon saved it (`createInstantChanges` in
+`lib/instant-change.ts`): the autonomy level, Revoke, an answer to an agent, Rename, "Discard draft",
+"Approve plan", "Pause project", Resume, "Try now", "Try again", and a project's icon and color. The
+settings of the Settings page do the same with a store of their own (`device-settings-editing.ts`).
+
+```mermaid
+flowchart LR
+  press[Press] --> shown[Every screen shows the expected change]
+  press --> save[The daemon saves it]
+  save -->|saved| newer[Answers asked after the save have it: show them as they are]
+  save -->|not saved| back[The old value is back, and a notice says why]
+```
+
+- An expected change belongs to one question (`expectedChangeOf`) and shows on top of its answer,
+  the kept one and the new one, until an answer that was asked after the save arrives. So the old value
+  never shows in between.
+- The changes of one page part are saved in the order of the presses.
+- When the save fails, a notice at the top of the page names what did not change, with the reason.
+  For Rename it also has the new name. The answer to a question is back in its box, also when the user
+  closed the panel before the save failed.
+- What takes real time keeps its sign: the agent writes, a plan runs, an install, a restart.
 
 A page change fades: the page area fades to the next page at once and does not wait for its data
 (`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over

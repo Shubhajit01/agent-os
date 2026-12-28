@@ -2,7 +2,6 @@ import { DEFAULT_AUTONOMY_LEVEL, type ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
-import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
@@ -39,7 +38,6 @@ function AutonomyLevelRadios(props: {
       <RadioGroup
         label="Autonomy level"
         value={props.permissions.overview.autonomy}
-        disabled={props.change.changeState()._tag === "Saving"}
         onValueChange={(level) => props.change.chooseAutonomy(props.permissions.project.id, level)}
         class="flex flex-col"
       >
@@ -102,12 +100,7 @@ function RulesYouGave(props: {
                       <TextWithNumberLinks text={row.scope} links={props.permissions.numberLinks} />
                     </span>
                     <span class="text-xs text-zinc-500">{row.givenOn}</span>
-                    <Button
-                      disabled={props.change.changeState()._tag === "Saving"}
-                      onClick={() => props.change.revokeRule(row.rule.id)}
-                    >
-                      Revoke
-                    </Button>
+                    <Button onClick={() => props.change.revokeRule(row.rule.id)}>Revoke</Button>
                   </ListRow>
                 )}
               </For>
@@ -135,9 +128,6 @@ export function ProjectPermissionsOverview(props: { project: ProjectId }) {
               of your code.
             </p>
             <AutonomyLevelRadios permissions={permissions()} change={change} />
-            <Show when={change.changeState()._tag === "SaveFailed"}>
-              <AlertText>The change was not saved. Try again.</AlertText>
-            </Show>
             <RulesYouGave permissions={permissions()} change={change} />
           </div>
         )}
