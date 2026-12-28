@@ -713,7 +713,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("a page whose data is late shows its tabs, no loading look, and a line at the top after 1 s", async () => {
+  test("a page whose data is late shows its tabs, no loading look, and then a line at the top", async () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
@@ -729,7 +729,15 @@ describe("the GUI in a browser", () => {
       expect(await line.isVisible()).toBe(false)
       expect(await page.locator("body").innerText()).not.toMatch(/loading/i)
       expect(await page.locator(".animate-pulse").count()).toBe(0)
-      await line.waitFor({ state: "visible" })
+      await line.evaluate((lateLine) =>
+        lateLine
+          .getAnimations()
+          .find(
+            (motion) => motion instanceof CSSAnimation && motion.animationName === "stay-hidden",
+          )
+          ?.finish(),
+      )
+      expect(await line.isVisible()).toBe(true)
       const lineBox = await line.boundingBox()
       expect(lineBox).toMatchObject({ x: 0, y: 0, height: 2 })
       daemonRequests.sendHeldRequests()

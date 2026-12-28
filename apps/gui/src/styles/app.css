@@ -137,7 +137,8 @@
 /*
  * The line at the top of the window while content is late (`WaitingForContent`). It shows only after
  * 1 s: the daemon is on this computer and mostly answers sooner. Every part that waits puts its line
- * in the same place, so the user sees one.
+ * in the same place, so the user sees one. Keyframes, not a transition, because it repeats while the
+ * part waits.
  */
 @utility late-line {
   position: fixed;
