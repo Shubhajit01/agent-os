@@ -1,6 +1,7 @@
 import { type RequirementId, type TaskId, taskNumberText } from "@agent-os/domain"
 import { createMemo, For } from "solid-js"
 import { TokensUsed } from "@/components/tokens-used.tsx"
+import { NOT_PAINTED_FAR_FROM_SCREEN } from "@/ui/far-from-screen.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { createGraphView } from "../stores/graph-viewport.ts"
 import { createPointedTask } from "../stores/pointed-task.ts"
@@ -58,6 +59,7 @@ function TaskCard(props: {
       onBlur={() => props.focus(undefined)}
       class={[
         "absolute flex items-center gap-3 rounded-2xl bg-white pr-3 pl-4 shadow-md hover:shadow-xl",
+        NOT_PAINTED_FAR_FROM_SCREEN,
         border(),
         { "opacity-40": props.faded },
       ]}
