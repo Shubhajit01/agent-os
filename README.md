@@ -8,6 +8,22 @@ branches, and checks and merges their pull requests.
 Built with TypeScript, Bun, Effect, XState, SQLite, SolidJS and Tailwind CSS. Agents connect
 through the Agent Client Protocol (ACP).
 
+## Install
+
+You need macOS or Linux, git, and a Claude or Codex login.
+
+```sh
+curl -fsSL https://github.com/Shubhajit01/agent-os/releases/latest/download/install.sh | sh
+agent-os                       # starts the daemon and opens the GUI
+```
+
+The script downloads the binary for your computer from the
+[latest release](https://github.com/Shubhajit01/agent-os/releases/latest), checks its checksum, and
+puts it in `~/.local/bin`. Add that folder to your `PATH` if the script tells you to. To upgrade,
+run the same line again.
+
+The GUI guides you through setup: the home folder, the forge, the agents and your first project.
+
 ## Why it exists
 
 A coding agent is good at one task. A real feature is many tasks, with an order between them,
@@ -64,23 +80,7 @@ providers.
 | Code quality         | Strict TypeScript, Biome, custom lint rules (GritQL), Conventional Commits                          |
 | Security             | Tokens in the OS keychain and redacted in logs; loopback-only servers; writes guarded to one folder |
 
-## Quick start
-
-You need macOS or Linux, git, and a Claude or Codex login.
-
-```sh
-curl -fsSL https://github.com/Shubhajit01/agent-os/releases/latest/download/install.sh | sh
-agent-os                       # starts the daemon and opens the GUI
-```
-
-The script downloads the binary for your computer from the
-[latest release](https://github.com/Shubhajit01/agent-os/releases/latest), checks its checksum, and
-puts it in `~/.local/bin`. Add that folder to your `PATH` if the script tells you to. To upgrade,
-run the same line again.
-
-The GUI guides you through setup: the home folder, the forge, the agents and your first project.
-
-### Build from source
+## Build from source
 
 You also need [Bun](https://bun.sh) 1.4 or later.
 
@@ -92,7 +92,7 @@ bun run --cwd apps/cli build   # one binary with the GUI inside
 ./apps/cli/dist/agent-os       # starts the daemon and opens the GUI
 ```
 
-### Use the CLI
+## Use the CLI
 
 With `agent-os` on your `PATH`:
 
