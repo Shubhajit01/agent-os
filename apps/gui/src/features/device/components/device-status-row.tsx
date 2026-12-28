@@ -1,11 +1,14 @@
 import { Loading } from "solid-js"
 import { IconButton } from "@/ui/button.tsx"
-import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createDaemonStatus } from "../api/daemon-status.ts"
 import { createLogDialogOpening } from "../stores/log-dialog-opening.ts"
 import { DaemonLogDialog } from "./daemon-log-dialog.tsx"
+
+const DEVICE_ROW =
+  "mt-2 flex min-h-10 items-center gap-3 border-t border-line px-3 pt-2 text-zinc-700"
 
 /** One line at the bottom of the sidebar: this device's name, a dot for the daemon, and its logs. */
 export function DeviceStatusRow() {
@@ -14,16 +17,13 @@ export function DeviceStatusRow() {
   return (
     <Loading
       fallback={
-        <LoadingPlaceholder
-          label="Connecting"
-          class="mt-2 flex min-h-10 items-center gap-3 border-t border-line px-3 pt-2"
-        >
-          <Skeleton class="size-5" />
-          <Skeleton class="h-4 grow" />
-        </LoadingPlaceholder>
+        <div class={DEVICE_ROW}>
+          <SolarIcon name="laptop" />
+          <WaitingForContent label="Connecting" />
+        </div>
       }
     >
-      <div class="mt-2 flex min-h-10 items-center gap-3 border-t border-line px-3 pt-2 text-zinc-700">
+      <div class={DEVICE_ROW}>
         <SolarIcon name="laptop" />
         <span class="min-w-0 grow truncate" title={daemonStatus().deviceName}>
           {daemonStatus().deviceName}

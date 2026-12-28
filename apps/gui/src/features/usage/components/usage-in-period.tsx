@@ -3,6 +3,7 @@ import { Loading, Show } from "solid-js"
 import { CoinOverChartDrawing } from "@/components/empty-state-drawings.tsx"
 import { measuresOf } from "@/lib/spending-amounts.ts"
 import { EmptyState } from "@/ui/empty-state.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createSpendingOverview } from "../api/spending-overview.ts"
 import {
   createSpendingMeasureChoice,
@@ -14,7 +15,6 @@ import { MeasureControl } from "./spending-choice-controls.tsx"
 import { SpendingOverTime } from "./spending-over-time.tsx"
 import { SpendingTotals } from "./spending-totals.tsx"
 import { TopRequirements } from "./top-requirements.tsx"
-import { UsageLoading } from "./usage-loading.tsx"
 
 const NO_RUN_TITLES: Record<SpendingPeriod, string> = {
   Last7Days: "No agent worked in the last 7 days",
@@ -37,7 +37,7 @@ export function UsageInPeriod(props: {
       : withTotalsInTokens(overview())
   const measureChoice = createSpendingMeasureChoice(() => shownOverview().total)
   return (
-    <Loading fallback={<UsageLoading />}>
+    <Loading fallback={<WaitingForContent label="Loading usage" />}>
       <div class="flex grow flex-col gap-10">
         <MeasureControl choice={measureChoice} measures={measuresOf(shownOverview().total)} />
         <Show

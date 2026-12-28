@@ -713,19 +713,29 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("the Requirements tab opens while its requirements load", async () => {
+  test("a page whose data is late shows its tabs, no loading look, and a line at the top after 1 s", async () => {
     const page = await browser.newPage()
-    await page.routeWebSocket(/\/rpc\?token=/, (tab) => {
-      const daemon = tab.connectToServer()
-      tab.onMessage((text) => {
-        if (!String(text).includes("requirement.planningProgress")) daemon.send(text)
-      })
-    })
+    const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
     await mainNavigation(page).getByRole("link", { name: "shop-api" }).waitFor()
-    await page.goto(projectTabUrl(page, "requirements"))
-    await page.getByLabel("Loading requirements").waitFor({ timeout: 5_000 })
-    await page.getByRole("button", { name: "New requirement" }).waitFor({ timeout: 5_000 })
+    for (const lateRpc of ["project.list", "requirement.planningProgress"]) {
+      daemonRequests.holdRequestsTo(lateRpc)
+      await page.goto(projectTabUrl(page, "requirements"))
+      await page
+        .getByRole("navigation", { name: "Project" })
+        .getByRole("link", { name: "Requirements" })
+        .waitFor()
+      const line = page.locator("main .late-line").first()
+      expect(await line.isVisible()).toBe(false)
+      expect(await page.locator("body").innerText()).not.toMatch(/loading/i)
+      expect(await page.locator(".animate-pulse").count()).toBe(0)
+      await line.waitFor({ state: "visible" })
+      const lineBox = await line.boundingBox()
+      expect(lineBox).toMatchObject({ x: 0, y: 0, height: 2 })
+      daemonRequests.sendHeldRequests()
+      await page.getByRole("link", { name: /Rate-limit the public API/ }).waitFor()
+      expect(await page.locator(".late-line").count()).toBe(0)
+    }
     await page.close()
   }, 30_000)
 
@@ -1344,7 +1354,7 @@ describe("the GUI in a browser", () => {
     await mainNavigation(page).getByRole("link", { name: "Usage" }).click()
     await agentsAtOnce.waitFor({ state: "detached" })
     await settingsLink.click()
-    await page.getByLabel("Loading settings").waitFor()
+    await page.getByLabel("Loading settings").waitFor({ state: "attached" })
     expect(await agentsAtOnce.count()).toBe(0)
     daemonRequests.sendHeldRequests()
     await agentsAtOnce.waitFor()

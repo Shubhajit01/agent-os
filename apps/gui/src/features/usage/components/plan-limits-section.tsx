@@ -5,7 +5,7 @@ import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { LimitBar } from "@/ui/limit-bar.tsx"
-import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import type { AgentPlanLimitsState, PlanLimitsOfAgents } from "../api/agent-plan-limits.ts"
 import {
   type PlanLimitRow,
@@ -120,12 +120,7 @@ function AgentWithItsLimits(props: { agent: AgentName; state: AgentPlanLimitsSta
       </h3>
       <Show
         when={props.state}
-        fallback={
-          <LoadingPlaceholder label="Loading plan limits" class="flex flex-col gap-4">
-            <Skeleton class="h-16" />
-            <Skeleton class="h-16" />
-          </LoadingPlaceholder>
-        }
+        fallback={<WaitingForContent label="Loading plan limits" class="h-36" />}
       >
         {(state) => <AgentLimits agent={props.agent} state={state()} />}
       </Show>

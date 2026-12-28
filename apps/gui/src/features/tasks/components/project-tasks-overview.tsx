@@ -2,19 +2,17 @@ import { type ProjectId, taskNumberText } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { TaskPlanDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
-import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
-import { BoardLoading } from "@/ui/board.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
-import { LoadingPlaceholder } from "@/ui/skeleton.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createTaskOverview } from "../api/task-overview.ts"
 import { createSchedulerPausing, type SchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { createTaskListGrouping } from "../stores/task-list-grouping.ts"
@@ -26,7 +24,6 @@ import {
   groupOfTask,
   groupTasks,
   type ProjectScheduler,
-  TASK_GROUP_ORDER,
   type TaskGroup,
   type TaskGroupName,
   type TaskRow,
@@ -187,19 +184,6 @@ function TaskList(props: { rows: ReadonlyArray<TaskRow>; groups: ReadonlyArray<T
   )
 }
 
-function TasksLoading(props: { view: TaskView }) {
-  return (
-    <Show
-      when={props.view === "Board"}
-      fallback={<GroupedListLoading label="Loading tasks" groupCount={3} />}
-    >
-      <LoadingPlaceholder label="Loading tasks" class="flex grow flex-col">
-        <BoardLoading columnCount={TASK_GROUP_ORDER.length} />
-      </LoadingPlaceholder>
-    </Show>
-  )
-}
-
 /** A project's Tasks tab: agents at work, "Pause project", why work is paused, and the tasks. */
 export function ProjectTasksOverview(props: { project: ProjectId }) {
   const pausing = createSchedulerPausing()
@@ -211,7 +195,7 @@ export function ProjectTasksOverview(props: { project: ProjectId }) {
   const projectRows = () => overview().rows.filter((row) => row.project.id === props.project)
   const groups = () => groupTasks(overview().rows, props.project)
   return (
-    <Loading fallback={<TasksLoading view={viewChoice.taskView()} />}>
+    <Loading fallback={<WaitingForContent label="Loading tasks" />}>
       <Show when={projectRows().length > 0} fallback={<NoTaskYetState project={props.project} />}>
         <Show when={projectScheduler()}>
           {(scheduler) => (

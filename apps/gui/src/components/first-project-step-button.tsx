@@ -4,8 +4,8 @@ import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
-import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 
 /**
  * What the user does next to get a first project: finish the setup of this computer, then "Add a
@@ -18,11 +18,7 @@ export function FirstProjectStepButton(props: { variant?: "primary" | "outline" 
   return (
     <Show
       when={setupNow()}
-      fallback={
-        <LoadingPlaceholder label="Checking this computer">
-          <Skeleton class="h-8 w-32" />
-        </LoadingPlaceholder>
-      }
+      fallback={<WaitingForContent label="Checking this computer" class="h-8" />}
     >
       {(setup) => (
         <Show

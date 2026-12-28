@@ -8,7 +8,6 @@ import {
 import { For, Loading, Show } from "solid-js"
 import { AdapterInstallDialog } from "@/components/adapter-install-dialog.tsx"
 import { AgentIcon } from "@/components/icons/agent-icon.tsx"
-import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { effortLimitOfValue, effortLimitValue } from "@/lib/effort-limit-choices.ts"
@@ -17,10 +16,10 @@ import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { Select } from "@/ui/select.tsx"
-import { Skeleton } from "@/ui/skeleton.tsx"
 import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { Switch } from "@/ui/switch.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createSettingsOverview, type SettingsOverview } from "../api/settings-overview.ts"
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
@@ -149,7 +148,7 @@ function AgentModelSettings(props: { agent: Agent; change: SettingsChange }) {
     })
   return (
     <div class="pl-6">
-      <Loading fallback={<Skeleton class="my-3 h-9 w-full" />}>
+      <Loading fallback={<WaitingForContent label="Loading the models" class="h-36" />}>
         <SettingRow
           name="Model"
           description={
@@ -371,7 +370,7 @@ export function SettingsPageOverview() {
   const confirmation = createConfirmation()
   const overview = createSettingsOverview(change.savedChangeCount)
   return (
-    <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={4} />}>
+    <Loading fallback={<WaitingForContent label="Loading settings" />}>
       <ChangeNotSavedAlert change={change} />
       <AdapterInstallDialog adapterInstall={change.adapterInstall} />
       <ThisComputer overview={overview()} change={change} />

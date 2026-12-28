@@ -5,7 +5,7 @@ import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { effortLimitOfValue } from "@/lib/effort-limit-choices.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Select } from "@/ui/select.tsx"
-import { Skeleton } from "@/ui/skeleton.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import {
   requirementEffortItems,
   requirementEffortValue,
@@ -34,7 +34,7 @@ export function AgentAndEffortChoice(props: {
       <span class="flex items-center px-1.5 font-medium whitespace-nowrap text-zinc-800">
         <AgentIconAsName agent={props.agent.name} />
       </span>
-      <Loading fallback={<Skeleton class="h-7 w-32" />}>
+      <Loading fallback={<WaitingForContent label="Loading the efforts" class="h-7 w-32" />}>
         <Select
           label={`Highest reasoning effort of ${agentDisplayName(props.agent.name)} for ${props.effortOf ?? "this requirement"}`}
           items={requirementEffortItems({

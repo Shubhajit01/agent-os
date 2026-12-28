@@ -1,11 +1,11 @@
 import type { AttentionLevel, ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
 import { TimeLineDrawing } from "@/components/empty-state-drawings.tsx"
-import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { Button } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { type ActivityRow, createActivityFeed } from "../api/activity-feed.ts"
 import { createEntriesPerProjectLimit } from "../stores/entries-per-project-limit.ts"
 import { groupRowsByDay, timeOfDayOf } from "../utils/activity-days.ts"
@@ -50,7 +50,7 @@ export function ProjectActivityOverview(props: { project: ProjectId }) {
   const projectHasOlderHistory = () =>
     loadedHistoryOfProject()?.oldestLoadedAtWhenMoreIsOlder !== undefined
   return (
-    <Loading fallback={<GroupedListLoading label="Loading activity" groupCount={2} />}>
+    <Loading fallback={<WaitingForContent label="Loading activity" />}>
       <Show
         when={shownRows().length > 0}
         fallback={<EmptyState drawing={<TimeLineDrawing />} title="Nothing happened yet" />}

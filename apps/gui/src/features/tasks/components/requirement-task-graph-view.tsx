@@ -11,6 +11,7 @@ import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { projectTabPath, taskGraphPath } from "@/lib/screen-paths.ts"
 import { Button } from "@/ui/button.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createRequirementTaskGraph } from "../api/requirement-task-graph.ts"
 import { createSchedulerPausing } from "../stores/scheduler-pausing.ts"
 import { pausedProjects } from "../utils/paused-project.ts"
@@ -32,7 +33,7 @@ export function RequirementTaskGraphView(props: {
   const pathOfTask = (task: TaskId) => taskGraphPath(props.project, props.requirement, task)
   const requirementTasks = () => graph().rows.map((row) => row.task)
   return (
-    <Loading fallback={<p class="late-appearance p-8 text-zinc-500">Loading</p>}>
+    <Loading fallback={<WaitingForContent label="Loading the tasks" />}>
       <header class="flex min-h-16 flex-wrap items-center gap-3 border-b border-line px-8">
         <a href={projectTabPath(props.project, "tasks")} class="text-sm text-zinc-500">
           Tasks

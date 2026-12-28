@@ -14,6 +14,7 @@ import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { Button, IconButton } from "@/ui/button.tsx"
 import { Dialog, DialogCloseButton, DialogTitle } from "@/ui/dialog.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createRequirementPanelData } from "../api/requirement-panel-data.ts"
 import { createDraftDiscarding } from "../stores/draft-discarding.ts"
 import { createLockAndPlan } from "../stores/lock-and-plan.ts"
@@ -127,7 +128,7 @@ export function RequirementPanel(props: {
       closeOnOutsidePress={chat.draftText().trim() === ""}
       size="page"
     >
-      <Loading fallback={<p class="late-appearance p-6 text-zinc-500">Loading</p>}>
+      <Loading fallback={<WaitingForContent label="Loading the requirement" />}>
         <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
           <ProjectIcon appearance={panelData().project?.appearance} />
           <span class="shrink-0 text-sm whitespace-nowrap text-zinc-500">
