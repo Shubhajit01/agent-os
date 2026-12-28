@@ -1,0 +1,21 @@
+# For dist/. Long cache: the name has a hash, or it is the font (see build.sh).
+/*.css
+  Cache-Control: public, max-age=31536000, immutable
+/*.js
+  Cache-Control: public, max-age=31536000, immutable
+/logo-*
+  Cache-Control: public, max-age=31536000, immutable
+/favicon-*
+  Cache-Control: public, max-age=31536000, immutable
+/grain-*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/mona-sans.woff2
+  Cache-Control: public, max-age=31536000, immutable
+# The page: ask the server on each visit. An unchanged page costs a short 304 answer.
+/
+  Cache-Control: no-cache
+# Fixed names, because other sites ask for them. robots.txt and sitemap.xml keep the Cloudflare default.
+/favicon.ico
+  Cache-Control: public, max-age=86400
+/preview.png
+  Cache-Control: public, max-age=86400

@@ -6,15 +6,15 @@ below (see [lint/README.md](../lint/README.md)).
 
 ## Packages
 
-| Path                    | Holds                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `packages/domain`       | IDs, models, event schemas, domain errors. Pure `effect/Schema`. Flat.          |
-| `packages/protocol`     | The daemon's local API: one file per RPC group, merged in `DaemonRpcs.ts`.      |
-| `packages/daemon`       | The daemon, one folder per feature (below).                                     |
-| `packages/gitea-client` | Generated Gitea API client. Do not edit `src/GiteaClient.ts` by hand.           |
-| `apps/cli`              | `main.ts` (wiring), `Root.ts`, `commands/<Command>.ts`, `output/`.              |
-| `apps/gui`              | Browser app: `app/`, `features/`, `ui/` (design system), `components/`, `lib/`. |
-| `website`               | The marketing page: static files in `public/`, no build step. See its README.   |
+| Path                    | Holds                                                                                                     |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `packages/domain`       | IDs, models, event schemas, domain errors. Pure `effect/Schema`. Flat.                                    |
+| `packages/protocol`     | The daemon's local API: one file per RPC group, merged in `DaemonRpcs.ts`.                                |
+| `packages/daemon`       | The daemon, one folder per feature (below).                                                               |
+| `packages/gitea-client` | Generated Gitea API client. Do not edit `src/GiteaClient.ts` by hand.                                     |
+| `apps/cli`              | `main.ts` (wiring), `Root.ts`, `commands/<Command>.ts`, `output/`.                                        |
+| `apps/gui`              | Browser app: `app/`, `features/`, `ui/` (design system), `components/`, `lib/`.                           |
+| `website`               | The marketing page: code in `src/`, files in `assets/`, built into `dist/` by `build.sh`. See its README. |
 
 ## Daemon features
 
