@@ -9,7 +9,7 @@ const inputLook = cva(
       variant: {
         field:
           "h-12 rounded-2xl bg-transparent px-4 text-base in-data-[slot=input-group]:h-11 in-data-[slot=input-group]:grow in-data-[slot=input-group]:border-0 in-data-[slot=input-group]:px-0 in-data-[slot=input-group]:text-sm",
-        search: "h-8 w-64 rounded-lg bg-white px-3 text-sm placeholder:text-zinc-400",
+        search: "focus-ring h-8 w-64 rounded-lg bg-white px-3 text-sm placeholder:text-zinc-400",
       },
     },
     defaultVariants: { variant: "field" },
