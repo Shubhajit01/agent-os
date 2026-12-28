@@ -165,6 +165,22 @@ describe("createKeptAnswers", () => {
     expect(openPage.askedTimes).toHaveLength(1)
   })
 
+  test("after a change, the questions that are kept ready still go one at a time", async () => {
+    const tasks = questionAnsweredByTheTest({ key: "tasks" })
+    const activity = questionAnsweredByTheTest({ key: "activity" })
+    const keptAnswers = createKeptAnswers(noDaemon)
+    keptAnswers.keepReady([tasks.question, activity.question])
+    await Bun.sleep(1)
+    keptAnswers.forgetAfterChange()
+    await Bun.sleep(1)
+    tasks.answer(0, "from before the change")
+    await Bun.sleep(1)
+    expect(activity.askedTimes).toHaveLength(0)
+    tasks.answer(1, "from after the change")
+    await Bun.sleep(1)
+    expect(activity.askedTimes).toHaveLength(1)
+  })
+
   test("a question that is no longer kept ready is not asked after a change", async () => {
     const { question, askedTimes } = questionAnsweredByTheTest()
     const keptAnswers = createKeptAnswers(noDaemon)

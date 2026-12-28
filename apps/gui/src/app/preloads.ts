@@ -120,7 +120,7 @@ export function createPagesReadyBeforeThePress() {
  * What seldom changes, asked once when the app opens: the models of each agent, which take a few
  * seconds.
  */
-export function createPreloadsAtTheStart() {
+export function createAgentModelPreloadAtTheStart() {
   const keptAnswers = useKeptAnswers()
   onSettled(() => {
     void preloadForEachAgent(keptAnswers, agentModelOfferQuestion).catch(() => undefined)

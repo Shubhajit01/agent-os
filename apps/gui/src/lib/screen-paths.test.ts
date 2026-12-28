@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 import {
-  opensAnotherPage,
+  fadesToNextPage,
   projectHomeRequirementPanelPath,
   projectOfPath,
   projectPath,
@@ -40,29 +40,29 @@ describe("projectOfPath", () => {
   })
 })
 
-describe("opensAnotherPage", () => {
+describe("fadesToNextPage", () => {
   test("is true from one page to another, also to another project and from a tab to a graph", () => {
-    expect(opensAnotherPage("/", tasksTab)).toBe(true)
-    expect(opensAnotherPage(tasksTab, "/settings")).toBe(true)
-    expect(opensAnotherPage(tasksTab, projectTabPath("prj_2" as ProjectId, "tasks"))).toBe(true)
-    expect(opensAnotherPage(tasksTab, taskOnTheGraph)).toBe(true)
+    expect(fadesToNextPage("/", tasksTab)).toBe(true)
+    expect(fadesToNextPage(tasksTab, "/settings")).toBe(true)
+    expect(fadesToNextPage(tasksTab, projectTabPath("prj_2" as ProjectId, "tasks"))).toBe(true)
+    expect(fadesToNextPage(tasksTab, taskOnTheGraph)).toBe(true)
   })
 
   test("is false between the tabs of one project", () => {
-    expect(opensAnotherPage(requirementsTab, tasksTab)).toBe(false)
-    expect(opensAnotherPage(projectPath(project), tasksTab)).toBe(false)
+    expect(fadesToNextPage(requirementsTab, tasksTab)).toBe(false)
+    expect(fadesToNextPage(projectPath(project), tasksTab)).toBe(false)
   })
 
   test("is false on the same page, also for another task on its graph", () => {
-    expect(opensAnotherPage("/", "/")).toBe(false)
-    expect(opensAnotherPage(graph, taskOnTheGraph)).toBe(false)
-    expect(opensAnotherPage(taskOnTheGraph, `${graph}/tsk_2`)).toBe(false)
+    expect(fadesToNextPage("/", "/")).toBe(false)
+    expect(fadesToNextPage(graph, taskOnTheGraph)).toBe(false)
+    expect(fadesToNextPage(taskOnTheGraph, `${graph}/tsk_2`)).toBe(false)
   })
 
   test("is false to and from a requirement's panel, which has its own motion", () => {
-    expect(opensAnotherPage(homeTab, panelOverHome)).toBe(false)
-    expect(opensAnotherPage(panelOverHome, homeTab)).toBe(false)
-    expect(opensAnotherPage(requirementsTab, panel)).toBe(false)
-    expect(opensAnotherPage(panel, requirementsTab)).toBe(false)
+    expect(fadesToNextPage(homeTab, panelOverHome)).toBe(false)
+    expect(fadesToNextPage(panelOverHome, homeTab)).toBe(false)
+    expect(fadesToNextPage(requirementsTab, panel)).toBe(false)
+    expect(fadesToNextPage(panel, requirementsTab)).toBe(false)
   })
 })

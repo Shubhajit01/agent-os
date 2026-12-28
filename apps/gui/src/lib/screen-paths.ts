@@ -65,10 +65,10 @@ const areTabsOfOneProject = (fromPath: string, toPath: string) =>
   projectOfPath(fromPath) === projectOfPath(toPath)
 
 /**
- * Whether the user goes to another page. The tabs of one project are one page. A requirement's panel is not a page: it opens over its
- * project's Home or Requirements tab as a dialog. A task on the graph that is open already is not one either.
+ * Whether the way from one path to the other fades. It does not between the tabs of one project, to or
+ * from a requirement's panel, which opens as a dialog, or to another task on the open graph.
  */
-export const opensAnotherPage = (fromPath: string, toPath: string) =>
+export const fadesToNextPage = (fromPath: string, toPath: string) =>
   !isRequirementPanelPath(fromPath) &&
   !isRequirementPanelPath(toPath) &&
   !areTabsOfOneProject(fromPath, toPath) &&

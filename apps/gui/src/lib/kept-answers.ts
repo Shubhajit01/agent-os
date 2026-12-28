@@ -50,6 +50,7 @@ interface AskedQuestion {
 export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date.now): KeptAnswers {
   const askedQuestions = new Map<string, AskedQuestion>()
   let questionsKeptReady: ReadonlyArray<DaemonQuestion<unknown>> = []
+  let startedRounds = 0
 
   const answerIsNew = (
     asked: AskedQuestion,
@@ -96,10 +97,13 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
 
   /** One at a time and after the open page, which must not wait longer for its own answers. */
   const askQuestionsKeptReady = async () => {
+    startedRounds += 1
+    const thisRound = startedRounds
     const questions = questionsKeptReady
     await waitForTheOpenPage()
     for (const question of questions) {
-      if (questions !== questionsKeptReady) return
+      const aNewerRoundStarted = startedRounds !== thisRound
+      if (aNewerRoundStarted) return
       if (!askedQuestions.has(question.key)) await ask(question).catch(() => undefined)
     }
   }
