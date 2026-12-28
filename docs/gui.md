@@ -540,6 +540,9 @@ A long list of tasks or requirements comes in steps (`lib/rows-in-steps.ts`): th
 have their own steps. It is not a virtual list, so find on page still finds
 every row.
 
+The token tips of all rows and cards share one tooltip (`RowDetailsTip` and `RowDetailsTipBubble` in
+`ui/details-tip.tsx`), because a tooltip for each row made a list open slowly.
+
 Long device and project names end in an ellipsis, with the full name as a tooltip.
 
 ### Preload and kept answers
