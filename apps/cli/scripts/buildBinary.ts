@@ -15,7 +15,10 @@ const guiFilesFolder = `${guiFolder}/dist`
 const entryPath = `${cliFolder}/build/mainWithGuiFiles.ts`
 const binaryPath = `${cliFolder}/dist/agent-os`
 const guiFilesFolderSeenFromEntry = "../../gui/dist"
-const releaseVersion = process.env.AGENT_OS_VERSION || "0.0.0"
+const releaseVersion = process.env.AGENT_OS_VERSION
+const defineReleaseVersion = releaseVersion
+  ? ["--define", `AGENT_OS_BUILD_VERSION=${JSON.stringify(releaseVersion)}`]
+  : []
 
 const buildGui = () => $`bun run build`.cwd(guiFolder)
 
@@ -49,7 +52,7 @@ const writeEntryWithGuiFiles = (paths: ReadonlyArray<string>) =>
 // Decision: keep `--format esm`. Without it the binary fails at start with
 // "import.meta only valid inside modules". `--bytecode` is not needed; it makes the binary start faster.
 const compileBinaryWithGuiFiles = () =>
-  $`bun build --compile --bytecode --format esm --define ${`AGENT_OS_BUILD_VERSION=${JSON.stringify(releaseVersion)}`} ${entryPath} --outfile ${binaryPath}`.cwd(
+  $`bun build --compile --bytecode --format esm ${defineReleaseVersion} ${entryPath} --outfile ${binaryPath}`.cwd(
     cliFolder,
   )
 

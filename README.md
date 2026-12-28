@@ -110,7 +110,8 @@ agent-os req plan REQ-1        # tasks start on their own
 agent-os tasks
 ```
 
-`agent-os --help` lists all commands. `agent-os uninstall` removes Agent OS.
+`agent-os --help` lists all commands. `agent-os uninstall` removes Agent OS from this device. Then
+delete the binary: `rm ~/.local/bin/agent-os`.
 
 ## Security and privacy
 

@@ -41,18 +41,16 @@ sha256_of() {
 }
 
 download() {
-  curl -fsSL --proto '=https,file' "$1" -o "$2" || fail "could not download $1"
+  curl -fsSL --proto '=https' "$1" -o "$2" || fail "could not download $1"
 }
 
 # All work is in a function, so a download of this script that stops half way runs nothing.
 main() {
   if [ -n "${AGENT_OS_VERSION:-}" ]; then
-    default_url="$releases/download/v${AGENT_OS_VERSION#v}"
+    url="$releases/download/v${AGENT_OS_VERSION#v}"
   else
-    default_url="$releases/latest/download"
+    url="$releases/latest/download"
   fi
-  # AGENT_OS_DOWNLOAD_URL is for tests of this script.
-  url="${AGENT_OS_DOWNLOAD_URL:-$default_url}"
   install_dir="${AGENT_OS_INSTALL_DIR:-$HOME/.local/bin}"
   system=$(system_name)
   processor=$(processor_name)
@@ -80,7 +78,11 @@ main() {
   echo "Installed $install_dir/agent-os"
   case ":$PATH:" in
     *":$install_dir:"*) echo "Run: agent-os" ;;
-    *) echo "Add it to your PATH: export PATH=\"$install_dir:\$PATH\"" ;;
+    *)
+      echo "$install_dir is not on your PATH. Run this line, and add it to ~/.zshrc or ~/.bashrc:"
+      echo "  export PATH=\"$install_dir:\$PATH\""
+      echo "Then run: agent-os"
+      ;;
   esac
 }
 
