@@ -1,4 +1,4 @@
-import { ProjectCommands, type ProjectId, ProjectNotFound } from "@agent-os/domain"
+import { ProjectCommands } from "@agent-os/domain"
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { json, row } from "../../sql/index.ts"
@@ -6,6 +6,7 @@ import { stateError } from "../../state/index.ts"
 import { CommandsOfProjects } from "../CommandsOfProjects.ts"
 import { ProjectRegistry } from "../ProjectRegistry.ts"
 import { findCommandsInFolder } from "./findCommandsInFolder.ts"
+import { findFolderOfProject } from "./findFolderOfProject.ts"
 
 /** The `project_commands` table: the commands of each project whose user confirmed them. */
 export const ProjectCommandsRow = row({
@@ -38,12 +39,6 @@ export const CommandsOfProjectsSqlite = Layer.effect(
             ON CONFLICT (project) DO UPDATE SET commands = excluded.commands`,
     })
 
-    const folderOf = (project: ProjectId) =>
-      Effect.gen(function* () {
-        const listed = (yield* registry.list).find(({ record }) => record.id === project)
-        return listed === undefined ? yield* new ProjectNotFound({ project }) : listed.record.repo
-      })
-
     const confirmedCommandsOf: CommandsOfProjects["Service"]["confirmedCommandsOf"] = (project) =>
       confirmedCommandsQuery(project).pipe(
         Effect.map(Option.map(({ commands }) => commands)),
@@ -55,7 +50,7 @@ export const CommandsOfProjectsSqlite = Layer.effect(
 
       stateOf: (project) =>
         Effect.gen(function* () {
-          const folder = yield* folderOf(project)
+          const folder = yield* findFolderOfProject(registry, project)
           const confirmed = yield* confirmedCommandsOf(project)
           if (Option.isSome(confirmed)) return { _tag: "Confirmed", commands: confirmed.value }
           const found = yield* findCommandsInFolder(fs, path, folder)
@@ -63,7 +58,7 @@ export const CommandsOfProjectsSqlite = Layer.effect(
         }),
 
       confirm: (project, commands) =>
-        folderOf(project).pipe(
+        findFolderOfProject(registry, project).pipe(
           Effect.andThen(upsertCommands({ project, commands }).pipe(Effect.mapError(stateError))),
         ),
     })

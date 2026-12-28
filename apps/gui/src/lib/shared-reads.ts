@@ -1,5 +1,6 @@
 import type { DaemonEvent, ProjectId } from "@agent-os/domain"
 import { Effect, type Exit } from "effect"
+import { isOnlyForTheRunButton } from "./daemon-changes.ts"
 import type { DaemonClient } from "./daemon-client.ts"
 
 /**
@@ -91,6 +92,7 @@ export function createSharedReads(daemon: DaemonClient, now: () => number = Date
       },
     }),
     forgetWhatTheEventChanged: (event) => {
+      if (isOnlyForTheRunButton(event)) return
       const onlyAmountsChanged = event._tag === "SpendingChanged"
       for (const [key, { rpc, project }] of reads) {
         const isAboutIt = project === undefined || project === event.project

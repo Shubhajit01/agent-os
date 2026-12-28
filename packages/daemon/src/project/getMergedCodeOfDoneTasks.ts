@@ -20,7 +20,9 @@ export const getMergedCodeOfDoneTasksWhileTheDaemonRuns = Effect.gen(function* (
     projects.getMergedCode(project).pipe(
       Effect.flatMap((status) =>
         status._tag === "InFolder"
-          ? Effect.logInfo(`The folder of project ${project} has the merged code`)
+          ? Effect.logInfo(`The folder of project ${project} has the merged code`).pipe(
+              Effect.andThen(events.publish({ _tag: "MergedCodeInFolder", project })),
+            )
           : Effect.logWarning(`The folder of project ${project} misses merged code`, status),
       ),
       Effect.catchCause((cause) =>

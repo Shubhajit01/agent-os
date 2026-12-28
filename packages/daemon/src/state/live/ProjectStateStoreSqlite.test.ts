@@ -38,7 +38,7 @@ import {
 } from "../../device/index.ts"
 import { ForgeRow } from "../../forge/index.ts"
 import { PermissionRuleRow, ProjectAutonomyRow } from "../../permission/index.ts"
-import { ProjectCommandsRow, ProjectRow } from "../../project/index.ts"
+import { AppRunCommandRow, ProjectCommandsRow, ProjectRow } from "../../project/index.ts"
 import { RequirementChatSessionRow } from "../../requirement/index.ts"
 import { FileSecretsConsentRow } from "../../secrets/index.ts"
 import { SettingRow } from "../../settings/index.ts"
@@ -207,6 +207,7 @@ const ALL_TABLES = {
   project_autonomy: { row: ProjectAutonomyRow, generated: [] },
   agent_runs: { row: AgentRunRow, generated: [] },
   project_commands: { row: ProjectCommandsRow, generated: [] },
+  app_run_commands: { row: AppRunCommandRow, generated: [] },
   requirement_chat_sessions: { row: RequirementChatSessionRow, generated: [] },
 }
 

@@ -4,6 +4,8 @@ import { ProjectRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer, Stream } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
 import { DaemonEvents, StateError } from "../state/index.ts"
+import { AppRunCommands } from "./AppRunCommands.ts"
+import { AppRuns } from "./AppRuns.ts"
 import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import { ForgeRepoNameTaken, NotAGitRepo } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
@@ -47,6 +49,8 @@ const commandsOfProjects = Layer.succeed(CommandsOfProjects, {
   confirmedCommandsOf: () => Effect.die("unused"),
 })
 
+const appRunServices = Layer.mergeAll(Layer.mock(AppRunCommands, {}), Layer.mock(AppRuns, {}))
+
 const eventsPublishedInto = (published: Array<DaemonEvent>) =>
   Layer.succeed(DaemonEvents, {
     publish: (event) => Effect.sync(() => published.push(event)),
@@ -65,7 +69,14 @@ const withClient = <A, E>(
       Effect.scoped,
       Effect.provide(
         ProjectHandlersLive.pipe(
-          Layer.provide(Layer.mergeAll(layer, commandsOfProjects, eventsPublishedInto(published))),
+          Layer.provide(
+            Layer.mergeAll(
+              layer,
+              commandsOfProjects,
+              appRunServices,
+              eventsPublishedInto(published),
+            ),
+          ),
         ),
       ),
     ),

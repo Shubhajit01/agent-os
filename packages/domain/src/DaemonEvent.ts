@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { AppRunStatus } from "./AppRun.ts"
 import { HistoryEntry } from "./Changes.ts"
 import { ProjectId } from "./Ids.ts"
 import { PlanningProgress } from "./Plan.ts"
@@ -50,6 +51,19 @@ export const PlanningProgressChanged = Schema.TaggedStruct("PlanningProgressChan
   progress: PlanningProgress,
 })
 
+/** The app of a project started, printed its web address, or ended. */
+export const AppRunChanged = Schema.TaggedStruct("AppRunChanged", {
+  project: ProjectId,
+  status: AppRunStatus,
+})
+
+/**
+ * The user's folder has the merged code now. Its files can name another command to start the app.
+ */
+export const MergedCodeInFolder = Schema.TaggedStruct("MergedCodeInFolder", {
+  project: ProjectId,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
 export const DaemonEvent = Schema.Union([
   ProjectChangeApplied,
@@ -59,5 +73,7 @@ export const DaemonEvent = Schema.Union([
   ProjectListChanged,
   SpendingChanged,
   PlanningProgressChanged,
+  AppRunChanged,
+  MergedCodeInFolder,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type

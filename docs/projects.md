@@ -55,6 +55,13 @@ git does not track or ignores (such as `.env`), nothing changes: `GitDidNotMoveF
 No git hook runs, because the merged code may have changed the hooks. A forge that does not answer in
 2 minutes counts as down; the next task or the Tasks tab tries again.
 
+## Run the app (daemon)
+
+The daemon can start the app of a project in the user's folder ([plan](plans/run-the-app.md); the
+button in the GUI comes next). Code finds the command in the files, with no agent. It runs only the
+command that the user confirmed, kept in the table `app_run_commands`. One run for each project; all
+runs stop when the daemon stops or the project is forgotten.
+
 ## Where data lives
 
 | Data           | Place                                                                                                      | Written by                       |

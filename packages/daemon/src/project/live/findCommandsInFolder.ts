@@ -1,7 +1,7 @@
 import { ProjectCommand, type ProjectCommands } from "@agent-os/domain"
 import { Effect, type FileSystem, Option, type Path, Schema } from "effect"
 
-const PackageJson = Schema.fromJsonString(
+export const PackageJson = Schema.fromJsonString(
   Schema.Struct({
     scripts: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   }),
@@ -38,6 +38,21 @@ const checkScriptsOf = (scripts: Readonly<Record<string, string>>): ReadonlyArra
   )
 
 /**
+ * The package manager whose lock file is in the folder, with its install command. `undefined`
+ * without a lock file.
+ */
+export const findPackageManager = (
+  hasFile: (name: string) => Effect.Effect<boolean>,
+): Effect.Effect<PackageManager | undefined> =>
+  Effect.gen(function* () {
+    const found = Option.getOrUndefined(
+      yield* Effect.findFirst(PACKAGE_MANAGERS, ({ lockFile }) => hasFile(lockFile)),
+    )
+    const isYarn2 = found?.name === "yarn" && (yield* hasFile(YARN_2_CONFIG))
+    return isYarn2 ? { ...found, install: YARN_2_INSTALL } : found
+  })
+
+/**
  * The commands that `package.json` and the lock file of a folder suggest. A folder with no
  * `package.json` that can be read gives none: the user types them.
  */
@@ -54,16 +69,10 @@ export const findCommandsInFolder = (
       .readFileString(path.join(folder, "package.json"))
       .pipe(Effect.flatMap(Schema.decodeEffect(PackageJson)), Effect.option)
     if (Option.isNone(packageJson)) return NO_COMMANDS
-    const packageManager = yield* Effect.findFirst(PACKAGE_MANAGERS, ({ lockFile }) =>
-      hasFile(lockFile),
-    ).pipe(Effect.map(Option.getOrUndefined))
+    const packageManager = yield* findPackageManager(hasFile)
     const checks = checkScriptsOf(packageJson.value.scripts ?? {}).map((script) =>
       ProjectCommand.make(`${packageManager?.name ?? "npm"} run ${script}`),
     )
     if (packageManager === undefined) return { checks }
-    const isYarn2 = packageManager.name === "yarn" && (yield* hasFile(YARN_2_CONFIG))
-    return {
-      install: ProjectCommand.make(isYarn2 ? YARN_2_INSTALL : packageManager.install),
-      checks,
-    }
+    return { install: ProjectCommand.make(packageManager.install), checks }
   })

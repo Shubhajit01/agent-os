@@ -4,6 +4,7 @@ import { ForgeApi, ForgeConnectionStore, savedConnection } from "../../forge/ind
 import { forgeBranchInRepository, Git, GitError } from "../../git/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
 import type { StateError } from "../../state/index.ts"
+import { AppRuns } from "../AppRuns.ts"
 import {
   DetachedHead,
   FolderInsideRepository,
@@ -106,6 +107,7 @@ export const ProjectsLive = Layer.effect(
     const forge = yield* ForgeApi
     const connections = yield* ForgeConnectionStore
     const ids = yield* IdGenerator
+    const appRuns = yield* AppRuns
     const path = yield* Path.Path
     const fs = yield* FileSystem.FileSystem
     /** The daemon and an open GUI tab both get the merged code when a task is done. */
@@ -395,7 +397,7 @@ export const ProjectsLive = Layer.effect(
 
       list: Effect.map(registry.list, (all) => all.map(listed)),
 
-      forget: registry.forget,
+      forget: (id) => appRuns.stop(id).pipe(Effect.andThen(registry.forget(id))),
 
       setAppearance: registry.setAppearance,
     })
