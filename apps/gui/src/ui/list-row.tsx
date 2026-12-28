@@ -6,9 +6,16 @@ const listRowLook = cva("flex min-h-14 items-center border-t border-zinc-100", {
   variants: { opensPage: { true: "hover:bg-zinc-50", false: "" } },
 })
 
-const cellsLook = cva("grid min-w-0 grow items-center gap-4 self-stretch px-3 py-2", {
-  variants: { opensPage: { true: "focus-ring", false: "" } },
-})
+/**
+ * The browser does not lay out or paint the cells of a row that is far from the screen. On the
+ * cells, not on the row: the containment would cut off the focus ring of the link.
+ */
+const cellsLook = cva(
+  "grid min-w-0 grow items-center gap-4 self-stretch px-3 py-2 [contain-intrinsic-height:auto_40px] [content-visibility:auto]",
+  {
+    variants: { opensPage: { true: "focus-ring", false: "" } },
+  },
+)
 
 /**
  * One row of a list. With `href` the row is a link. `class` gives the grid columns. `actions` stand

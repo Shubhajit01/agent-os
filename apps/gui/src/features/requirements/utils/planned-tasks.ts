@@ -1,15 +1,15 @@
-import { type Task, taskNumberText } from "@agent-os/domain"
+import { type TaskInList, taskNumberText } from "@agent-os/domain"
 
 const countOfTasks = (count: number) => `${count} ${count === 1 ? "task" : "tasks"}`
 
 /** The heading over a planned requirement's tasks: "4 tasks planned", "1 of 4 tasks done". */
-export const plannedTasksHeading = (tasks: ReadonlyArray<Task>): string => {
+export const plannedTasksHeading = (tasks: ReadonlyArray<TaskInList>): string => {
   const doneCount = tasks.filter((task) => task.status === "done").length
   if (doneCount === 0) return `${countOfTasks(tasks.length)} planned`
   return `${doneCount} of ${countOfTasks(tasks.length)} done`
 }
 
-const workNow = (tasksAtWork: ReadonlyArray<Task>): string | undefined => {
+const workNow = (tasksAtWork: ReadonlyArray<TaskInList>): string | undefined => {
   const [first] = tasksAtWork
   if (first === undefined) return undefined
   return tasksAtWork.length === 1
@@ -19,7 +19,7 @@ const workNow = (tasksAtWork: ReadonlyArray<Task>): string | undefined => {
 
 /** What happens with the tasks now, or what they wait for. */
 export const whatHappensWithTasksNow = (
-  tasks: ReadonlyArray<Task>,
+  tasks: ReadonlyArray<TaskInList>,
   projectIsPaused: boolean,
 ): string => {
   const failed = tasks.find((task) => task.status === "failed")

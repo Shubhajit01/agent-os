@@ -1,4 +1,4 @@
-import type { ProjectId, RequirementId, SchedulerStatus, Task } from "@agent-os/domain"
+import type { ProjectId, RequirementId, SchedulerStatus, TaskInList } from "@agent-os/domain"
 import { type ExpectedChange, expectedChangeOf } from "@/lib/expected-changes.ts"
 import { requirementTaskGraphQuestion } from "../api/requirement-task-graph.ts"
 import { taskOverviewQuestion } from "../api/task-overview.ts"
@@ -71,14 +71,17 @@ export const pausedProject = (project: ProjectId, shownGraph: RequirementId | un
 export const resumedProject = (project: ProjectId, shownGraph: RequirementId | undefined) =>
   changeOfScheduler(project, shownGraph, { isPaused: false, statusAfter: resumedByUser })
 
-const plannedAgain = ({ note: _note, ...task }: Task): Task => ({
+const plannedAgain = ({ note: _note, ...task }: TaskInList): TaskInList => ({
   ...task,
   status: "planned",
   reworkRounds: 0,
 })
 
 /** Only a task that still shows as failed: an agent may work on it already. */
-export const retriedTask = (project: ProjectId, retried: Task): ReadonlyArray<ExpectedChange> => {
+export const retriedTask = (
+  project: ProjectId,
+  retried: TaskInList,
+): ReadonlyArray<ExpectedChange> => {
   const change: TaskDataChange = {
     scheduler: (scheduler) => scheduler,
     row: (row) =>

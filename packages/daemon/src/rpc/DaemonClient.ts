@@ -19,6 +19,7 @@ import type {
   SettingKey,
   Task,
   TaskId,
+  TaskInList,
 } from "@agent-os/domain"
 import type {
   ApiError,
@@ -147,7 +148,7 @@ export class DaemonClient extends Context.Service<
     /** `agent-os tasks`: every task of the project, oldest first. */
     readonly taskList: (
       project: ProjectId,
-    ) => Effect.Effect<ReadonlyArray<Task>, DaemonCallError | ApiError>
+    ) => Effect.Effect<ReadonlyArray<TaskInList>, DaemonCallError | ApiError>
     /** `agent-os scheduler status` (slice 6b). */
     readonly schedulerStatus: (
       project: ProjectId,

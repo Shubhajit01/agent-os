@@ -12,6 +12,7 @@ import { ComputerSetupContext, createComputerSetupWatch } from "@/lib/computer-s
 import { createDaemonChangeCount, DaemonChangeCountContext } from "@/lib/daemon-changes.ts"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
 import { createPageFadesOfLinks } from "@/lib/fade-between-pages.ts"
+import { useKeptAnswers } from "@/lib/kept-answers.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { projectTabPath, SETUP_PATH } from "@/lib/screen-paths.ts"
 import { createSetupAtTheStart } from "@/lib/setup-at-the-start.ts"
@@ -27,7 +28,7 @@ export function AppLayout(props: ParentProps) {
   const daemon = useDaemonClient()
   const navigate = useNavigate()
   const location = useLocation()
-  const changeCount = createDaemonChangeCount(daemon)
+  const changeCount = createDaemonChangeCount(daemon, useKeptAnswers())
   const agentSpending = createAgentSpending()
   const computerSetup = createComputerSetupWatch(daemon)
   const goToSetup = () => navigate(SETUP_PATH)

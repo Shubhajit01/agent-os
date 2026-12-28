@@ -1,4 +1,4 @@
-import type { DaemonEvent, ProjectId, RequirementId, Task, TaskId } from "@agent-os/domain"
+import type { DaemonEvent, ProjectId, RequirementId, TaskId, TaskInList } from "@agent-os/domain"
 import {
   projectHomeRequirementPanelPath,
   projectRequirementPanelPath,
@@ -28,7 +28,7 @@ export type NoticeSubject =
 export interface NamesInNotice {
   readonly projectName: string
   readonly requirementNumberAndName: (id: RequirementId) => string
-  readonly task: (id: TaskId) => Task | undefined
+  readonly task: (id: TaskId) => TaskInList | undefined
 }
 
 /**

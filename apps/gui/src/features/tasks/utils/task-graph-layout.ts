@@ -1,4 +1,4 @@
-import type { Task, TaskId } from "@agent-os/domain"
+import type { TaskId, TaskInList } from "@agent-os/domain"
 import type {
   ELK,
   ElkEdgeSection,
@@ -14,7 +14,7 @@ export const TASK_CARD_HEIGHT = 72
 
 /** Anything that carries a task: the graph keeps it with the card's place. */
 export interface CarriesTask {
-  readonly task: Task
+  readonly task: TaskInList
 }
 
 export interface PlacedTask<Item extends CarriesTask> {
@@ -165,7 +165,8 @@ export const layOutTaskGraph = async <Item extends CarriesTask>(
   items: ReadonlyArray<Item>,
 ): Promise<TaskGraphLayout<Item>> => {
   const taskIds = new Set(items.map((item) => item.task.id))
-  const neededTasksOnGraph = (task: Task) => task.dependsOn.filter((needed) => taskIds.has(needed))
+  const neededTasksOnGraph = (task: TaskInList) =>
+    task.dependsOn.filter((needed) => taskIds.has(needed))
   const dependencies = items.flatMap(({ task }) =>
     neededTasksOnGraph(task).map((neededTask) => ({ neededTask, waitingTask: task.id })),
   )

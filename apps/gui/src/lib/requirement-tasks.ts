@@ -1,10 +1,10 @@
-import type { Requirement, Task } from "@agent-os/domain"
+import type { Requirement, TaskInList } from "@agent-os/domain"
 
 /** The current version's tasks of a requirement, without discarded ones, from all its project's tasks. */
 export const currentTasksOfRequirement = (
   requirement: Requirement,
-  projectTasks: ReadonlyArray<Task>,
-): ReadonlyArray<Task> =>
+  projectTasks: ReadonlyArray<TaskInList>,
+): ReadonlyArray<TaskInList> =>
   projectTasks.filter(
     (task) =>
       task.requirementId === requirement.id &&

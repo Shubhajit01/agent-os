@@ -108,12 +108,10 @@ export function createPagesReadyBeforeThePress() {
   const keptAnswers = useKeptAnswers()
   const location = useLocation()
   const openProject = createMemo(() => projectOfPath(location.pathname))
-  createEffect(openProject, (project) =>
-    keptAnswers.keepReady([
-      ...(project === undefined ? [] : questionsOfEveryTab(project)),
-      ...QUESTIONS_OF_PAGES_FOR_ALL_PROJECTS,
-    ]),
-  )
+  createEffect(openProject, (project) => {
+    const ofTheTabs = project === undefined ? [] : questionsOfEveryTab(project)
+    keptAnswers.keepReady([...ofTheTabs, ...QUESTIONS_OF_PAGES_FOR_ALL_PROJECTS], ofTheTabs)
+  })
 }
 
 /**

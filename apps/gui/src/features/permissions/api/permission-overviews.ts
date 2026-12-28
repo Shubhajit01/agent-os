@@ -1,8 +1,8 @@
 import {
   type PermissionOverview,
   type PermissionRequest,
-  type Task,
   type TaskId,
+  type TaskInList,
   taskNumberText,
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
@@ -21,7 +21,7 @@ import {
 export interface ProjectPermissions {
   readonly project: typeof ProjectSummary.Type
   readonly overview: PermissionOverview
-  readonly tasks: ReadonlyArray<Task>
+  readonly tasks: ReadonlyArray<TaskInList>
   /** The links of the project's tasks. */
   readonly numberLinks: WorkNumberLinks
 }
@@ -61,7 +61,7 @@ const loadProjectPermissions = (daemon: DaemonClient) =>
 const wordsForTask = (
   permissions: ProjectPermissions,
   id: TaskId,
-  wordsOf: (task: Task) => string,
+  wordsOf: (task: TaskInList) => string,
 ): string => {
   const task = permissions.tasks.find((candidate) => candidate.id === id)
   return task === undefined ? id : wordsOf(task)

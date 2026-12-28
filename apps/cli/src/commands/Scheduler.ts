@@ -4,7 +4,7 @@ import {
   type ProjectId,
   type ReviewStatus,
   type SchedulerStatus,
-  type Task,
+  type TaskInList,
   taskNumberText,
 } from "@agent-os/domain"
 import { Console, DateTime, Effect } from "effect"
@@ -35,7 +35,7 @@ export const reviewStatusLine = (review: ReviewStatus | undefined) => {
   }
 }
 
-const numberTextOfTask = (id: Task["id"], projectTasks: ReadonlyArray<Task>) => {
+const numberTextOfTask = (id: TaskInList["id"], projectTasks: ReadonlyArray<TaskInList>) => {
   const found = projectTasks.find((task) => task.id === id)
   return found === undefined ? id : taskNumberText(found)
 }
@@ -44,7 +44,10 @@ const numberTextOfTask = (id: Task["id"], projectTasks: ReadonlyArray<Task>) => 
  * What `agent-os scheduler status` shows: paused or not, the limit, the attempts in flight, and
  * what it does with the PRs.
  */
-export const schedulerStatusText = (status: SchedulerStatus, projectTasks: ReadonlyArray<Task>) =>
+export const schedulerStatusText = (
+  status: SchedulerStatus,
+  projectTasks: ReadonlyArray<TaskInList>,
+) =>
   [
     status.paused
       ? `Paused: ${status.reason === undefined ? "no reason given" : pauseReasonText(status.reason)}. To go on: agent-os scheduler resume`

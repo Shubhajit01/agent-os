@@ -2,7 +2,7 @@ import {
   type Discussion,
   FinalRequirementStatus,
   type Requirement,
-  type Task,
+  type TaskInList,
 } from "@agent-os/domain"
 import type { ProjectSummary } from "@agent-os/protocol"
 import { Schema } from "effect"
@@ -19,7 +19,7 @@ export interface RequirementRow {
   /** No task of the project starts until the user resumes it. */
   readonly projectIsPaused: boolean
   /** The tasks of the requirement's current version, without discarded ones. */
-  readonly currentTasks: ReadonlyArray<Task>
+  readonly currentTasks: ReadonlyArray<TaskInList>
 }
 
 /** What a requirement waits for: the user, its work, or nothing more (done). */

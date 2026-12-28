@@ -1,4 +1,11 @@
-import { PlanningProgress, ProjectId, Requirement, RequirementId, Task } from "@agent-os/domain"
+import {
+  PlanningProgress,
+  ProjectId,
+  Requirement,
+  RequirementId,
+  Task,
+  TaskInList,
+} from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { ApiError } from "./ApiError.ts"
@@ -34,10 +41,10 @@ export const PlanningRpcs = RpcGroup.make(
     success: Requirement,
     error: ApiError,
   }),
-  /** `agent-os tasks`: every task of the project, oldest first. */
+  /** `agent-os tasks`: every task of the project, oldest first, without its instructions. */
   Rpc.make("task.list", {
     payload: { project: ProjectId },
-    success: Schema.Array(Task),
+    success: Schema.Array(TaskInList),
     error: ApiError,
   }),
 )

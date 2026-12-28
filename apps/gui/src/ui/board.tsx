@@ -69,7 +69,11 @@ export function BoardColumn(props: {
 export function BoardCard(props: { href: string; children: JSX.Element; footer?: JSX.Element }) {
   return (
     <li class="flex flex-col wrap-anywhere rounded-[14px] border border-zinc-200 bg-white shadow-xs hover:border-zinc-300">
-      <a href={props.href} class="focus-ring flex flex-col gap-1 rounded-[14px] p-3">
+      {/* Not laid out or painted far from the screen. */}
+      <a
+        href={props.href}
+        class="focus-ring flex flex-col gap-1 rounded-[14px] p-3 [contain-intrinsic-height:auto_40px] [content-visibility:auto]"
+      >
         {props.children}
       </a>
       <Show when={props.footer}>
