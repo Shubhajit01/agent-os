@@ -14,6 +14,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `packages/gitea-client` | Generated Gitea API client. Do not edit `src/GiteaClient.ts` by hand.           |
 | `apps/cli`              | `main.ts` (wiring), `Root.ts`, `commands/<Command>.ts`, `output/`.              |
 | `apps/gui`              | Browser app: `app/`, `features/`, `ui/` (design system), `components/`, `lib/`. |
+| `website`               | The marketing page: static files in `public/`, no build step. See its README.   |
 
 ## Daemon features
 
