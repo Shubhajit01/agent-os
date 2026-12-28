@@ -22,6 +22,7 @@ A merge does not deploy it. After a change, restart `wrangler dev` to build agai
 | :----------------------------------------- | :------------------------------------------------------------------------------ |
 | `src/index.html`                           | All the text and the drawing of the app                                         |
 | `src/styles.css`                           | All the styles. Colors are at the top, light and dark                           |
+| `src/robots.txt`, `src/sitemap.xml`        | For search engines                                                              |
 | `assets/logo.svg`                          | A copy of the app logo                                                          |
 | `assets/favicon.png`, `assets/favicon.ico` | The icon for Google and for old tools                                           |
 | `assets/preview.png`                       | The 1200x630 picture for social previews. Make it again if the headline changes |
