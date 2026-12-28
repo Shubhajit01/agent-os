@@ -5,6 +5,7 @@ import type {
   AgentModelSettings,
   AgentName,
   PlanLimits,
+  SavedAgentFacts,
 } from "@agent-os/domain"
 import { Context, type Effect } from "effect"
 import type { StateError } from "../state/index.ts"
@@ -60,8 +61,8 @@ export class Agents extends Context.Service<
     /**
      * What the agent offers now, for the model and effort selects in Settings. Opens a session in
      * the Agent OS home folder (no prompt, so it costs nothing; nothing is written in a clone),
-     * then stops the agent, in the same way that `add` uses `handshake`. Not saved: the agent's
-     * list can change at any time.
+     * then stops the agent, in the same way that `add` uses `handshake`. The answer is saved
+     * only for `savedFacts`: the agent's list can change at any time, so this asks each time.
      */
     readonly modelOffer: (
       name: AgentName,
@@ -89,5 +90,9 @@ export class Agents extends Context.Service<
       | AgentUsageLimitReached
       | StateError
     >
+    /** The last answers of `modelOffer` and `planLimits`, with no start of the agent. */
+    readonly savedFacts: (
+      name: AgentName,
+    ) => Effect.Effect<SavedAgentFacts, AgentNotFound | StateError>
   }
 >()("@agent-os/daemon/agent/Agents") {}

@@ -12,6 +12,11 @@ export interface DaemonQuestion<Answer> {
   readonly ask: (daemon: DaemonClient) => Effect.Effect<Answer, unknown>
   /** For a slow question: how long its answer counts as new, so that nobody asks again. */
   readonly answerIsNewForMillis?: number
+  /**
+   * For a slow question: what the daemon saved of an earlier answer, if it has one. A screen shows
+   * it until the answer comes, when `keepSavedAnswer` got it before.
+   */
+  readonly askSaved?: (daemon: DaemonClient) => Effect.Effect<Answer | undefined, unknown>
   /** `false` for an answer that the next screen must not show. Every answer is kept without it. */
   isWorthKeeping?(answer: Answer): boolean
 }
@@ -39,6 +44,11 @@ export interface KeptAnswers {
   readonly askUnlessNew: <Answer>(
     question: DaemonQuestion<Answer>,
   ) => Promise<AnswerFromDaemon<Answer>>
+  /**
+   * Keeps what the daemon saved of an earlier answer (`askSaved`), unless a newer one is kept. Then
+   * `keptAnswerTo` has it at once. It says nothing when the daemon cannot say.
+   */
+  readonly keepSavedAnswer: (question: DaemonQuestion<unknown>) => Promise<void>
   /** The number of the last question to the daemon. */
   readonly newestAskNumber: () => number
   /** What the user changed and the kept answers may not have yet. */
@@ -83,6 +93,9 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
   let startedRounds = 0
   let newestAskNumber = 0
   const expectedChanges = createExpectedChanges()
+  const savedAnswers = new Map<string, AnswerFromDaemon<unknown>>()
+  /** A saved answer is older than each answer that arrived, so it must not come back after one. */
+  const keysWithArrivedAnswer = new Set<string>()
   const sharedReads = createSharedReads(daemon, now)
 
   const answerIsNew = (
@@ -118,6 +131,8 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       if (nobodyAskedLater()) askedQuestions.delete(question.key)
     }
     const keep = (arrived: AnswerFromDaemon<Answer>) => {
+      keysWithArrivedAnswer.add(question.key)
+      savedAnswers.delete(question.key)
       if (question.isWorthKeeping?.(arrived.answer) === false) return forgetThisAnswer()
       const asked = askedQuestions.get(question.key)
       if (asked === undefined || !nobodyAskedLater()) return
@@ -150,7 +165,9 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
 
   return {
     keptAnswerTo: <Answer>(question: DaemonQuestion<Answer>) =>
-      askedQuestions.get(question.key)?.kept as AnswerFromDaemon<Answer> | undefined,
+      (askedQuestions.get(question.key)?.kept ?? savedAnswers.get(question.key)) as
+        | AnswerFromDaemon<Answer>
+        | undefined,
     runningAnswerTo: <Answer>(question: DaemonQuestion<Answer>) => {
       const asked = askedQuestions.get(question.key)
       return asked?.isWaiting ? (asked.nextAnswer as Promise<AnswerFromDaemon<Answer>>) : undefined
@@ -160,6 +177,12 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
       return asked !== undefined && answerIsNew(asked, question)
         ? (asked.nextAnswer as Promise<AnswerFromDaemon<Answer>>)
         : ask(question)
+    },
+    keepSavedAnswer: async (question) => {
+      if (question.askSaved === undefined) return
+      const answer = await askDaemon(question.askSaved(daemon)).catch(() => undefined)
+      if (answer === undefined || keysWithArrivedAnswer.has(question.key)) return
+      savedAnswers.set(question.key, { questionKey: question.key, askNumber: 0, answer })
     },
     newestAskNumber: () => newestAskNumber,
     expectedChanges,

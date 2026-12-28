@@ -1,6 +1,7 @@
 import { AgentName, agentDisplayName } from "@agent-os/domain"
 import { createUniqueId, For, Match, Show, Switch } from "solid-js"
 import { AgentIcon } from "@/components/icons/agent-icon.tsx"
+import { howLongAgo } from "@/lib/how-long-ago.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { ButtonLink } from "@/ui/button.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
@@ -110,14 +111,26 @@ function AgentLimits(props: { agent: AgentName; state: AgentPlanLimitsState }) {
   )
 }
 
+const savedAtOf = (state: AgentPlanLimitsState | undefined) =>
+  state?._tag === "Given" ? state.savedAt : undefined
+
 function AgentWithItsLimits(props: { agent: AgentName; state: AgentPlanLimitsState | undefined }) {
   const headingId = `plan-limits-${createUniqueId()}`
   return (
     <section aria-labelledby={headingId} class="flex flex-col gap-4">
-      <h3 id={headingId} class="flex items-center gap-2 text-base font-medium">
-        <AgentIcon agent={props.agent} size={18} />
-        {agentDisplayName(props.agent)}
-      </h3>
+      <div class="flex items-baseline justify-between gap-4">
+        <h3 id={headingId} class="flex items-center gap-2 text-base font-medium">
+          <AgentIcon agent={props.agent} size={18} />
+          {agentDisplayName(props.agent)}
+        </h3>
+        <Show when={savedAtOf(props.state)}>
+          {(savedAt) => (
+            <span class="text-xs text-zinc-500">
+              As they were {howLongAgo(savedAt(), new Date())}
+            </span>
+          )}
+        </Show>
+      </div>
       <Show
         when={props.state}
         fallback={<WaitingForContent label="Loading plan limits" class="h-36" />}

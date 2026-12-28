@@ -1,6 +1,6 @@
 import type { AgentName, PlanLimits } from "@agent-os/domain"
-import { Effect } from "effect"
-import { type Accessor, createSignal, onSettled } from "solid-js"
+import { type DateTime, Effect } from "effect"
+import { type Accessor, createMemo, createSignal, onSettled } from "solid-js"
 import { agentListQuestion } from "@/lib/agent-list.ts"
 import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
@@ -8,7 +8,8 @@ import { type DaemonQuestion, useKeptAnswers } from "@/lib/kept-answers.ts"
 
 /** What an agent says about its plan, or why Agent OS could not ask it. */
 export type AgentPlanLimitsState =
-  | { readonly _tag: "Given"; readonly planLimits: PlanLimits }
+  /** `savedAt`: an earlier answer, which shows until the agent gives a new one. */
+  | { readonly _tag: "Given"; readonly planLimits: PlanLimits; readonly savedAt?: DateTime.Utc }
   | { readonly _tag: "NotSignedIn" }
   | { readonly _tag: "CannotAsk"; readonly reason: string }
 
@@ -23,6 +24,12 @@ export const agentPlanLimitsQuestion = (name: AgentName): DaemonQuestion<AgentPl
           ? { _tag: "NotSignedIn" }
           : { _tag: "CannotAsk", reason: daemonErrorMessage(error) },
     }),
+  askSaved: (daemon) =>
+    Effect.map(daemon["agent.savedFacts"]({ name }), ({ planLimits }) =>
+      planLimits === undefined
+        ? undefined
+        : ({ _tag: "Given", planLimits: planLimits.limits, savedAt: planLimits.savedAt } as const),
+    ),
   answerIsNewForMillis: 60_000,
   isWorthKeeping: (state) => state._tag === "Given",
 })
@@ -70,6 +77,7 @@ export function createPlanLimitsOfAgents(): PlanLimitsOfAgents {
 
   const askAgent = async (name: AgentName) => {
     const question = agentPlanLimitsQuestion(name)
+    if (!states().has(name)) await keptAnswers.keepSavedAnswer(question)
     const kept = keptAnswers.keptAnswerTo(question)
     if (kept !== undefined) showState(name, kept.answer)
     showState(name, (await keptAnswers.askUnlessNew(question)).answer)
@@ -87,18 +95,26 @@ export function createPlanLimitsOfAgents(): PlanLimitsOfAgents {
         ? shown
         : { _tag: "AgentListDidNotLoad", reason: daemonErrorMessage(error) },
     )
-  refreshWhileVisible(() => void askEachAgent().catch(showWhyTheListDidNotLoad))
-
-  return {
-    agentList,
-    agents,
-    stateOf: (name) => states().get(name),
-    agentsWithoutPlanLimits: () =>
+  // A memo, so that the chart is drawn again only when the set of agents changes.
+  const agentsWithoutPlanLimits = createMemo(
+    () =>
       new Set(
         agents().filter((name) => {
           const state = states().get(name)
           return state?._tag === "Given" && state.planLimits.length === 0
         }),
       ),
+    {
+      equals: (before, after) =>
+        before.size === after.size && [...before].every((name) => after.has(name)),
+    },
+  )
+  refreshWhileVisible(() => void askEachAgent().catch(showWhyTheListDidNotLoad))
+
+  return {
+    agentList,
+    agents,
+    stateOf: (name) => states().get(name),
+    agentsWithoutPlanLimits,
   }
 }

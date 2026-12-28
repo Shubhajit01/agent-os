@@ -24,6 +24,12 @@ export const agentModelOfferQuestion = (name: AgentName): DaemonQuestion<AgentMo
         reason: daemonErrorMessage(error),
       }),
     }),
+  askSaved: (daemon) =>
+    Effect.map(daemon["agent.savedFacts"]({ name }), ({ modelOffer }) =>
+      modelOffer === undefined
+        ? undefined
+        : ({ _tag: "Offered", offer: modelOffer.offer } as const),
+    ),
   answerIsNewForMillis: 60_000,
   isWorthKeeping: (state) => state._tag === "Offered",
 })

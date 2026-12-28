@@ -1,4 +1,5 @@
-import { DateTime } from "effect"
+import type { DateTime } from "effect"
+import { howLongAgo } from "@/lib/how-long-ago.ts"
 
 const count = (amount: number, unit: string) => `${amount} ${unit}${amount === 1 ? "" : "s"}`
 
@@ -13,11 +14,5 @@ export const durationInWords = (minutes: number): string => {
 }
 
 /** "Started 2 h ago", "Started 5 min ago", "Started just now". */
-export const startedAgo = (startedAt: DateTime.Utc, now: Date): string => {
-  const minutes = Math.floor((now.getTime() - DateTime.toEpochMillis(startedAt)) / 60_000)
-  if (minutes < 1) return "Started just now"
-  if (minutes < 60) return `Started ${minutes} min ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 48) return `Started ${hours} h ago`
-  return `Started ${Math.floor(hours / 24)} days ago`
-}
+export const startedAgo = (startedAt: DateTime.Utc, now: Date): string =>
+  `Started ${howLongAgo(startedAt, now)}`

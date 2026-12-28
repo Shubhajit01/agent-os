@@ -247,8 +247,8 @@ it from npm into `~/.agent-os/tools` with its own Bun, and adds the agent. No ad
 In the GUI, the Setup page adds the agents you pick (see step 4), and Settings adds one later.
 
 Each agent also keeps which model you want (Auto, the agent's own choice, or one model; Auto is the default) and the
-highest reasoning effort. You choose them under the agent in Settings. `agent.modelOffer` asks the agent which models and efforts it has (it
-starts the agent, sends no prompt, so it costs nothing; the GUI asks each agent when it opens); `agent.changeModelSettings` saves your
+highest reasoning effort. You choose them under the agent in Settings. `agent.modelOffer` asks the agent which models and efforts it has (it starts the agent,
+sends no prompt, so it costs nothing; the GUI asks each agent when it opens); `agent.changeModelSettings` saves your
 choice. Each session (chat, planning, a task attempt) uses them. With Auto, planning gets the
 best model, and a task gets the model of how hard it is: light, everyday or best. When a
 task failed before, or its PR came back, the next attempt goes one tier up. A pause does not count. The effort never goes above your limit, also with the
@@ -257,6 +257,9 @@ agent's own choice. The limit starts at Medium: High only runs when you choose i
 
 `agent.planLimits` asks an agent how much of your subscription is used and when each limit resets, also
 with no prompt. The GUI's Usage page shows it: [spending.md](spending.md#plan-limits).
+
+The daemon keeps the last models and plan limits of each agent. The GUI shows them while it asks the
+agent again; saved plan limits say how old they are.
 
 **Code:** `commands/Agents.ts`, `Agents`, `AgentAdapters`, `AgentRuntime` (`agent/`). Full rules:
 [agents.md](agents.md).

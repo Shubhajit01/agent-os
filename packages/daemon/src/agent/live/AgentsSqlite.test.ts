@@ -253,6 +253,31 @@ describe("AgentsSqlite", () => {
     expect(limits).toEqual([PLAN_LIMITS, []])
   })
 
+  test("the last model offer and plan limits are saved, and go with the agent", async () => {
+    const facts = value(
+      await run((agents) =>
+        Effect.gen(function* () {
+          yield* agents.add({ name: name("claude"), launch: undefined })
+          const beforeAnAnswer = yield* agents.savedFacts(name("claude"))
+          yield* agents.modelOffer(name("claude"))
+          yield* agents.planLimits(name("claude"))
+          const afterAnswers = yield* agents.savedFacts(name("claude"))
+          yield* agents.remove(name("claude"))
+          yield* agents.add({ name: name("claude"), launch: undefined })
+          return {
+            beforeAnAnswer,
+            afterAnswers,
+            addedAgain: yield* agents.savedFacts(name("claude")),
+          }
+        }),
+      ),
+    )
+    expect(facts.beforeAnAnswer).toEqual({})
+    expect(facts.afterAnswers.modelOffer?.offer.currentModel).toBe("opus")
+    expect(facts.afterAnswers.planLimits?.limits).toEqual(PLAN_LIMITS)
+    expect(facts.addedAgain).toEqual({})
+  })
+
   test("model settings of an agent that does not exist: AgentNotFound", async () => {
     const exit = await run((agents) =>
       agents.changeModelSettings(name("nobody"), DEFAULT_AGENT_MODEL_SETTINGS),

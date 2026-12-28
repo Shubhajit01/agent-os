@@ -76,7 +76,10 @@ const preloadForEachAgent = async (
   questionOf: (name: AgentName) => DaemonQuestion<unknown>,
 ) => {
   const { answer: agents } = await keptAnswers.askUnlessNew(agentListQuestion)
-  for (const { name } of agents) keptAnswers.preload(questionOf(name))
+  for (const { name } of agents) {
+    void keptAnswers.keepSavedAnswer(questionOf(name))
+    keptAnswers.preload(questionOf(name))
+  }
 }
 
 export const preloadUsage = ({ intent }: Parameters<RoutePreloadFunc>[0]): void => {

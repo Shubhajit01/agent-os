@@ -62,6 +62,7 @@ const withClient = <A, E>(
                   : Effect.fail(new AgentNotFound({ agent: name })),
               modelOffer: () => Effect.succeed({ models: [], efforts: [] }),
               planLimits: () => Effect.succeed([]),
+              savedFacts: () => Effect.succeed({}),
             }),
           ),
           Layer.provide(
