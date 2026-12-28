@@ -105,8 +105,9 @@ The sidebar starts with the logo and the name "Agent OS". The top of a project's
 thin line under it. The content of a project's page and of Usage starts at the same left edge as
 the title; the content of Settings is in the middle of the page.
 
-The sidebar has the projects, then what is about all projects and this computer: Usage, Settings
-and the device row. There is no Home of all projects: each project has its own. A project row opens
+The sidebar has the projects, then what is about all projects and this computer: How Agent OS works, Usage,
+Settings and the device row. "How Agent OS works" is not a page: it opens a dialog that explains the way from a
+requirement to merged code in five steps, each with a small drawing (`features/guide/`). There is no Home of all projects: each project has its own. A project row opens
 the project's Home, and stays marked on every tab of it. The project's page has its icon and name,
 then the tabs Home, Requirements, Tasks, Activity, Permissions and Settings, each with its own address
 (`/projects/<project>/<tab>`; `/projects/<project>` shows Home too). Every tab shows only that project.

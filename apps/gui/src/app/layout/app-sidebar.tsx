@@ -1,6 +1,7 @@
 import type { SolarIconName } from "@/assets/icons/solar-icons.ts"
 import { AgentOsMarkWithName } from "@/components/agent-os-mark.tsx"
 import { DeviceStatusRow } from "@/features/device/components/device-status-row.tsx"
+import { HowItWorksSidebarRow } from "@/features/guide/components/how-it-works-sidebar-row.tsx"
 import { SidebarProjectList } from "@/features/projects/components/sidebar-project-list.tsx"
 import { SETTINGS_PATH, USAGE_PATH } from "@/lib/screen-paths.ts"
 import { PAGE_TOP_ROW_HEIGHT } from "@/ui/page-header.tsx"
@@ -21,7 +22,7 @@ function SidebarLink(props: { path: string; label: string; icon: SolarIconName }
 /**
  * The sidebar of every screen but Setup: the logo with the name, in a row as high as the page's top
  * so that the two line up, the projects, then what is about all
- * projects and this computer: usage, settings, and this device.
+ * projects and this computer: how Agent OS works, usage, settings, and this device.
  */
 export function AppSidebar() {
   return (
@@ -35,6 +36,9 @@ export function AppSidebar() {
       <SidebarProjectList />
       <span class="grow" />
       <ul aria-label="All projects" class="flex flex-col gap-0.5">
+        <li>
+          <HowItWorksSidebarRow />
+        </li>
         <li>
           <SidebarLink path={USAGE_PATH} label="Usage" icon="spending" />
         </li>
