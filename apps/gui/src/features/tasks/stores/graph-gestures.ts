@@ -64,6 +64,8 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
   let dragCard: ((delta: Point) => void) | undefined
   let isDragging = false
   let hasDragged = false
+  /** After a pinch, the finger that stays down drags nothing. */
+  let hasPinched = false
 
   const startDrag = (pointer: number) => {
     isDragging = true
@@ -71,6 +73,10 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
     canvas.setPointerCapture(pointer)
     canvas.dataset.dragging = ""
     dragCard = pressedTask === undefined ? undefined : gestures.pickUpCard(pressedTask)
+  }
+  const endCardDrag = () => {
+    if (dragCard !== undefined) gestures.putDownCard()
+    dragCard = undefined
   }
   const pinch = (pointer: number, to: Point) => {
     const [first, second] = [...pointers.values()]
@@ -85,8 +91,7 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
   }
   const release = (event: PointerEvent) => {
     if (!pointers.delete(event.pointerId) || pointers.size > 0) return
-    if (dragCard !== undefined) gestures.putDownCard()
-    dragCard = undefined
+    endCardDrag()
     isDragging = false
     delete canvas.dataset.dragging
   }
@@ -95,7 +100,14 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
     "pointerdown",
     (event) => {
       if (event.button > 1) return
-      if (pointers.size === 0) hasDragged = false
+      if (pointers.size === 0) {
+        hasDragged = false
+        hasPinched = false
+      } else {
+        hasPinched = true
+        hasDragged = true
+        endCardDrag()
+      }
       pointers.set(event.pointerId, pointInElement(canvas, event))
       pressedAt = pointInElement(canvas, event)
       pressedTask = taskOfEvent(event)
@@ -109,10 +121,10 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
       if (from === undefined) return
       const to = pointInElement(canvas, event)
       if (pointers.size > 1) {
-        hasDragged = true
         pinch(event.pointerId, to)
         return
       }
+      if (hasPinched) return
       if (!isDragging) {
         if (distance(pressedAt, to) < DRAG_STARTS_AFTER) return
         startDrag(event.pointerId)
@@ -129,7 +141,8 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
   canvas.addEventListener(
     "click",
     (event) => {
-      if (!hasDragged) return
+      // A click from the keyboard (`detail` 0) never ends a drag.
+      if (!hasDragged || event.detail === 0) return
       hasDragged = false
       event.preventDefault()
       event.stopPropagation()

@@ -104,7 +104,8 @@ export function createGraphView(
     () => ({ size: canvasSize(), chosen: chosenTask(), cards: layout().placedTasks }),
     ({ size, chosen, cards }) => {
       if (size === undefined || size.width === 0) return
-      if (latest === undefined) show(openingViewport(boundsOfCards(cards), size))
+      if (latest === undefined && cards.length > 0)
+        show(openingViewport(boundsOfCards(cards), size))
       const reason = `${size.width}x${size.height} ${chosen}`
       if (reason !== shownFor && chosen !== undefined) showCard(chosen)
       shownFor = reason

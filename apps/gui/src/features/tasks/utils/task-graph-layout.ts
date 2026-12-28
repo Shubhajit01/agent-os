@@ -40,8 +40,6 @@ export interface DependencyLine extends Dependency {
 export interface TaskGraphLayout<Item extends CarriesTask> {
   readonly placedTasks: ReadonlyArray<PlacedTask<Item>>
   readonly dependencyLines: ReadonlyArray<DependencyLine>
-  readonly width: number
-  readonly height: number
 }
 
 /** ELK is large (about 1.5 MB), so it is not part of the app's first script. */
@@ -213,7 +211,5 @@ export const layOutTaskGraph = async <Item extends CarriesTask>(
           edgeOf.get(dependencyEdgeId(dependency.neededTask, dependency.waitingTask)),
         ) ?? [],
     ),
-    width: laidOut.width ?? 0,
-    height: laidOut.height ?? 0,
   }
 }
