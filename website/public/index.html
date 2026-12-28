@@ -53,6 +53,7 @@
   <body>
     <svg class="sprite" aria-hidden="true">
       <symbol id="arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" /></symbol>
+      <symbol id="pointer" viewBox="0 0 16 16"><path d="M2 2l5 12 2-5 5-2z" /></symbol>
       <symbol id="check" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5" /></symbol>
     </svg>
 
@@ -71,7 +72,15 @@
     <main id="main">
       <section class="hero" aria-labelledby="title">
         <p class="badge"><b>New</b> Works with Claude and Codex</p>
-        <h1 id="title">Say what you want.<br /><span class="glow-word">Get it built.</span></h1>
+        <h1 id="title">
+          Say what you want.<br />
+          <span class="frame">
+            <span class="glow-word">Get it built.</span>
+            <i aria-hidden="true"></i>
+            <span class="agent first" aria-hidden="true"><svg aria-hidden="true"><use href="#pointer" /></svg><b>Claude</b></span>
+            <span class="agent second" aria-hidden="true"><svg aria-hidden="true"><use href="#pointer" /></svg><b>Codex</b></span>
+          </span>
+        </h1>
         <p class="lead">Agent OS turns your AI coding agents into a team. You describe a change in plain words. They plan it, build it and check it, while you get on with your day.</p>
         <p class="actions">
           <a class="button dark" href="#get">Get Agent OS <svg aria-hidden="true"><use href="#arrow" /></svg></a>
