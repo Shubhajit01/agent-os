@@ -578,8 +578,8 @@ flowchart LR
   never shows in between.
 - The changes of one page part are saved in the order of the presses.
 - When the save fails, a notice at the top of the page names what did not change, with the reason.
-  Rename opens its dialog again instead, with the name that the user wrote. The answer to a question
-  is back in its box.
+  For Rename it also has the new name. The answer to a question is back in its box, also when the user
+  closed the panel before the save failed.
 - What takes real time keeps its sign: the agent writes, a plan runs, an install, a restart.
 
 A page change fades: the page area fades to the next page at once and does not wait for its data

@@ -13,13 +13,15 @@ export interface QuestionAnswers {
   readonly sendAnswer: (question: DiscussionId) => void
 }
 
+/** Kept while the app is open: an answer can fail to save after the user closed the panel. */
+const [answerTexts, setAnswerTexts] = createSignal<ReadonlyMap<DiscussionId, string>>(new Map())
+
 /** The answer boxes of the open questions of one requirement. */
 export function createQuestionAnswers(
   project: ProjectId,
   requirement: RequirementId,
 ): QuestionAnswers {
   const { daemon, changeAtOnce, showNoticeWhenNotSaved } = createInstantChanges()
-  const [answerTexts, setAnswerTexts] = createSignal<ReadonlyMap<DiscussionId, string>>(new Map())
   const answerTextOf = (question: DiscussionId) => answerTexts().get(question) ?? ""
   return {
     answerTextOf,

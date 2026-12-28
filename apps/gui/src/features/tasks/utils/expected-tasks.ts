@@ -75,8 +75,6 @@ const plannedAgain = ({ note: _note, ...task }: Task): Task => ({
   ...task,
   status: "planned",
   reworkRounds: 0,
-  attemptsBeforeLastRetry: task.attempts,
-  failedAttempts: 0,
 })
 
 /** Only a task that still shows as failed: an agent may work on it already. */
