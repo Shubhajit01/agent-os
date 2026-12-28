@@ -3,7 +3,7 @@
 **Requirements in, merged pull requests out.** Agent OS is a local-first orchestrator for AI
 coding agents. You describe what you want in a chat. It turns that into a requirement, plans a
 task dependency graph, runs agents such as Claude Code and Codex in parallel on isolated git
-branches, and reviews and merges their pull requests.
+branches, and checks and merges their pull requests.
 
 Built with TypeScript, Bun, Effect, XState, SQLite, SolidJS and Tailwind CSS. Agents connect
 through the Agent Client Protocol (ACP).
@@ -29,7 +29,7 @@ flowchart LR
 - **Parallel multi-agent execution.** Each task runs in its own git worktree. Tasks that touch the
   same files never run at the same time.
 - **Automated pull request flow.** Install and check commands you confirm, merge gates, rework
-  rounds when a check or a review fails, then squash merge.
+  rounds when a check fails or you request changes, then squash merge.
 - **Human in the loop.** Three autonomy levels, permission rules for agent tool calls, plan
   approval, and desktop alerts when an agent waits for you.
 - **Cost control.** Model and reasoning effort by task difficulty, a token limit for each attempt,
@@ -90,6 +90,7 @@ agent-os agent add claude      # or codex
 cd ~/code/my-app
 agent-os init                  # adds this repo as a project
 agent-os req add "Add login with email"
+agent-os req chat REQ-1 "<your answer>"   # repeat until it says "Structured form stored"
 agent-os req lock REQ-1
 agent-os req plan REQ-1        # tasks start on their own
 agent-os tasks
@@ -132,7 +133,7 @@ bun run format   # fix lint and format
   `packages/gitea-client/scripts/generate.ts`, then run
   `bun run --cwd packages/gitea-client generate`. Keep `GITEA_VERSION` the same as the pinned
   binary in `GiteaBinaryForgeLive.ts`.
-- The project is developed with AI agents: one agent writes a pull request and another reviews it.
+- The project is developed with AI agents: one agent writes a pull request and another reviews the larger or riskier ones.
 
 ## Documentation
 
