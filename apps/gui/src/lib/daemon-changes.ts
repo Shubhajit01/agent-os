@@ -24,13 +24,22 @@ export const DaemonChangeCountContext = createContext<DaemonChangeCount>()
 /** The change count. Only under the app layout, which provides it. */
 export const useDaemonChangeCount = (): DaemonChangeCount => useContext(DaemonChangeCountContext)
 
+/**
+ * `SpendingChanged` comes all the time while an agent works. `AppRunChanged` and
+ * `MergedCodeInFolder` are only for the Run button, which watches them on its own.
+ */
+export const changesTheState = (event: DaemonEvent): boolean =>
+  event._tag !== "SpendingChanged" &&
+  event._tag !== "AppRunChanged" &&
+  event._tag !== "MergedCodeInFolder"
+
 /** One item for all the events that come close together. */
 const changesIn = <E, R>(events: Stream.Stream<DaemonEvent, E, R>) =>
   Stream.debounce(events, "150 millis")
 
 /** One item each time a screen must load its state again. */
 export const stateChangesIn = <E, R>(events: Stream.Stream<DaemonEvent, E, R>) =>
-  changesIn(Stream.filter(events, (event) => event._tag !== "SpendingChanged"))
+  changesIn(Stream.filter(events, changesTheState))
 
 /** Watches `changes` while the caller's owner lives, and counts them. */
 function createCountOf<E>(changes: Stream.Stream<DaemonEvent, E>): DaemonChangeCount {

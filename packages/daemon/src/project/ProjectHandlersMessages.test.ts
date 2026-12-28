@@ -6,6 +6,8 @@ import { RpcTest } from "effect/rpc"
 import { ForgeApiError, ForgeConnectionStoreError, ForgeNotConnected } from "../forge/index.ts"
 import { GitError, PushRejected } from "../git/index.ts"
 import { DaemonEventsPubSub } from "../state/index.ts"
+import { AppRunCommands } from "./AppRunCommands.ts"
+import { AppRuns } from "./AppRuns.ts"
 import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import { DetachedHead, NoCommits, NotAGitRepo, ProjectAlreadyInitialized } from "./Errors.ts"
 import { ProjectHandlersLive } from "./ProjectHandlers.ts"
@@ -27,6 +29,8 @@ const apiErrorOf = (error: InitError | ProjectNotFound) =>
             Layer.mergeAll(
               DaemonEventsPubSub,
               Layer.mock(CommandsOfProjects)({}),
+              Layer.mock(AppRunCommands)({}),
+              Layer.mock(AppRuns)({}),
               Layer.succeed(Projects, {
                 init: () => Effect.fail(error as InitError),
                 get: () => Effect.fail(new ProjectNotFound({ project: id })),

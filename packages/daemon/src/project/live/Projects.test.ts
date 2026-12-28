@@ -10,6 +10,7 @@ import fc from "fast-check"
 import { ForgeApi, ForgeApiError, ForgeConnectionStore, type ForgeRepo } from "../../forge/index.ts"
 import { FilesInTheWay, FolderHoldsRepositories, Git, GitError } from "../../git/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
+import { AppRuns } from "../AppRuns.ts"
 import { type ProjectRecord, ProjectRegistry } from "../ProjectRegistry.ts"
 import { type InitInput, Projects } from "../Projects.ts"
 import { forgeRepoName, ProjectsLive } from "./ProjectsLive.ts"
@@ -190,8 +191,20 @@ const world = (opts: { forge?: boolean; head?: boolean; branch?: string | null }
     ),
   })
 
+  const appRuns = Layer.mock(AppRuns, {
+    stop: (project) => Effect.sync(() => void w.log.push(`stop app ${project}`)),
+  })
+
   const layer = ProjectsLive.pipe(
-    Layer.provide([git, forge, connections, store, IdGeneratorSeeded(7), BunServices.layer]),
+    Layer.provide([
+      git,
+      forge,
+      connections,
+      store,
+      appRuns,
+      IdGeneratorSeeded(7),
+      BunServices.layer,
+    ]),
   )
   return { w, layer, repoOf }
 }

@@ -1,6 +1,7 @@
 import type { DaemonEvent } from "@agent-os/domain"
 import { Effect, Equal, Stream } from "effect"
 import { type Accessor, createContext, createMemo, createSignal, from, useContext } from "solid-js"
+import { changesTheState } from "./daemon-changes.ts"
 import { askDaemon, type DaemonClient, useDaemonClient } from "./daemon-client.ts"
 import { createExpectedChanges, type ExpectedChanges } from "./expected-changes.ts"
 import { createSharedReads } from "./shared-reads.ts"
@@ -199,7 +200,7 @@ export function createKeptAnswers(daemon: DaemonClient, now: () => number = Date
     },
     forgetWhatTheEventChanged: (event) => {
       sharedReads.forgetWhatTheEventChanged(event)
-      if (event._tag !== "SpendingChanged") newestAskBeforeEvents = newestAskNumber
+      if (changesTheState(event)) newestAskBeforeEvents = newestAskNumber
     },
     askAgainAfterEvents: () => {
       keysOfOldAnswers = new Set(

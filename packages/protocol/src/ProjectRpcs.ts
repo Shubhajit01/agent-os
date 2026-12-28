@@ -1,7 +1,11 @@
 import {
+  AppRunCommandState,
+  AppRunOutput,
+  AppRunStatus,
   FolderUse,
   MergedCodeStatus,
   ProjectAppearance,
+  ProjectCommand,
   ProjectCommands,
   ProjectCommandsState,
   ProjectId,
@@ -117,5 +121,40 @@ export const ProjectRpcs = RpcGroup.make(
   Rpc.make("project.confirmCommands", {
     payload: { project: ProjectId, commands: ProjectCommands },
     error: ApiError,
+  }),
+  /**
+   * The GUI's Run button: the command that starts the project's app. Until the user confirmed one,
+   * it is read from the project's files.
+   */
+  Rpc.make("project.appRunCommand", {
+    payload: { project: ProjectId },
+    success: AppRunCommandState,
+    error: ApiError,
+  }),
+  /** The user's yes to `command`, which it saves, and then starts in the user's folder. */
+  Rpc.make("project.startAppRun", {
+    payload: { project: ProjectId, command: ProjectCommand },
+    error: ApiError,
+  }),
+  /** The Settings tab's "Save": the user's yes to `command`, with no start. */
+  Rpc.make("project.confirmAppRunCommand", {
+    payload: { project: ProjectId, command: ProjectCommand },
+    error: ApiError,
+  }),
+  /** The Settings tab's "Clear": back to what the files of the project say. */
+  Rpc.make("project.forgetAppRunCommand", { payload: { project: ProjectId }, error: ApiError }),
+  /** Stops the app and every process that it started. */
+  Rpc.make("project.stopAppRun", { payload: { project: ProjectId }, error: ApiError }),
+  Rpc.make("project.appRunStatus", {
+    payload: { project: ProjectId },
+    success: AppRunStatus,
+    error: ApiError,
+  }),
+  /** What the app printed: first the end of it, then each new piece until the run ends. */
+  Rpc.make("project.appRunOutput", {
+    payload: { project: ProjectId },
+    success: AppRunOutput,
+    error: ApiError,
+    stream: true,
   }),
 )

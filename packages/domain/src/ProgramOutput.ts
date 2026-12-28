@@ -6,11 +6,8 @@ const MAX_OUTPUT_LINES = 80
 
 const TERMINAL_COLORS = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*m`, "g")
 
+export const withoutTerminalColors = (text: string): string => text.replace(TERMINAL_COLORS, "")
+
 /** The end of what a program printed, as an agent needs it: no terminal colors. */
 export const lastLinesOfOutput = (output: string): string =>
-  output
-    .trimEnd()
-    .split(/\r?\n/)
-    .slice(-MAX_OUTPUT_LINES)
-    .map((line) => line.replace(TERMINAL_COLORS, ""))
-    .join("\n")
+  output.trimEnd().split(/\r?\n/).slice(-MAX_OUTPUT_LINES).map(withoutTerminalColors).join("\n")

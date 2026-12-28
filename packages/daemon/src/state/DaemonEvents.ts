@@ -6,7 +6,9 @@ import { Context, type Effect, type Stream } from "effect"
  * memory only: no replay, and a restart starts empty. `ProjectStateStore.applyChange` publishes a
  * `ProjectChangeApplied` after its transaction commits (a rolled-back change sends nothing), and
  * the `Scheduler` publishes a `SchedulerStatusChanged` when it pauses, resumes, or starts or ends
- * an attempt. `Planning` publishes a `PlanningProgressChanged` when a plan starts or ends. Live Layer: `DaemonEventsPubSub`.
+ * an attempt. `Planning` publishes a `PlanningProgressChanged` when a plan starts or ends.
+ * `AppRuns` publishes an `AppRunChanged`, and a `MergedCodeInFolder` follows each move of the user's
+ * folder to the merged code. Live Layer: `DaemonEventsPubSub`.
  */
 export class DaemonEvents extends Context.Service<
   DaemonEvents,

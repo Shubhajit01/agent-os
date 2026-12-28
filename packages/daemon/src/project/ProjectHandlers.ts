@@ -8,6 +8,8 @@ import {
 } from "@agent-os/protocol"
 import { Effect } from "effect"
 import { DaemonEvents } from "../state/index.ts"
+import { AppRunCommands } from "./AppRunCommands.ts"
+import { AppRuns } from "./AppRuns.ts"
 import { CommandsOfProjects } from "./CommandsOfProjects.ts"
 import { ForgeRepoNameTaken as NameTaken } from "./Errors.ts"
 import { type Project, Projects } from "./Projects.ts"
@@ -43,13 +45,16 @@ export const toSummary = (p: Project) => ({
 
 /**
  * Handlers for `project.init`, `project.folderUse`, `project.list`, `project.forget`, `project.setAppearance`,
- * `project.getMergedCode`, `project.commands` and `project.confirmCommands`. Transport-free: every
+ * `project.getMergedCode`, `project.commands`, `project.confirmCommands` and the Run button's
+ * `project.*AppRun*` RPCs. Transport-free: every
  * server Layer shares them. Each change of the list publishes `ProjectListChanged` on `daemon.watch`.
  */
 export const ProjectHandlersLive = ProjectRpcs.toLayer(
   Effect.gen(function* () {
     const projects = yield* Projects
     const commandsOfProjects = yield* CommandsOfProjects
+    const appRunCommands = yield* AppRunCommands
+    const appRuns = yield* AppRuns
     const daemonEvents = yield* DaemonEvents
     const announceProjectListChanged = (project: ProjectId) =>
       daemonEvents.publish({ _tag: "ProjectListChanged", project })
@@ -86,11 +91,31 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
           Effect.mapError(toProjectApiError),
         ),
       "project.getMergedCode": ({ project }) =>
-        projects.getMergedCode(project).pipe(Effect.mapError(toProjectApiError)),
+        projects.getMergedCode(project).pipe(
+          Effect.tap((status) =>
+            status._tag === "InFolder"
+              ? daemonEvents.publish({ _tag: "MergedCodeInFolder", project })
+              : Effect.void,
+          ),
+          Effect.mapError(toProjectApiError),
+        ),
       "project.commands": ({ project }) =>
         commandsOfProjects.stateOf(project).pipe(Effect.mapError(toProjectApiError)),
       "project.confirmCommands": ({ project, commands }) =>
         commandsOfProjects.confirm(project, commands).pipe(Effect.mapError(toProjectApiError)),
+      "project.appRunCommand": ({ project }) =>
+        appRunCommands.commandStateOf(project).pipe(Effect.mapError(toProjectApiError)),
+      "project.startAppRun": ({ project, command }) =>
+        appRunCommands
+          .confirm(project, command)
+          .pipe(Effect.andThen(appRuns.start(project)), Effect.mapError(toProjectApiError)),
+      "project.confirmAppRunCommand": ({ project, command }) =>
+        appRunCommands.confirm(project, command).pipe(Effect.mapError(toProjectApiError)),
+      "project.forgetAppRunCommand": ({ project }) =>
+        appRunCommands.forgetConfirmed(project).pipe(Effect.mapError(toProjectApiError)),
+      "project.stopAppRun": ({ project }) => appRuns.stop(project),
+      "project.appRunStatus": ({ project }) => appRuns.statusOf(project),
+      "project.appRunOutput": ({ project }) => appRuns.watchOutput(project),
     }
   }),
 )

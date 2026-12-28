@@ -297,4 +297,12 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       PRIMARY KEY (agent_id, kind)
     ) STRICT`,
   ]),
+  // The command that the user confirmed to start each project's app, no row until then. Apart from
+  // `project_commands`: a yes to the Run button is no yes to the install and checks of the tasks.
+  "24_app_run_commands": statements([
+    `CREATE TABLE app_run_commands (
+      project TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+      command TEXT NOT NULL
+    ) STRICT`,
+  ]),
 }

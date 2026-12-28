@@ -91,6 +91,7 @@ export function createSharedReads(daemon: DaemonClient, now: () => number = Date
       },
     }),
     forgetWhatTheEventChanged: (event) => {
+      if (event._tag === "AppRunChanged" || event._tag === "MergedCodeInFolder") return
       const onlyAmountsChanged = event._tag === "SpendingChanged"
       for (const [key, { rpc, project }] of reads) {
         const isAboutIt = project === undefined || project === event.project
