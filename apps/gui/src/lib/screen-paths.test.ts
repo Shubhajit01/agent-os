@@ -3,6 +3,8 @@ import type { ProjectId, RequirementId, TaskId } from "@agent-os/domain"
 import {
   opensAnotherPage,
   projectHomeRequirementPanelPath,
+  projectOfPath,
+  projectPath,
   projectRequirementPanelPath,
   projectTabPath,
   taskGraphPath,
@@ -26,11 +28,29 @@ describe("screen paths", () => {
   })
 })
 
+describe("projectOfPath", () => {
+  test("is the project of its page, its tabs and what opens from them", () => {
+    for (const path of [projectPath(project), homeTab, panel, taskOnTheGraph]) {
+      expect(projectOfPath(path)).toBe(project)
+    }
+  })
+
+  test("is nothing on a page of all projects", () => {
+    expect(projectOfPath("/settings")).toBeUndefined()
+  })
+})
+
 describe("opensAnotherPage", () => {
-  test("is true from one page to another, also from one tab of a project to another", () => {
+  test("is true from one page to another, also to another project and from a tab to a graph", () => {
     expect(opensAnotherPage("/", tasksTab)).toBe(true)
-    expect(opensAnotherPage(requirementsTab, tasksTab)).toBe(true)
+    expect(opensAnotherPage(tasksTab, "/settings")).toBe(true)
+    expect(opensAnotherPage(tasksTab, projectTabPath("prj_2" as ProjectId, "tasks"))).toBe(true)
     expect(opensAnotherPage(tasksTab, taskOnTheGraph)).toBe(true)
+  })
+
+  test("is false between the tabs of one project", () => {
+    expect(opensAnotherPage(requirementsTab, tasksTab)).toBe(false)
+    expect(opensAnotherPage(projectPath(project), tasksTab)).toBe(false)
   })
 
   test("is false on the same page, also for another task on its graph", () => {

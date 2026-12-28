@@ -26,6 +26,7 @@ import {
 import {
   AgentName,
   type AgentUpdate,
+  type AutonomyLevel,
   type Contract,
   type DiscussionId,
   type ProjectId,
@@ -398,6 +399,11 @@ const writeAgentUpdate = async (task: TaskId, update: AgentUpdate) => {
     `${JSON.stringify({ at: new Date().toISOString(), update })}\n`,
   )
 }
+
+const chooseLevelOfSeededProject = (autonomy: AutonomyLevel) =>
+  callOverUnixSocket((client) =>
+    client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy }),
+  )
 
 const newSignInLink = async () =>
   Redacted.value((await callOverUnixSocket((client) => client["gui.createSignInLink"]())).url)
@@ -1122,7 +1128,7 @@ describe("the GUI in a browser", () => {
     await page.close()
   })
 
-  test("another page fades in, also on Back; a requirement's panel opens with no page fade", async () => {
+  test("another page fades in, also on Back; a tab and a requirement's panel open with no page fade", async () => {
     const page = await browser.newPage()
     await page.addInitScript(() => {
       const startViewTransition = document.startViewTransition.bind(document)
@@ -1144,10 +1150,9 @@ describe("the GUI in a browser", () => {
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     expect(await startedPageFades()).toBe(fadesAtTheStart + 2)
     await openTabOfOpenProject(page, "Requirements")
-    expect(await startedPageFades()).toBe(fadesAtTheStart + 3)
     await page.getByRole("link", { name: /Rate-limit the public API/ }).click()
     await page.getByRole("dialog", { name: "Rate-limit the public API" }).waitFor()
-    expect(await startedPageFades()).toBe(fadesAtTheStart + 3)
+    expect(await startedPageFades()).toBe(fadesAtTheStart + 2)
     await page.close()
   }, 30_000)
 
@@ -1339,11 +1344,7 @@ describe("the GUI in a browser", () => {
   }, 30_000)
 
   test("Permissions never shows the level from before the last choice, also when the tab opens again at once", async () => {
-    const chooseCareful = () =>
-      callOverUnixSocket((client) =>
-        client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
-      )
-    await chooseCareful()
+    await chooseLevelOfSeededProject("Careful")
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
@@ -1362,26 +1363,22 @@ describe("the GUI in a browser", () => {
     daemonRequests.sendHeldRequests()
     await page.getByRole("radio", { name: /Hands-off/, checked: true }).waitFor()
     await page.close()
-    await chooseCareful()
+    await chooseLevelOfSeededProject("Careful")
   }, 30_000)
 
   test("a page shows the answer of a preload that still ran when the page opened", async () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
-    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
-    daemonRequests.holdRequestsTo("spending.overview")
-    const spendingLink = mainNavigation(page).getByRole("link", { name: "Usage" })
-    await spendingLink.hover()
+    await openProjectTab(page, "Requirements")
+    daemonRequests.holdRequestsTo("requirement.messages")
+    const requirementLink = page.getByRole("link", { name: /Rate-limit the public API/ })
+    await requirementLink.hover()
     await daemonRequests.waitForHeldRequests(1)
-    await spendingLink.click()
+    await requirementLink.click()
     await daemonRequests.waitForHeldRequests(2)
     daemonRequests.sendFirstHeldRequest()
-    await page
-      .getByRole("radiogroup")
-      .or(page.getByText(/No agent worked/))
-      .first()
-      .waitFor()
+    await page.getByRole("dialog").getByText("Per API key, 600 a minute.").waitFor()
     await page.close()
   }, 30_000)
 
@@ -1389,13 +1386,31 @@ describe("the GUI in a browser", () => {
     const page = await browser.newPage()
     const daemonRequests = await watchDaemonRequests(page)
     await page.goto(await newSignInLink())
-    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
-    const tabs = page.getByRole("navigation", { name: "Project" })
-    await mainNavigation(page).getByRole("link", { name: "Usage" }).hover()
-    await daemonRequests.waitForAnswersTo("spending.overview", 1)
-    await tabs.getByRole("link", { name: "Activity" }).hover()
-    await daemonRequests.waitForAnswersTo("project.history", 1)
+    await openProjectTab(page, "Requirements")
+    await page.getByRole("link", { name: /Rate-limit the public API/ }).hover()
+    await daemonRequests.waitForAnswersTo("requirement.messages", 1)
     await page.close()
+  }, 30_000)
+
+  test("Activity has its data before the press, also after a change that the user made", async () => {
+    await chooseLevelOfSeededProject("Careful")
+    const projects = await callOverUnixSocket((client) => client["project.list"]())
+    const readableProjectCount = projects.filter(({ status }) => status === "ok").length
+    const page = await browser.newPage()
+    const daemonRequests = await watchDaemonRequests(page)
+    await page.goto(await newSignInLink())
+    await daemonRequests.waitForAnswersTo("project.history", readableProjectCount)
+    await openProjectTab(page, "Permissions")
+    await page.getByText("Hands-off", { exact: true }).click()
+    await daemonRequests.waitForAnswersTo("project.history", 2 * readableProjectCount)
+    daemonRequests.holdRequestsTo("project.history")
+    await openTabOfOpenProject(page, "Activity")
+    await page
+      .getByText(/Rate-limit the public API/)
+      .first()
+      .waitFor()
+    await page.close()
+    await chooseLevelOfSeededProject("Careful")
   }, 30_000)
 
   test("Settings lists the models of an agent, and saves Auto and the highest effort", async () => {

@@ -46,6 +46,10 @@ export const taskGraphPath = (project: ProjectId, requirement: RequirementId, ta
   return task === undefined ? graph : `${graph}/${task}`
 }
 
+/** The project whose page `path` is on. */
+export const projectOfPath = (path: string): ProjectId | undefined =>
+  path.match(/^\/projects\/([^/]+)/)?.[1] as ProjectId | undefined
+
 const isRequirementPanelPath = (path: string) =>
   /^\/projects\/[^/]+\/(home|requirements)\/./.test(path)
 
@@ -53,11 +57,19 @@ const isRequirementPanelPath = (path: string) =>
 const pathOfWholePage = (path: string) =>
   path.replace(/^(\/projects\/[^/]+\/tasks\/[^/]+)\/.*$/, "$1")
 
+const isProjectTabPath = (path: string) => /^\/projects\/[^/]+(\/[^/]+)?\/?$/.test(path)
+
+const areTabsOfOneProject = (fromPath: string, toPath: string) =>
+  isProjectTabPath(fromPath) &&
+  isProjectTabPath(toPath) &&
+  projectOfPath(fromPath) === projectOfPath(toPath)
+
 /**
- * Whether the user goes to another page. A requirement's panel is not a page: it opens over its
+ * Whether the user goes to another page. The tabs of one project are one page. A requirement's panel is not a page: it opens over its
  * project's Home or Requirements tab as a dialog. A task on the graph that is open already is not one either.
  */
 export const opensAnotherPage = (fromPath: string, toPath: string) =>
   !isRequirementPanelPath(fromPath) &&
   !isRequirementPanelPath(toPath) &&
+  !areTabsOfOneProject(fromPath, toPath) &&
   pathOfWholePage(fromPath) !== pathOfWholePage(toPath)

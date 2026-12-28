@@ -15,7 +15,7 @@ import { createPageFadesOfLinks } from "@/lib/fade-between-pages.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { projectTabPath, SETUP_PATH } from "@/lib/screen-paths.ts"
 import { createSetupAtTheStart } from "@/lib/setup-at-the-start.ts"
-import { createPreloadsAtTheStart } from "../preloads.ts"
+import { createPagesReadyBeforeThePress, createPreloadsAtTheStart } from "../preloads.ts"
 import { AppSidebar } from "./app-sidebar.tsx"
 
 /**
@@ -34,6 +34,7 @@ export function AppLayout(props: ParentProps) {
   const addProjectDialog = createAddProjectDialogOpening(computerSetup, goToSetup)
   createSetupAtTheStart(daemon, computerSetup, goToSetup)
   createPreloadsAtTheStart()
+  createPagesReadyBeforeThePress()
   createPageFadesOfLinks()
   const pageScrolling = createPageScrollingToTopOnNewPage()
   const isOnSetup = () => location.pathname === SETUP_PATH

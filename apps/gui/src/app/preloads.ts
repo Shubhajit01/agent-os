@@ -1,6 +1,6 @@
 import type { AgentName, ProjectId, RequirementId } from "@agent-os/domain"
-import type { RoutePreloadFunc } from "@solidjs/router"
-import { onSettled } from "solid-js"
+import { type RoutePreloadFunc, useLocation } from "@solidjs/router"
+import { createEffect, createMemo, onSettled } from "solid-js"
 import { activityFeedQuestion } from "@/features/activity/api/activity-feed.ts"
 import { ENTRIES_EACH_STEP } from "@/features/activity/stores/entries-per-project-limit.ts"
 import { projectPermissionsQuestion } from "@/features/permissions/api/permission-overviews.ts"
@@ -17,6 +17,7 @@ import { PERIOD_AT_FIRST } from "@/features/usage/stores/spending-choices.ts"
 import { agentListQuestion } from "@/lib/agent-list.ts"
 import { agentModelOfferQuestion } from "@/lib/agent-model-offer.ts"
 import { type DaemonQuestion, type KeptAnswers, useKeptAnswers } from "@/lib/kept-answers.ts"
+import { projectOfPath } from "@/lib/screen-paths.ts"
 
 interface AddressParams {
   readonly project?: string
@@ -84,14 +85,44 @@ export const preloadUsage = ({ intent }: Parameters<RoutePreloadFunc>[0]): void 
   void preloadForEachAgent(keptAnswers, agentPlanLimitsQuestion).catch(() => undefined)
 }
 
+const questionsOfEveryTab = (project: ProjectId): ReadonlyArray<DaemonQuestion<unknown>> => [
+  requirementOverviewQuestion(project),
+  agentListQuestion,
+  taskOverviewQuestion,
+  activityFeedQuestion(ENTRIES_EACH_STEP),
+  projectPermissionsQuestion,
+  projectOfSettingsQuestion(project),
+  projectCommandsQuestion(project),
+]
+
+const QUESTIONS_OF_PAGES_FOR_ALL_PROJECTS = [
+  settingsOverviewQuestion,
+  spendingOverviewQuestion(PERIOD_AT_FIRST),
+]
+
 /**
- * What seldom changes, asked once when the app opens: the settings, and the models of each agent,
- * which take a few seconds.
+ * Keeps the answers for every tab of the open project, Usage and Settings ready, so that each of
+ * them opens with its data.
+ */
+export function createPagesReadyBeforeThePress() {
+  const keptAnswers = useKeptAnswers()
+  const location = useLocation()
+  const openProject = createMemo(() => projectOfPath(location.pathname))
+  createEffect(openProject, (project) =>
+    keptAnswers.keepReady([
+      ...(project === undefined ? [] : questionsOfEveryTab(project)),
+      ...QUESTIONS_OF_PAGES_FOR_ALL_PROJECTS,
+    ]),
+  )
+}
+
+/**
+ * What seldom changes, asked once when the app opens: the models of each agent, which take a few
+ * seconds.
  */
 export function createPreloadsAtTheStart() {
   const keptAnswers = useKeptAnswers()
   onSettled(() => {
-    keptAnswers.preload(settingsOverviewQuestion)
     void preloadForEachAgent(keptAnswers, agentModelOfferQuestion).catch(() => undefined)
   })
 }
