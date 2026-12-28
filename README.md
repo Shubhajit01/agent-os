@@ -66,7 +66,23 @@ providers.
 
 ## Quick start
 
-You need macOS or Linux, git, [Bun](https://bun.sh) 1.4 or later, and a Claude or Codex login.
+You need macOS or Linux, git, and a Claude or Codex login.
+
+```sh
+curl -fsSL https://github.com/Shubhajit01/agent-os/releases/latest/download/install.sh | sh
+agent-os                       # starts the daemon and opens the GUI
+```
+
+The script downloads the binary for your computer from the
+[latest release](https://github.com/Shubhajit01/agent-os/releases/latest), checks its checksum, and
+puts it in `~/.local/bin`. Add that folder to your `PATH` if the script tells you to. To upgrade,
+run the same line again.
+
+The GUI guides you through setup: the home folder, the forge, the agents and your first project.
+
+### Build from source
+
+You also need [Bun](https://bun.sh) 1.4 or later.
 
 ```sh
 git clone https://github.com/Shubhajit01/agent-os.git
@@ -76,11 +92,9 @@ bun run --cwd apps/cli build   # one binary with the GUI inside
 ./apps/cli/dist/agent-os       # starts the daemon and opens the GUI
 ```
 
-The GUI guides you through setup: the home folder, the forge, the agents and your first project.
-
 ### Use the CLI
 
-Put the binary on your `PATH`, then:
+With `agent-os` on your `PATH`:
 
 ```sh
 agent-os setup                 # makes ~/.agent-os after you say yes
@@ -96,7 +110,8 @@ agent-os req plan REQ-1        # tasks start on their own
 agent-os tasks
 ```
 
-`agent-os --help` lists all commands. `agent-os uninstall` removes Agent OS.
+`agent-os --help` lists all commands. `agent-os uninstall` removes Agent OS from this device. Then
+delete the binary: `rm ~/.local/bin/agent-os`.
 
 ## Security and privacy
 

@@ -169,8 +169,10 @@ On stop, the daemon first stops all running attempts and gives their tasks back,
 `doctor` and `git-credential`) first compare the daemon's version (`daemon.status`) with their own.
 If they differ, the command says so, restarts the daemon, and then runs. Two commands at the same
 time are fine: the second one waits for the stop and uses the daemon that the first one started.
-So after an upgrade you run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary (today:
-`cd apps/cli && bun run build`, which also builds the GUI and puts its files in the binary). The check works only when `VERSION` changes, so a release bumps it.
+So after an upgrade you run your next command as usual. There is no `agent-os upgrade` yet: put in the new binary. Run the
+install line of the [README](../README.md) again (`install.sh` gets the latest GitHub Release), or
+build it with `cd apps/cli && bun run build`. The check works only when `VERSION` changes. The
+`release` workflow (run by hand) builds it into each binary; a build from source says `0.0.0`.
 
 **Code:** `commands/Daemon.ts` (also `restartDaemonOfOtherVersion`), `commands/Open.ts`, `Root.ts`, `DaemonProcess`, `GuiLauncher`, `Lifecycle` (`lifecycle/`), `main/DaemonMain.ts`
 (this file joins all Layers together), `DaemonServerWebSocket` (`rpc/`), `GuiSignIn`, `BrowserOpener` (`gui/`), `DesktopAlerts` (`alerts/`), `DaemonLog` (`log/`).

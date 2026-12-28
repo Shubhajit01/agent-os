@@ -16,7 +16,7 @@ Later, with no plan yet:
 - Forge webhooks in place of the review poll (Phase 2).
 - Stacked branches: start a dependent when its provider is mergeable, not merged.
 - A GitHub `ForgeApi` adapter.
-- `agent-os upgrade`: self-update from GitHub Releases. It needs a release pipeline first.
+- `agent-os upgrade`: self-update from GitHub Releases (the `release` workflow makes them).
 - A seeded simulation that checks all 9 invariants through crashes. Each crash case has its own
   test now.
 
