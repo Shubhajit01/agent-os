@@ -11,7 +11,6 @@ import { AgentSpendingContext, createAgentSpending } from "@/lib/agent-spending.
 import { ComputerSetupContext, createComputerSetupWatch } from "@/lib/computer-setup.ts"
 import { createDaemonChangeCount, DaemonChangeCountContext } from "@/lib/daemon-changes.ts"
 import { useDaemonClient } from "@/lib/daemon-client.ts"
-import { createPageFadesOfLinks } from "@/lib/fade-between-pages.ts"
 import { useKeptAnswers } from "@/lib/kept-answers.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { projectTabPath, SETUP_PATH } from "@/lib/screen-paths.ts"
@@ -42,7 +41,6 @@ export function AppLayout(props: ParentProps) {
   createAgentModelPreloadAtTheStart()
   createGraphCodePreloadWhenIdle()
   createPagesReadyBeforeThePress()
-  createPageFadesOfLinks()
   const pageScrolling = createPageScrollingToTopOnNewPage()
   const isOnSetup = () => location.pathname === SETUP_PATH
   const openTheAddedProject = (project: ProjectId) => {
@@ -61,7 +59,7 @@ export function AppLayout(props: ParentProps) {
               </Show>
               <div
                 ref={pageScrolling.setPageArea}
-                class="flex min-w-0 grow flex-col scroll-pt-28 overflow-y-auto [view-transition-name:page]"
+                class="flex min-w-0 grow flex-col scroll-pt-28 overflow-y-auto"
               >
                 {props.children}
               </div>

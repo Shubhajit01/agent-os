@@ -49,27 +49,3 @@ export const taskGraphPath = (project: ProjectId, requirement: RequirementId, ta
 /** The project whose page `path` is on. */
 export const projectOfPath = (path: string): ProjectId | undefined =>
   path.match(/^\/projects\/([^/]+)/)?.[1] as ProjectId | undefined
-
-const isRequirementPanelPath = (path: string) =>
-  /^\/projects\/[^/]+\/(home|requirements)\/./.test(path)
-
-/** A task's address is on the page of its requirement's graph. */
-const pathOfWholePage = (path: string) =>
-  path.replace(/^(\/projects\/[^/]+\/tasks\/[^/]+)\/.*$/, "$1")
-
-const isProjectTabPath = (path: string) => /^\/projects\/[^/]+(\/[^/]+)?\/?$/.test(path)
-
-const areTabsOfOneProject = (fromPath: string, toPath: string) =>
-  isProjectTabPath(fromPath) &&
-  isProjectTabPath(toPath) &&
-  projectOfPath(fromPath) === projectOfPath(toPath)
-
-/**
- * Whether the way from one path to the other fades. It does not between the tabs of one project, to or
- * from a requirement's panel, which opens as a dialog, or to another task on the open graph.
- */
-export const fadesToNextPage = (fromPath: string, toPath: string) =>
-  !isRequirementPanelPath(fromPath) &&
-  !isRequirementPanelPath(toPath) &&
-  !areTabsOfOneProject(fromPath, toPath) &&
-  pathOfWholePage(fromPath) !== pathOfWholePage(toPath)
