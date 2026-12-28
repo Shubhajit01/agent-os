@@ -48,7 +48,13 @@ export interface TaskGraphLayout<Item extends CarriesTask> {
 const loadElk = (() => {
   let loading: Promise<ELK> | undefined
   return () => {
-    loading ??= import("elkjs/lib/elk.bundled.js").then(({ default: ELK }) => new ELK())
+    loading ??= import("elkjs/lib/elk.bundled.js").then(
+      ({ default: ELK }) => new ELK(),
+      (failure) => {
+        loading = undefined
+        throw failure
+      },
+    )
     return loading
   }
 })()
