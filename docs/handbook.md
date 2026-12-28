@@ -11,7 +11,7 @@ lock it, an agent cuts it into small tasks. Agents then do the tasks, each on it
 Each finished task becomes a pull request (PR). Agent OS checks the PR and merges it. When a task
 is merged, the tasks that wait for it start. You only give requirements and answer questions.
 
-In the GUI, "How Agent OS works" in the sidebar tells this story in five short steps with pictures.
+In the GUI, the "How Agent OS works" button at the top of the sidebar tells this story in five short steps with pictures.
 
 ## The parts
 

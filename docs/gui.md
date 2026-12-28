@@ -104,13 +104,14 @@ lost.
 The sidebar stays in place; only the page on its right scrolls (`AppLayout`), under its title and tabs, which also stay in place. A new page starts at
 its top (`createPageScrollingToTopOnNewPage`).
 
-The sidebar starts with the logo and the name "Agent OS". The top of a project's page, Usage and Settings
+The sidebar starts with the logo and the name "Agent OS", with the "How Agent OS works" button at the right
+end of that row. The top of a project's page, Usage and Settings
 (`PageTop`) is as high as that row, so the page title lines up with the logo. It goes from edge to edge, with a
 thin line under it. The content of a project's page and of Usage starts at the same left edge as
 the title; the content of Settings is in the middle of the page.
 
-The sidebar has the projects, then what is about all projects and this computer: How Agent OS works, Usage,
-Settings and the device row. "How Agent OS works" is not a page: it opens a dialog that explains the way from a
+The sidebar has the projects, then what is about all projects and this computer: Usage,
+Settings and the device row. "How Agent OS works" is not a page: its button opens a dialog that explains the way from a
 requirement to merged code in five steps, each with a small drawing (`features/guide/`). There is no Home of all projects: each project has its own. A project row opens
 the project's Home, and stays marked on every tab of it. The project's page has its icon and name,
 then the tabs Home, Requirements, Tasks, Activity, Permissions and Settings, each with its own address
