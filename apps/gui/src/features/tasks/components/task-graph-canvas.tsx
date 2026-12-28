@@ -43,12 +43,18 @@ function TaskCard(props: {
       data-task={props.row.task.id}
       draggable="false"
       aria-current={props.chosen ? "true" : "false"}
-      onPointerEnter={() => props.hover(props.row.task.id)}
+      onPointerEnter={(event) => {
+        // A finger does not hover: it gets no later event that could end the highlight.
+        if (event.pointerType !== "touch") props.hover(props.row.task.id)
+      }}
       onPointerLeave={(event) => {
         // A drag gives the pointer to the canvas: the dragged card stays the hovered one.
         if (!event.currentTarget.closest("[data-dragging]")) props.hover(undefined)
       }}
-      onFocus={() => props.focus(props.row.task.id)}
+      onFocus={(event) => {
+        // A press with the mouse focuses the card too; only the keyboard points with focus.
+        if (event.currentTarget.matches(":focus-visible")) props.focus(props.row.task.id)
+      }}
       onBlur={() => props.focus(undefined)}
       class={[
         "absolute flex items-center gap-3 rounded-2xl bg-white pr-3 pl-4 shadow-md hover:shadow-xl",
