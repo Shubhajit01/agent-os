@@ -16,6 +16,7 @@ import { useKeptAnswers } from "@/lib/kept-answers.ts"
 import { createPageScrollingToTopOnNewPage } from "@/lib/page-scrolling.ts"
 import { projectTabPath, SETUP_PATH } from "@/lib/screen-paths.ts"
 import { createSetupAtTheStart } from "@/lib/setup-at-the-start.ts"
+import { RowDetailsTipBubble } from "@/ui/details-tip.tsx"
 import {
   createAgentModelPreloadAtTheStart,
   createGraphCodePreloadWhenIdle,
@@ -53,6 +54,7 @@ export function AppLayout(props: ParentProps) {
       <AgentSpendingContext value={agentSpending}>
         <ComputerSetupContext value={computerSetup}>
           <AddProjectDialogOpeningContext value={addProjectDialog}>
+            <RowDetailsTipBubble />
             <div class="flex h-screen overflow-hidden">
               <Show when={!isOnSetup()}>
                 <AppSidebar />

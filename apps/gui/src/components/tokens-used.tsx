@@ -13,7 +13,7 @@ import {
   type SpendingPart,
   TOKENS,
 } from "@/lib/spending-amounts.ts"
-import { DetailsTip } from "@/ui/details-tip.tsx"
+import { DetailsTip, RowDetailsTip } from "@/ui/details-tip.tsx"
 
 /** What the agents used on one requirement, or on one task. */
 type UsedOn = { readonly requirement: RequirementId } | { readonly task: TaskId }
@@ -93,9 +93,9 @@ export function TokensUsed(props: { on: UsedOn }) {
   return (
     <WhenUsed on={props.on}>
       {(used) => (
-        <DetailsTip details={<TokensInParts used={used()} />}>
+        <RowDetailsTip details={() => <TokensInParts used={used()} />}>
           {amountInWords(used().total.tokens, TOKENS)}
-        </DetailsTip>
+        </RowDetailsTip>
       )}
     </WhenUsed>
   )
