@@ -56,9 +56,11 @@ ARIA) from UI SDK and its looks from `cva` variants. See them all with
 | Read a list, one row each            | `ListRow`; a link with `href`                                  |
 | Act on one row of a list             | `ActionsMenu` in the `actions` of the `ListRow`                |
 | Open a page from one of a few rows   | `LinkStack` with `LinkStackRow`                                |
+| Read a list of thousands of rows     | `VirtualRows` around the `ListRow`s, and a search              |
 | Read a long log                      | `LineList`                                                     |
 | Open or choose a row of a list       | `RowButton`                                                    |
 | Write one line                       | `Input` in a `Field` with `FieldLabel` and `FieldError`        |
+| Search a list                        | `Input` with `variant="search"`                                |
 | Write a message                      | `Composer`                                                     |
 | Answer briefly inside a list         | `ShortReply`                                                   |
 | Pick one of a few                    | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)       |

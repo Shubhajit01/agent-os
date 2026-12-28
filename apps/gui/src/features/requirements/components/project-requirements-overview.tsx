@@ -5,16 +5,19 @@ import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.t
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
-import { createRowsShownInSteps } from "@/lib/rows-in-steps.ts"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
+import { matchesSearch } from "@/lib/search-text.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
+import { Input } from "@/ui/input.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
+import { VirtualRows } from "@/ui/virtual-rows.tsx"
 import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import { createRequirementListGrouping } from "../stores/requirement-list-grouping.ts"
+import { createRequirementSearch } from "../stores/requirement-search.ts"
 import {
   type RequirementRow,
   requirementNote,
@@ -81,7 +84,6 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
 }
 
 function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
-  const shownRows = createRowsShownInSteps(() => props.rows)
   return (
     <div class="flex flex-col">
       <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
@@ -91,14 +93,14 @@ function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
         <span>Tasks</span>
         <span class="text-right">Used</span>
       </div>
-      <For each={shownRows()} keyed={(row) => row.requirement.id}>
+      <VirtualRows rows={props.rows} keyOf={(row) => row.requirement.id}>
         {(row) => (
           <RequirementTableRow
             row={row()}
             dotTone={GROUP_DOT_TONE[tabGroupOfRequirement(row()) ?? "Building"]}
           />
         )}
-      </For>
+      </VirtualRows>
     </div>
   )
 }
@@ -125,6 +127,13 @@ function RequirementsTabGroupSection(props: {
   )
 }
 
+const requirementMatchesSearch = (row: RequirementRow, search: string) =>
+  matchesSearch(search, [
+    requirementNumberText(row.requirement),
+    requirementDisplayName(row.requirement),
+    requirementNote(row),
+  ])
+
 /**
  * A project's Requirements tab: its requirements in one list, or in groups for each status, and
  * `newRequirementButton`, the tab's one main action.
@@ -136,11 +145,27 @@ export function ProjectRequirementsOverview(props: {
   const overview = createRequirementOverview(props.project)
   const grouping = createRequirementListGrouping()
   const folding = createGroupFolding<RequirementsTabGroupName>(["Done"])
+  const search = createRequirementSearch(() => props.project)
   const projectHasRequirements = () =>
     overview().rows.some((row) => row.project.id === props.project)
+  const foundRows = () =>
+    overview().rows.filter((row) => requirementMatchesSearch(row, search.searchText()))
   return (
     <>
-      <div class="flex items-center justify-end gap-3">
+      <div class="flex items-center gap-3">
+        <Loading>
+          <Show when={projectHasRequirements()}>
+            <Input
+              variant="search"
+              type="search"
+              aria-label="Search requirements"
+              placeholder="Search requirements"
+              value={search.searchText()}
+              onValueChange={search.searchFor}
+            />
+          </Show>
+        </Loading>
+        <span class="grow" />
         <Loading>
           <Show when={projectHasRequirements()}>
             <GroupByStatusSwitch grouping={grouping} />
@@ -156,25 +181,33 @@ export function ProjectRequirementsOverview(props: {
           }
         >
           <Show
-            when={grouping.listGrouping() === "GroupedByStatus"}
-            fallback={
-              <RequirementTable rows={requirementsInOneList(overview().rows, props.project)} />
-            }
+            when={requirementsInOneList(foundRows(), props.project).length > 0}
+            fallback={<p class="text-sm text-zinc-500">No requirement matches.</p>}
           >
-            <div class="flex flex-col gap-4">
-              <For
-                each={groupRequirementsOfProject(overview().rows, props.project)}
-                keyed={(group) => group.name}
-              >
-                {(group) => (
-                  <RequirementsTabGroupSection
-                    group={group()}
-                    folded={folding.isFolded(group().name)}
-                    toggleFolding={() => folding.toggleFolding(group().name)}
-                  />
-                )}
-              </For>
-            </div>
+            <Show
+              when={grouping.listGrouping() === "GroupedByStatus"}
+              fallback={
+                <RequirementTable rows={requirementsInOneList(foundRows(), props.project)} />
+              }
+            >
+              <div class="flex flex-col gap-4">
+                <For
+                  each={groupRequirementsOfProject(foundRows(), props.project)}
+                  keyed={(group) => group.name}
+                >
+                  {(group) => (
+                    <RequirementsTabGroupSection
+                      group={group()}
+                      folded={!search.isSearching() && folding.isFolded(group().name)}
+                      toggleFolding={() => {
+                        // While the user searches, every group is open: a press changes nothing.
+                        if (!search.isSearching()) folding.toggleFolding(group().name)
+                      }}
+                    />
+                  )}
+                </For>
+              </div>
+            </Show>
           </Show>
         </Show>
       </Loading>

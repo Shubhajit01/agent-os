@@ -54,6 +54,7 @@ import { StepCount } from "@/ui/step-count.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { TabLink, TabLinkList } from "@/ui/tab-links.tsx"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
+import { VirtualRows } from "@/ui/virtual-rows.tsx"
 import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 
@@ -133,6 +134,25 @@ function TextFields() {
         <Input defaultValue="not an address" />
         <FieldError>Write the address as https://host.</FieldError>
       </Field>
+      <Input variant="search" type="search" aria-label="Search rows" placeholder="Search rows" />
+    </Example>
+  )
+}
+
+const MANY_ROWS = Array.from({ length: 1000 }, (_, index) => `Row ${index + 1}`)
+
+function LongList() {
+  return (
+    <Example part="Virtual rows">
+      <div class="h-64 overflow-y-auto">
+        <VirtualRows rows={MANY_ROWS} keyOf={(row) => row}>
+          {(row) => (
+            <ListRow class="grid-cols-1">
+              <span class="text-sm">{row()}</span>
+            </ListRow>
+          )}
+        </VirtualRows>
+      </div>
     </Example>
   )
 }
@@ -701,6 +721,7 @@ export function Gallery() {
       <Buttons />
       <ColorAndCommands />
       <TextFields />
+
       <MessageComposer />
       <ShortReplyExample />
       <Choices />
@@ -713,6 +734,7 @@ export function Gallery() {
       <Groups />
       <DetailCard />
       <ListRows />
+      <LongList />
       <StatusAndFeedback />
       <NumbersAndCharts />
       <LinesOfText />

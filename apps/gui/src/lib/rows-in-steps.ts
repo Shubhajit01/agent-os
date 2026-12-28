@@ -17,11 +17,10 @@ const callAfterNextPaint = (then: () => void) => {
 }
 
 /**
- * The rows of a long list, a part at a time: the first screen at once, then more after each paint,
- * so a press on a tab shows its list at once. Every row arrives without a scroll, so find on page
- * and the scrollbar work as with the whole list.
+ * The cards of a board column, a part at a time: the first screen at once, then more after each
+ * paint, so a press shows the board at once.
  *
- * Decision: not a virtual list, which would take rows off the page again and so lose find on page.
+ * Decision: not `VirtualRows`, because the cards have different heights.
  */
 export function createRowsShownInSteps<Row>(
   rows: Accessor<ReadonlyArray<Row>>,

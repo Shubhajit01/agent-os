@@ -86,6 +86,19 @@ describe("the design system in a browser", () => {
     expect(browserProblems).toEqual([])
   })
 
+  test("a long list has only the rows near the window on the page, and a scroll reaches the last", async () => {
+    const list = part("Virtual rows")
+    await list.scrollIntoViewIfNeeded()
+    await list.getByText("Row 1", { exact: true }).waitFor()
+    expect(await list.getByText(/^Row \d+$/).count()).toBeLessThan(100)
+    await list.getByText("Row 1", { exact: true }).evaluate((row) => {
+      const box = row.closest(".overflow-y-auto")
+      if (box !== null) box.scrollTop = box.scrollHeight
+    })
+    await list.getByText("Row 1000", { exact: true }).waitFor()
+    expect(browserProblems).toEqual([])
+  })
+
   test("the gallery shows every part with no error in the console", () => {
     expect(browserProblems).toEqual([])
   })
