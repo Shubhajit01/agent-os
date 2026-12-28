@@ -34,6 +34,14 @@ export const AgentRow = row({
 const NO_MODEL_OFFER: AgentModelOffer = { models: [], efforts: [] }
 const NO_PLAN_LIMITS: PlanLimits = []
 
+/** The `saved_agent_facts` table: the last answer of each kind for each agent. */
+export const SavedAgentFactRow = row({
+  agentId: AgentId,
+  kind: Schema.Literals(["model_offer", "plan_limits"]),
+  value: Schema.String,
+  savedAt: Schema.DateTimeUtcFromString,
+})
+
 /** The JSON of one answer in `saved_agent_facts.value`. */
 const SavedModelOffer = json(AgentModelOffer)
 const SavedPlanLimits = json(PlanLimits)
@@ -122,14 +130,8 @@ export const AgentsSqlite = Layer.effect(
 
     const savedRows = SqlSchema.findAll({
       Request: Schema.String,
-      Result: Schema.Struct({
-        kind: Schema.String,
-        value: Schema.String,
-        savedAt: Schema.String,
-      }),
-      execute: (agentId) =>
-        sql`SELECT kind, value, saved_at AS "savedAt" FROM saved_agent_facts
-          WHERE agent_id = ${agentId}`,
+      Result: SavedAgentFactRow,
+      execute: (agentId) => sql`SELECT * FROM saved_agent_facts WHERE agent_id = ${agentId}`,
     })
 
     /** A row from another version of Agent OS that does not decode counts as not saved. */
@@ -139,13 +141,12 @@ export const AgentsSqlite = Layer.effect(
         const rows = yield* savedRows(agent.id).pipe(Effect.mapError(stateError))
         const facts: { -readonly [Kind in keyof SavedAgentFacts]: SavedAgentFacts[Kind] } = {}
         for (const { kind, value, savedAt } of rows) {
-          const at = DateTime.makeUnsafe(savedAt)
           if (kind === "model_offer") {
             const offer = Schema.decodeOption(SavedModelOffer)(value)
-            if (Option.isSome(offer)) facts.modelOffer = { offer: offer.value, savedAt: at }
+            if (Option.isSome(offer)) facts.modelOffer = { offer: offer.value, savedAt }
           } else {
             const limits = Schema.decodeOption(SavedPlanLimits)(value)
-            if (Option.isSome(limits)) facts.planLimits = { limits: limits.value, savedAt: at }
+            if (Option.isSome(limits)) facts.planLimits = { limits: limits.value, savedAt }
           }
         }
         return facts

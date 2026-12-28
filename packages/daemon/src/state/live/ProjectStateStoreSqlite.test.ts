@@ -27,7 +27,7 @@ import { BunServices } from "@effect/platform-bun"
 import { ConfigProvider, Effect, Exit, Fiber, Layer, Schema, type Scope, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { AgentRow } from "../../agent/index.ts"
+import { AgentRow, SavedAgentFactRow } from "../../agent/index.ts"
 import {
   Consent,
   DeviceGuard,
@@ -201,6 +201,7 @@ const ALL_TABLES = {
   forge: { row: ForgeRow, generated: [] },
   file_secrets_consent: { row: FileSecretsConsentRow, generated: [] },
   agents: { row: AgentRow, generated: [] },
+  saved_agent_facts: { row: SavedAgentFactRow, generated: [] },
   settings: { row: SettingRow, generated: [] },
   permission_rules: { row: PermissionRuleRow, generated: [] },
   project_autonomy: { row: ProjectAutonomyRow, generated: [] },
