@@ -2,6 +2,7 @@ import { taskNumberText } from "@agent-os/domain"
 import { For, Show } from "solid-js"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
+import { createRowsShownInSteps } from "@/lib/rows-in-steps.ts"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import { Board, BoardCard, BoardColumn } from "@/ui/board.tsx"
 import { taskStatusWords } from "../utils/task-detail.ts"
@@ -55,22 +56,27 @@ function TaskBoardCard(props: { row: TaskRow; column: TaskGroupName }) {
   )
 }
 
+function TaskBoardColumn(props: { group: TaskGroup }) {
+  const shownRows = createRowsShownInSteps(() => props.group.rows)
+  return (
+    <BoardColumn
+      name={TASK_GROUP_LOOK[props.group.name].label}
+      tone={TASK_GROUP_LOOK[props.group.name].dotTone}
+      count={props.group.rows.length}
+    >
+      <For each={shownRows()} keyed={(row) => row.task.id}>
+        {(row) => <TaskBoardCard row={row()} column={props.group.name} />}
+      </For>
+    </BoardColumn>
+  )
+}
+
 /** The tasks on a board, with a column for each group. A card moves on its own when its task does. */
 export function TaskBoard(props: { groups: ReadonlyArray<TaskGroup> }) {
   return (
     <Board label="Tasks by status">
       <For each={props.groups} keyed={(group) => group.name}>
-        {(group) => (
-          <BoardColumn
-            name={TASK_GROUP_LOOK[group().name].label}
-            tone={TASK_GROUP_LOOK[group().name].dotTone}
-            count={group().rows.length}
-          >
-            <For each={group().rows} keyed={(row) => row.task.id}>
-              {(row) => <TaskBoardCard row={row()} column={group().name} />}
-            </For>
-          </BoardColumn>
-        )}
+        {(group) => <TaskBoardColumn group={group()} />}
       </For>
     </Board>
   )
