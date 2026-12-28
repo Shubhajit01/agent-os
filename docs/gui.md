@@ -225,6 +225,9 @@ The user moves the graph and its cards:
   fit the whole graph. On the keyboard: the arrows move the graph, `+` and `-` zoom, `0` fits.
 - A drag on a card moves that card (Shift and the arrows on a focused card). Its lines follow. "Reset layout" shows
   when a card was moved, and puts every card back.
+- A line is violet when the needed task is done, green while it runs or is in review, and gray and dashed before
+  that. A card of a running task has a green border; one that waits for the user has an amber border.
+- The pointer or the keyboard on a card shows its lines in black and fades the cards that are not joined to it.
 - The browser keeps the moved cards (`localStorage`), so they are not daemon state. The daemon takes a free port when
   it starts, and the browser keeps them for one address, so they are lost when the daemon starts on a new port (a
   restart from Settings keeps the port).
