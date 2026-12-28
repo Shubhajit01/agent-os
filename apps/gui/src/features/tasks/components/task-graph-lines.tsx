@@ -1,6 +1,10 @@
 import type { TaskId } from "@agent-os/domain"
 import { For } from "solid-js"
-import { type LineProgress, lineTouches, progressOfLine } from "../utils/task-graph-highlight.ts"
+import {
+  type LineProgress,
+  lineTouches,
+  progressOfNeededWork,
+} from "../utils/task-graph-highlight.ts"
 import {
   type DependencyLine,
   TASK_CARD_HEIGHT,
@@ -28,7 +32,7 @@ interface LinesProps {
 const lookOfLine = (line: DependencyLine, props: LinesProps) =>
   props.pointedTask !== undefined && lineTouches(line, props.pointedTask)
     ? POINTED_LINE_LOOK
-    : LINE_LOOK[progressOfLine(props.groupOfTask(line.neededTask))]
+    : LINE_LOOK[progressOfNeededWork(props.groupOfTask(line.neededTask))]
 
 const isFaded = (line: DependencyLine, pointedTask: TaskId | undefined) =>
   pointedTask !== undefined && !lineTouches(line, pointedTask)

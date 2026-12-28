@@ -28,7 +28,8 @@ function TaskCard(props: {
   chosen: boolean
   faded: boolean
   href: string
-  pointAt: (task: TaskId | undefined) => void
+  hover: (task: TaskId | undefined) => void
+  focus: (task: TaskId | undefined) => void
 }) {
   const group = () => groupOfTask(props.row)
   const look = () => TASK_GROUP_LOOK[group() ?? "Planned"]
@@ -42,10 +43,13 @@ function TaskCard(props: {
       data-task={props.row.task.id}
       draggable="false"
       aria-current={props.chosen ? "true" : "false"}
-      onPointerEnter={() => props.pointAt(props.row.task.id)}
-      onPointerLeave={() => props.pointAt(undefined)}
-      onFocus={() => props.pointAt(props.row.task.id)}
-      onBlur={() => props.pointAt(undefined)}
+      onPointerEnter={() => props.hover(props.row.task.id)}
+      onPointerLeave={(event) => {
+        // A drag gives the pointer to the canvas: the dragged card stays the hovered one.
+        if (!event.currentTarget.closest("[data-dragging]")) props.hover(undefined)
+      }}
+      onFocus={() => props.focus(props.row.task.id)}
+      onBlur={() => props.focus(undefined)}
       class={[
         "absolute flex items-center gap-3 rounded-2xl bg-white pr-3 pl-4 shadow-md hover:shadow-xl",
         border(),
@@ -103,7 +107,8 @@ export function TaskGraphCanvas(props: {
   }
   const neighborsOfPointedTask = createMemo(() => {
     const task = pointed.pointedTask()
-    return task && taskAndItsNeighbors(task, layout().dependencyLines)
+    if (task === undefined || !placedById().has(task)) return undefined
+    return taskAndItsNeighbors(task, layout().dependencyLines)
   })
   const isFaded = (task: TaskId) => neighborsOfPointedTask()?.has(task) === false
   const viewport = () => view.viewport() ?? { x: 0, y: 0, scale: 1 }
@@ -140,7 +145,8 @@ export function TaskGraphCanvas(props: {
                 chosen={props.chosenTask === placed().item.task.id}
                 faded={isFaded(placed().item.task.id)}
                 href={props.hrefOfTask(placed().item.task.id)}
-                pointAt={pointed.pointAt}
+                hover={pointed.hover}
+                focus={pointed.focus}
               />
             )}
           </For>

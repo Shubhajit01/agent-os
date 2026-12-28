@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { TaskId } from "@agent-os/domain"
-import { progressOfLine, taskAndItsNeighbors } from "./task-graph-highlight.ts"
+import { progressOfNeededWork, taskAndItsNeighbors } from "./task-graph-highlight.ts"
 
 const id = (name: string) => name as TaskId
 
@@ -19,8 +19,8 @@ describe("task graph highlight", () => {
   })
 
   test("a line says whether the work it waits for is done, under way or not started", () => {
-    expect(progressOfLine("Done")).toBe("NeededWorkIsDone")
-    expect(progressOfLine("InReview")).toBe("NeededWorkIsUnderWay")
-    expect(progressOfLine("WaitingForYou")).toBe("NeededWorkIsNotStarted")
+    expect(progressOfNeededWork("Done")).toBe("NeededWorkIsDone")
+    expect(progressOfNeededWork("InReview")).toBe("NeededWorkIsUnderWay")
+    expect(progressOfNeededWork("WaitingForYou")).toBe("NeededWorkIsNotStarted")
   })
 })

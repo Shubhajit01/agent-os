@@ -21,7 +21,7 @@ export const lineTouches = (line: DependencyLine, task: TaskId): boolean =>
 /** How far the needed task of a line is: the line's color says it. */
 export type LineProgress = "NeededWorkIsDone" | "NeededWorkIsUnderWay" | "NeededWorkIsNotStarted"
 
-export const progressOfLine = (neededGroup: TaskGroupName | undefined): LineProgress => {
+export const progressOfNeededWork = (neededGroup: TaskGroupName | undefined): LineProgress => {
   if (neededGroup === "Done") return "NeededWorkIsDone"
   return neededGroup === "Running" || neededGroup === "InReview"
     ? "NeededWorkIsUnderWay"
