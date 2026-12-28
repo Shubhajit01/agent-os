@@ -540,6 +540,10 @@ every row.
 The token tips of all rows and cards share one tooltip (`RowDetailsTip` and `RowDetailsTipBubble` in
 `ui/details-tip.tsx`), because a tooltip for each row made a list open slowly.
 
+Rows, board cards, task graph cards and chat messages have `content-visibility: auto`
+(`ui/far-from-screen.ts`): the browser skips layout and paint for the ones far from the screen, and
+find on page still finds them.
+
 Long device and project names end in an ellipsis, with the full name as a tooltip.
 
 ### Preload and kept answers

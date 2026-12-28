@@ -1,6 +1,7 @@
 import { type RequirementId, type TaskId, taskNumberText } from "@agent-os/domain"
 import { createMemo, For } from "solid-js"
 import { TokensUsed } from "@/components/tokens-used.tsx"
+import { NOT_PAINTED_FAR_FROM_SCREEN } from "@/ui/far-from-screen.ts"
 import { createGraphView } from "../stores/graph-viewport.ts"
 import { createTaskArrangement } from "../stores/task-arrangement.ts"
 import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
@@ -19,7 +20,7 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
       data-task={props.row.task.id}
       draggable="false"
       aria-current={props.chosen ? "true" : "false"}
-      class={`absolute flex items-center gap-3 rounded-xl bg-white pr-3 pl-4 shadow-md ${
+      class={`absolute flex items-center gap-3 rounded-xl bg-white pr-3 pl-4 shadow-md ${NOT_PAINTED_FAR_FROM_SCREEN} ${
         props.chosen ? "border-[1.5px] border-zinc-900" : "border border-zinc-900/5"
       }`}
       style={{

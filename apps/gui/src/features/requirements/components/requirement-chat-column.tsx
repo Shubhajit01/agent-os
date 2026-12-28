@@ -9,6 +9,7 @@ import {
   ComposerSendButton,
   ComposerTextBox,
 } from "@/ui/composer.tsx"
+import { NOT_PAINTED_FAR_FROM_SCREEN } from "@/ui/far-from-screen.ts"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 import type { RequirementChat } from "../stores/requirement-chat.ts"
 import { AgentSignInNotice } from "./agent-sign-in-notice.tsx"
@@ -23,7 +24,7 @@ function ChatMessage(props: {
   return (
     <div
       class={[
-        "flex flex-col gap-2",
+        `flex shrink-0 flex-col gap-2 ${NOT_PAINTED_FAR_FROM_SCREEN}`,
         props.fromUser ? "max-w-[78%] items-end self-end" : "max-w-[86%]",
         { "arrival-motion": props.justArrived ?? false },
       ]}
