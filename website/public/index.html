@@ -47,175 +47,190 @@
     <!-- The PNG is for Google Search, which does not list SVG as a supported icon format -->
     <link rel="icon" type="image/png" sizes="192x192" href="favicon.png" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="logo.svg" />
-    <link rel="preload" as="font" type="font/woff2" href="fonts/newsreader.woff2" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="fonts/hanken-grotesk.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="fonts/mona-sans.woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <svg class="sprite" aria-hidden="true">
       <symbol id="arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" /></symbol>
-      <symbol id="pointer" viewBox="0 0 16 16"><path d="M2 2l5 12 2-5 5-2z" /></symbol>
+      <symbol id="up" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4" /></symbol>
       <symbol id="check" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5" /></symbol>
+      <symbol id="project" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="3.5" /><path d="m5 6 2 2-2 2M8.8 10.2h2.4" /></symbol>
     </svg>
 
     <a class="skip" href="#main">Skip to content</a>
 
-    <header class="bar">
-      <a class="brand" href="#main"><img src="logo.svg" alt="" width="32" height="32" />Agent OS</a>
-      <nav aria-label="Page sections">
-        <a href="#how">How it works</a>
-        <a href="#control">Control</a>
-        <a href="#questions">Questions</a>
-      </nav>
-      <a class="button dark" href="#get">Get Agent OS <svg aria-hidden="true"><use href="#arrow" /></svg></a>
-    </header>
+    <div class="morning">
+      <header class="top">
+        <a class="brand" href="#main"><img src="logo.svg" alt="" width="34" height="34" />Agent OS</a>
+        <nav aria-label="Page sections">
+          <a href="#how">How it works</a>
+          <a href="#control">Control</a>
+          <a href="#questions">Questions</a>
+        </nav>
+        <a class="button dark small" href="#get">Get Agent OS</a>
+      </header>
 
-    <main id="main">
-      <section class="hero" aria-labelledby="title">
-        <p class="badge"><b>New</b> Works with Claude and Codex</p>
-        <h1 id="title">
-          Say what you want.<br />
-          <span class="frame">
-            <span class="glow-word">Get it built.</span>
-            <i aria-hidden="true"></i>
-            <span class="agent first" aria-hidden="true"><svg aria-hidden="true"><use href="#pointer" /></svg><b>Claude</b></span>
-            <span class="agent second" aria-hidden="true"><svg aria-hidden="true"><use href="#pointer" /></svg><b>Codex</b></span>
-          </span>
-        </h1>
+      <section class="hero" id="main" aria-labelledby="title">
+        <h1 id="title"><span>Say what you want.</span> Get it built.</h1>
         <p class="lead">Agent OS turns your AI coding agents into a team. You describe a change in plain words. They plan it, build it and check it, while you get on with your day.</p>
         <p class="actions">
           <a class="button dark" href="#get">Get Agent OS <svg aria-hidden="true"><use href="#arrow" /></svg></a>
           <a class="button light" href="#how">See how it works</a>
         </p>
-        <p class="fine">For macOS and Linux. You need a Claude or Codex account.</p>
+        <p class="fine">Works with Claude and Codex, on macOS and Linux.</p>
 
-        <figure class="window" role="img" aria-label="Example of the app: you ask for email login, Agent OS plans three tasks, and agents work on them.">
-          <div class="side" aria-hidden="true">
-            <p class="brand"><img src="logo.svg" alt="" width="22" height="22" />Agent OS</p>
-            <p class="label">Projects</p>
-            <p class="project on">online-shop</p>
-            <p class="project">company-blog</p>
-            <p class="project">booking-app</p>
-          </div>
-          <div class="pane" aria-hidden="true">
-            <p class="ask step" style="--i: 0">Let customers log in with their email</p>
-            <p class="reply step" style="--i: 1">Got it. I made a plan with 3 tasks.</p>
-            <ol class="tasks">
-              <li class="step" style="--i: 2"><span class="dot done"><svg aria-hidden="true"><use href="#check" /></svg></span>Send the login email<em class="done">Done</em></li>
-              <li class="step" style="--i: 3"><span class="dot busy"></span>Build the login page<em class="busy">Agent working</em></li>
-              <li class="step" style="--i: 4"><span class="dot busy"></span>Keep people signed in<em class="busy">Agent working</em></li>
-            </ol>
-          </div>
-        </figure>
-      </section>
-
-      <section class="problem" aria-labelledby="problem">
-        <p class="tag">The problem</p>
-        <h2 id="problem">You did not want a new job:<br /><span class="mark">babysitting AI</span></h2>
-        <p class="sub">One AI agent can do one small job well. A real feature is many jobs, in the right order, and someone must watch all of them.</p>
-        <div class="compare reveal">
-          <article class="card before">
-            <h3>Without Agent OS</h3>
-            <ul>
-              <li>You explain the same thing again and again</li>
-              <li>You decide what comes first</li>
-              <li>Two agents change the same file</li>
-              <li>You check every result by hand</li>
-            </ul>
-          </article>
-          <article class="card after">
-            <h3>With Agent OS</h3>
-            <ul>
-              <li><svg aria-hidden="true"><use href="#check" /></svg>You explain it one time</li>
-              <li><svg aria-hidden="true"><use href="#check" /></svg>The plan puts the work in order</li>
-              <li><svg aria-hidden="true"><use href="#check" /></svg>Agents stay out of each other’s way</li>
-              <li><svg aria-hidden="true"><use href="#check" /></svg>Work is checked before it is added</li>
-            </ul>
-          </article>
+        <div class="stage">
+          <figure class="app" role="img" aria-label="Example of the app. You ask for login by email. Agent OS asks one question, plans four tasks, and two agents work on them at the same time.">
+            <div class="side" aria-hidden="true">
+              <p class="app-brand"><img src="logo.svg" alt="" width="22" height="22" />Agent OS</p>
+              <p class="label">Projects</p>
+              <p class="item on"><svg aria-hidden="true"><use href="#project" /></svg>online-shop</p>
+              <p class="item"><svg aria-hidden="true"><use href="#project" /></svg>company-blog</p>
+              <p class="item"><svg aria-hidden="true"><use href="#project" /></svg>booking-app</p>
+              <p class="device"><i></i>2 agents working</p>
+            </div>
+            <div class="head" aria-hidden="true">
+              <p class="name"><svg aria-hidden="true"><use href="#project" /></svg>online-shop</p>
+              <p class="tabs"><span>Home</span><span>Requirements</span><b>Tasks</b><span>Activity</span><span>Permissions</span></p>
+            </div>
+            <div class="graph" aria-hidden="true">
+              <svg class="wires" viewBox="0 0 50 37" aria-hidden="true">
+                <path d="M25 8.2v2.3q0 1.5-1.5 1.5H13q-1.5 0-1.5 1.5v2.3" />
+                <path d="M25 8.2v2.3q0 1.5 1.5 1.5H37q1.5 0 1.5 1.5v2.3" />
+                <path d="M11.5 20.8v2.3q0 1.5 1.5 1.5h10.500q1.500 0 1.500 1.500v2.300" />
+                <path d="M38.500 20.800v2.300q0 1.500-1.500 1.500H26.500q-1.500 0-1.500 1.500v2.300" />
+              </svg>
+              <div class="node one"><p><span>TASK-1</span><em class="done">Done</em></p>Send the login email</div>
+              <div class="node two"><p><span>TASK-2</span><em class="busy">Claude is working</em></p>Build the login page</div>
+              <div class="node three"><p><span>TASK-3</span><em class="busy">Codex is working</em></p>Keep people signed in</div>
+              <div class="node four"><p><span>TASK-4</span><em>Waits for 2 and 3</em></p>Add a log out button</div>
+            </div>
+            <div class="chat" aria-hidden="true">
+              <p class="title"><span>REQ-3</span>Log in by email</p>
+              <p class="you">Let customers log in with their email</p>
+              <p class="agent">How long should people stay signed in?</p>
+              <p class="you">30 days</p>
+              <p class="agent">Clear. I made a plan with 4 tasks.</p>
+              <p class="agent">The login email is done. Two agents work on the next tasks.</p>
+              <p class="composer">Say what you want built<i><svg aria-hidden="true"><use href="#up" /></svg></i></p>
+            </div>
+          </figure>
         </div>
+      </section>
+    </div>
+
+    <main>
+      <section class="problem" aria-labelledby="problem">
+        <h2 id="problem">You did not want a new job: babysitting AI.</h2>
+        <p class="intro">One AI agent can do one small job well. A real feature is many jobs, in the right order, and someone must watch all of them.</p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Without Agent OS</th>
+              <th scope="col">With Agent OS</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>You explain the same thing again and again</td><td>You explain it one time</td></tr>
+            <tr><td>You decide what comes first</td><td>The plan puts the work in order</td></tr>
+            <tr><td>Two agents change the same file</td><td>Agents stay out of each other’s way</td></tr>
+            <tr><td>You check every result by hand</td><td>Work is checked before it is added</td></tr>
+          </tbody>
+        </table>
       </section>
 
       <section id="how" aria-labelledby="how-title">
-        <p class="tag">How it works</p>
-        <h2 id="how-title">From idea to <span class="mark">finished work</span> in four steps</h2>
+        <h2 id="how-title">From idea to finished work in four steps</h2>
         <ol class="steps">
-          <li class="card reveal">
-            <div class="art chat" aria-hidden="true"><i></i><i></i><i></i></div>
+          <li class="step tell">
             <h3>Tell it what you want</h3>
             <p>Chat as you would with a colleague. It asks questions until the request is clear.</p>
+            <div class="scene" aria-hidden="true">
+              <div class="sheet talk">
+                <p class="you">Show a sale price on product pages</p>
+                <p class="agent">Do you want to show the old price too?</p>
+                <p class="you">Yes, crossed out</p>
+              </div>
+            </div>
           </li>
-          <li class="card reveal">
-            <div class="art plan" aria-hidden="true"><i></i><i></i><i></i></div>
+          <li class="step plan">
             <h3>It makes the plan</h3>
             <p>Your idea becomes small tasks, in the right order.</p>
+            <div class="scene" aria-hidden="true">
+              <div class="sheet order">
+                <p><b>1</b>Save a sale price for each product<small>First</small></p>
+                <p><b>2</b>Show both prices on the page<small>After 1</small></p>
+                <p><b>3</b>Use the sale price in the basket<small>After 1</small></p>
+                <p><b>4</b>Add a sale filter to the shop<small>After 2</small></p>
+              </div>
+            </div>
           </li>
-          <li class="card reveal">
-            <div class="art team" aria-hidden="true"><i></i><i></i><i></i></div>
+          <li class="step work">
             <h3>Agents do the work</h3>
             <p>Several agents work at the same time, each on its own copy.</p>
+            <div class="scene" aria-hidden="true">
+              <div class="sheet lanes">
+                <p><b>Claude</b><span>Show both prices on the page</span><i style="--part: 78%"></i></p>
+                <p><b>Codex</b><span>Use the sale price in the basket</span><i style="--part: 46%"></i></p>
+                <p><b>Claude</b><span>Add a sale filter to the shop</span><i style="--part: 22%"></i></p>
+              </div>
+            </div>
           </li>
-          <li class="card reveal">
-            <div class="art pass" aria-hidden="true"><svg aria-hidden="true"><use href="#check" /></svg></div>
+          <li class="step ship">
             <h3>It checks, then delivers</h3>
             <p>Work that fails a check goes back to be fixed. Work that passes is added to your project.</p>
+            <div class="scene" aria-hidden="true">
+              <div class="sheet checks">
+                <p><svg aria-hidden="true"><use href="#check" /></svg>The project still builds</p>
+                <p><svg aria-hidden="true"><use href="#check" /></svg>All tests pass</p>
+                <p class="added"><svg aria-hidden="true"><use href="#check" /></svg>Added to online-shop</p>
+              </div>
+            </div>
           </li>
         </ol>
       </section>
 
       <section id="control" aria-labelledby="control-title">
-        <p class="tag">Control</p>
-        <h2 id="control-title">The agents work.<br /><span class="mark">You stay the boss.</span></h2>
-        <div class="bento">
-          <article class="card wide reveal">
+        <h2 id="control-title">The agents work. You stay the boss.</h2>
+        <div class="facts">
+          <div class="fact levels">
             <h3>You choose how much it does alone</h3>
-            <p>Three levels, from careful to hands off. When careful, you approve each plan and each merge.</p>
-            <p class="levels" aria-hidden="true"><span>Careful</span><span class="on">Balanced</span><span>Hands off</span></p>
-          </article>
-          <article class="card night reveal">
+            <fieldset>
+              <legend>Three levels, from careful to hands off</legend>
+              <div class="switch">
+                <label><input type="radio" name="level" id="careful" />Careful</label>
+                <label><input type="radio" name="level" id="balanced" checked />Balanced</label>
+                <label><input type="radio" name="level" id="hands-off" />Hands off</label>
+              </div>
+              <p class="when-careful">You approve each plan and each merge.</p>
+              <p class="when-balanced">Work is added on its own when the checks pass.</p>
+              <p class="when-hands-off">Agents can also use the network without asking you.</p>
+            </fieldset>
+          </div>
+          <div class="fact">
             <h3>See everything live</h3>
             <p>A board shows each task, and what waits for you.</p>
-            <ul class="live" aria-hidden="true">
-              <li><i class="done"></i>12 done</li>
-              <li><i class="busy"></i>3 in progress</li>
-              <li><i class="wait"></i>1 needs you</li>
-            </ul>
-          </article>
-          <article class="card reveal">
+          </div>
+          <div class="fact">
             <h3>No surprise usage</h3>
             <p>Set a limit for each try. See what each task used. It pauses when you reach your plan’s limit.</p>
-          </article>
-          <article class="card reveal">
+          </div>
+          <div class="fact">
             <h3>Picks up where it stopped</h3>
             <p>If it crashes or restarts, unfinished tasks run again.</p>
-          </article>
-          <article class="card reveal">
+          </div>
+          <div class="fact">
             <h3>Your computer, your work</h3>
             <p>No Agent OS cloud and no Agent OS account. Your AI agents still send what they need to their providers, Anthropic or OpenAI.</p>
-          </article>
+          </div>
         </div>
-      </section>
-
-      <section id="get" class="get" aria-labelledby="get-title">
-        <p class="tag">Get started</p>
-        <h2 id="get-title">Your first request is <span class="mark">minutes away</span></h2>
-        <p class="sub">Open the Terminal app, paste this line and press Enter. The app then guides you through setup.</p>
-        <div class="command card">
-          <code id="command">curl -fsSL https://github.com/Shubhajit01/agent-os/releases/latest/download/install.sh | sh</code>
-          <button type="button" class="button dark small" id="copy" hidden>Copy</button>
-        </div>
-        <p class="sub">Then type <code>agent-os</code> and press Enter.</p>
-        <ul class="needs">
-          <li>A Mac or Linux computer</li>
-          <li>A Claude or Codex account (their prices apply)</li>
-          <li>git, a free tool that saves your work’s history</li>
-        </ul>
       </section>
 
       <section id="questions" aria-labelledby="questions-title">
-        <p class="tag">Questions</p>
         <h2 id="questions-title">Good to know</h2>
         <div class="faq">
-          <details name="faq">
+          <details name="faq" open>
             <summary>Do I need to write code?</summary>
             <p>No. You describe what you want in plain words. A technical person can help with the first setup.</p>
           </details>
@@ -233,17 +248,29 @@
           </details>
         </div>
       </section>
-
-      <section class="final" aria-labelledby="final">
-        <h2 id="final">Stop managing agents.<br />Start giving requests.</h2>
-        <a class="button dark" href="#get">Get Agent OS <svg aria-hidden="true"><use href="#arrow" /></svg></a>
-      </section>
     </main>
 
-    <footer>
-      <p>Made by <a href="https://me.shubhajit.workers.dev">Shubhajit</a>, built with Claude</p>
-      <p><a href="https://github.com/Shubhajit01/agent-os">GitHub</a> <a href="https://github.com/Shubhajit01/agent-os/blob/main/docs/handbook.md">Handbook</a></p>
-    </footer>
+    <div class="evening">
+      <section id="get" aria-labelledby="get-title">
+        <img src="logo.svg" alt="" width="84" height="84" loading="lazy" />
+        <h2 id="get-title">Stop managing agents. Start giving requests.</h2>
+        <p class="intro">Your first request is minutes away. Open the Terminal app, paste this line and press Enter. The app then guides you through setup.</p>
+        <div class="command">
+          <code id="command">curl -fsSL https://github.com/Shubhajit01/agent-os/releases/latest/download/install.sh | sh</code>
+          <button type="button" class="button light small" id="copy" hidden>Copy</button>
+        </div>
+        <p class="then">Then type <code>agent-os</code> and press Enter.</p>
+        <ul class="needs">
+          <li>A Mac or Linux computer</li>
+          <li>A Claude or Codex account (their prices apply)</li>
+          <li>git, a free tool that saves your work’s history</li>
+        </ul>
+      </section>
+      <footer>
+        <p>Made by <a href="https://me.shubhajit.workers.dev">Shubhajit</a>, built with Claude</p>
+        <p><a href="https://github.com/Shubhajit01/agent-os">GitHub</a><a href="https://github.com/Shubhajit01/agent-os/blob/main/docs/handbook.md">Handbook</a></p>
+      </footer>
+    </div>
 
     <!-- The only script: the copy button. Without JavaScript the button stays hidden and the command can be selected -->
     <script>(b=>{if(!navigator.clipboard)return;b.hidden=!1;b.onclick=()=>navigator.clipboard.writeText(document.getElementById("command").textContent).then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",2000)},()=>{b.textContent="Select the text"})})(document.getElementById("copy"))</script>

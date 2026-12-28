@@ -21,7 +21,8 @@ A merge does not deploy it.
 | `public/logo.svg`                          | A copy of the app logo                                                          |
 | `public/favicon.png`, `public/favicon.ico` | The icon for Google and for old tools                                           |
 | `public/preview.png`                       | The 1200x630 picture for social previews. Make it again if the headline changes |
-| `public/fonts/`                            | Newsreader (headlines) and Hanken Grotesk (text), cut down to English letters   |
+| `public/fonts/`                            | Mona Sans, cut down to English letters                                          |
+| `public/grain.webp`                        | Fine noise, so that the long gradients show no bands                            |
 | `wrangler.jsonc`                           | Cloudflare Workers settings                                                     |
 
 ## When facts change
