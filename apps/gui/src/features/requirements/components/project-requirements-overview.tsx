@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web"
 import { For, Loading, Show } from "solid-js"
 import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.tsx"
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
-import { GroupedListLoading } from "@/components/grouped-list-loading.tsx"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
@@ -12,6 +11,7 @@ import { EmptyState } from "@/ui/empty-state.tsx"
 import { ListRow } from "@/ui/list-row.tsx"
 import { StatusDot, type StatusDotTone } from "@/ui/status-dot.tsx"
 import type { StatusPillTone } from "@/ui/status-pill.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createRequirementOverview } from "../api/requirement-overview.ts"
 import { createRequirementListGrouping } from "../stores/requirement-list-grouping.ts"
 import {
@@ -146,7 +146,7 @@ export function ProjectRequirementsOverview(props: {
         </Loading>
         {props.newRequirementButton}
       </div>
-      <Loading fallback={<GroupedListLoading label="Loading requirements" groupCount={3} />}>
+      <Loading fallback={<WaitingForContent label="Loading requirements" />}>
         <Show
           when={projectHasRequirements()}
           fallback={

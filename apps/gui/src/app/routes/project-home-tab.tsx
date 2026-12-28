@@ -12,6 +12,7 @@ import { projectHomeRequirementPanelPath, projectTabPath } from "@/lib/screen-pa
 import { tabWithTheRestOfNeedsYou } from "@/lib/tab-with-the-rest-of-needs-you.ts"
 import { ComposerContextItem } from "@/ui/composer.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 
 /** The history state that opens a new requirement's panel with the first chat message. */
 export interface NewRequirementOpening {
@@ -61,7 +62,7 @@ function ThingsThatNeedYou(props: { project: ProjectId }) {
   const requirements = createRequirementsThatNeedYou(props.project)
   const items = () => [...toolCalls(), ...requirements()]
   return (
-    <Loading>
+    <Loading fallback={<WaitingForContent label="Loading what needs you" />}>
       <NeedsYouRows
         items={items()}
         moreHref={projectTabPath(props.project, tabWithTheRestOfNeedsYou(requirements().length))}

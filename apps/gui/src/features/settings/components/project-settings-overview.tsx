@@ -1,9 +1,9 @@
 import type { ProjectId } from "@agent-os/domain"
 import { Loading, Show } from "solid-js"
 import { DEFAULT_PROJECT_APPEARANCE } from "@/components/icons/project-icon.tsx"
-import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { ProjectLookPicker } from "@/components/project-look-picker.tsx"
 import { Button } from "@/ui/button.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createProjectOfSettings } from "../api/project-of-settings.ts"
 import { createConfirmation } from "../stores/confirmation.ts"
 import { createProjectLookEditing } from "../stores/project-look-editing.ts"
@@ -26,7 +26,7 @@ export function ProjectSettingsOverview(props: { project: ProjectId }) {
   const lookEditing = createProjectLookEditing(props.project)
   const shownProject = createProjectOfSettings(props.project, change.savedChangeCount)
   return (
-    <Loading fallback={<PageSectionsLoading label="Loading settings" sectionCount={1} />}>
+    <Loading fallback={<WaitingForContent label="Loading settings" />}>
       <ChangeNotSavedAlert change={change} />
       <Show when={shownProject()}>
         {(project) => (

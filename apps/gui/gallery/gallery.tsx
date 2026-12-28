@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web"
 import { createSignal, For } from "solid-js"
 import { ActionsMenu } from "@/ui/actions-menu.tsx"
 import { AlertText } from "@/ui/alert-text.tsx"
-import { Board, BoardCard, BoardColumn, BoardLoading } from "@/ui/board.tsx"
+import { Board, BoardCard, BoardColumn } from "@/ui/board.tsx"
 import { Button, ButtonLink, IconButton, RowButton } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
 import { CollapsibleCard, CollapsibleGroup } from "@/ui/collapsible-group.tsx"
@@ -44,7 +44,6 @@ import { RadioGroup, RadioOption, RadioSwatch, RadioTile } from "@/ui/radio-grou
 import { RankedBars } from "@/ui/ranked-bars.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
 import { Select } from "@/ui/select.tsx"
-import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
 import { ChartLegend, StackedBarChart } from "@/ui/stacked-bar-chart.tsx"
@@ -55,6 +54,7 @@ import { StepCount } from "@/ui/step-count.tsx"
 import { Switch } from "@/ui/switch.tsx"
 import { TabLink, TabLinkList } from "@/ui/tab-links.tsx"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/ui/tabs.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 
 const PILL_TONES: ReadonlyArray<StatusPillTone> = [
@@ -546,9 +546,6 @@ function StatusAndFeedback() {
             </BoardColumn>
           </Board>
         </div>
-        <LoadingPlaceholder label="Loading the board" class="flex h-96 w-full flex-col">
-          <BoardLoading columnCount={3} />
-        </LoadingPlaceholder>
       </Example>
       <Example part="Details tip">
         <span class="text-sm">
@@ -564,10 +561,7 @@ function StatusAndFeedback() {
         <AlertText tone="warning">agent-os/shop-api exists on the forge.</AlertText>
       </Example>
       <Example part="Loading and empty">
-        <LoadingPlaceholder label="Loading requirements" class="flex w-full flex-col gap-3">
-          <Skeleton class="h-6 w-40" />
-          <Skeleton class="h-14 w-full" />
-        </LoadingPlaceholder>
+        <WaitingForContent label="Loading requirements" class="h-14 w-full" />
         <div class="w-full">
           <EmptyState
             drawing={<SolarIcon name="folder" size={32} />}

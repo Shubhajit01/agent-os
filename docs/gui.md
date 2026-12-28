@@ -357,7 +357,7 @@ this computer is ready (see "Setup page"). Step 1 ("Choose a project folder")
 starts at `~`. A frame holds the path (the up button, then the last three folders as buttons) and
 the folders by name, git repositories with their own icon and "Repository". The list loads 100
 folders at a time (`FOLDER_PAGE_SIZE`) and asks for the next page when the user scrolls near its
-end; a slow page shows a skeleton only after 300 ms. The check of the open folder
+end. The check of the open folder
 (`project.folderUse`) loads on its own, so it never holds the list. A press on a folder
 opens it; the path takes the user back. A folder that is already a project (its path is in
 `project.list`) stays in the list with the project's icon and "Added as <name>", and cannot be opened. "Use this folder" takes the open folder. The daemon says
@@ -510,15 +510,14 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 
 ## Loading and empty states
 
-Each part that loads shows `Skeleton` shapes of the size of its content (`LoadingPlaceholder`, with
-a label for screen readers), so the page does not jump when the content comes: the sidebar's
-projects and device line, the folders of Add a project, and the Settings and Setup pages
-(`PageSectionsLoading`). Long device and project names end in an ellipsis, with the full name as
-a tooltip.
+Nothing in the app looks like loading: no gray shapes and no "Loading" text (Shubhajit, 2026-12-28). A
+part whose content is late stays empty (`WaitingForContent`, with a label for screen readers), and
+the parts that need no answer show from the start, such as the tabs of a project. When an answer takes
+more than 1 s, one thin line moves at the top of the window until it is there (`late-line` in
+`app.css`). Work that takes real time keeps its sign: the agent writes, a plan runs, an install, a
+restart.
 
-The shapes keep their space from the start but show only after 200 ms (`late-appearance` in
-`app.css`). The daemon is on the same computer and mostly answers sooner, so the user sees no flash
-of gray shapes, only the content.
+Long device and project names end in an ellipsis, with the full name as a tooltip.
 
 ### Preload and kept answers
 
@@ -536,7 +535,7 @@ flowchart LR
   open[Page opens] --> has{Kept answer?}
   kept --> has
   has -->|yes| old[Show it at once] --> again[Ask again, show the new answer]
-  has -->|no| wait[Skeleton] --> again
+  has -->|no| wait["Empty, a thin line after 1 s"] --> again
 ```
 
 - `app/preloads.ts` says what is asked early. The answers for every tab of the open project, Usage and
@@ -586,9 +585,6 @@ A page change fades: the page area fades to the next page at once and does not w
 (`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over
 its project's Home or Requirements tab as a dialog, with no page fade. The tabs of one project change at
 once, with no fade.
-
-Home, Requirements, Tasks and Activity load with `GroupedListLoading`, Permissions with
-`PageSectionsLoading`.
 
 A page with nothing to show has a small drawing, a title and at most one button (`EmptyState`), with no
 border, in the middle of the rest of the page, and shows no

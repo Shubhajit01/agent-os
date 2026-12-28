@@ -1,6 +1,5 @@
 import { DEFAULT_AUTONOMY_LEVEL, type ProjectId } from "@agent-os/domain"
 import { For, Loading, Show } from "solid-js"
-import { PageSectionsLoading } from "@/components/page-sections-loading.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { Button } from "@/ui/button.tsx"
 import { InfoTip } from "@/ui/info-tip.tsx"
@@ -8,6 +7,7 @@ import { ListRow } from "@/ui/list-row.tsx"
 import { SectionHeading } from "@/ui/page-header.tsx"
 import { RadioGroup, RadioOption } from "@/ui/radio-group.tsx"
 import { StatusPill, type StatusPillTone } from "@/ui/status-pill.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import {
   createProjectPermissions,
   numberOfTask,
@@ -119,7 +119,7 @@ export function ProjectPermissionsOverview(props: { project: ProjectId }) {
   const projectPermissions = () =>
     allPermissions().find((permissions) => permissions.project.id === props.project)
   return (
-    <Loading fallback={<PageSectionsLoading label="Loading permissions" sectionCount={3} />}>
+    <Loading fallback={<WaitingForContent label="Loading permissions" />}>
       <Show when={projectPermissions()}>
         {(permissions) => (
           <div class="flex flex-col gap-8">

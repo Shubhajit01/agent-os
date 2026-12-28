@@ -18,9 +18,9 @@ import { Checkbox } from "@/ui/checkbox.tsx"
 import { GuideCard } from "@/ui/guide-card.tsx"
 import { Label } from "@/ui/label.tsx"
 import { PageHeader } from "@/ui/page-header.tsx"
-import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { StepCount } from "@/ui/step-count.tsx"
 import { Switch as OnOffSwitch } from "@/ui/switch.tsx"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import { createDesktopAlertsSwitch, type DesktopAlertsSwitch } from "../api/desktop-alerts.ts"
 import { type AgentChoice, createAgentChoice } from "../stores/agent-choice.ts"
 import { createForgeChoice, type ForgeChoice } from "../stores/forge-choice.ts"
@@ -343,17 +343,8 @@ function SetupWizard(props: { setup: ComputerSetup }) {
 function CheckingThisComputer() {
   return (
     <PageBesideColorPanel message={WHAT_AGENTS_NEED} contentPlace="top">
-      <PageHeader title={HEADING.Choosing.title} lead="Checking what is ready on this computer." />
-      <LoadingPlaceholder label="Checking this computer">
-        <GuideCard top={<Skeleton class="h-5 w-24" />}>
-          <div class="flex flex-col gap-3 px-4 pb-3">
-            <Skeleton class="h-6 w-40" />
-            <Skeleton class="h-6 w-56" />
-            <Skeleton class="h-40" />
-            <Skeleton class="h-32" />
-          </div>
-        </GuideCard>
-      </LoadingPlaceholder>
+      <PageHeader title={HEADING.Choosing.title} />
+      <WaitingForContent label="Checking this computer" />
     </PageBesideColorPanel>
   )
 }

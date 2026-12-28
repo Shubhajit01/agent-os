@@ -10,9 +10,8 @@ import { Button, IconButton, RowButton } from "@/ui/button.tsx"
 import { Dialog, DialogHeader } from "@/ui/dialog.tsx"
 import { Field, FieldLabel } from "@/ui/field.tsx"
 import { Input, InputGroup } from "@/ui/input.tsx"
-import { LoadingPlaceholder, Skeleton } from "@/ui/skeleton.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
-import { createDelayedPendingLook } from "@/ui/spin-delay.ts"
+import { WaitingForContent } from "@/ui/waiting-for-content.tsx"
 import {
   createFolderListing,
   createOpenFolderUse,
@@ -221,9 +220,6 @@ function FolderListRows(props: {
 }) {
   const pages = createMoreFolderPages(() => props.listing)
   const nearEnd = createNearListEnd(() => pages.loadNextPage())
-  const showsLoadingNextPage = createDelayedPendingLook(
-    () => pages.nextPageState()._tag === "LoadingNextPage",
-  )
   return (
     <ul ref={nearEnd.setList} class="flex h-72 flex-col gap-0.5 overflow-y-auto p-2">
       <For
@@ -246,12 +242,9 @@ function FolderListRows(props: {
       >
         <li ref={nearEnd.setEnd} aria-hidden="true" class="h-px shrink-0" />
       </Show>
-      <Show when={showsLoadingNextPage()}>
+      <Show when={pages.nextPageState()._tag === "LoadingNextPage"}>
         <li class="flex flex-col gap-1 px-3 py-1">
-          <LoadingPlaceholder label="Loading more folders" class="flex flex-col gap-2">
-            <Skeleton class="h-6" />
-            <Skeleton class="h-6" />
-          </LoadingPlaceholder>
+          <WaitingForContent label="Loading more folders" class="h-14" />
         </li>
       </Show>
       <Show when={pages.nextPageState()._tag === "NextPageFailed"}>
@@ -270,16 +263,7 @@ function FolderStep(props: { adding: ProjectAdding }) {
   const listing = createFolderListing(props.adding.browsedFolder)
   return (
     <Loading
-      fallback={
-        <LoadingPlaceholder label="Loading folders" class={FOLDER_FRAME}>
-          <div class="flex h-12 items-center border-b border-zinc-100 px-3">
-            <Skeleton class="h-5 w-1/2" />
-          </div>
-          <div class="flex h-72 flex-col gap-1 p-2">
-            <For each={[1, 2, 3, 4, 5, 6]}>{() => <Skeleton class="my-2 h-6" />}</For>
-          </div>
-        </LoadingPlaceholder>
-      }
+      fallback={<WaitingForContent label="Loading folders" class={`${FOLDER_FRAME} h-84`} />}
     >
       <Show
         when={listedFolders(listing())}
@@ -313,14 +297,7 @@ function OpenFolderCheck(props: { listing: FolderListing; adding: ProjectAdding 
   return (
     <Loading
       on={props.listing.path}
-      fallback={
-        <LoadingPlaceholder label="Checking the folder" class="flex flex-col gap-6">
-          <Skeleton class="h-5 w-3/4" />
-          <div class="flex justify-end">
-            <Skeleton class="h-8 w-32" />
-          </div>
-        </LoadingPlaceholder>
-      }
+      fallback={<WaitingForContent label="Checking the folder" class="h-19" />}
     >
       <Show
         when={checkedUse(check())}

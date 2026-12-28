@@ -50,43 +50,43 @@ Rules (lint checks the first four, see [lint/README.md](../../lint/README.md)):
 ARIA) from UI SDK and its looks from `cva` variants. See them all with
 `bun run --cwd apps/gui gallery`.
 
-| The user needs to                     | Part                                                           |
-| ------------------------------------- | -------------------------------------------------------------- |
-| Run an action, or go to a page        | `Button`, `IconButton`, `ButtonLink`                           |
-| Read a list, one row each             | `ListRow`; a link with `href`                                  |
-| Act on one row of a list              | `ActionsMenu` in the `actions` of the `ListRow`                |
-| Open a page from one of a few rows    | `LinkStack` with `LinkStackRow`                                |
-| Read a long log                       | `LineList`                                                     |
-| Open or choose a row of a list        | `RowButton`                                                    |
-| Write one line                        | `Input` in a `Field` with `FieldLabel` and `FieldError`        |
-| Write a message                       | `Composer`                                                     |
-| Answer briefly inside a list          | `ShortReply`                                                   |
-| Pick one of a few                     | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)       |
-| Pick one of two or three, in a row    | `SegmentedControl`                                             |
-| Pick one from a long list             | `Select`                                                       |
-| Turn a setting on or off              | `Switch`                                                       |
-| Take or leave items of a list         | `Checkbox` with a `Label`                                      |
-| Set a small number                    | `NumberStepper`                                                |
-| Change what a list shows              | `Tabs`                                                         |
-| Do one task over the page             | `Dialog`                                                       |
-| Fold a group of a list                | `CollapsibleGroup`                                             |
-| See items in columns, side by side    | `Board` with `BoardColumn` and `BoardCard`                     |
-| Fold a part of a detail panel         | `CollapsibleCard`                                              |
-| See a status or a problem             | `StatusPill`, `StatusDot`, `AlertText`                         |
-| Know that work runs, and how far      | `Spinner`, `ProgressBar`, `StepCount`                          |
-| See how much of a limit is left       | `LimitBar`                                                     |
-| Know that someone writes a message    | `WritingDots`, after the text that says who writes             |
-| Know that content loads, or is absent | `Skeleton` in a `LoadingPlaceholder`, `EmptyState`             |
-| See color beside a page               | `ColorGlow`                                                    |
-| See what belongs together, and act    | `GuideCard` with `GuideCardFocus`                              |
-| Copy a command for a terminal         | `CommandText`                                                  |
-| See the few numbers of a page         | `Stats` with `Stat`                                            |
-| See an amount change over time        | `StackedBarChart` with a `ChartLegend`                         |
-| Compare amounts of named things       | `RankedBars`                                                   |
-| Hear of news from another page        | `NoticeRegion` with a `createNoticeQueue`                      |
-| Know where they are                   | `PageTop` (beside the sidebar), `PageHeader`, `SectionHeading` |
-| Read a secondary explanation          | `InfoTip`                                                      |
-| See what a number is made of          | `DetailsTip`                                                   |
+| The user needs to                    | Part                                                           |
+| ------------------------------------ | -------------------------------------------------------------- |
+| Run an action, or go to a page       | `Button`, `IconButton`, `ButtonLink`                           |
+| Read a list, one row each            | `ListRow`; a link with `href`                                  |
+| Act on one row of a list             | `ActionsMenu` in the `actions` of the `ListRow`                |
+| Open a page from one of a few rows   | `LinkStack` with `LinkStackRow`                                |
+| Read a long log                      | `LineList`                                                     |
+| Open or choose a row of a list       | `RowButton`                                                    |
+| Write one line                       | `Input` in a `Field` with `FieldLabel` and `FieldError`        |
+| Write a message                      | `Composer`                                                     |
+| Answer briefly inside a list         | `ShortReply`                                                   |
+| Pick one of a few                    | `RadioGroup` (`RadioOption`, `RadioSwatch`, `RadioTile`)       |
+| Pick one of two or three, in a row   | `SegmentedControl`                                             |
+| Pick one from a long list            | `Select`                                                       |
+| Turn a setting on or off             | `Switch`                                                       |
+| Take or leave items of a list        | `Checkbox` with a `Label`                                      |
+| Set a small number                   | `NumberStepper`                                                |
+| Change what a list shows             | `Tabs`                                                         |
+| Do one task over the page            | `Dialog`                                                       |
+| Fold a group of a list               | `CollapsibleGroup`                                             |
+| See items in columns, side by side   | `Board` with `BoardColumn` and `BoardCard`                     |
+| Fold a part of a detail panel        | `CollapsibleCard`                                              |
+| See a status or a problem            | `StatusPill`, `StatusDot`, `AlertText`                         |
+| Know that work runs, and how far     | `Spinner`, `ProgressBar`, `StepCount`                          |
+| See how much of a limit is left      | `LimitBar`                                                     |
+| Know that someone writes a message   | `WritingDots`, after the text that says who writes             |
+| Know that content is late, or absent | `WaitingForContent`, `EmptyState`                              |
+| See color beside a page              | `ColorGlow`                                                    |
+| See what belongs together, and act   | `GuideCard` with `GuideCardFocus`                              |
+| Copy a command for a terminal        | `CommandText`                                                  |
+| See the few numbers of a page        | `Stats` with `Stat`                                            |
+| See an amount change over time       | `StackedBarChart` with a `ChartLegend`                         |
+| Compare amounts of named things      | `RankedBars`                                                   |
+| Hear of news from another page       | `NoticeRegion` with a `createNoticeQueue`                      |
+| Know where they are                  | `PageTop` (beside the sidebar), `PageHeader`, `SectionHeading` |
+| Read a secondary explanation         | `InfoTip`                                                      |
+| See what a number is made of         | `DetailsTip`                                                   |
 
 Rules (lint checks the first three):
 
@@ -165,14 +165,14 @@ screen moves only to answer a press, to show where something came from, or to so
 - No motion for what the user does all day: tabs, list rows, keyboard moves. No motion for data that
   the user reads: the task graph, the live log.
 - A page change is the exception (Shubhajit, 2026-12-26), but not between the tabs of one project, which
-  have their data before the press (Shubhajit, 2026-12-28). The order is: fade to the next page at once,
-  keep its skeletons hidden for 200 ms (`late-appearance`), show the content when it arrives. The
-  daemon mostly answers during the fade, so the user sees no skeleton.
+  have their data before the press (Shubhajit, 2026-12-28). The page fades
+  to the next one at once and does not wait for its data. Late content stays empty, with a thin line at the
+  top of the window after 1 s (`WaitingForContent`).
 - `arrival-motion` is only for content that comes while the user looks, not for a page that loads.
   The open setup step is the exception: it also comes in when Setup loads.
 - Under 300 ms, `ease-out` (our curve in `app.css`), and only `opacity`, `scale` and `translate`. The
   measured height of a folding group is the exception.
-- CSS transitions, not keyframes, so that a second press turns the motion around. `late-appearance` and
+- CSS transitions, not keyframes, so that a second press turns the motion around. `late-line` and
   the `WritingDots` are the exceptions: `app.css` says why.
 - Pure CSS, no motion library and no script (a page change needs a few lines of script, because the
   router does not start view transitions): `@starting-style` for content that comes in, and UI SDK's

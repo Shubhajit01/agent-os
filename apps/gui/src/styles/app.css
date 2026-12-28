@@ -135,22 +135,40 @@
 }
 
 /*
- * A sign that content loads shows only when the wait is over 200 ms, so it does not flash: the
- * daemon is on this computer and mostly answers sooner. It takes its space from the start.
- * Keyframes, not a transition: UI SDK ends each transition inside a dialog when the dialog opens.
+ * The line at the top of the window while content is late (`WaitingForContent`). It shows only after
+ * 1 s: the daemon is on this computer and mostly answers sooner. Every part that waits puts its line
+ * in the same place, so the user sees one. Keyframes, not a transition, because it repeats while the
+ * part waits.
  */
-@utility late-appearance {
-  animation: stay-hidden 200ms;
-  &.animate-pulse {
+@utility late-line {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--color-zinc-500), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  background-position: 50% 0;
+  pointer-events: none;
+  animation: stay-hidden 1s;
+  @variant motion-safe {
     animation:
-      stay-hidden 200ms,
-      var(--animate-pulse);
+      stay-hidden 1s,
+      late-line-moves 1.4s linear 1s infinite;
   }
 }
 @keyframes stay-hidden {
   from,
   to {
     visibility: hidden;
+  }
+}
+@keyframes late-line-moves {
+  from {
+    background-position: -100% 0;
+  }
+  to {
+    background-position: 200% 0;
   }
 }
 

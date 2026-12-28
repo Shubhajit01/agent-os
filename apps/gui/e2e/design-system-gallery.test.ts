@@ -90,29 +90,28 @@ describe("the design system in a browser", () => {
     expect(browserProblems).toEqual([])
   })
 
-  test("a new skeleton takes its space at once, but shows only after 200 ms", async () => {
-    const newSkeleton = await part("Loading and empty").evaluate((region) => {
-      const shownSkeleton = region.querySelector(".animate-pulse")
-      if (shownSkeleton === null) throw new Error("The gallery shows no skeleton")
-      const skeleton = shownSkeleton.cloneNode() as Element
-      shownSkeleton.after(skeleton)
-      const visibilityAtFirst = getComputedStyle(skeleton).visibility
-      const stayHidden = skeleton
+  test("content that is late keeps its space, and shows the line at the top only after 1 s", async () => {
+    const waiting = part("Loading and empty").getByRole("status", { name: "Loading requirements" })
+    const newWait = await waiting.evaluate((shownWait) => {
+      const wait = shownWait.cloneNode(true) as Element
+      shownWait.after(wait)
+      const line = wait.firstElementChild
+      if (line === null) throw new Error("The part that waits has no line")
+      const visibilityAtFirst = getComputedStyle(line).visibility
+      const stayHidden = line
         .getAnimations()
         .find((motion) => motion instanceof CSSAnimation && motion.animationName === "stay-hidden")
       const hiddenMilliseconds = stayHidden?.effect?.getComputedTiming().endTime
       stayHidden?.finish()
-      return {
-        height: skeleton.getBoundingClientRect().height,
-        visibilityAtFirst,
-        hiddenMilliseconds,
-        visibilityAtTheEnd: getComputedStyle(skeleton).visibility,
-      }
+      const visibilityAtTheEnd = getComputedStyle(line).visibility
+      const height = wait.getBoundingClientRect().height
+      wait.remove()
+      return { height, visibilityAtFirst, hiddenMilliseconds, visibilityAtTheEnd }
     })
-    expect(newSkeleton).toEqual({
-      height: 24,
+    expect(newWait).toEqual({
+      height: 56,
       visibilityAtFirst: "hidden",
-      hiddenMilliseconds: 200,
+      hiddenMilliseconds: 1000,
       visibilityAtTheEnd: "visible",
     })
   })
@@ -258,6 +257,7 @@ describe("the design system in a browser", () => {
     await page.getByRole("button", { name: "Open the dialog", exact: true }).click()
     const cancel = page.getByRole("dialog").getByRole("button", { name: "Cancel" })
     await cancel.waitFor()
+    while (whileOpening.size < 2) await page.waitForTimeout(10)
     expect([...whileOpening].sort()).toEqual(["opacity", "scale"])
     const whileClosing = await watchMovingProperties(DIALOG)
     await cancel.click()

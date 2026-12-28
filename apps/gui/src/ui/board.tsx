@@ -80,14 +80,3 @@ export function BoardCard(props: { href: string; children: JSX.Element; footer?:
     </li>
   )
 }
-
-/** The columns of a `Board` while its cards load. */
-export function BoardLoading(props: { columnCount: number }) {
-  return (
-    <div class={["late-appearance overflow-hidden", BOARD_PLACE_CLASS, BOARD_COLUMNS_CLASS]}>
-      {Array.from({ length: props.columnCount }, () => (
-        <div class={BOARD_COLUMN_CLASS} />
-      ))}
-    </div>
-  )
-}
