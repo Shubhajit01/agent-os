@@ -59,6 +59,12 @@ very major decisions. A PR under 100 changed lines that touches no risky file ne
   review), its latest commit passed `bun run ci` here, the branch has all of `main`, no comment is
   open, and the title is right. The rules are in `review/findReasonsNotToMerge.ts`.
 
+## Releases
+
+To publish the CLI, open the Actions tab on GitHub, choose `release`, then "Run workflow" on
+`main` with a version such as `0.1.0`. It makes the tag `v0.1.0` and the release with the binaries
+and `install.sh`. Nothing releases on its own.
+
 ## Where code goes
 
 Code is grouped by feature. See [docs/folder-layout.md](docs/folder-layout.md): one folder per

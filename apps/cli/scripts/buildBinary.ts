@@ -4,6 +4,8 @@
  * The script runs only under Bun (it calls `bun build --compile`), so it uses Bun's own APIs:
  * `Bun.$` to run commands, `Bun.Glob` to list the GUI files, `Bun.write` to write the entry
  * (it makes the missing folders). Folders are `import.meta.dir` plus fixed relative parts.
+ *
+ * `AGENT_OS_VERSION` (set by the release workflow) is the version that the binary reports.
  */
 import { $ } from "bun"
 
@@ -13,6 +15,7 @@ const guiFilesFolder = `${guiFolder}/dist`
 const entryPath = `${cliFolder}/build/mainWithGuiFiles.ts`
 const binaryPath = `${cliFolder}/dist/agent-os`
 const guiFilesFolderSeenFromEntry = "../../gui/dist"
+const releaseVersion = process.env.AGENT_OS_VERSION || "0.0.0"
 
 const buildGui = () => $`bun run build`.cwd(guiFolder)
 
@@ -46,7 +49,9 @@ const writeEntryWithGuiFiles = (paths: ReadonlyArray<string>) =>
 // Decision: keep `--format esm`. Without it the binary fails at start with
 // "import.meta only valid inside modules". `--bytecode` is not needed; it makes the binary start faster.
 const compileBinaryWithGuiFiles = () =>
-  $`bun build --compile --bytecode --format esm ${entryPath} --outfile ${binaryPath}`.cwd(cliFolder)
+  $`bun build --compile --bytecode --format esm --define ${`AGENT_OS_BUILD_VERSION=${JSON.stringify(releaseVersion)}`} ${entryPath} --outfile ${binaryPath}`.cwd(
+    cliFolder,
+  )
 
 await buildGui()
 const guiFilePaths = await listGuiFiles()
