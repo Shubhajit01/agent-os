@@ -49,3 +49,8 @@ export class ProjectAlreadyInitialized extends Schema.TaggedError<ProjectAlready
   "ProjectAlreadyInitialized",
   { project: Schema.String, projectName: Schema.String, forgeRepo: Schema.String },
 ) {}
+
+/** The app of the project runs already. One run for each project at a time: stop it first. */
+export class AppRunsAlready extends Schema.TaggedError<AppRunsAlready>()("AppRunsAlready", {
+  project: Schema.String,
+}) {}
