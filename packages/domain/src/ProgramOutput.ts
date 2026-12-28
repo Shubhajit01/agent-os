@@ -1,5 +1,13 @@
+import { Duration } from "effect"
+
 /** Enough for `MAX_OUTPUT_LINES` of a usual length. With longer lines, the agent gets fewer. */
 export const MAX_OUTPUT_BYTES = 16_000
+
+/** A command that ignores the polite signal is killed after this time. */
+export const TIME_TO_STOP_A_COMMAND = Duration.seconds(3)
+
+/** A process that the command left behind can hold the output open after the command ended. */
+export const TIME_FOR_THE_LAST_OUTPUT = Duration.seconds(1)
 
 /** The error is near the end: after it, a program only cleans up. */
 const MAX_OUTPUT_LINES = 80

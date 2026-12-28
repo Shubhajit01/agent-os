@@ -36,10 +36,14 @@ const findInPackageJson = (folder: UserFolder) =>
     return Option.some(`${install} && ${name} run ${script}`)
   })
 
-const findComposeFile = (folder: UserFolder) =>
+const findComposeCommand = (folder: UserFolder) =>
   Effect.map(Effect.findFirst(COMPOSE_FILES, folder.hasFile), Option.as("docker compose up"))
 
-const findWhenFilesAreThere = (folder: UserFolder, files: ReadonlyArray<string>, command: string) =>
+const findCommandWhenFilesAreThere = (
+  folder: UserFolder,
+  files: ReadonlyArray<string>,
+  command: string,
+) =>
   Effect.map(Effect.forEach(files, folder.hasFile), (found) =>
     found.every(Boolean) ? Option.some(command) : Option.none<string>(),
   )
@@ -67,10 +71,10 @@ export const findAppRunCommandInFolder = (
   }
   const searches = [
     findInPackageJson(folder),
-    findComposeFile(folder),
-    findWhenFilesAreThere(folder, ["manage.py"], "python manage.py runserver"),
-    findWhenFilesAreThere(folder, ["Cargo.toml"], "cargo run"),
-    findWhenFilesAreThere(folder, ["go.mod", "main.go"], "go run ."),
+    findComposeCommand(folder),
+    findCommandWhenFilesAreThere(folder, ["manage.py"], "python manage.py runserver"),
+    findCommandWhenFilesAreThere(folder, ["Cargo.toml"], "cargo run"),
+    findCommandWhenFilesAreThere(folder, ["go.mod", "main.go"], "go run ."),
     findInMakefile(folder),
   ]
   return Effect.reduce(searches, Option.none<string>, (found, search) =>

@@ -5,12 +5,12 @@ import {
   MAX_OUTPUT_BYTES,
   type ProjectCommand,
   type ProjectId,
-  ProjectNotFound,
+  TIME_FOR_THE_LAST_OUTPUT,
+  TIME_TO_STOP_A_COMMAND,
 } from "@agent-os/domain"
 import {
   DateTime,
   Deferred,
-  Duration,
   Effect,
   Fiber,
   FiberMap,
@@ -26,13 +26,8 @@ import { AppRunCommands } from "../AppRunCommands.ts"
 import { AppRuns } from "../AppRuns.ts"
 import { AppAlreadyRunning, NoConfirmedAppRunCommand } from "../Errors.ts"
 import { ProjectRegistry } from "../ProjectRegistry.ts"
+import { findFolderOfProject } from "./findFolderOfProject.ts"
 import { findLocalAddress } from "./findLocalAddress.ts"
-
-/** A command that ignores the polite signal is killed after this time. */
-const TIME_TO_STOP = Duration.seconds(3)
-
-/** A process that the command left behind can hold the output open after the command ended. */
-const TIME_FOR_THE_LAST_OUTPUT = Duration.seconds(1)
 
 /** A signal ended the command, so it has no exit code of its own. */
 const EXIT_CODE_AFTER_A_SIGNAL = -1
@@ -138,7 +133,7 @@ export const AppRunsLive = Layer.effect(
             cwd: folder,
             stdin: "ignore",
             extendEnv: true,
-            forceKillAfter: TIME_TO_STOP,
+            forceKillAfter: TIME_TO_STOP_A_COMMAND,
           }),
         )
         const keepingOutput = yield* Effect.forkScoped(
@@ -162,15 +157,9 @@ export const AppRunsLive = Layer.effect(
         Effect.ensuring(Deferred.succeed(started, undefined)),
       )
 
-    const folderOf = (project: ProjectId) =>
-      Effect.gen(function* () {
-        const listed = (yield* registry.list).find(({ record }) => record.id === project)
-        return listed === undefined ? yield* new ProjectNotFound({ project }) : listed.record.repo
-      })
-
     const startConfirmedCommand = (project: ProjectId) =>
       Effect.gen(function* () {
-        const folder = yield* folderOf(project)
+        const folder = yield* findFolderOfProject(registry, project)
         const command = yield* commands.confirmedCommandOf(project)
         if (Option.isNone(command)) return yield* new NoConfirmedAppRunCommand({ project })
         const before = lastRuns.get(project)

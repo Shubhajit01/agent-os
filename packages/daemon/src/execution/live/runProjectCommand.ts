@@ -1,4 +1,10 @@
-import { lastLinesOfOutput, MAX_OUTPUT_BYTES, type ProjectCommand } from "@agent-os/domain"
+import {
+  lastLinesOfOutput,
+  MAX_OUTPUT_BYTES,
+  type ProjectCommand,
+  TIME_FOR_THE_LAST_OUTPUT,
+  TIME_TO_STOP_A_COMMAND,
+} from "@agent-os/domain"
 import { Duration, Effect, Fiber, Option, Ref, Stream } from "effect"
 import { ChildProcess, type ChildProcessSpawner } from "effect/process"
 
@@ -7,12 +13,6 @@ export interface CommandFailure {
   readonly problem: string
   readonly lastLines: string
 }
-
-/** A command that ignores the polite signal is killed after this time. */
-const TIME_TO_STOP = Duration.seconds(3)
-
-/** A process that the command left behind can hold the output open after the command ended. */
-const TIME_FOR_THE_LAST_OUTPUT = Duration.seconds(1)
 
 /** Test runners and package managers do not watch files or ask questions when this is set. */
 const NOBODY_IS_AT_THE_TERMINAL = { CI: "true" }
@@ -50,7 +50,7 @@ export const runProjectCommand = (
           stdin: "ignore",
           env: NOBODY_IS_AT_THE_TERMINAL,
           extendEnv: true,
-          forceKillAfter: TIME_TO_STOP,
+          forceKillAfter: TIME_TO_STOP_A_COMMAND,
         }),
       )
       const keepingEndOfOutput = yield* Effect.forkScoped(
