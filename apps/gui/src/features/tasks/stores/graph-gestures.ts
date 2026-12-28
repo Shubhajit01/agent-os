@@ -135,8 +135,9 @@ const listenToPointers = (canvas: HTMLElement, gestures: GraphGestures, signal: 
     },
     { signal },
   )
-  canvas.addEventListener("pointerup", release, { signal })
-  canvas.addEventListener("pointercancel", release, { signal })
+  // On the window: a press can end outside the canvas before it became a drag.
+  window.addEventListener("pointerup", release, { signal })
+  window.addEventListener("pointercancel", release, { signal })
   canvas.addEventListener("dragstart", (event) => event.preventDefault(), { signal })
   canvas.addEventListener(
     "click",

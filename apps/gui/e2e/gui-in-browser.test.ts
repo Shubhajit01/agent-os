@@ -910,6 +910,16 @@ describe("the GUI in a browser", () => {
     await page.mouse.up()
     expect(Math.round((await placeOfCard()).x - fitted.x)).toBe(100)
 
+    const panned = await placeOfCard()
+    const canvas = await graph.boundingBox()
+    if (canvas === null) throw new Error("the graph is not on the screen")
+    await page.mouse.move(canvas.x + 2, canvas.y + 100)
+    await page.mouse.down()
+    await page.mouse.move(canvas.x - 1, canvas.y + 100)
+    await page.mouse.up()
+    await page.mouse.move(canvas.x + 300, canvas.y + 300, { steps: 5 })
+    expect((await placeOfCard()).x).toBe(panned.x)
+
     await card.click()
     await page
       .getByRole("complementary", { name: "Task" })
