@@ -1,9 +1,9 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: the rules are grouped by page section, not by specificity */
 
 /*
-  The page is one working day, on one background without edges: clear morning at the top,
-  plain daylight in the middle, evening at the end. Each gradient outside the evening keeps one
-  hue: a mix of cool and warm tones looks muddy. The type is one family, Mona Sans.
+  The idea of the page: you say it, it gets built. The hero shows a voice as a sound wave, and the
+  same bars look like a skyline. They use the colors of the evening at the end of the page.
+  The page between them is plain. The type is one family, Mona Sans.
 */
 
 @font-face {
@@ -21,7 +21,7 @@
   --faint: #6b7090;
   --line: rgb(20 23 46 / 0.1);
   --surface: #fff;
-  --sunk: #f7f8fd;
+  --sunk: #faf9fb;
   --brand: #4d4894;
   --done: #1a7f4b;
   --project: #dd5227;
@@ -30,9 +30,11 @@
   --lift:
     0 1px 1px rgb(24 32 56 / 0.05), 0 4px 10px rgb(24 32 56 / 0.05),
     0 24px 56px -12px rgb(24 32 56 / 0.18);
-  --panel: #eef2fd;
-  --bubble: #edf0fb;
-  --morning: #a9cffd, #c4defe 30%, #e0eefe 60%, #f3f8ff 82%, var(--paper);
+  --panel: #faf5f0;
+  --bubble: #f3f0f6;
+  --bar:
+    transparent, #fbf1e8 9%, #f3dcd2 17%, #d5bcc6 26%, #938db4 35%, #52538a 43%, #2a2c59 50%, #52538a 57%, #938db4 65%,
+    #d5bcc6 74%, #f3dcd2 83%, #fbf1e8 91%, transparent;
   --night: #13162d;
   --evening:
     var(--paper), #fcf8f4 9%, #f4e8df 19%, #dfcfcc 30%, #b7acba 41%, #8383a2 51%, #54587f 61%, #333760 72%, #1f2346 84%,
@@ -56,7 +58,8 @@
     --lift: 0 1px 1px rgb(0 0 0 / 0.3), 0 24px 56px -12px rgb(0 0 0 / 0.6);
     --panel: #141626;
     --bubble: #2a2d45;
-    --morning: #191c36, var(--paper);
+    --bar:
+      transparent, #15172a 18%, #23264a 36%, #3a3d70 50%, #23264a 64%, #15172a 82%, transparent;
     --night: #15182b;
     --evening: var(--paper), var(--night);
   }
@@ -218,7 +221,7 @@ svg {
 }
 
 .button.light {
-  background: light-dark(#fff, #2a2d45);
+  background: light-dark(#f1eef4, #2a2d45);
   color: var(--ink);
 }
 
@@ -228,7 +231,7 @@ svg {
   font-size: 1rem;
 }
 
-/* Morning: header, headline and the app, all on one gradient that ends as the page color */
+/* Header, headline and the app, with the voice behind them */
 
 .morning,
 .evening {
@@ -237,7 +240,7 @@ svg {
 }
 
 .morning {
-  background: linear-gradient(in oklab, var(--morning));
+  overflow: clip;
 }
 
 /* Fine grain, so that a long gradient shows no bands */
@@ -335,14 +338,65 @@ h1 span {
   font-size: 0.9375rem;
 }
 
+/* Each bar is one sound. The middle bars are short, so that the headline stays on the plain page */
+
+.voice {
+  position: absolute;
+  z-index: -1;
+  inset: -21rem calc(50% - 50vw) auto;
+  height: 58rem;
+  display: flex;
+  align-items: center;
+}
+
+.voice i {
+  flex: 1;
+  height: calc(var(--tall) * 1%);
+  background: linear-gradient(in oklab, var(--bar));
+}
+
+@media (max-width: 64rem) {
+  .voice {
+    top: -16rem;
+    height: 44rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice i {
+    animation: speak 2.4s cubic-bezier(0.3, 0, 0.2, 1) calc(var(--from-middle) * 45ms) backwards;
+  }
+}
+
+@keyframes speak {
+  from {
+    opacity: 0;
+    scale: 1 0.3;
+  }
+
+  30% {
+    opacity: 1;
+    scale: 1 0.9;
+  }
+
+  50% {
+    scale: 1 0.62;
+  }
+
+  72% {
+    scale: 1 1.04;
+  }
+}
+
 /*
   The app. It is HTML, so it is sharp and follows the theme.
   All its sizes are in em, and the font size follows the width, so it scales like a picture.
 */
 
 .stage {
+  position: relative;
   container-type: inline-size;
-  margin-top: clamp(3rem, 6vw, 5rem);
+  margin-top: clamp(4.5rem, 9vw, 7.5rem);
 }
 
 .app {
@@ -664,6 +718,15 @@ h1 span {
 
 /* On a phone: the talk first, then the tasks as a list */
 @media (max-width: 47rem) {
+  .voice {
+    top: -12rem;
+    height: 34rem;
+  }
+
+  .voice i:nth-child(even) {
+    display: none;
+  }
+
   .app {
     display: flex;
     flex-direction: column;
