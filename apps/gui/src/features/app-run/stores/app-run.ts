@@ -58,6 +58,8 @@ export function createAppRunOfProject(project: ProjectId): AppRunOfProject {
   const status = createAppRunStatus(project)
   const [isStarting, setIsStarting] = createSignal(false)
   const [problem, setProblem] = createSignal<string>()
+  /** A signal shows a new value only after the next flush, and two presses can come before it. */
+  let isStartAsked = false
 
   const askAndSayWhyNot = (request: Effect.Effect<unknown, unknown>) => {
     setProblem(undefined)
@@ -78,8 +80,11 @@ export function createAppRunOfProject(project: ProjectId): AppRunOfProject {
     isStarting,
     problem,
     start: async (command) => {
+      if (isStartAsked) return false
+      isStartAsked = true
       setIsStarting(true)
       const didStart = await askAndSayWhyNot(daemon["project.startAppRun"]({ project, command }))
+      isStartAsked = false
       setIsStarting(false)
       return didStart
     },

@@ -1,11 +1,12 @@
 import type { AppRunCommandState, AppRunStatus, ProjectId } from "@agent-os/domain"
-import { Show } from "solid-js"
+import { createEffect, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink, IconButton } from "@/ui/button.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
 import { StatusDot } from "@/ui/status-dot.tsx"
 import { type AppRunOfProject, createAppRunOfProject } from "../stores/app-run.ts"
 import { createRunDialogs, type RunDialogs } from "../stores/run-dialogs.ts"
+import { failureOfRun } from "../utils/run-failure.ts"
 import { AppOutputDialog } from "./app-output-dialog.tsx"
 import { ConfirmRunDialog } from "./confirm-run-dialog.tsx"
 
@@ -15,12 +16,7 @@ const runningOf = (status: AppRunStatus | undefined) =>
 const lastEndOf = (status: AppRunStatus | undefined) =>
   status?._tag === "NotRunning" ? status.lastEnd : undefined
 
-const lastRunFailed = (status: AppRunStatus | undefined) => {
-  const end = lastEndOf(status)
-  return end?._tag === "EndedWithCode" || end?._tag === "DidNotStart"
-}
-
-const commandToRunOf = (state: AppRunCommandState | undefined) =>
+const stateWithCommandOf = (state: AppRunCommandState | undefined) =>
   state === undefined || state._tag === "NoAppRunCommandFound" ? undefined : state
 
 const foundCommandOf = (state: AppRunCommandState | undefined) =>
@@ -66,13 +62,13 @@ function RunningControls(props: {
 
 function StartControls(props: { run: AppRunOfProject; dialogs: RunDialogs }) {
   const press = () => {
-    const state = commandToRunOf(props.run.commandState())
+    const state = stateWithCommandOf(props.run.commandState())
     if (state?._tag === "Confirmed") void props.run.start(state.command)
     else props.dialogs.open("ConfirmRun")
   }
   return (
-    <Show when={commandToRunOf(props.run.commandState())}>
-      <Show when={lastRunFailed(props.run.status())}>
+    <Show when={stateWithCommandOf(props.run.commandState())}>
+      <Show when={failureOfRun(lastEndOf(props.run.status()))}>
         <ShowOutputButton dialogs={props.dialogs} hasFailed />
       </Show>
       <Button busy={props.run.isStarting()} onClick={press}>
@@ -93,6 +89,13 @@ export function AppRunControls(props: { project: ProjectId }) {
   const runFromDialog = async (command: Parameters<AppRunOfProject["start"]>[0]) => {
     if (await run.start(command)) dialogs.close()
   }
+  /** The command can be saved in another tab: then this dialog has nothing to ask. */
+  createEffect(
+    () => foundCommandOf(run.commandState()) === undefined,
+    (hasNothingToConfirm) => {
+      if (hasNothingToConfirm && dialogs.openDialog() === "ConfirmRun") dialogs.close()
+    },
+  )
   return (
     <Show when={run.status()}>
       <Show when={run.problem()}>

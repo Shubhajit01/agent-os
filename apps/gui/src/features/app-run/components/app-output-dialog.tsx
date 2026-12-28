@@ -4,12 +4,7 @@ import { AlertText } from "@/ui/alert-text.tsx"
 import { Dialog, DialogCloseButton, DialogTitle } from "@/ui/dialog.tsx"
 import { LineList } from "@/ui/line-list.tsx"
 import { createAppOutputOnScreen } from "../stores/app-output.ts"
-
-const howItFailed = (end: AppRunEnd | undefined): string | undefined => {
-  if (end?._tag === "EndedWithCode") return `The app ended with code ${end.exitCode}.`
-  if (end?._tag === "DidNotStart") return `The app did not start: ${end.problem}`
-  return undefined
-}
+import { failureOfRun } from "../utils/run-failure.ts"
 
 function AppOutputLines(props: { project: ProjectId }) {
   const output = createAppOutputOnScreen(props.project)
@@ -36,7 +31,9 @@ export function AppOutputDialog(props: {
     <Dialog open={props.open} onClose={props.onClose} size="page">
       <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
         <DialogTitle size="small">Output</DialogTitle>
-        <Show when={howItFailed(props.end)}>{(failure) => <AlertText>{failure()}</AlertText>}</Show>
+        <Show when={failureOfRun(props.end)}>
+          {(failure) => <AlertText>{failure()}</AlertText>}
+        </Show>
         <span class="grow" />
         <DialogCloseButton />
       </header>

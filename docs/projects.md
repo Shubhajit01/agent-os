@@ -64,6 +64,8 @@ their folder, such as `bun run dev`. No agent and no model: code finds the comma
 stateDiagram-v2
   [*] --> NoAppRunCommandFound: the files name no command (no Run button)
   NoAppRunCommandFound --> WaitingForUserToConfirm: a file that names one arrives
+  NoAppRunCommandFound --> Confirmed: the user saves a command in Settings
+  Confirmed --> NoAppRunCommandFound: Clear command, the files name none
   WaitingForUserToConfirm --> Confirmed: the user runs or saves a command
   Confirmed --> WaitingForUserToConfirm: Clear command
 ```
@@ -87,7 +89,8 @@ has no packages in the user's folder yet.
 **Confirm.** The command runs code of the project with no agent in between, so it runs only after the
 user's yes (`AppRunCommands`, table `app_run_commands`, apart from the commands of the tasks). The
 first press of Run opens a dialog with the command, which the user can change. Later presses run at
-once. The Settings tab's "Run" line saves or clears it.
+once. The Settings tab's "Run" line saves or clears it. With no command found, the user can type
+one there, and Run shows.
 
 **Run.** `AppRuns` starts the command in a shell in the user's folder, one run for each project.
 Stop, forgetting the project and stopping Agent OS end it with every process it started. The last

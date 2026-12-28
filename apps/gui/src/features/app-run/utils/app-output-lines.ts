@@ -1,3 +1,5 @@
+import { textInPartsOf } from "@/lib/text-parts.ts"
+
 const ESCAPE = String.fromCharCode(27)
 const BELL = String.fromCharCode(7)
 
@@ -10,11 +12,6 @@ const TERMINAL_CONTROLS = new RegExp(
 /** A terminal shows only what comes after the last carriage return of a line. */
 const shownPartOfLine = (line: string): string => line.replace(/\r+$/, "").split("\r").at(-1) ?? ""
 
-const piecesOfWidth = (line: string, width: number): ReadonlyArray<string> =>
-  Array.from({ length: Math.max(1, Math.ceil(line.length / width)) }, (_, index) =>
-    line.slice(index * width, (index + 1) * width),
-  )
-
 /** What an app printed, as lines that fit `width` characters. */
 export const linesOfAppOutput = (output: string, width: number): ReadonlyArray<string> =>
   output
@@ -22,4 +19,4 @@ export const linesOfAppOutput = (output: string, width: number): ReadonlyArray<s
     .replaceAll("\t", "  ")
     .replace(/\n$/, "")
     .split("\n")
-    .flatMap((line) => piecesOfWidth(shownPartOfLine(line), width))
+    .flatMap((line) => textInPartsOf(shownPartOfLine(line), width))

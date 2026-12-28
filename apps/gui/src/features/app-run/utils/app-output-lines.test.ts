@@ -12,3 +12,7 @@ test("removes what only a terminal acts on, and cuts long lines", () => {
 test("no output is one empty line", () => {
   expect(linesOfAppOutput("", 80)).toEqual([""])
 })
+
+test("an emoji is not cut in two", () => {
+  expect(linesOfAppOutput("abc🚀", 4)).toEqual(["abc🚀"])
+})
