@@ -11,6 +11,7 @@ import { projectOfSettingsQuestion } from "@/features/settings/api/project-of-se
 import { settingsOverviewQuestion } from "@/features/settings/api/settings-overview.ts"
 import { requirementTaskGraphQuestion } from "@/features/tasks/api/requirement-task-graph.ts"
 import { taskOverviewQuestion } from "@/features/tasks/api/task-overview.ts"
+import { loadGraphLayoutCode } from "@/features/tasks/utils/task-graph-layout.ts"
 import { agentPlanLimitsQuestion } from "@/features/usage/api/agent-plan-limits.ts"
 import { spendingOverviewQuestion } from "@/features/usage/api/spending-overview.ts"
 import { PERIOD_AT_FIRST } from "@/features/usage/stores/spending-choices.ts"
@@ -122,5 +123,16 @@ export function createAgentModelPreloadAtTheStart() {
   const keptAnswers = useKeptAnswers()
   onSettled(() => {
     void preloadForEachAgent(keptAnswers, agentModelOfferQuestion).catch(() => undefined)
+  })
+}
+
+/** Loads the layout code of the task graph when the browser has nothing else to do. */
+export function createGraphCodePreloadWhenIdle() {
+  onSettled(() => {
+    // A failure says nothing: the graph loads the code again.
+    const load = () => void loadGraphLayoutCode().catch(() => undefined)
+    // Safari has no `requestIdleCallback`.
+    if (window.requestIdleCallback === undefined) window.setTimeout(load, 2_000)
+    else window.requestIdleCallback(load)
   })
 }

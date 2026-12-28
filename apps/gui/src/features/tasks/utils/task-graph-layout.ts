@@ -44,14 +44,25 @@ export interface TaskGraphLayout<Item extends CarriesTask> {
   readonly height: number
 }
 
-/** ELK is large (about 1.5 MB), so it loads with the first graph, not with the app. */
+/** ELK is large (about 1.5 MB), so it is not part of the app's first script. */
 const loadElk = (() => {
   let loading: Promise<ELK> | undefined
   return () => {
-    loading ??= import("elkjs/lib/elk.bundled.js").then(({ default: ELK }) => new ELK())
+    loading ??= import("elkjs/lib/elk.bundled.js").then(
+      ({ default: ELK }) => new ELK(),
+      (failure) => {
+        loading = undefined
+        throw failure
+      },
+    )
     return loading
   }
 })()
+
+/** Loads the graph's layout code before the user opens a graph. */
+export const loadGraphLayoutCode = async (): Promise<void> => {
+  await loadElk()
+}
 
 /**
  * ELK's layered layout, top to bottom, with right-angled lines (decision D5 of the GUI plan).

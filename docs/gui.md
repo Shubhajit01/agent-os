@@ -37,6 +37,10 @@ leaves the folder gets 404. Every answer has a strict `Content-Security-Policy`:
 only our own scripts, styles, images and WebSocket. The same rules hold for the files in the binary.
 With neither, the daemon answers 404 with a line that says how to build the files.
 
+The daemon lets the browser keep the files under `assets/`, which have a hash of their content in the
+name, and lets it ask again for `index.html`. `index.html` draws the sidebar's frame itself, so it
+shows before the script runs and until the daemon answers.
+
 ## How a tab signs in
 
 `agent-os open` (or `agent-os` alone) starts the daemon: the full one when the home folder is
@@ -201,7 +205,7 @@ its graph.
 ## Task graph
 
 `/projects/<project>/tasks/<requirement>/<task>`, under the project's tabs, shows the requirement's current tasks (no discarded ones)
-as cards, laid out by `elkjs` (layered, top to bottom, loaded with the first graph): every task
+as cards, laid out by `elkjs` (layered, top to bottom, loaded when the app is idle or with the first graph): every task
 that needs nothing is in the top row, and each task is below the tasks it needs, with a line from
 each. Lines leave from the middle of a card and arrive at the middle of a card; a card sits in the middle of the cards
 it is joined to. A task needed from another requirement draws no line. The header has the link to the requirement, the

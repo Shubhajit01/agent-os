@@ -868,6 +868,20 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
+  test("the graph opens after its layout code failed to load when the app was idle", async () => {
+    const page = await browser.newPage()
+    const failedLoad = page.waitForEvent("requestfailed", (request) =>
+      request.url().includes("elk.bundled"),
+    )
+    await page.route(/elk\.bundled.*\.js$/, (route) => route.abort(), { times: 1 })
+    await page.goto(await newSignInLink())
+    await failedLoad
+    await openProjectTab(page, "Tasks")
+    await page.getByRole("link", { name: /Add the login form/ }).click()
+    await page.getByRole("heading", { name: "Log in by email" }).waitFor()
+    await page.close()
+  }, 30_000)
+
   test("the requirement's number in a task row and on the graph opens the requirement", async () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
@@ -1557,6 +1571,22 @@ describe("the GUI in a browser", () => {
     expect(readsOfProjectData.filter(({ rpc }) => rpc === "project.list")).toHaveLength(1)
     const asTexts = readsOfProjectData.map(({ rpc, project }) => `${rpc} ${project}`)
     expect(asTexts).toEqual([...new Set(asTexts)])
+    await page.close()
+  }, 30_000)
+
+  test("the first HTML shows the sidebar's frame, before the script runs", async () => {
+    const page = await browser.newPage()
+    await page.route(/\.js$/, () => undefined)
+    await page.goto(await newSignInLink(), { waitUntil: "commit" })
+    await page.getByText("Agent OS", { exact: true }).waitFor()
+    await page.close()
+  }, 30_000)
+
+  test("the sidebar's frame stays while the daemon does not answer", async () => {
+    const page = await browser.newPage()
+    await page.routeWebSocket(/\/rpc/, () => undefined)
+    await page.goto(await newSignInLink())
+    expect(await page.getByText("Agent OS", { exact: true }).count()).toBe(1)
     await page.close()
   }, 30_000)
 
