@@ -34,4 +34,4 @@ A merge does not deploy it.
 
 ## Not set up yet
 
-Google Search Console tag and Cloudflare Web Analytics. Each needs a token from the owner.
+Cloudflare Web Analytics. It needs a token from the owner.

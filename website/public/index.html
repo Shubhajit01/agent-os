@@ -8,6 +8,8 @@
     <meta name="description" content="Agent OS runs a team of AI coding agents on your computer. Describe a change in plain words. They plan it, build it and check it." />
     <meta name="keywords" content="Agent OS, AI coding agents, Claude Code, Codex, AI software development, local AI agents, agent orchestrator" />
     <meta name="author" content="Shubhajit Chatterjee" />
+    <!-- Google Search Console checks this tag again and again. Keep it, or the site is no longer verified -->
+    <meta name="google-site-verification" content="rF0MdXAmIxxfKpZlsXqNb1ku6HHtjs_nOOdcqwc-IFk" />
     <!-- The same address is in og:url, og:image, both JSON-LD blocks, robots.txt and sitemap.xml -->
     <link rel="canonical" href="https://agent-os.shubhajit.workers.dev/" />
     <meta property="og:type" content="website" />
@@ -260,7 +262,7 @@
           <code id="command">curl -fsSL https://github.com/Shubhajit01/agent-os/releases/latest/download/install.sh | sh</code>
           <button type="button" class="button light small" id="copy" hidden>Copy</button>
         </div>
-        <p class="then">Then type <code>agent-os</code> and press Enter.</p>
+        <p class="then">If the installer shows one more line to run, run it first. Then type <code>agent-os</code> and press Enter.</p>
         <ul class="needs">
           <li>A Mac or Linux computer</li>
           <li>A Claude or Codex account (their prices apply)</li>
@@ -274,6 +276,26 @@
     </div>
 
     <!-- The only script: the copy button. Without JavaScript the button stays hidden and the command can be selected -->
-    <script>(b=>{if(!navigator.clipboard)return;b.hidden=!1;b.onclick=()=>navigator.clipboard.writeText(document.getElementById("command").textContent).then(()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",2000)},()=>{b.textContent="Select the text"})})(document.getElementById("copy"))</script>
+    <script>
+      {
+        const copyButton = document.getElementById("copy")
+        const installCommand = document.getElementById("command").textContent
+        const sayOnCopyButton = (text) => {
+          copyButton.textContent = text
+        }
+        const copyInstallCommand = () =>
+          navigator.clipboard.writeText(installCommand).then(
+            () => {
+              sayOnCopyButton("Copied")
+              setTimeout(() => sayOnCopyButton("Copy"), 2000)
+            },
+            () => sayOnCopyButton("Select the text"),
+          )
+        if (navigator.clipboard) {
+          copyButton.hidden = false
+          copyButton.onclick = copyInstallCommand
+        }
+      }
+    </script>
   </body>
 </html>
