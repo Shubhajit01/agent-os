@@ -58,6 +58,11 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
     const daemonEvents = yield* DaemonEvents
     const announceProjectListChanged = (project: ProjectId) =>
       daemonEvents.publish({ _tag: "ProjectListChanged", project })
+    /** The Run button of each open tab loads its command again. */
+    const announceAppRunCommandChanged = (project: ProjectId) =>
+      Effect.flatMap(appRuns.statusOf(project), (status) =>
+        daemonEvents.publish({ _tag: "AppRunChanged", project, status }),
+      )
     return {
       "project.init": ({
         path,
@@ -110,9 +115,15 @@ export const ProjectHandlersLive = ProjectRpcs.toLayer(
           .confirm(project, command)
           .pipe(Effect.andThen(appRuns.start(project)), Effect.mapError(toProjectApiError)),
       "project.confirmAppRunCommand": ({ project, command }) =>
-        appRunCommands.confirm(project, command).pipe(Effect.mapError(toProjectApiError)),
+        appRunCommands.confirm(project, command).pipe(
+          Effect.tap(() => announceAppRunCommandChanged(project)),
+          Effect.mapError(toProjectApiError),
+        ),
       "project.forgetAppRunCommand": ({ project }) =>
-        appRunCommands.forgetConfirmed(project).pipe(Effect.mapError(toProjectApiError)),
+        appRunCommands.forgetConfirmed(project).pipe(
+          Effect.tap(() => announceAppRunCommandChanged(project)),
+          Effect.mapError(toProjectApiError),
+        ),
       "project.stopAppRun": ({ project }) => appRuns.stop(project),
       "project.appRunStatus": ({ project }) => appRuns.statusOf(project),
       "project.appRunOutput": ({ project }) => appRuns.watchOutput(project),

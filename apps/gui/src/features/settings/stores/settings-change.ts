@@ -2,6 +2,7 @@ import type {
   AgentModelSettings,
   AgentName,
   DeviceSettings,
+  ProjectCommand,
   ProjectCommands,
   ProjectId,
   SettingKey,
@@ -51,6 +52,10 @@ export interface SettingsChange {
     project: ProjectId,
     commands: ProjectCommands,
   ) => Promise<boolean>
+  /** `project.confirmAppRunCommand`: the command of the Run button. */
+  readonly confirmAppRunCommand: (project: ProjectId, command: ProjectCommand) => Promise<boolean>
+  /** `project.forgetAppRunCommand`: back to the command that the project's files say. */
+  readonly forgetAppRunCommand: (project: ProjectId) => Promise<boolean>
   /** `daemon.shutdown`: the daemon stops after its reply, and the page then shows "Agent OS stopped". */
   readonly stopAgentOs: () => void
   /**
@@ -134,6 +139,9 @@ export function createSettingsChange(): SettingsChange {
     forgetProject: (project) => save(daemon["project.forget"]({ id: project })),
     confirmProjectCommands: (project, commands) =>
       save(daemon["project.confirmCommands"]({ project, commands })),
+    confirmAppRunCommand: (project, command) =>
+      save(daemon["project.confirmAppRunCommand"]({ project, command })),
+    forgetAppRunCommand: (project) => save(daemon["project.forgetAppRunCommand"]({ project })),
     stopAgentOs: () => save(daemon["daemon.shutdown"]()),
     restartAgentOs: restartDaemon,
   }

@@ -8,7 +8,7 @@ import { Context, type Effect, type Option } from "effect"
 import type { StateError } from "../state/index.ts"
 
 /**
- * The command that starts the app of each project, for the Run button (docs/plans/run-the-app.md).
+ * The command that starts the app of each project, for the Run button (docs/projects.md).
  * Found by code in the files of the user's folder, never by an agent, and kept apart from the
  * install and checks of the tasks (`CommandsOfProjects`): a yes to one is no yes to the other.
  */

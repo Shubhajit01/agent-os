@@ -232,8 +232,15 @@ name is taken, the free name goes in the field for you to add again. The sidebar
 project at once (`ProjectListChanged` on `daemon.watch`); a press on it opens the project's page,
 with its requirements, tasks, activity, permissions and settings in tabs. Its Settings tab can change the look later, or forget the project (`project.forget`). The same tab shows the install and check commands that Agent OS found in the project (`project.commands`); no command runs until you press "Confirm commands" (`project.confirmCommands`).
 
-**Code:** `commands/Init.ts`, `Projects`, `ProjectRegistry` (`project/`), `ForgeApi`, `Git`. Full
-rules: [projects.md](projects.md).
+**Run your app.** At the right of the project's name, press **Run** to start your app on your
+computer. No agent is used: Agent OS reads your files (a `dev` script in `package.json`, a compose
+file, `Makefile` and more). The first time, it shows the command so that you can change it. While the
+app runs, you see **Open**, its output, and **Stop**. The button stays hidden while no command is
+known, such as in an empty project; it shows once a finished requirement adds one. You can change the
+command in the project's Settings tab.
+
+**Code:** `commands/Init.ts`, `Projects`, `ProjectRegistry`, `AppRunCommands`, `AppRuns`
+(`project/`), `ForgeApi`, `Git`. Full rules: [projects.md](projects.md).
 
 ### Step 6. Add a coding agent
 

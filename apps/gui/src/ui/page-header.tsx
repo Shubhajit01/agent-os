@@ -48,6 +48,8 @@ export function PageTop(props: {
   title: string | undefined
   icon?: JSX.Element
   tabs?: JSX.Element
+  /** Controls at the right end of the title row. */
+  actions?: JSX.Element
 }) {
   return (
     <header class="sticky top-0 z-10 flex shrink-0 flex-col border-b border-line bg-white px-8">
@@ -56,6 +58,7 @@ export function PageTop(props: {
         <Show when={props.title}>
           <h1 class="min-w-0 truncate text-2xl font-semibold tracking-tight">{props.title}</h1>
         </Show>
+        <div class="ml-auto flex shrink-0 items-center gap-2">{props.actions}</div>
       </div>
       {props.tabs}
     </header>

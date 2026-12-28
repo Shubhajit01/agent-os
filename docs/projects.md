@@ -55,12 +55,46 @@ git does not track or ignores (such as `.env`), nothing changes: `GitDidNotMoveF
 No git hook runs, because the merged code may have changed the hooks. A forge that does not answer in
 2 minutes counts as down; the next task or the Tasks tab tries again.
 
-## Run the app (daemon)
+## Run the app
 
-The daemon can start the app of a project in the user's folder ([plan](plans/run-the-app.md); the
-button in the GUI comes next). Code finds the command in the files, with no agent. It runs only the
-command that the user confirmed, kept in the table `app_run_commands`. One run for each project; all
-runs stop when the daemon stops or the project is forgotten.
+The user presses **Run** in the top right of a project's page, and the project's own app starts in
+their folder, such as `bun run dev`. No agent and no model: code finds the command.
+
+```mermaid
+stateDiagram-v2
+  [*] --> NoAppRunCommandFound: the files name no command (no Run button)
+  NoAppRunCommandFound --> WaitingForUserToConfirm: a file that names one arrives
+  WaitingForUserToConfirm --> Confirmed: the user runs or saves a command
+  Confirmed --> WaitingForUserToConfirm: Clear command
+```
+
+**Find.** `findAppRunCommandInFolder` reads the files on each ask until the user confirms. The first
+match wins:
+
+| Files in the user's folder                                | Command                                                        |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `package.json` with a `dev`, `start` or `serve` script    | `<bun/pnpm/yarn/npm> run <script>`, manager from the lock file |
+| `docker-compose.yml`, `compose.yaml` (and `.yaml`/`.yml`) | `docker compose up`                                            |
+| `manage.py`                                               | `python manage.py runserver`                                   |
+| `Cargo.toml`                                              | `cargo run`                                                    |
+| `go.mod` and `main.go`                                    | `go run .`                                                     |
+| `Makefile` with a `dev:` or `run:` target                 | `make dev` / `make run`                                        |
+
+For `package.json` the command installs first, such as `bun install --frozen-lockfile && bun run dev`
+(npm: `npm install --no-save`, because `npm ci` deletes `node_modules`): a project that started empty
+has no packages in the user's folder yet.
+
+**Confirm.** The command runs code of the project with no agent in between, so it runs only after the
+user's yes (`AppRunCommands`, table `app_run_commands`, apart from the commands of the tasks). The
+first press of Run opens a dialog with the command, which the user can change. Later presses run at
+once. The Settings tab's "Run" line saves or clears it.
+
+**Run.** `AppRuns` starts the command in a shell in the user's folder, one run for each project.
+Stop, forgetting the project and stopping Agent OS end it with every process it started. The last
+16,000 characters of output stay in memory until the next start. The first local web address in the
+output gives the "Open" button. `daemon.watch` sends `AppRunChanged` on each change, and
+`MergedCodeInFolder` when the folder has the merged code, so that a command that a requirement added
+shows the button.
 
 ## Where data lives
 

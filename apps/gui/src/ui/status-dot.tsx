@@ -10,6 +10,7 @@ const statusDotLook = cva("size-2 shrink-0 rounded-full", {
       blue: "bg-blue-500",
       violet: "bg-violet-500",
       gray: "bg-zinc-300",
+      red: "bg-red-600",
     },
   },
 })

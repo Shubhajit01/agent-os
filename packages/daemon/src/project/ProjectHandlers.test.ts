@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type DaemonEvent, type ProjectId, ProjectNotFound } from "@agent-os/domain"
+import { type DaemonEvent, ProjectCommand, type ProjectId, ProjectNotFound } from "@agent-os/domain"
 import { ProjectRpcs } from "@agent-os/protocol"
 import { DateTime, Effect, Layer, Stream } from "effect"
 import { type RpcClient, RpcTest } from "effect/rpc"
@@ -61,6 +61,7 @@ const withClient = <A, E>(
   layer: Layer.Layer<Projects>,
   f: (client: RpcClient.FromGroup<typeof ProjectRpcs>) => Effect.Effect<A, E>,
   published: Array<DaemonEvent> = [],
+  appRuns: Layer.Layer<AppRunCommands | AppRuns> = appRunServices,
 ) =>
   Effect.runPromise(
     Effect.gen(function* () {
@@ -70,12 +71,7 @@ const withClient = <A, E>(
       Effect.provide(
         ProjectHandlersLive.pipe(
           Layer.provide(
-            Layer.mergeAll(
-              layer,
-              commandsOfProjects,
-              appRunServices,
-              eventsPublishedInto(published),
-            ),
+            Layer.mergeAll(layer, commandsOfProjects, appRuns, eventsPublishedInto(published)),
           ),
         ),
       ),
@@ -167,5 +163,30 @@ describe("ProjectHandlersLive", () => {
       code: "StateError",
       message: "database is locked",
     })
+  })
+
+  test("saving and clearing the run command each tell the open tabs", async () => {
+    const published: Array<DaemonEvent> = []
+    const appRuns = Layer.mergeAll(
+      Layer.mock(AppRunCommands, {
+        confirm: () => Effect.void,
+        forgetConfirmed: () => Effect.void,
+      }),
+      Layer.mock(AppRuns, { statusOf: () => Effect.succeed({ _tag: "NotRunning" }) }),
+    )
+    await withClient(
+      fake(() => Effect.succeed(project)),
+      (c) =>
+        Effect.all([
+          c["project.confirmAppRunCommand"]({
+            project: id,
+            command: ProjectCommand.make("make dev"),
+          }),
+          c["project.forgetAppRunCommand"]({ project: id }),
+        ]),
+      published,
+      appRuns,
+    )
+    expect(published.map((event) => event._tag)).toEqual(["AppRunChanged", "AppRunChanged"])
   })
 })

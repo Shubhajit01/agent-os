@@ -58,7 +58,12 @@ function ProjectNotFound() {
  * A project's page: its icon and name, the tabs of what it holds, and under them the open tab,
  * `children`. A project that is not in the list, such as a forgotten one, shows how to go on.
  */
-export function ProjectPageFrame(props: { project: ProjectId; children: JSX.Element }) {
+export function ProjectPageFrame(props: {
+  project: ProjectId
+  /** Controls at the right of the project's name. */
+  actions?: JSX.Element
+  children: JSX.Element
+}) {
   const projects = createProjectList()
   const shownProject = () => projects().find((project) => project.id === props.project)
   return (
@@ -71,6 +76,7 @@ export function ProjectPageFrame(props: { project: ProjectId; children: JSX.Elem
                 title={project().name}
                 icon={<ProjectIcon appearance={project().appearance} size={24} />}
                 tabs={<ProjectTabs project={props.project} />}
+                actions={props.actions}
               />
               {props.children}
             </>
