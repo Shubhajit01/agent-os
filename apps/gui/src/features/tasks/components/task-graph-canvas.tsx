@@ -1,27 +1,66 @@
 import { type RequirementId, type TaskId, taskNumberText } from "@agent-os/domain"
 import { createMemo, For } from "solid-js"
 import { TokensUsed } from "@/components/tokens-used.tsx"
+import { StatusDot } from "@/ui/status-dot.tsx"
 import { createGraphView } from "../stores/graph-viewport.ts"
+import { createPointedTask } from "../stores/pointed-task.ts"
 import { createTaskArrangement } from "../stores/task-arrangement.ts"
 import { createTaskGraphPlacement } from "../stores/task-graph-placement.ts"
 import { taskStatusWords, taskWorkPlace } from "../utils/task-detail.ts"
 import { arrangedTaskGraph } from "../utils/task-graph-arrangement.ts"
+import { taskAndItsNeighbors } from "../utils/task-graph-highlight.ts"
 import { TASK_CARD_HEIGHT, TASK_CARD_WIDTH } from "../utils/task-graph-layout.ts"
 import { TASK_GROUP_LOOK } from "../utils/task-group-look.ts"
-import { groupOfTask, type TaskRow } from "../utils/task-groups.ts"
+import { groupOfTask, type TaskGroupName, type TaskRow } from "../utils/task-groups.ts"
 import { GraphControls } from "./graph-controls.tsx"
+import { TaskGraphLineStarts, TaskGraphLines } from "./task-graph-lines.tsx"
 
-function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; href: string }) {
+/** A card's border says that an agent works on the task, or that the task waits for the user. */
+const CARD_BORDER: Partial<Record<TaskGroupName, string>> = {
+  Running: "border border-green-400",
+  WaitingForYou: "border border-amber-400",
+}
+
+function TaskCard(props: {
+  row: TaskRow
+  x: number
+  y: number
+  chosen: boolean
+  faded: boolean
+  href: string
+  hover: (task: TaskId | undefined) => void
+  focus: (task: TaskId | undefined) => void
+}) {
   const group = () => groupOfTask(props.row)
+  const look = () => TASK_GROUP_LOOK[group() ?? "Planned"]
+  const border = () =>
+    props.chosen
+      ? "border-[1.5px] border-zinc-900"
+      : (CARD_BORDER[group() ?? "Planned"] ?? "border border-zinc-900/5")
   return (
     <a
       href={props.href}
       data-task={props.row.task.id}
       draggable="false"
       aria-current={props.chosen ? "true" : "false"}
-      class={`absolute flex items-center gap-3 rounded-xl bg-white pr-3 pl-4 shadow-md ${
-        props.chosen ? "border-[1.5px] border-zinc-900" : "border border-zinc-900/5"
-      }`}
+      onPointerEnter={(event) => {
+        // A finger does not hover: it gets no later event that could end the highlight.
+        if (event.pointerType !== "touch") props.hover(props.row.task.id)
+      }}
+      onPointerLeave={(event) => {
+        // A drag gives the pointer to the canvas: the dragged card stays the hovered one.
+        if (!event.currentTarget.closest("[data-dragging]")) props.hover(undefined)
+      }}
+      onFocus={(event) => {
+        // A press with the mouse focuses the card too; only the keyboard points with focus.
+        if (event.currentTarget.matches(":focus-visible")) props.focus(props.row.task.id)
+      }}
+      onBlur={() => props.focus(undefined)}
+      class={[
+        "absolute flex items-center gap-3 rounded-2xl bg-white pr-3 pl-4 shadow-md hover:shadow-xl",
+        border(),
+        { "opacity-40": props.faded },
+      ]}
       style={{
         left: `${props.x}px`,
         top: `${props.y}px`,
@@ -32,8 +71,9 @@ function TaskCard(props: { row: TaskRow; x: number; y: number; chosen: boolean; 
       <span class="flex min-w-0 grow flex-col">
         <span class="flex min-w-0 gap-x-3 text-xs text-zinc-500">
           <span class="shrink-0">{taskNumberText(props.row.task)}</span>
-          <span class={`shrink-0 font-medium ${TASK_GROUP_LOOK[group() ?? "Planned"].textClass}`}>
-            {taskStatusWords(props.row)}
+          <span class="flex shrink-0 items-center gap-1.5">
+            <StatusDot tone={look().dotTone} />
+            <span class={`font-medium ${look().textClass}`}>{taskStatusWords(props.row)}</span>
           </span>
           <span class="grow truncate">{taskWorkPlace(props.row.task)}</span>
           <span class="shrink-0">
@@ -63,6 +103,20 @@ export function TaskGraphCanvas(props: {
   const arrangement = createTaskArrangement(props.requirement)
   const layout = createMemo(() => arrangedTaskGraph(automaticLayout(), arrangement.movedCards()))
   const view = createGraphView(layout, () => props.chosenTask, arrangement)
+  const pointed = createPointedTask()
+  const placedById = createMemo(
+    () => new Map(layout().placedTasks.map((placed) => [placed.item.task.id, placed])),
+  )
+  const groupOfTaskOnGraph = (task: TaskId) => {
+    const placed = placedById().get(task)
+    return placed && groupOfTask(placed.item)
+  }
+  const neighborsOfPointedTask = createMemo(() => {
+    const task = pointed.pointedTask()
+    if (task === undefined || !placedById().has(task)) return undefined
+    return taskAndItsNeighbors(task, layout().dependencyLines)
+  })
+  const isFaded = (task: TaskId) => neighborsOfPointedTask()?.has(task) === false
   const viewport = () => view.viewport() ?? { x: 0, y: 0, scale: 1 }
   return (
     <div class="relative flex min-w-0 grow">
@@ -83,25 +137,11 @@ export function TaskGraphCanvas(props: {
             transform: `translate(${viewport().x}px, ${viewport().y}px) scale(${viewport().scale})`,
           }}
         >
-          <svg
-            aria-hidden="true"
-            class="absolute top-0 left-0 overflow-visible"
-            width="1"
-            height="1"
-            fill="none"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <For each={layout().dependencyLines}>
-              {(line) => (
-                <>
-                  <path d={line.path} class="stroke-zinc-300" />
-                  <path d={line.arrowHead} class="stroke-zinc-400" />
-                </>
-              )}
-            </For>
-          </svg>
+          <TaskGraphLines
+            lines={layout().dependencyLines}
+            pointedTask={pointed.pointedTask()}
+            groupOfTask={groupOfTaskOnGraph}
+          />
           <For each={layout().placedTasks} keyed={(placed) => placed.item.task.id}>
             {(placed) => (
               <TaskCard
@@ -109,10 +149,19 @@ export function TaskGraphCanvas(props: {
                 x={placed().x}
                 y={placed().y}
                 chosen={props.chosenTask === placed().item.task.id}
+                faded={isFaded(placed().item.task.id)}
                 href={props.hrefOfTask(placed().item.task.id)}
+                hover={pointed.hover}
+                focus={pointed.focus}
               />
             )}
           </For>
+          <TaskGraphLineStarts
+            lines={layout().dependencyLines}
+            pointedTask={pointed.pointedTask()}
+            groupOfTask={groupOfTaskOnGraph}
+            placeOfTask={(task) => placedById().get(task)}
+          />
         </div>
       </section>
       <GraphControls
