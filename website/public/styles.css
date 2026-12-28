@@ -1,8 +1,9 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: the rules are grouped by page section, not by specificity */
 
 /*
-  The page is one working day, on one background without edges: morning haze at the top,
-  plain daylight in the middle, evening at the end. The type is one family, Mona Sans.
+  The page is one working day, on one background without edges: clear morning at the top,
+  plain daylight in the middle, evening at the end. Each gradient outside the evening keeps one
+  hue: a mix of cool and warm tones looks muddy. The type is one family, Mona Sans.
 */
 
 @font-face {
@@ -15,27 +16,23 @@
 :root {
   color-scheme: light dark;
   --paper: #fff;
-  --ink: #15171c;
-  --quiet: #5d626d;
-  --faint: #6f7581;
-  --line: rgb(21 23 28 / 0.1);
+  --ink: #14172e;
+  --quiet: #555a78;
+  --faint: #6b7090;
+  --line: rgb(20 23 46 / 0.1);
   --surface: #fff;
-  --sunk: #f5f6f7;
+  --sunk: #f7f8fd;
   --brand: #4d4894;
   --done: #1a7f4b;
   --project: #dd5227;
-  --button: #17181d;
+  --button: #14172e;
   --on-button: #fff;
   --lift:
     0 1px 1px rgb(24 32 56 / 0.05), 0 4px 10px rgb(24 32 56 / 0.05),
     0 24px 56px -12px rgb(24 32 56 / 0.18);
-  --morning:
-    #a3c8ee, #b3d1f0 14%, #c8dcf0 28%, #dde7ee 42%, #ede8e3 56%, #f7ede3 68%, #fcf7f2 82%,
-    var(--paper);
-  --haze-1: #c6dbf0;
-  --haze-2: #dfe7ec;
-  --haze-3: #f3e8dc;
-  --haze-4: #efd9cf;
+  --panel: #eef2fd;
+  --bubble: #edf0fb;
+  --morning: #a9cffd, #c4defe 30%, #e0eefe 60%, #f3f8ff 82%, var(--paper);
   --night: #13162d;
   --evening:
     var(--paper), #fcf8f4 9%, #f4e8df 19%, #dfcfcc 30%, #b7acba 41%, #8383a2 51%, #54587f 61%, #333760 72%, #1f2346 84%,
@@ -44,25 +41,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0f1013;
-    --ink: #edeef1;
-    --quiet: #a2a6b0;
-    --faint: #888c97;
-    --line: rgb(237 238 241 / 0.11);
-    --surface: #17181c;
-    --sunk: #131417;
+    --paper: #0d0e17;
+    --ink: #eeeff8;
+    --quiet: #a5a9c2;
+    --faint: #8a8eaa;
+    --line: rgb(226 229 255 / 0.11);
+    --surface: #1c1e2f;
+    --sunk: #141522;
     --brand: #aca7ea;
     --done: #5cc98d;
     --project: #f0774f;
-    --button: #edeef1;
-    --on-button: #15171c;
+    --button: #eeeff8;
+    --on-button: #14172e;
     --lift: 0 1px 1px rgb(0 0 0 / 0.3), 0 24px 56px -12px rgb(0 0 0 / 0.6);
-    --morning:
-      #101216, #131720 16%, #18202b 34%, #1e2832 50%, #1d2329 66%, #16181c 82%, var(--paper);
-    --haze-1: #1a222b;
-    --haze-2: #1d2327;
-    --haze-3: #232221;
-    --haze-4: #252022;
+    --panel: #141626;
+    --bubble: #2a2d45;
+    --morning: #191c36, var(--paper);
     --night: #15182b;
     --evening: var(--paper), var(--night);
   }
@@ -115,19 +109,19 @@ ol {
 h1,
 h2 {
   font-weight: 500;
-  letter-spacing: -0.042em;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
 h1 {
-  font-size: clamp(2.875rem, 7.4vw, 5.75rem);
-  line-height: 1;
+  font-size: clamp(2.375rem, 4.6vw, 3.75rem);
+  line-height: 1.06;
 }
 
 h2 {
   max-width: 15em;
-  font-size: clamp(2.125rem, 4.8vw, 3.75rem);
-  line-height: 1.05;
+  font-size: clamp(1.75rem, 3.3vw, 2.625rem);
+  line-height: 1.12;
 }
 
 h3 {
@@ -224,7 +218,7 @@ svg {
 }
 
 .button.light {
-  background: var(--surface);
+  background: light-dark(#fff, #2a2d45);
   color: var(--ink);
 }
 
@@ -247,7 +241,6 @@ svg {
 }
 
 /* Fine grain, so that a long gradient shows no bands */
-.morning::before,
 .evening::before {
   content: "";
   position: absolute;
@@ -300,19 +293,17 @@ svg {
 .hero {
   width: min(75rem, 100% - 3rem);
   margin-inline: auto;
-  padding-block: clamp(4.5rem, 9vw, 7.5rem) clamp(4rem, 8vw, 7rem);
+  padding-block: clamp(4rem, 7.5vw, 6.5rem) clamp(4rem, 8vw, 7rem);
   text-align: center;
 }
 
-/* The request is said softly, the answer is firm */
 h1 span {
   display: block;
-  color: color-mix(in oklab, var(--ink) 58%, transparent);
 }
 
 .lead {
   max-width: 37rem;
-  margin: 1.75rem auto 0;
+  margin: 1.5rem auto 0;
   font-size: clamp(1.0625rem, 1.6vw, 1.25rem);
   line-height: 1.5;
 }
@@ -323,6 +314,19 @@ h1 span {
   justify-content: center;
   gap: 0.75rem;
   margin-top: 2.25rem;
+}
+
+.more {
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.375rem;
+  padding-inline: 1.125rem;
+  font-weight: 500;
+}
+
+.more:hover {
+  text-decoration-color: currentcolor;
 }
 
 .fine {
@@ -407,7 +411,7 @@ h1 span {
 }
 
 .item.on {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: var(--bubble);
   color: var(--ink);
   font-weight: 500;
 }
@@ -569,7 +573,7 @@ h1 span {
   max-width: 88%;
   padding: 0.6em 0.95em;
   border-radius: 1.1em 1.1em 0.3em;
-  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  background: var(--bubble);
 }
 
 .agent {
@@ -744,7 +748,7 @@ td:first-child {
   }
 }
 
-/* Four steps. The panels carry the morning into the evening, one tone after the other */
+/* Four steps. All the panels have one flat color */
 
 .steps {
   display: grid;
@@ -761,7 +765,7 @@ td:first-child {
   min-height: 27rem;
   padding: clamp(1.5rem, 3vw, 2.25rem) clamp(1.5rem, 3vw, 2.25rem) 0;
   border-radius: 28px;
-  background: linear-gradient(115deg in oklab, var(--from), var(--to));
+  background: var(--panel);
 }
 
 .tell,
@@ -769,30 +773,10 @@ td:first-child {
   grid-column: span 5;
 }
 
-.tell {
-  --from: var(--haze-1);
-  --to: color-mix(in oklab, var(--haze-1), var(--haze-2));
-}
-
-.plan {
-  --from: color-mix(in oklab, var(--haze-1), var(--haze-2));
-  --to: var(--haze-2);
-}
-
-.work {
-  --from: var(--haze-2);
-  --to: var(--haze-3);
-}
-
-.ship {
-  --from: var(--haze-3);
-  --to: var(--haze-4);
-}
-
 .step > p {
   max-width: 26rem;
   margin-top: 0.5rem;
-  color: color-mix(in oklab, var(--ink) 74%, transparent);
+  color: var(--quiet);
 }
 
 .scene {
@@ -946,7 +930,7 @@ legend {
   grid-template-columns: repeat(3, 1fr);
   padding: 5px;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: var(--panel);
 }
 
 .switch label {
@@ -1091,6 +1075,9 @@ details p {
 #get h2 {
   margin-top: 2rem;
   max-width: 12em;
+  font-size: clamp(2.125rem, 4.8vw, 3.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.042em;
 }
 
 #get .intro {
