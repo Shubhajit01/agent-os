@@ -49,3 +49,17 @@ export class ProjectAlreadyInitialized extends Schema.TaggedError<ProjectAlready
   "ProjectAlreadyInitialized",
   { project: Schema.String, projectName: Schema.String, forgeRepo: Schema.String },
 ) {}
+
+/** The app of the project runs already. One run for each project at a time: stop it first. */
+export class AppAlreadyRunning extends Schema.TaggedError<AppAlreadyRunning>()(
+  "AppAlreadyRunning",
+  {
+    project: Schema.String,
+  },
+) {}
+
+/** The project has no confirmed command to start its app. The Run button confirms one first. */
+export class NoConfirmedAppRunCommand extends Schema.TaggedError<NoConfirmedAppRunCommand>()(
+  "NoConfirmedAppRunCommand",
+  { project: Schema.String },
+) {}

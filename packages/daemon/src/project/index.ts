@@ -1,4 +1,6 @@
 // Public API of the project feature.
+export * from "./AppRunCommands.ts"
+export * from "./AppRuns.ts"
 export * from "./CommandsOfProjects.ts"
 export * from "./Errors.ts"
 export * from "./getMergedCodeOfDoneTasks.ts"
