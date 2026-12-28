@@ -286,4 +286,15 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
         ON DELETE CASCADE
     ) STRICT`,
   ]),
+  // The last models and plan limits that each agent gave (JSON of `AgentModelOffer` and
+  // `PlanLimits`), so that a screen has them while the daemon asks the agent again.
+  "23_saved_agent_facts": statements([
+    `CREATE TABLE saved_agent_facts (
+      agent_id TEXT NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('model_offer', 'plan_limits')),
+      value TEXT NOT NULL,
+      saved_at TEXT NOT NULL,
+      PRIMARY KEY (agent_id, kind)
+    ) STRICT`,
+  ]),
 }

@@ -559,6 +559,9 @@ flowchart LR
   twice. An answer that is not shared shows first, then the new one.
 - The models and the plan limits of an agent start that agent, so one answer counts as new for a minute. A reason why an
   agent cannot answer, such as "not signed in", is not kept.
+- The daemon saves the last models and plan limits of each agent (`agent.savedFacts`, no agent
+  start). The app gets them when it opens, so the model lists and the plan limits show at once while
+  the agent starts. Saved plan limits say "As they were 2 h ago" until the new ones arrive.
 - Reads whose every change comes with a `daemon.watch` event (projects, requirements, discussions,
   tasks, permissions, history, scheduler, amounts) are shared (`lib/shared-reads.ts`): two parts of a
   page that need the same read ask once. An event makes only the reads of its project, and the reads

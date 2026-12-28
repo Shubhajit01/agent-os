@@ -167,6 +167,7 @@ const portsOf = (computer: FakeComputer) =>
       changeModelSettings: () => Effect.die("not used"),
       modelOffer: () => Effect.die("not used"),
       planLimits: () => Effect.die("not used"),
+      savedFacts: () => Effect.die("unused"),
     }),
   )
 

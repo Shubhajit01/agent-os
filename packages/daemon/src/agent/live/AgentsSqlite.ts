@@ -3,13 +3,14 @@ import {
   Agent,
   AgentId,
   AgentLaunch,
-  type AgentModelOffer,
+  AgentModelOffer,
   AgentModelSettings,
   type AgentName,
   DEFAULT_AGENT_MODEL_SETTINGS,
-  type PlanLimits,
+  PlanLimits,
+  type SavedAgentFacts,
 } from "@agent-os/domain"
-import { DateTime, Effect, Layer, Schema } from "effect"
+import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
 import { Home } from "../../device/index.ts"
 import { IdGenerator } from "../../ids/index.ts"
@@ -33,6 +34,10 @@ export const AgentRow = row({
 const NO_MODEL_OFFER: AgentModelOffer = { models: [], efforts: [] }
 const NO_PLAN_LIMITS: PlanLimits = []
 
+/** The JSON of one answer in `saved_agent_facts.value`. */
+const SavedModelOffer = json(AgentModelOffer)
+const SavedPlanLimits = json(PlanLimits)
+
 /** The adapter of a known agent name (own keys only: `constructor` is a valid name too). */
 const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
   Object.hasOwn(AGENT_PRESETS, name) ? AGENT_PRESETS[name]?.launch : undefined
@@ -43,7 +48,8 @@ const presetLaunch = (name: AgentName): AgentLaunch | undefined =>
  *   `AgentRuntime.handshake`; only after it: one insert, default when it is the first agent.
  * - `remove`: one transaction; a removed default passes to the oldest agent left.
  * - `changeModelSettings`: one update of the `model_settings` JSON column.
- * - `modelOffer`, `planLimits`: a session in the Agent OS home folder, with no prompt.
+ * - `modelOffer`, `planLimits`: a session in the Agent OS home folder, with no prompt. The answer
+ *   is saved in `saved_agent_facts` for `savedFacts`; a save that fails does not fail the call.
  * Needs `SqlClient` (`StateDatabaseSqlite`), `AgentRuntime`, `IdGenerator` and `Home`.
  */
 export const AgentsSqlite = Layer.effect(
@@ -104,6 +110,46 @@ export const AgentsSqlite = Layer.effect(
           recordUsage: () => Effect.void,
         }),
       )
+
+    const saveFact = (name: AgentName, kind: "model_offer" | "plan_limits", value: string) =>
+      Effect.gen(function* () {
+        const savedAt = DateTime.formatIso(yield* DateTime.now)
+        yield* sql`INSERT INTO saved_agent_facts (agent_id, kind, value, saved_at)
+          SELECT id, ${kind}, ${value}, ${savedAt} FROM agents WHERE name = ${name}
+          ON CONFLICT (agent_id, kind)
+          DO UPDATE SET value = excluded.value, saved_at = excluded.saved_at`
+      }).pipe(Effect.ignore)
+
+    const savedRows = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: Schema.Struct({
+        kind: Schema.String,
+        value: Schema.String,
+        savedAt: Schema.String,
+      }),
+      execute: (agentId) =>
+        sql`SELECT kind, value, saved_at AS "savedAt" FROM saved_agent_facts
+          WHERE agent_id = ${agentId}`,
+    })
+
+    /** A row from another version of Agent OS that does not decode counts as not saved. */
+    const savedFactsOf = (name: AgentName) =>
+      Effect.gen(function* () {
+        const agent = yield* get(name)
+        const rows = yield* savedRows(agent.id).pipe(Effect.mapError(stateError))
+        const facts: { -readonly [Kind in keyof SavedAgentFacts]: SavedAgentFacts[Kind] } = {}
+        for (const { kind, value, savedAt } of rows) {
+          const at = DateTime.makeUnsafe(savedAt)
+          if (kind === "model_offer") {
+            const offer = Schema.decodeOption(SavedModelOffer)(value)
+            if (Option.isSome(offer)) facts.modelOffer = { offer: offer.value, savedAt: at }
+          } else {
+            const limits = Schema.decodeOption(SavedPlanLimits)(value)
+            if (Option.isSome(limits)) facts.planLimits = { limits: limits.value, savedAt: at }
+          }
+        }
+        return facts
+      })
 
     return Agents.of({
       add: ({ name, launch }) =>
@@ -177,15 +223,30 @@ export const AgentsSqlite = Layer.effect(
         ),
 
       modelOffer: (name) =>
-        Effect.map(sessionWithNoWork(name), ({ modelOffer }) => modelOffer ?? NO_MODEL_OFFER).pipe(
+        sessionWithNoWork(name).pipe(
+          Effect.map(({ modelOffer }) => modelOffer ?? NO_MODEL_OFFER),
           Effect.scoped,
+          Effect.tap((offer) =>
+            Schema.encodeEffect(SavedModelOffer)(offer).pipe(
+              Effect.flatMap((value) => saveFact(name, "model_offer", value)),
+              Effect.ignore,
+            ),
+          ),
         ),
 
       planLimits: (name) =>
-        Effect.flatMap(
-          sessionWithNoWork(name),
-          ({ planLimits }) => planLimits ?? Effect.succeed(NO_PLAN_LIMITS),
-        ).pipe(Effect.scoped),
+        sessionWithNoWork(name).pipe(
+          Effect.flatMap(({ planLimits }) => planLimits ?? Effect.succeed(NO_PLAN_LIMITS)),
+          Effect.scoped,
+          Effect.tap((limits) =>
+            Schema.encodeEffect(SavedPlanLimits)(limits).pipe(
+              Effect.flatMap((value) => saveFact(name, "plan_limits", value)),
+              Effect.ignore,
+            ),
+          ),
+        ),
+
+      savedFacts: savedFactsOf,
     })
   }),
 )

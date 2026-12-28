@@ -7,18 +7,19 @@ driver is `AgentRuntimeAcp`, for agents that speak ACP. Drivers for the vendor S
 
 ## What the user does
 
-| Command                                       | RPC                         | What happens                                                                               |
-| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
-| `agent-os agent add claude`                   | `agent.add`                 | Starts `claude-agent-acp`, ACP `initialize`, saves the agent                               |
-| `agent-os agent add codex`                    | `agent.add`                 | Same with `codex-acp`                                                                      |
-| `agent-os agent add claude --install-adapter` | `agent.add`                 | Installs a missing adapter in `<home>/tools` first (see below)                             |
-| `agent-os agent add <name> --command <cmd>`   | `agent.add`                 | Any ACP adapter; arguments after `--`                                                      |
-| `agent-os agent list`                         | `agent.list`                | Table: name, default, launch, adapter version                                              |
-| `agent-os agent remove <name>`                | `agent.remove`              | Deletes the row; the oldest agent left becomes the default, if any                         |
-| `agent-os doctor`                             | `daemon.doctor`             | Looks for `claude-agent-acp` and `codex-acp`                                               |
-| Settings page: "Model"                        | `agent.modelOffer`          | Starts the agent, opens a session in `<home>` with no prompt, gives its models and efforts |
-| Settings page: "Highest reasoning effort"     | `agent.changeModelSettings` | Saves the model choice and the highest reasoning effort on the agent's row                 |
-| Usage in the GUI (`agent.planLimits`)         | `agent.planLimits`          | In the same way as `agent.modelOffer`, gives how much of the user's plan is used           |
+| Command                                         | RPC                         | What happens                                                                               |
+| ----------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
+| `agent-os agent add claude`                     | `agent.add`                 | Starts `claude-agent-acp`, ACP `initialize`, saves the agent                               |
+| `agent-os agent add codex`                      | `agent.add`                 | Same with `codex-acp`                                                                      |
+| `agent-os agent add claude --install-adapter`   | `agent.add`                 | Installs a missing adapter in `<home>/tools` first (see below)                             |
+| `agent-os agent add <name> --command <cmd>`     | `agent.add`                 | Any ACP adapter; arguments after `--`                                                      |
+| `agent-os agent list`                           | `agent.list`                | Table: name, default, launch, adapter version                                              |
+| `agent-os agent remove <name>`                  | `agent.remove`              | Deletes the row; the oldest agent left becomes the default, if any                         |
+| `agent-os doctor`                               | `daemon.doctor`             | Looks for `claude-agent-acp` and `codex-acp`                                               |
+| Settings page: "Model"                          | `agent.modelOffer`          | Starts the agent, opens a session in `<home>` with no prompt, gives its models and efforts |
+| Settings page: "Highest reasoning effort"       | `agent.changeModelSettings` | Saves the model choice and the highest reasoning effort on the agent's row                 |
+| Usage in the GUI (`agent.planLimits`)           | `agent.planLimits`          | In the same way as `agent.modelOffer`, gives how much of the user's plan is used           |
+| GUI: models and limits before the agent answers | `agent.savedFacts`          | The last models and plan limits that the daemon saved, with their time. It starts no agent |
 
 The user logs in with the agent's own tool. Agent OS never holds the agent's login or API key.
 
@@ -57,6 +58,9 @@ saves it (`agent.changeModelSettings`); a new agent starts with Auto and Medium 
 the highest effort: [plans/model-routing.md](plans/model-routing.md)). The row schema is
 the domain `Agent`.
 Nothing is written in the repo clone.
+
+The daemon saves each answer of `agent.modelOffer` and `agent.planLimits` in the
+`saved_agent_facts` table (one row for each agent and kind; removed with the agent).
 
 ## The interface
 
