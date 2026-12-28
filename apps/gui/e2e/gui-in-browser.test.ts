@@ -496,6 +496,20 @@ const comeBackToTheWindow = (page: Page) =>
     window.dispatchEvent(new Event("focus"))
   })
 
+/** Call before the press: it keeps how many rows are on the page when the first ones are there. */
+const recordFirstRowCount = (page: Page, rows: string) =>
+  page.evaluate((rows) => {
+    const rowCount = () => document.querySelectorAll(rows).length
+    new MutationObserver((_, observer) => {
+      if (rowCount() === 0) return
+      document.body.dataset.firstRowCount = String(rowCount())
+      observer.disconnect()
+    }).observe(document.body, { childList: true, subtree: true })
+  }, rows)
+
+const firstRowCount = (page: Page) =>
+  page.evaluate(() => Number(document.body.dataset.firstRowCount))
+
 const projectTabUrl = (page: Page, tab: string) =>
   new URL(`/projects/${SEEDED_PROJECT}/${tab}`, page.url()).href
 
@@ -2351,20 +2365,12 @@ describe("the GUI in a browser", () => {
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await openProjectTab(page, "Requirements")
-    await page.evaluate(() => {
-      const rowCount = () => document.querySelectorAll('main a[href*="/tasks/req"]').length
-      new MutationObserver((_, observer) => {
-        if (rowCount() === 0) return
-        document.body.dataset.firstRowCount = String(rowCount())
-        observer.disconnect()
-      }).observe(document.body, { childList: true, subtree: true })
-    })
+    await recordFirstRowCount(page, 'main a[href*="/tasks/req"]')
     await openTabOfOpenProject(page, "Tasks")
     for (const task of tasks) {
       await page.locator(`main a[href$="${task}"]`).waitFor({ state: "attached" })
     }
-    const firstRowCount = await page.evaluate(() => Number(document.body.dataset.firstRowCount))
-    expect(firstRowCount).toBe(ROWS_IN_FIRST_STEP)
+    expect(await firstRowCount(page)).toBe(ROWS_IN_FIRST_STEP)
     await page.getByRole("radio", { name: "Board" }).click()
     const planned = page.getByRole("region", { name: "Planned" })
     for (const task of tasks) {
@@ -2396,6 +2402,26 @@ describe("the GUI in a browser", () => {
     expect(await amountCalled("Each merged task").textContent()).toMatch(/^\$\d+\.\d\d$/)
     await page.close()
     await removeAgent("claude")
+  }, 30_000)
+
+  test("a long requirement list shows its first rows with the press, then every row", async () => {
+    const requirements = Array.from(
+      { length: ROWS_IN_FIRST_STEP + 10 },
+      (_, index) => `req_01JGQ500000000000000000${String(index).padStart(3, "0")}` as RequirementId,
+    )
+    for (const requirement of requirements) {
+      await Effect.runPromise(seedLockedRequirement(requirement))
+    }
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Tasks")
+    await recordFirstRowCount(page, 'main a[href*="/requirements/req"]')
+    await openTabOfOpenProject(page, "Requirements")
+    for (const requirement of requirements) {
+      await page.locator(`main a[href$="${requirement}"]`).waitFor({ state: "attached" })
+    }
+    expect(await firstRowCount(page)).toBe(ROWS_IN_FIRST_STEP)
+    await page.close()
   }, 30_000)
 
   test("an open tab shows when the daemon stops", async () => {

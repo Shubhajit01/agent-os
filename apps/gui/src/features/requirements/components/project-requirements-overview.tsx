@@ -5,6 +5,7 @@ import { MessageToRequirementDrawing } from "@/components/empty-state-drawings.t
 import { GroupByStatusSwitch } from "@/components/group-by-status-switch.tsx"
 import { TokensUsed } from "@/components/tokens-used.tsx"
 import { createGroupFolding } from "@/lib/group-folding.ts"
+import { createRowsShownInSteps } from "@/lib/rows-in-steps.ts"
 import { projectRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { CollapsibleGroup } from "@/ui/collapsible-group.tsx"
 import { EmptyState } from "@/ui/empty-state.tsx"
@@ -80,6 +81,7 @@ function RequirementTableRow(props: { row: RequirementRow; dotTone: StatusDotTon
 }
 
 function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
+  const shownRows = createRowsShownInSteps(() => props.rows)
   return (
     <div class="flex flex-col">
       <div class={`grid ${ROW_COLUMNS} gap-4 py-2 pr-13 pl-3 text-xs text-zinc-400`}>
@@ -89,7 +91,7 @@ function RequirementTable(props: { rows: ReadonlyArray<RequirementRow> }) {
         <span>Tasks</span>
         <span class="text-right">Used</span>
       </div>
-      <For each={props.rows} keyed={(row) => row.requirement.id}>
+      <For each={shownRows()} keyed={(row) => row.requirement.id}>
         {(row) => (
           <RequirementTableRow
             row={row()}
