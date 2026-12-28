@@ -622,10 +622,8 @@ flowchart LR
   closed the panel before the save failed.
 - What takes real time keeps its sign: the agent writes, a plan runs, an install, a restart.
 
-A page change fades: the page area fades to the next page at once and does not wait for its data
-(`fade-between-pages.ts`), then the content shows when it arrives. A requirement's panel opens over
-its project's Home or Requirements tab as a dialog, with no page fade. The tabs of one project change at
-once, with no fade.
+A page change has no fade: the next page shows at once. A requirement's panel opens over its
+project's Home or Requirements tab as a dialog.
 
 A page with nothing to show has a small drawing, a title and at most one button (`EmptyState`), with no
 border, in the middle of the rest of the page, and shows no

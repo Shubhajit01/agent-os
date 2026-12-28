@@ -207,18 +207,6 @@
   }
 }
 
-/* Between pages only the page area fades. The sidebar stays, and can be pressed during the fade. */
-:root {
-  view-transition-name: none;
-}
-::view-transition {
-  pointer-events: none;
-}
-::view-transition-group(page) {
-  animation-duration: 150ms;
-  animation-timing-function: var(--ease-out);
-}
-
 @layer base {
   body {
     @apply bg-white font-sans text-sm text-zinc-900;

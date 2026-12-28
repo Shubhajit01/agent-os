@@ -1,5 +1,4 @@
 import { createRouter, intentPreload } from "@solidjs/router"
-import { browserHistoryWithPageFades } from "@/lib/fade-between-pages.ts"
 import {
   preloadActivity,
   preloadPermissions,
@@ -30,9 +29,6 @@ import { UsagePage } from "./routes/usage-page.tsx"
 
 /** The screens, by address. Each one is a route in `routes/`. A project's tabs are its children. */
 export const Router = createRouter({
-  history: browserHistoryWithPageFades(),
-  // The router turns this off when it gets a `history`.
-  scrollRestoration: true,
   // A link asks for its page's data while the pointer or the focus is on it.
   preloadLinks: intentPreload(),
   routes: [
