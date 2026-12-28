@@ -144,4 +144,4 @@ bun run format   # fix lint and format
 
 ## Author
 
-Designed and built by [Shubhajit](https://github.com/Shubhajit01).
+Designed and built by [Shubhajit](https://github.com/Shubhajit01) with [Claude](https://claude.ai), the AI model from Anthropic.
