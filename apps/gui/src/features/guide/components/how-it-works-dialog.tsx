@@ -25,7 +25,7 @@ const STEPS: ReadonlyArray<Step> = [
   {
     title: "Lock and plan",
     explanation:
-      "An agent splits the requirement into small tasks. A task that needs another one waits for it.",
+      'When the requirement is clear, you press "Lock and plan". The work is split into small tasks. A task that needs another one waits for it.',
     Drawing: SplitIntoTasksDrawing,
   },
   {
