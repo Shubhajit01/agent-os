@@ -81,27 +81,14 @@ export function ButtonLink(
   )
 }
 
-const rowButtonLook = cva(
-  "focus-ring flex w-full items-center gap-3 rounded-lg px-3 text-left data-disabled:cursor-default",
-  {
-    variants: {
-      place: {
-        list: "min-h-10 text-sm not-data-disabled:hover:bg-zinc-50",
-        sidebar: "min-h-9 text-zinc-700 hover:bg-zinc-100 [&>svg]:text-zinc-500",
-      },
-    },
-    defaultVariants: { place: "list" },
-  },
-)
-
-/**
- * One row that the user presses to open something. A disabled row stays in its list, without the
- * hover. Place `sidebar` looks like the links of the sidebar.
- */
-export function RowButton(
-  props: Omit<UnstyledButtonProps, "class"> & VariantProps<typeof rowButtonLook>,
-) {
-  return <UnstyledButton {...omit(props, "place")} class={rowButtonLook({ place: props.place })} />
+/** One row that the user presses to open something. A disabled row stays in its list, without the hover. */
+export function RowButton(props: Omit<UnstyledButtonProps, "class">) {
+  return (
+    <UnstyledButton
+      {...props}
+      class="focus-ring flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm not-data-disabled:hover:bg-zinc-50 data-disabled:cursor-default"
+    />
+  )
 }
 
 export const iconButtonLook = cva(

@@ -110,9 +110,6 @@ function Buttons() {
       <RowButton>
         <SolarIcon name="folder" size={18} />A row of a list
       </RowButton>
-      <RowButton place="sidebar">
-        <SolarIcon name="info" />A row of the sidebar
-      </RowButton>
       <output aria-label="Presses">{pressCount()}</output>
     </Example>
   )
