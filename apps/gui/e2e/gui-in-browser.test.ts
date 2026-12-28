@@ -2421,6 +2421,13 @@ describe("the GUI in a browser", () => {
       await page.locator(`main a[href$="${requirement}"]`).waitFor({ state: "attached" })
     }
     expect(await firstRowCount(page)).toBe(ROWS_IN_FIRST_STEP)
+    const firstRow = page.locator(`main a[href$="${requirements[0]}"]`)
+    const rowBeforeThePanel = await firstRow.elementHandle()
+    await firstRow.click()
+    const panel = page.getByRole("dialog")
+    await panel.getByRole("button", { name: "Close" }).click()
+    await panel.waitFor({ state: "detached" })
+    expect(await rowBeforeThePanel?.evaluate((row) => row.isConnected)).toBe(true)
     await page.close()
   }, 30_000)
 

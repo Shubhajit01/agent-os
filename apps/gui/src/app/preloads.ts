@@ -46,13 +46,18 @@ export const preloadProjectHome = preloadOnLinkIntent((params) => [
   agentListQuestion,
 ])
 
-export const preloadRequirements = preloadOnLinkIntent((params) => [
+const preloadRequirements = preloadOnLinkIntent((params) => [
   requirementOverviewQuestion(projectIn(params)),
 ])
 
 export const preloadRequirementPanel = preloadOnLinkIntent((params) => [
   requirementPanelQuestion(projectIn(params), requirementIn(params)),
 ])
+
+export const preloadRequirementsOrPanel = (address: Parameters<RoutePreloadFunc>[0]): void =>
+  address.params.requirement === undefined
+    ? preloadRequirements(address)
+    : preloadRequirementPanel(address)
 
 export const preloadTasks = preloadOnLinkIntent(() => [taskOverviewQuestion])
 
