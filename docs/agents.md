@@ -93,6 +93,12 @@ example) is decided by the answerer that `open` gets (`answerToolCall`); with no
 Chat and planning open with no answerer; a task attempt gets `Permissions.answererForAttempt`.
 The rules: [permissions.md](permissions.md).
 
+`open` can also give the agent `tools` of Agent OS (`AgentTool`). The ACP driver serves them as one
+MCP server, `agent_os`, inside the ACP connection: no port and no token. It allows each call to them
+in each access level, because a tool decides itself what it refuses. It allows a call only when it is
+surely ours (the agent listed our tools, and Claude Code names our server in the request, or Codex
+named it in the call's update). An agent without `mcpCapabilities.acp` starts with no tools.
+
 Errors (`agent/Errors.ts`): `AgentNotFound`, `AgentAlreadyExists`, `AgentStartError` (with the npm
 package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`), `AgentUsageLimitReached` (ACP `Quota exceeded`, with the reset time when the agent gives it), `AgentSignInFailed`.
 

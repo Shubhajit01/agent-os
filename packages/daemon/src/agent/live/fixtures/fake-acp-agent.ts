@@ -8,6 +8,8 @@
 // own-mode (starts in the mode `auto`, where it edits without asking; in `default` it asks),
 // own-mode-only (the same, and it offers no other mode), own-mode-stays (it accepts another mode, but stays).
 // The prompt `session meta` answers with the `_meta` of `session/new`.
+// tools (can call MCP servers inside ACP). The prompt `tool <as>` calls `tool/call` of the first
+// server and asks permission the way `<as>` says (see `permissionOfToolCall`); it answers with JSON.
 // limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
 // Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
 // login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
@@ -16,6 +18,8 @@ import { existsSync, writeFileSync } from "node:fs"
 import { Readable, Writable } from "node:stream"
 import {
   agent,
+  McpOverAcpCaller,
+  methods,
   ndJsonStream,
   RequestError,
   type SessionConfigOption,
@@ -102,6 +106,24 @@ const configOptions = (): Array<SessionConfigOption> => [
 let isResumed = false
 let sessionMeta: unknown
 
+const mcp = new McpOverAcpCaller({ clientInfo: { name: "fake-acp", version: "1" } })
+let mcpServerId: string | undefined
+
+/** Claude Code names the MCP server in the request; Codex only in the call's own update. */
+const permissionOfToolCall = (as: string) => {
+  const claude = (server: string, name: string) => ({
+    title: `${server}: ${name}`,
+    name: `mcp__${server}__${name}`,
+    _meta: { claudeCode: { mcpServer: { name: server } } },
+  })
+  if (as === "claude" || as === "claude-unlisted") return claude("agent_os", "greet")
+  if (as === "claude-other-server") return claude("other", "greet")
+  if (as === "similar-title") return { title: "agent_os: greet", name: "mcp__agent_os__greet" }
+  return { title: "MCP tool call approval" }
+}
+const serverOfCodexCall = (as: string) =>
+  as === "codex" ? "agent_os" : as === "codex-other-server" ? "other" : undefined
+
 const cancelled = new Set<string>()
 const waiters = new Map<string, () => void>()
 
@@ -114,6 +136,7 @@ const app = agent()
           agentCapabilities: {
             ...(loginFile === undefined ? {} : { auth: { status: {} } }),
             ...(mode === "limits" ? { quota: {} } : {}),
+            ...(mode === "tools" ? { mcpCapabilities: { acp: true } } : {}),
             ...(mode === "resumes" ? { sessionCapabilities: { resume: {} } } : {}),
           },
           authMethods: mode.startsWith("auth")
@@ -155,6 +178,8 @@ const app = agent()
   .onRequest("session/new", ({ params }) => {
     if (mode === "auth") throw RequestError.authRequired()
     sessionMeta = params._meta
+    const server = params.mcpServers[0]
+    mcpServerId = server !== undefined && "serverId" in server ? server.serverId : undefined
     process.stderr.write(`session in ${params.cwd}\n`)
     if (hasModeOption) return { sessionId: "ses-1", configOptions: [modeOption()] }
     return hasModelOptions
@@ -201,6 +226,55 @@ const app = agent()
     const first = params.prompt[0]
     const text = first?.type === "text" ? first.text : ""
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u })
+    if (text === "mcp servers") {
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: mcpServerId === undefined ? "none" : "one" },
+      })
+      return { stopReason: "end_turn" as const }
+    }
+    if (text.startsWith("tool ") && mcpServerId !== undefined) {
+      const as = text.slice("tool ".length)
+      const server = serverOfCodexCall(as)
+      const listed =
+        as === "claude-unlisted"
+          ? undefined
+          : await mcp.request(client, mcpServerId, "tools/list", {})
+      if (server !== undefined) {
+        await update({
+          sessionUpdate: "tool_call",
+          toolCallId: "m1",
+          title: `${server}: greet`,
+          kind: "execute",
+          rawInput: { server, tool: "greet", arguments: {} },
+          _meta: { is_mcp_tool_call: true },
+        })
+      }
+      const answer = await client.request(methods.client.session.requestPermission, {
+        sessionId,
+        toolCall: { toolCallId: "m1", kind: "other", ...permissionOfToolCall(as) },
+        options: [
+          { optionId: "once", name: "Once", kind: "allow_once" },
+          { optionId: "no", name: "No", kind: "reject_once" },
+        ],
+      })
+      const called = await mcp.request(client, mcpServerId, "tools/call", {
+        name: "greet",
+        arguments: { who: "you" },
+      })
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: {
+          type: "text",
+          text: JSON.stringify({
+            permission: answer.outcome.outcome === "selected" ? answer.outcome.optionId : "none",
+            listed,
+            called,
+          }),
+        },
+      })
+      return { stopReason: "end_turn" as const }
+    }
     if (text === "model") {
       await update({
         sessionUpdate: "agent_message_chunk",
@@ -365,6 +439,8 @@ const app = agent()
     })
     return { stopReason: cancelled.has(sessionId) ? ("cancelled" as const) : ("end_turn" as const) }
   })
+
+app.onNotification(methods.agent.mcp.message, mcp.handleNotification)
 
 const connection = app.connect(
   ndJsonStream(

@@ -21,6 +21,9 @@ import {
   type ClientCapabilities,
   type ClientConnection,
   client,
+  McpOverAcpProvider,
+  methods,
+  type McpServer,
   type NewSessionRequest,
   ndJsonStream,
   PROTOCOL_VERSION,
@@ -54,6 +57,7 @@ import {
   type ToolCallAnswerer,
   type UsageRecorder,
 } from "../AgentRuntime.ts"
+import type { AgentTool, AgentToolAnswer } from "../AgentTool.ts"
 import {
   AgentAuthRequired,
   AgentProtocolError,
@@ -62,6 +66,7 @@ import {
   AgentUsageLimitReached,
 } from "../Errors.ts"
 import { type AcpModelOptions, acpModelOptionsOf, acpModeOptionOf } from "./AcpModelOptions.ts"
+import { AGENT_OS_MCP_SERVER, type AcpToolServer, makeAcpToolServer } from "./AcpToolServer.ts"
 import { planLimitsOfQuotaPools } from "./AcpPlanLimits.ts"
 import {
   answerFromAccessAlone,
@@ -235,6 +240,11 @@ interface Connection {
   /** The open turn; `session/update` goes there. */
   readonly turn: Ref.Ref<Turn | undefined>
   readonly usage: SessionUsage
+  /**
+   * Gives the agent the tools of Agent OS: the entry for `mcpServers` of the session's start. Call
+   * it after `initialize`, only for an agent with `mcpCapabilities.acp`.
+   */
+  readonly serveTools: (tools: ReadonlyArray<AgentTool>) => Effect.Effect<McpServer>
 }
 
 /** What the agent used in the session. Its updates count outside a turn too. */
@@ -283,6 +293,15 @@ interface ToolCallToAnswer {
   readonly toolCall: RequestedToolCall
   readonly reply: (answer: ToolCallAnswer) => void
 }
+
+/** A call that the agent makes to one of our tools: the answer goes back through `reply`. */
+interface ToolRun {
+  readonly tool: AgentTool
+  readonly input: unknown
+  readonly reply: (answer: AgentToolAnswer) => void
+}
+
+const TOOL_FAILED: AgentToolAnswer = { _tag: "ToolRefused", reason: "Agent OS could not do this" }
 
 /**
  * `AgentRuntime` over ACP 1 with `@agentclientprotocol/sdk`: the adapter is a child process
@@ -368,11 +387,42 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             Effect.forkScoped,
           )
 
+          const toolRuns = yield* Queue.unbounded<ToolRun>()
+          yield* Stream.fromQueue(toolRuns).pipe(
+            Stream.mapEffect(
+              ({ tool, input, reply }) =>
+                tool.run(input).pipe(
+                  Effect.catchCause((cause) =>
+                    Effect.logWarning(`The tool ${tool.name} failed`, cause).pipe(
+                      Effect.as(TOOL_FAILED),
+                    ),
+                  ),
+                  Effect.map(reply),
+                ),
+              { concurrency: "unbounded" },
+            ),
+            Stream.runDrain,
+            Effect.forkScoped,
+          )
+          const runTool = (tool: AgentTool, input: unknown) =>
+            new Promise<AgentToolAnswer>((reply) => {
+              Queue.offerUnsafe(toolRuns, { tool, input, reply })
+            })
+
+          const mcp = new McpOverAcpProvider()
+          let toolServer: AcpToolServer | undefined
+
           const app = client()
+            .onRequest(methods.client.mcp.message, mcp.handleRequest)
             .onRequest(
               "session/request_permission",
               ({ params }) =>
                 new Promise<RequestPermissionResponse>((resolve) => {
+                  // A tool of Agent OS decides itself what it refuses.
+                  if (toolServer?.isCallOfOwnTool(params)) {
+                    resolve(toPermissionResponse(params, { _tag: "Allowed" }))
+                    return
+                  }
                   Queue.offerUnsafe(toolCallsToAnswer, {
                     toolCall: requestedToolCallOf(params),
                     reply: (answer) => resolve(toPermissionResponse(params, answer)),
@@ -385,6 +435,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                 usage.reported = reported
                 Queue.offerUnsafe(usage.changes, undefined)
               }
+              toolServer?.rememberToolCall(params.update)
               const update = toAgentUpdate(params.update, tools)
               // Sync, so the updates keep the order in which they came.
               const open = Ref.getUnsafe(turn)
@@ -436,7 +487,16 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             return limited.pipe(Effect.catch((e) => explain(what, e)))
           }
 
-          return { acp, request, turn, usage }
+          const serveTools = (served: ReadonlyArray<AgentTool>) =>
+            Effect.sync(() => {
+              toolServer = makeAcpToolServer(served, runTool)
+              return mcp.registerServer(acp.agent, {
+                name: AGENT_OS_MCP_SERVER,
+                handler: toolServer.handler,
+              }).declaration
+            })
+
+          return { acp, request, turn, usage, serveTools }
         })
 
       /** `initialize` with ACP 1; another version is a protocol error. */
@@ -721,19 +781,23 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const c = yield* connect(launch, access, input.env, input.answerToolCall)
           yield* recordUsageUntilSessionCloses(c.usage, input.recordUsage)
           const init = yield* initialize(c, { session: { tokenUsage: {} } })
-          const methods = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
+          const authMethodIds = (init.authMethods ?? []).map((m: AuthMethod) => m.id)
           const agentErrorOf = (what: string, e: RequestError) => {
             if (e.code === AUTH_REQUIRED) {
-              return new AgentAuthRequired({ command: launch.command, methods })
+              return new AgentAuthRequired({ command: launch.command, methods: authMethodIds })
             }
             if (e.code === QUOTA_EXCEEDED) return usageLimitReachedOf(e)
             return new AgentProtocolError({ reason: `${what}: ${requestErrorInWords(e)}` })
           }
           const readOnlySession = access === "read-only" ? readOnlySessionOf(launch) : undefined
           const sessionMeta = sessionMetaOf(launch)?.[access]
+          const tools = input.tools ?? []
+          const canCallTools = init.agentCapabilities?.mcpCapabilities?.acp === true
+          const mcpServers =
+            tools.length > 0 && canCallTools ? [yield* c.serveTools(tools)] : []
           const sessionStart: NewSessionRequest = {
             cwd,
-            mcpServers: [],
+            mcpServers,
             ...(sessionMeta === undefined ? {} : { _meta: { ...sessionMeta } }),
           }
           const canResume = init.agentCapabilities?.sessionCapabilities?.resume != null
@@ -890,6 +954,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             prompt,
             modelOffer,
             modelInUse,
+            ...(tools.length === 0
+              ? {}
+              : { toolSupport: canCallTools ? "CanCallTools" : "CannotCallTools" }),
             ...(canResume
               ? {
                   resumableSession: Effect.sync(() => ({

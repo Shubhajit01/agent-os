@@ -16,6 +16,7 @@ import { BunServices } from "@effect/platform-bun"
 import { DateTime, Deferred, Duration, Effect, Exit, Layer, Option, Schema, Stream } from "effect"
 import { AgentAdapters } from "../AgentAdapters.ts"
 import { AgentRuntime, type PromptOptions, type ResumableSession } from "../AgentRuntime.ts"
+import type { AgentTool } from "../AgentTool.ts"
 import { agentJsonTurn } from "./AgentJsonTurn.ts"
 import { installHint, makeAgentRuntimeAcp } from "./AgentRuntimeAcp.ts"
 
@@ -607,6 +608,87 @@ describe.concurrent("AgentRuntimeAcp", () => {
 
   test("signInState: an agent with no auth/status cannot tell", async () => {
     expect(await signInStateOf(fake("ok"))).toEqual(Exit.succeed("CannotTell"))
+  })
+
+  describe("tools of Agent OS", () => {
+    /** Refuses a call without `who`. */
+    const greet: AgentTool = {
+      name: "greet",
+      description: "Says hello",
+      inputSchema: { type: "object", properties: { who: { type: "string" } } },
+      run: (input) =>
+        Effect.succeed({
+          _tag: "ToolGaveResult",
+          text: `hello ${(input as { who: string }).who}`,
+        }),
+    }
+
+    const sayInSessionWithTools = (mode: string, prompt: string, tools = [greet]) =>
+      run(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const runtime = yield* AgentRuntime
+            const session = yield* runtime.open({
+              launch: fake(mode),
+              cwd: import.meta.dir,
+              access: "read-only",
+              recordUsage: recordNoUsage,
+              tools,
+            })
+            const updates = yield* Stream.runCollect(session.prompt(prompt))
+            const said = Array.from(updates)
+              .map((u) => (u._tag === "Message" ? u.text : ""))
+              .join("")
+            return { toolSupport: session.toolSupport, said }
+          }),
+        ),
+      )
+
+    const answerTo = async (as: string, tools = [greet]) => {
+      const exit = await sayInSessionWithTools("tools", `tool ${as}`, tools)
+      if (Exit.isFailure(exit)) throw new Error(String(exit.cause))
+      return JSON.parse(exit.value.said)
+    }
+
+    test("Claude Code: the agent lists the tools, gets leave, and calls one", async () => {
+      const answer = await answerTo("claude")
+      expect(answer.permission).toBe("once")
+      expect(answer.listed.result.tools.map((t: { name: string }) => t.name)).toEqual(["greet"])
+      expect(answer.called.result.content).toEqual([{ type: "text", text: "hello you" }])
+    })
+
+    test("Codex: a call of our server is allowed", async () => {
+      expect((await answerTo("codex")).permission).toBe("once")
+    })
+
+    test.each(["claude-other-server", "codex-other-server", "similar-title", "claude-unlisted"])(
+      "read-only still denies a call that is not surely ours: %s",
+      async (as) => {
+        expect((await answerTo(as)).permission).toBe("no")
+      },
+    )
+
+    test("a tool that refuses, or dies, answers the agent with an error", async () => {
+      const refuses = {
+        ...greet,
+        run: () => Effect.succeed({ _tag: "ToolRefused" as const, reason: "not today" }),
+      }
+      expect((await answerTo("claude", [refuses])).called.result).toMatchObject({
+        isError: true,
+        content: [{ type: "text", text: "not today" }],
+      })
+      const dies = { ...greet, run: () => Effect.die("broken") }
+      expect((await answerTo("claude", [dies])).called.result.isError).toBe(true)
+    })
+
+    test("the session says if the agent can call the tools", async () => {
+      expect(await sayInSessionWithTools("tools", "mcp servers")).toEqual(
+        Exit.succeed({ toolSupport: "CanCallTools", said: "one" }),
+      )
+      expect(await sayInSessionWithTools("ok", "session meta")).toMatchObject(
+        Exit.succeed({ toolSupport: "CannotCallTools" }),
+      )
+    })
   })
 
   describe("model and effort of a session", () => {
