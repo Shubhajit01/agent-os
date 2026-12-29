@@ -1,5 +1,5 @@
 import {
-  type PauseReason,
+  isSamePause,
   type ProjectAnnouncement,
   type ProjectId,
   type Requirement,
@@ -17,13 +17,13 @@ import { Match, Show, Switch } from "solid-js"
 import { AppRunControls } from "@/features/app-run/components/app-run-controls.tsx"
 import { createSchedulerPausing } from "@/features/tasks/stores/scheduler-pausing.ts"
 import { createTaskRetrying } from "@/features/tasks/stores/task-retrying.ts"
-import { repairOfPause } from "@/features/tasks/utils/paused-project.ts"
-import { problemInWords, taskFailureInWords } from "@/features/tasks/utils/problem-in-words.ts"
+import { repairOfPause, whyItPaused } from "@/features/tasks/utils/paused-project.ts"
+import { taskFailureInWords } from "@/features/tasks/utils/problem-in-words.ts"
 import { projectHomeRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { LinkStack, LinkStackRow } from "@/ui/link-stack.tsx"
 
-interface Told<Tag extends ProjectAnnouncement["_tag"]> {
+interface AnnouncementProps<Tag extends ProjectAnnouncement["_tag"]> {
   project: ProjectId
   announcement: Extract<ProjectAnnouncement, { _tag: Tag }>
   isNewestOfItsSubject: boolean
@@ -38,33 +38,33 @@ const requirementOf = (requirements: ReadonlyArray<Requirement>, id: Requirement
 const taskOf = (tasks: ReadonlyArray<TaskInList>, id: TaskId | undefined) =>
   tasks.find((task) => task.id === id)
 
-function Words(props: { children: JSX.Element }) {
+function AnnouncementText(props: { children: JSX.Element }) {
   return <p class="text-sm leading-relaxed wrap-anywhere text-zinc-800">{props.children}</p>
 }
 
-function Announced(props: { children: JSX.Element }) {
+function AnnouncementLayout(props: { children: JSX.Element }) {
   return <div class="flex max-w-[86%] flex-col items-start gap-2">{props.children}</div>
 }
 
-function EveryRequirementDone(props: Told<"EveryRequirementDone">) {
+function EveryRequirementDone(props: AnnouncementProps<"EveryRequirementDone">) {
   return (
-    <Announced>
-      <Words>
+    <AnnouncementLayout>
+      <AnnouncementText>
         {props.announcement.doneRequirements === 1
           ? "The requirement is done."
           : `All ${props.announcement.doneRequirements} requirements are done.`}{" "}
         Run the app and test it.
-      </Words>
+      </AnnouncementText>
       <Show when={props.isNewestOfItsSubject}>
         <div class="flex items-center gap-2">
           <AppRunControls project={props.project} />
         </div>
       </Show>
-    </Announced>
+    </AnnouncementLayout>
   )
 }
 
-function RequirementDone(props: Told<"RequirementDone">) {
+function RequirementDone(props: AnnouncementProps<"RequirementDone">) {
   const requirement = () => requirementOf(props.requirements, props.announcement.requirement)
   const merged = () => {
     const count = props.announcement.mergedTasks
@@ -73,22 +73,22 @@ function RequirementDone(props: Told<"RequirementDone">) {
   return (
     <Show when={requirement()}>
       {(done) => (
-        <Announced>
-          <Words>
+        <AnnouncementLayout>
+          <AnnouncementText>
             {requirementNumberText(done())} is done. {merged()}
-          </Words>
+          </AnnouncementText>
           <LinkStack label="Done requirement">
             <LinkStackRow href={projectHomeRequirementPanelPath(props.project, done().id)}>
               <span class="truncate font-medium">{requirementDisplayName(done())}</span>
             </LinkStackRow>
           </LinkStack>
-        </Announced>
+        </AnnouncementLayout>
       )}
     </Show>
   )
 }
 
-function TaskFailed(props: Told<"TaskFailed">) {
+function TaskFailed(props: AnnouncementProps<"TaskFailed">) {
   const retrying = createTaskRetrying()
   const task = () => taskOf(props.tasks, props.announcement.task)
   const retriableTask = () => {
@@ -100,11 +100,11 @@ function TaskFailed(props: Told<"TaskFailed">) {
   return (
     <Show when={task()}>
       {(failed) => (
-        <Announced>
-          <Words>
+        <AnnouncementLayout>
+          <AnnouncementText>
             {taskNumberText(failed())} {failed().spec.title} failed.{" "}
             {taskFailureInWords(props.announcement.reason)}
-          </Words>
+          </AnnouncementText>
           <Show when={retriableTask()}>
             {(retriable) => (
               <Button onClick={() => retrying.retryTask(props.project, retriable())}>
@@ -112,34 +112,24 @@ function TaskFailed(props: Told<"TaskFailed">) {
               </Button>
             )}
           </Show>
-        </Announced>
+        </AnnouncementLayout>
       )}
     </Show>
   )
 }
 
-const isSamePause = (now: PauseReason | undefined, told: PauseReason): boolean =>
-  now?._tag === "PausedByError" &&
-  told._tag === "PausedByError" &&
-  now.errorCode === told.errorCode &&
-  now.task === told.task
-
-function WorkPaused(props: Told<"WorkPaused">) {
+function WorkPaused(props: AnnouncementProps<"WorkPaused">) {
   const pausing = createSchedulerPausing()
-  const why = () => {
-    const { reason } = props.announcement
-    if (reason._tag !== "PausedByError") return "Work is paused."
-    const task = taskOf(props.tasks, reason.task)
-    const problem = problemInWords(reason.errorCode, reason.message)
-    return task === undefined
-      ? `Work is paused: ${problem}`
-      : `Work is paused. ${taskNumberText(task)} met an error: ${problem}`
-  }
+  const why = () =>
+    whyItPaused(props.announcement.reason, (id) => {
+      const task = taskOf(props.tasks, id)
+      return task === undefined ? undefined : taskNumberText(task)
+    })
   const isStillOn = () =>
     props.isNewestOfItsSubject && isSamePause(props.scheduler.reason, props.announcement.reason)
   return (
-    <Announced>
-      <Words>{why()}</Words>
+    <AnnouncementLayout>
+      <AnnouncementText>Work is paused. {why()}</AnnouncementText>
       <Show when={isStillOn()}>
         <div class="flex items-center gap-2">
           <Show when={repairOfPause(props.announcement.reason)}>
@@ -148,7 +138,7 @@ function WorkPaused(props: Told<"WorkPaused">) {
           <Button onClick={() => pausing.resumeProject(props.project)}>Resume</Button>
         </div>
       </Show>
-    </Announced>
+    </AnnouncementLayout>
   )
 }
 
@@ -156,20 +146,20 @@ function WorkPaused(props: Told<"WorkPaused">) {
  * What the project told the user in the chat: the words, and the button that helps with it while
  * it still does.
  */
-export function ProjectAnnouncementMessage(props: Told<ProjectAnnouncement["_tag"]>) {
+export function ProjectAnnouncementMessage(props: AnnouncementProps<ProjectAnnouncement["_tag"]>) {
   return (
     <Switch>
       <Match when={props.announcement._tag === "EveryRequirementDone"}>
-        <EveryRequirementDone {...(props as Told<"EveryRequirementDone">)} />
+        <EveryRequirementDone {...(props as AnnouncementProps<"EveryRequirementDone">)} />
       </Match>
       <Match when={props.announcement._tag === "RequirementDone"}>
-        <RequirementDone {...(props as Told<"RequirementDone">)} />
+        <RequirementDone {...(props as AnnouncementProps<"RequirementDone">)} />
       </Match>
       <Match when={props.announcement._tag === "TaskFailed"}>
-        <TaskFailed {...(props as Told<"TaskFailed">)} />
+        <TaskFailed {...(props as AnnouncementProps<"TaskFailed">)} />
       </Match>
       <Match when={props.announcement._tag === "WorkPaused"}>
-        <WorkPaused {...(props as Told<"WorkPaused">)} />
+        <WorkPaused {...(props as AnnouncementProps<"WorkPaused">)} />
       </Match>
     </Switch>
   )

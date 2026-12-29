@@ -1,6 +1,7 @@
 import {
   type DaemonEvent,
   FinalRequirementStatus,
+  isSamePause,
   type PauseReason,
   type ProjectAnnouncement,
   type ProjectId,
@@ -15,10 +16,6 @@ import { ProjectChatStore } from "../ProjectChatStore.ts"
 
 const isFinal = Schema.is(FinalRequirementStatus)
 
-/** Two pauses with the same key are the same problem: the chat says it once. */
-const keyOfPause = (reason: Extract<PauseReason, { _tag: "PausedByError" }>): string =>
-  `${reason.errorCode} ${reason.task ?? ""}`
-
 /** Needs `DaemonEvents`, `ProjectStateStore` and `ProjectChatStore`. */
 export const ProjectAnnouncementsLive = Layer.effect(
   ProjectAnnouncements,
@@ -28,7 +25,7 @@ export const ProjectAnnouncementsLive = Layer.effect(
     const chat = yield* ProjectChatStore
     /** Two tasks can end at once, and both events then find the requirement done. */
     const announcedDoneRequirements = new Set<RequirementId>()
-    const announcedPauses = new Map<ProjectId, string>()
+    const announcedPauses = new Map<ProjectId, PauseReason>()
 
     const announce = (project: ProjectId, announcement: ProjectAnnouncement) =>
       Effect.gen(function* () {
@@ -46,11 +43,13 @@ export const ProjectAnnouncementsLive = Layer.effect(
           return Option.none<ProjectAnnouncement>()
         }
         announcedDoneRequirements.add(requirementId)
-        const open = requirements.filter(({ status }) => !isFinal(status))
-        if (open.every(({ status }) => status === "done")) {
+        const requirementsNotFinal = requirements.filter(({ status }) => !isFinal(status))
+        if (requirementsNotFinal.every(({ status }) => status === "done")) {
+          // Also each one whose own event comes after this one: it is told already.
+          for (const { id } of requirementsNotFinal) announcedDoneRequirements.add(id)
           return Option.some<ProjectAnnouncement>({
             _tag: "EveryRequirementDone",
-            doneRequirements: open.length,
+            doneRequirements: requirementsNotFinal.length,
           })
         }
         const tasks = yield* state.tasks(project)
@@ -71,8 +70,8 @@ export const ProjectAnnouncementsLive = Layer.effect(
           return
         }
         if (reason._tag !== "PausedByError") return
-        if (announcedPauses.get(project) === keyOfPause(reason)) return
-        announcedPauses.set(project, keyOfPause(reason))
+        if (isSamePause(announcedPauses.get(project), reason)) return
+        announcedPauses.set(project, reason)
         yield* announce(project, { _tag: "WorkPaused", reason })
       })
 

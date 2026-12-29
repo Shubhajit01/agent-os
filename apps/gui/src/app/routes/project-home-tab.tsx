@@ -123,7 +123,7 @@ function ProjectHome(props: { project: ProjectId }) {
               <ProjectAnnouncementMessage
                 project={props.project}
                 announcement={announcement}
-                isNewestOfItsSubject={isNewestOfItsSubject}
+                isNewestOfItsSubject={isNewestOfItsSubject()}
                 requirements={data().requirements}
                 tasks={data().tasks}
                 scheduler={data().scheduler}

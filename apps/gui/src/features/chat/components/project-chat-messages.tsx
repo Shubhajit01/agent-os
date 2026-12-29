@@ -22,7 +22,8 @@ import { newestAnnouncementOfEachSubject } from "../utils/chat-messages.ts"
 /** How the page shows what the project told: its words, and a button while it still helps. */
 export type ShowAnnouncement = (
   announcement: ProjectAnnouncement,
-  isNewestOfItsSubject: boolean,
+  /** Read it where the button shows: a newer announcement changes it. */
+  isNewestOfItsSubject: () => boolean,
 ) => JSX.Element
 
 /** The row of a draft that the agent started. It opens the draft's panel. */
@@ -67,7 +68,7 @@ function ChatEntry(props: {
   return (
     <>
       <Show when={announcement()}>
-        {(told) => props.showAnnouncement(told(), props.isNewestOfItsSubject)}
+        {(told) => props.showAnnouncement(told(), () => props.isNewestOfItsSubject)}
       </Show>
       <Show when={userText()}>
         {(text) => <ChatMessage who="You" hideWho text={text()} fromUser />}

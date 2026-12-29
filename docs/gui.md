@@ -147,7 +147,7 @@ above the box and as wide as it, one box with up to two rows for what waits for 
 there are more. A press on a row opens the place where the user acts:
 
 - a tool call that an agent waits on (`createToolCallsThatNeedYou`, from `permission.overview`):
-  "The agent waits for your answer", with the whole call, and "Allow" and "Deny" (`AllowOnce`,
+  "The agent waits for your answer", with the whole call, and "Allow once" and "Deny" (`AllowOnce`,
   `DenyOnce`). The row opens the Permissions tab for the other answers. These come first;
 - a requirement that waits for the user (`createRequirementsThatNeedYou`: a question, `failed`,
   `blocked`, a plan to approve, or locked with no plan or a plan that failed), with its note ("Waits

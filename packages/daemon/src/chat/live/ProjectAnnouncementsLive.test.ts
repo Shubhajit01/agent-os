@@ -57,6 +57,7 @@ const paused = (errorCode: string | undefined): DaemonEvent => ({
 const announcedFor = (
   published: ReadonlyArray<DaemonEvent>,
   requirements: ReadonlyArray<Requirement> = [],
+  requirementOfNextTask: () => RequirementId = () => first,
 ) => {
   const announced: Array<ProjectChatContent> = []
   const layer = ProjectAnnouncementsLive.pipe(
@@ -64,7 +65,8 @@ const announcedFor = (
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ProjectStateStore)({
-          task: () => Effect.succeed(mergedTask),
+          task: () =>
+            Effect.sync(() => ({ ...mergedTask, requirementId: requirementOfNextTask() })),
           tasks: () => Effect.succeed([mergedTask]),
           requirements: () => Effect.succeed(requirements),
         }),
@@ -113,6 +115,16 @@ describe("ProjectAnnouncementsLive", () => {
       [requirement(first, "done"), requirement(second, "cancelled")],
     )
     expect(announced).toEqual([{ _tag: "EveryRequirementDone", doneRequirements: 1 }])
+  })
+
+  test("two requirements that are done at once are told once", async () => {
+    let asked = 0
+    const announced = await announcedFor(
+      [taskDone, taskDone],
+      [requirement(first, "done"), requirement(second, "done")],
+      () => (asked++ === 0 ? first : second),
+    )
+    expect(announced).toEqual([{ _tag: "EveryRequirementDone", doneRequirements: 2 }])
   })
 
   test("a draft that waits keeps the chat from saying that every requirement is done", async () => {

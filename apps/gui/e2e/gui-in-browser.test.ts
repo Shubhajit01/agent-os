@@ -752,6 +752,16 @@ describe("the GUI in a browser", () => {
     // The chat of the project told about the pause, with what fixes it.
     await page.getByText("Work is paused. TASK-1 met an error: no forge is connected").waitFor()
     await page.getByRole("link", { name: "Connect a forge" }).waitFor()
+    // The same error pauses the work again: only the newest message keeps a button.
+    await page.getByRole("button", { name: "Resume" }).click()
+    const toldPauses = page.getByText("Work is paused. TASK-1 met an error: no forge is connected")
+    await toldPauses.nth(1).waitFor()
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")].filter(
+          (button) => button.textContent?.trim() === "Resume",
+        ).length === 1,
+    )
     await page.close()
   }, 30_000)
 

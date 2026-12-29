@@ -37,10 +37,14 @@ const numberOfTask = (rows: ReadonlyArray<TaskRow>, id: TaskId | undefined): str
   return row === undefined ? undefined : taskNumberText(row.task)
 }
 
-const whyItPaused = (reason: PauseReason | undefined, rows: ReadonlyArray<TaskRow>): string => {
+/** "You paused it." or the error, with the task that met it. */
+export const whyItPaused = (
+  reason: PauseReason | undefined,
+  numberOfTaskThatMetIt: (id: TaskId) => string | undefined,
+): string => {
   if (reason?._tag !== "PausedByError") return "You paused it."
   const problem = problemInWords(reason.errorCode, reason.message)
-  const task = numberOfTask(rows, reason.task)
+  const task = reason.task === undefined ? undefined : numberOfTaskThatMetIt(reason.task)
   return task === undefined ? `An error: ${problem}` : `${task} met an error: ${problem}`
 }
 
@@ -72,7 +76,7 @@ export const pausedProjects = (
       project,
       projectName,
       numberLinks,
-      whyItPaused: whyItPaused(status.reason, rows),
+      whyItPaused: whyItPaused(status.reason, (id) => numberOfTask(rows, id)),
       whatHappensNow: whatHappensNow(
         status.reason,
         status.inFlight.map(({ task }) => numberOfTask(rows, task) ?? "a task"),

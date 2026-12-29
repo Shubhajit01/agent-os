@@ -24,7 +24,7 @@ export function createToolCallsThatNeedYou(
       href: projectTabPath(project, "permissions"),
       detail: waiting.request.toolCall.subject,
       answers: [
-        { label: "Allow", press: () => answers.sendAnswer(waiting.request.id, "AllowOnce") },
+        { label: "Allow once", press: () => answers.sendAnswer(waiting.request.id, "AllowOnce") },
         { label: "Deny", press: () => answers.sendAnswer(waiting.request.id, "DenyOnce") },
       ],
     })),
