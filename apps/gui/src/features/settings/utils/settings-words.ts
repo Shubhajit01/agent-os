@@ -18,18 +18,6 @@ export const durationInWords = (minutes: number): string => {
 export const startedAgo = (startedAt: DateTime.Utc, now: Date): string =>
   `Started ${howLongAgo(startedAt, now)}`
 
-/** Each setting by the name that the user knows it by. */
-export const SETTING_NAMES: Readonly<Record<SettingKey, string>> = {
-  "execution.parallel": "Agents at once",
-  "execution.leaseSeconds": "Seconds that a claim on a task lasts",
-  "execution.heartbeatSeconds": "Seconds between two signs of life of a task",
-  "execution.attemptTokenLimit": "Most tokens for one try of a task",
-  "review.merge": "Who merges",
-  "review.pollSeconds": "Seconds between two checks of pull requests",
-  "alerts.desktop": "Desktop alerts",
-  "log.keptForMinutes": "How long the log is kept",
-}
-
 /** A setting's value as its text, in words: "auto" of "Who merges" is "Agent OS, when checks pass". */
 export const settingValueInWords = (key: SettingKey, value: string): string => {
   switch (key) {

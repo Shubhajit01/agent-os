@@ -812,8 +812,15 @@ describe("the GUI in a browser", () => {
     await page.keyboard.press("Enter")
     const card = page.getByRole("article", { name: "Proposed change" })
     await card.getByText('Change "Agents at once" from 2 to 1.').waitFor()
+    const otherTab = await browser.newPage()
+    await otherTab.goto(await newSignInLink())
+    await mainNavigation(otherTab).getByRole("link", { name: "blog" }).click()
+    const sameCard = otherTab.getByRole("article", { name: "Proposed change" })
+    await sameCard.getByRole("button", { name: "Change the setting" }).waitFor()
     await card.getByRole("button", { name: "Change the setting" }).click()
     await card.getByText("Done").waitFor()
+    await sameCard.getByText("Done").waitFor({ timeout: 5_000 })
+    await otherTab.close()
     await page.close()
     await callOverUnixSocket((client) =>
       client["settings.set"]({ key: "execution.parallel", value: "2" }),

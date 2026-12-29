@@ -24,7 +24,7 @@ import {
 
 /** How the page shows what the project put in the chat: its words, and the buttons that help. */
 export type ShowProjectEntry = (
-  entry: ProjectEntry,
+  entry: () => ProjectEntry,
   /** Read it where a button shows: a newer entry changes it. */
   isNewestOfItsSubject: () => boolean,
 ) => JSX.Element
@@ -68,7 +68,7 @@ function ChatEntry(props: {
   return (
     <>
       <Show when={projectEntry()} keyed={false}>
-        {(entry) => props.showProjectEntry(entry(), () => props.isNewestOfItsSubject)}
+        {(entry) => props.showProjectEntry(entry, () => props.isNewestOfItsSubject)}
       </Show>
       <Show when={userText()}>
         {(text) => <ChatMessage who="You" hideWho text={text()} fromUser />}

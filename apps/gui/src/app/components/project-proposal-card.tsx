@@ -18,9 +18,10 @@ import {
   AUTONOMY_LEVEL_CHOICES,
   toolKindInWords,
 } from "@/features/permissions/utils/permission-rule-rows.ts"
-import { SETTING_NAMES, settingValueInWords } from "@/features/settings/utils/settings-words.ts"
+import { settingValueInWords } from "@/features/settings/utils/settings-words.ts"
 import { whyItPaused } from "@/features/tasks/utils/paused-project.ts"
 import { projectHomeRequirementPanelPath } from "@/lib/screen-paths.ts"
+import { SETTING_NAMES } from "@/lib/setting-names.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
 import { LinkStack, LinkStackRow } from "@/ui/link-stack.tsx"

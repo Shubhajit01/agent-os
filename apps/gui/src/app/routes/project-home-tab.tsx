@@ -122,7 +122,7 @@ function ProjectHome(props: { project: ProjectId }) {
             showProjectEntry={(entry, isNewestOfItsSubject) => (
               <ProjectEntryMessage
                 project={props.project}
-                entry={entry}
+                entry={entry()}
                 isNewestOfItsSubject={isNewestOfItsSubject()}
                 requirements={data().requirements}
                 tasks={data().tasks}

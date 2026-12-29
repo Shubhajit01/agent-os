@@ -13,6 +13,7 @@ import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { effortLimitOfValue, effortLimitValue } from "@/lib/effort-limit-choices.ts"
 import { modelChoiceItems, modelChoiceOfValue, modelChoiceValue } from "@/lib/model-choices.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
+import { SETTING_NAMES } from "@/lib/setting-names.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
 import { SegmentedControl } from "@/ui/segmented-control.tsx"
@@ -66,11 +67,11 @@ function ThisComputer(props: { overview: SettingsOverview; change: SettingsChang
         value={<span class="truncate font-mono text-xs">{props.overview.daemon.home}</span>}
       />
       <SettingRow
-        name="Keep logs for"
+        name={SETTING_NAMES["log.keptForMinutes"]}
         description="Logs show what Agent OS did and which errors it met. Older ones are deleted."
       >
         <Select
-          label="Keep logs for"
+          label={SETTING_NAMES["log.keptForMinutes"]}
           items={LOG_KEPT_FOR_CHOICES}
           value={String(editing.shownSettings["log.keptForMinutes"])}
           onValueChange={keepLogsFor}
@@ -319,9 +320,12 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
   const showsSaving = createDelayedPendingLook(() => props.change.changeState()._tag === "Saving")
   return (
     <SettingsSection title="Running tasks">
-      <SettingRow name="Agents at once" description="On this computer, over all projects.">
+      <SettingRow
+        name={SETTING_NAMES["execution.parallel"]}
+        description="On this computer, over all projects."
+      >
         <NumberStepper
-          label="Agents at once"
+          label={SETTING_NAMES["execution.parallel"]}
           value={editing.shownSettings["execution.parallel"]}
           min={1}
           disabled={showsSaving()}
@@ -329,20 +333,23 @@ function RunningTasks(props: { overview: SettingsOverview; change: SettingsChang
         />
       </SettingRow>
       <SettingRow
-        name="Who merges"
+        name={SETTING_NAMES["review.merge"]}
         description="A project at Careful always waits for you to merge."
       >
         <SegmentedControl
-          label="Who merges"
+          label={SETTING_NAMES["review.merge"]}
           items={MERGE_MODES}
           value={editing.shownSettings["review.merge"]}
           disabled={showsSaving()}
           onValueChange={(mode) => editing.saveSetting("review.merge", mode)}
         />
       </SettingRow>
-      <SettingRow name="Desktop alerts" description="Only when work is blocked and needs you.">
+      <SettingRow
+        name={SETTING_NAMES["alerts.desktop"]}
+        description="Only when work is blocked and needs you."
+      >
         <Switch
-          label="Desktop alerts"
+          label={SETTING_NAMES["alerts.desktop"]}
           checked={editing.shownSettings["alerts.desktop"] === "on"}
           disabled={showsSaving()}
           onCheckedChange={(isOn) => editing.saveSetting("alerts.desktop", isOn ? "on" : "off")}

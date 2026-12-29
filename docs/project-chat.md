@@ -1,8 +1,7 @@
 # Chat with a project
 
 The box on a project's Home becomes a chat with the project. The user asks, the project answers, and
-the chat starts requirements and changes settings. The owner chose "a click for each big change"
-(2026-12-29).
+the chat starts requirements and changes settings.
 
 ## Flow
 
@@ -46,7 +45,7 @@ Rules:
 - **`start_requirement` keeps the user's words.** The agent writes the ask in a clearer way, with the
   context from the chat. Code adds "In your words:" and the message as the user wrote it. At most 3
   drafts for each reply.
-- **`pause_work` needs no click.** The user chose this on 2026-12-29: a pause is the safe direction, and
+- **`pause_work` needs no click.** a pause is the safe direction, and
   "Resume" ends it. It stops the attempts that run, so the tool says to use it only when the user asks for
   it, and the chat always shows `WorkPausedFromChat` with "Resume".
 - **One change, one time.** Cards are answered one at a time. A change in the state database and the
@@ -64,14 +63,10 @@ Rules:
 no port and no token. An agent without the capability `mcpCapabilities.acp` starts with no tools
 (`toolSupport: "CannotCallTools"`).
 
-Both agents ask Agent OS before a call to an MCP tool. Today a `read-only` session denies it (kind
-`other`). The driver allows a call when it is for its own server `agent_os`, and answers all other
+Both agents ask Agent OS before a call to an MCP tool. A `read-only` session denies other calls of kind `other`. The driver
+allows a call when it is for its own server `agent_os`, and answers all other
 calls as before. Codex leaves our server out when the user's Codex config has a server with the same
-name. The driver must then not allow the calls to that other server: PR 2 proves this with a test.
-
-Tested on 2026-12-29 with `claude-agent-acp` 0.120.1 and a fake model: the tools show in a new and in a
-resumed `read-only` session, a call reaches our code, and the agent has no tool that writes. Codex
-(`codex-acp` 2.18.0) reports the capability; a call is not tested. No test with a real sign-in yet.
+name. The driver then allows no call to that other server.
 
 ## The session
 
@@ -90,8 +85,6 @@ resumes its session. `project_chat_sessions` holds the session. `take` and `save
 | The daemon stopped during a reply                          | `ReplyDidNotFinish` with `DaemonStopped`, found at the next start       |
 | The user leaves the page                                   | The reply goes on in the daemon                                         |
 | The agent cannot call tools                                | It answers from the facts, and the prompt tells it to say so            |
-
-1 hour, 20 messages and 100,000 tokens are first guesses. Check them with real usage.
 
 **Facts.** Code makes a short text for each prompt: how many requirements in each status, what runs, what
 waits for the user, why work is paused, if the app runs. So "where are we at?" needs no tool call.

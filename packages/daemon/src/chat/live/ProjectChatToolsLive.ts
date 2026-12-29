@@ -309,7 +309,7 @@ export const ProjectChatToolsLive = Layer.effect(
           }),
       })
 
-    const card = (project: ProjectId, change: ProposedChange) =>
+    const showCard = (project: ProjectId, change: ProposedChange) =>
       Effect.as(
         cards.propose(project, change),
         result({ card: "The user sees it now. Nothing changes until the user clicks it." }),
@@ -325,7 +325,7 @@ export const ProjectChatToolsLive = Layer.effect(
         const found = yield* requirementOfNumber(project, number)
         if (found === undefined) return refused(`no REQ-${number}`)
         const change = changeFor(found)
-        return typeof change === "string" ? refused(change) : yield* card(project, change)
+        return typeof change === "string" ? refused(change) : yield* showCard(project, change)
       })
 
     const proposeSetting = (project: ProjectId, { key, value }: typeof SettingInput.Type) =>
@@ -335,14 +335,14 @@ export const ProjectChatToolsLive = Layer.effect(
         const valueNow = String((yield* settings.get)[key])
         const newValue = String(decoded.success)
         if (newValue === valueNow) return refused(`${key} is ${valueNow} already`)
-        return yield* card(project, { _tag: "ChangeSetting", key, valueNow, newValue })
+        return yield* showCard(project, { _tag: "ChangeSetting", key, valueNow, newValue })
       })
 
     const proposeAutonomy = (project: ProjectId, newAutonomy: AutonomyLevel) =>
       Effect.gen(function* () {
         const autonomyNow = yield* permissions.autonomyOf(project)
         if (newAutonomy === autonomyNow) return refused(`It is ${autonomyNow} already`)
-        return yield* card(project, { _tag: "ChangeAutonomy", autonomyNow, newAutonomy })
+        return yield* showCard(project, { _tag: "ChangeAutonomy", autonomyNow, newAutonomy })
       })
 
     const proposePermissionAnswer = (
@@ -353,7 +353,7 @@ export const ProjectChatToolsLive = Layer.effect(
         const { waitingRequests } = yield* permissions.overview(project)
         const waiting = waitingRequests.find(({ id }) => id === request)
         if (waiting === undefined) return refused("No tool call waits with this ID")
-        return yield* card(project, {
+        return yield* showCard(project, {
           _tag: "AnswerPermissionRequest",
           request: waiting.id,
           task: waiting.task,
@@ -372,14 +372,14 @@ export const ProjectChatToolsLive = Layer.effect(
         if (requirement === undefined || !taskCanBeRetried(task, requirement)) {
           return refused(`TASK-${number} cannot be tried again`)
         }
-        return yield* card(project, { _tag: "RetryTask", task: task.id })
+        return yield* showCard(project, { _tag: "RetryTask", task: task.id })
       })
 
     const proposeResume = (project: ProjectId) =>
       Effect.gen(function* () {
         const { reason } = yield* scheduler.status(project)
         if (reason === undefined) return refused("The work is not paused")
-        return yield* card(project, { _tag: "ResumeWork", reason })
+        return yield* showCard(project, { _tag: "ResumeWork", reason })
       })
 
     const proposeRunApp = (project: ProjectId) =>
@@ -391,7 +391,7 @@ export const ProjectChatToolsLive = Layer.effect(
         if (state._tag === "NoAppRunCommandFound") {
           return refused("Agent OS knows no command that starts the app")
         }
-        return yield* card(project, {
+        return yield* showCard(project, {
           _tag: "RunApp",
           command: state._tag === "Confirmed" ? state.command : state.found,
         })
