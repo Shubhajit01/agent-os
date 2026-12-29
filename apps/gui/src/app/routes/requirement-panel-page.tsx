@@ -1,5 +1,5 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
-import { useLocation, useNavigate, useParams } from "@solidjs/router"
+import { useNavigate, useParams } from "@solidjs/router"
 import type { JSX } from "@solidjs/web"
 import { Show } from "solid-js"
 import { RequirementPanel } from "@/features/requirements/components/requirement-panel.tsx"
@@ -8,7 +8,7 @@ import {
   projectRequirementPanelPath,
   projectTabPath,
 } from "@/lib/screen-paths.ts"
-import { type NewRequirementOpening, ProjectHomeTab } from "./project-home-tab.tsx"
+import { ProjectHomeTab } from "./project-home-tab.tsx"
 import { ProjectRequirementsTab } from "./project-requirements-tab.tsx"
 
 /** A requirement's panel over `pageUnder`. Close goes to `closePath`, the page under it. */
@@ -18,7 +18,6 @@ function RequirementPanelOverPage(props: {
   panelPath: (project: ProjectId, requirement: RequirementId) => string
 }) {
   const params = useParams<{ project: string; requirement: string }>()
-  const location = useLocation<NewRequirementOpening>()
   const navigate = useNavigate()
   const project = () => params.project as ProjectId
   return (
@@ -28,13 +27,7 @@ function RequirementPanelOverPage(props: {
         <RequirementPanel
           project={project()}
           requirement={params.requirement as RequirementId}
-          firstMessage={location.state?.firstMessage}
-          onFirstMessageSent={() => navigate(location.pathname, { replace: true, state: {} })}
-          openRequirement={(requirement, firstMessage) =>
-            navigate(props.panelPath(project(), requirement), {
-              state: { firstMessage } satisfies NewRequirementOpening,
-            })
-          }
+          openRequirement={(requirement) => navigate(props.panelPath(project(), requirement))}
           onClose={() => navigate(props.closePath(project()))}
         />
       </Show>

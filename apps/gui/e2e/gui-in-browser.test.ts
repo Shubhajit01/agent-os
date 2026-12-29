@@ -54,7 +54,7 @@ import {
 import { answerMergedCodeRequests, type FakeMergedCode } from "./fake-merged-code.ts"
 
 /** The heading in the middle of a project's Home. */
-const HOME_GREETING = /^Good (morning|afternoon|evening)\. What do you want built\?$/
+const HOME_GREETING = /^Good (morning|afternoon|evening)\. What do you want to do\?$/
 
 const guiFolder = join(import.meta.dir, "..")
 const fakeAcpAgent = join(
@@ -506,6 +506,22 @@ const scrollPageToEnd = (page: Page) =>
     main.scrollTop = main.scrollHeight
   })
 
+/** Opens the box for a new requirement, on the Requirements tab of the seeded project. */
+const openNewRequirementBox = async (page: Page) => {
+  await openProjectTab(page, "Requirements")
+  await page.getByRole("button", { name: "New requirement" }).click()
+  return page.getByRole("textbox", { name: "Say what you want built" })
+}
+
+/** The agent `fake`: it refines a draft, and it plans slowly enough to watch. */
+const addRefiningAgent = () =>
+  callOverUnixSocket((client) =>
+    client["agent.add"]({
+      name: AgentName.make("fake"),
+      launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "refine", "slow"] },
+    }),
+  )
+
 const projectTabUrl = (page: Page, tab: string) =>
   new URL(`/projects/${SEEDED_PROJECT}/${tab}`, page.url()).href
 
@@ -567,7 +583,7 @@ describe("the GUI in a browser", () => {
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page.getByRole("textbox", { name: "Say what you want built" }).fill("Add a dark theme")
+    await (await openNewRequirementBox(page)).fill("Add a dark theme")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Add a dark theme" })
     await panel.getByText("Claude Code is not signed in.").waitFor()
@@ -591,7 +607,7 @@ describe("the GUI in a browser", () => {
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page.getByRole("textbox", { name: "Say what you want built" }).fill("Add a light theme")
+    await (await openNewRequirementBox(page)).fill("Add a light theme")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Add a light theme" })
     const signInPageIsOpen = panel.getByText("Sign in on the page that opened in your browser.")
@@ -622,7 +638,7 @@ describe("the GUI in a browser", () => {
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
-    await page.getByRole("textbox", { name: "Say what you want built" }).fill("Add a blue theme")
+    await (await openNewRequirementBox(page)).fill("Add a blue theme")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Add a blue theme" })
     await panel.getByRole("button", { name: "Sign in" }).click()
@@ -671,23 +687,19 @@ describe("the GUI in a browser", () => {
   }, 30_000)
 
   test("a new requirement opens its panel; the chat streams; Lock and plan plans it; at Careful the user approves the plan", async () => {
-    await callOverUnixSocket((client) =>
-      client["agent.add"]({
-        name: AgentName.make("fake"),
-        launch: { _tag: "Acp", command: process.execPath, args: [fakeAcpAgent, "refine", "slow"] },
-      }),
-    )
+    await addRefiningAgent()
     await callOverUnixSocket((client) =>
       client["permission.setAutonomy"]({ project: SEEDED_PROJECT, autonomy: "Careful" }),
     )
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
+    const newRequirementBox = await openNewRequirementBox(page)
     const effortOfTheNewRequirement = page.getByRole("combobox", {
       name: "Highest reasoning effort of fake for this requirement",
     })
     await effortOfTheNewRequirement.click()
     await page.getByRole("option", { name: "No limit" }).click()
-    await page.getByRole("textbox", { name: "Say what you want built" }).fill("Log in by email")
+    await newRequirementBox.fill("Log in by email")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Log in by email" })
     await panel.getByText("Password or magic link?").waitFor()
@@ -707,6 +719,7 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Lock and plan" }).click()
     await panel.getByText("fake plans the tasks").waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
+    await openTabOfOpenProject(page, "Home")
     const planCard = page
       .getByRole("navigation", { name: "Needs you" })
       .getByRole("link", { name: /Log in by email/ })
@@ -722,6 +735,41 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Close" }).click()
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     await page.close()
+  }, 30_000)
+
+  test("the chat of a project answers, and a wish for a change opens its draft, which starts its own chat", async () => {
+    // The chat uses the default agent. It keeps the name of the one before: Usage shows money only
+    // while each agent that gave a cost is still there.
+    await removeAgent("fake")
+    await addFakeAgentAs("fake", "chat")
+    const page = await browser.newPage()
+    await page.goto(await newSignInLink())
+    await mainNavigation(page).getByRole("link", { name: "blog" }).click()
+    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    const box = page.getByRole("textbox", { name: "Message" })
+    await box.fill("Where are we?")
+    await page.keyboard.press("Enter")
+    await page.getByText("Nothing is running now.").waitFor()
+    expect(await page.getByText("Where are we?", { exact: true }).count()).toBe(1)
+    await box.fill("please add a dark mode")
+    await page.keyboard.press("Enter")
+    const panel = page.getByRole("dialog", { name: "Add a dark mode" })
+    await panel.getByText("Password or magic link?").waitFor()
+    await panel.getByRole("button", { name: "Close" }).click()
+    await page.getByRole("link", { name: /REQ-1 Add a dark mode/ }).waitFor()
+    await page.getByText("I started a draft.").waitFor()
+    await page.close()
+    // The tests after this one expect no requirement in this project.
+    await callOverUnixSocket((client) =>
+      Effect.gen(function* () {
+        const project = PROJECT_WITHOUT_REQUIREMENT
+        for (const { id } of yield* client["requirement.list"]({ project })) {
+          yield* client["requirement.discardDraft"]({ project, requirement: id })
+        }
+      }),
+    )
+    await removeAgent("fake")
+    await addRefiningAgent()
   }, 30_000)
 
   test("a page whose data is late shows its tabs, no loading look, and then a line at the top", async () => {
@@ -786,14 +834,12 @@ describe("the GUI in a browser", () => {
       .getByRole("region", { name: "DRAFT" })
       .getByRole("link", { name: /Rate-limit the public API/ })
       .waitFor()
-    for (const round of [1, 2]) {
-      await page.getByRole("button", { name: "New requirement" }).click()
-      await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
-      await page.waitForFunction(
-        () => document.activeElement?.getAttribute("aria-label") === "Say what you want built",
-      )
-      if (round === 1) await openProjectTab(page, "Requirements")
-    }
+    await page.getByRole("button", { name: "New requirement" }).click()
+    await page.getByRole("textbox", { name: "Say what you want built" }).waitFor()
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("aria-label") === "Say what you want built",
+    )
+    await page.getByRole("button", { name: "Close" }).click()
     await page.goto(
       new URL(`/projects/${PROJECT_WITHOUT_REQUIREMENT}/requirements`, page.url()).href,
     )

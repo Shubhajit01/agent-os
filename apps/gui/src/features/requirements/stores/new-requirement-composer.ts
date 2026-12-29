@@ -10,7 +10,7 @@ import { type Accessor, createSignal } from "solid-js"
 import { askDaemon } from "@/lib/daemon-client.ts"
 import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
-/** Where the chat box of a project's Home is. */
+/** Where the box for a new requirement is. */
 export type ComposerState =
   | { readonly _tag: "Writing" }
   | { readonly _tag: "CreatingRequirement" }
@@ -32,13 +32,13 @@ export interface NewRequirementComposer {
 }
 
 /**
- * The chat box of a project's Home: "say what you want built". It adds a draft requirement to
- * `project` with the chosen model and effort, then hands it to `whenCreated` with the text, which becomes the
- * first chat message.
+ * The box for a new requirement: "say what you want built". It adds a draft requirement to
+ * `project` with the chosen model and effort, then hands it to `whenCreated`. Its panel sends the
+ * text as the first chat message.
  */
 export function createNewRequirementComposer(
   project: ProjectId,
-  whenCreated: (requirement: RequirementId, firstMessage: string) => void,
+  whenCreated: (requirement: RequirementId) => void,
 ): NewRequirementComposer {
   const daemon = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
@@ -59,7 +59,7 @@ export function createNewRequirementComposer(
       )
       setDraftText("")
       setComposerState({ _tag: "Writing" })
-      whenCreated(requirement.id, text)
+      whenCreated(requirement.id)
     } catch (error) {
       setComposerState({ _tag: "CreateFailed", reason: String(error) })
     }

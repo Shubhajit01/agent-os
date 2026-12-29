@@ -139,11 +139,12 @@ opens that page, or until the project works again.
 
 ## Home
 
-A project's Home is a page with little on it, like a new chat. In the middle: the logo in soft gray
-and "Good afternoon. What do you want built?". At the bottom, right above the box and as wide as
-it, one box with up to two rows for what waits for the user (`NeedsYouRows`,
-`components/needs-you-rows.tsx`, on `LinkStack`), and one more row "3 more" when there are more. A
-row only opens the place where the user acts; nothing is answered on Home:
+A project's Home is the chat with the project (`features/chat`). With no message yet, the middle
+shows the logo in soft gray and "Good afternoon. What do you want to do?". Else it shows the chat,
+with "Show earlier messages" at the top when there are more. At the bottom, always in view, right
+above the box and as wide as it, one box with up to two rows for what waits for the user
+(`NeedsYouRows`, `components/needs-you-rows.tsx`, on `LinkStack`), and one more row "3 more" when
+there are more. A row only opens the place where the user acts; nothing is answered in the rows:
 
 - a tool call that an agent waits on (`createToolCallsThatNeedYou`, from `permission.overview`):
   "The agent waits for your answer", opens the Permissions tab. These come first;
@@ -152,15 +153,15 @@ row only opens the place where the user acts; nothing is answered on Home:
   for your answer"): opens the requirement panel over Home.
 
 "N more" opens the Requirements tab, or the Permissions tab when no requirement waits.
-The requirements load from `requirement.list`, `discussion.list`, `task.list`,
-`requirement.planningProgress` and `scheduler.status`, again after each state change. Under the rows:
+The rows load from `requirement.list`, `discussion.list`, `task.list`,
+`requirement.planningProgress` and `scheduler.status`, again after each state change. Under the rows,
+the box of the chat (`ProjectChatComposerBox`): the text, then the default agent with the model and
+effort selects, then Send, or Stop while the agent writes.
 
-- a box for a new requirement of this project (`ComposerFrame`, at most 768 px wide):
-  on top the branch that the work merges into, then the text, then the default agent (`agent.list`)
-  with the model and effort selects (see the requirement panel). Send calls `requirement.add` with the
-  text and the chosen model and effort (`modelChoice`, `effortLimit`, in the same write), and opens the
-  new draft's panel with the text as its first chat message. The chosen model and effort stay for the
-  next requirement.
+The chat loads from `projectChat.messages` and follows the reply with `projectChat.watchReply`
+(`createProjectChatStore`). A draft that a reply started shows as a row in the chat. When the reply
+made one draft and the box is empty, its panel opens. A reply that did not finish shows why, with
+"Try again", or "Sign in" when the agent has no login.
 
 ## Requirements
 
@@ -168,7 +169,11 @@ A project's Requirements tab uses the same data as Home. It shows every requirem
 what waits for you, then on track, draft, planning and done. "Group by status" shows the groups, also
 when one is empty. The choice stays while the app is open. The groups are: waiting for you, on track (`planned`), draft, planning (locked, and the agent plans it), done (folded). Replaced, cancelled and
 discarded ones are not shown. Each row has the note and the task count,
-opens the requirement panel over the tab. The three dots at its end open "Rename" and, for a draft, "Discard draft". "New requirement" opens the project's Home with the cursor in its box.
+opens the requirement panel over the tab. The three dots at its end open "Rename" and, for a draft, "Discard draft". "New requirement" opens a dialog with
+the box for a new requirement (`NewRequirementComposerBox`): the branch that the work merges into,
+the text, the default agent with the model and effort selects. Send calls `requirement.add` with the
+text and the chosen model and effort (`modelChoice`, `effortLimit`, in the same write), and opens
+the new draft's panel.
 
 ## Tasks
 
@@ -304,7 +309,7 @@ Other tabs show "Agent OS stopped". Not built yet: a spend limit.
 
 ## Requirement panel
 
-`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's rows and box), and
+`/projects/<project>/home/<requirement>` opens the panel over the project's Home (from Home's rows and chat), and
 `/projects/<project>/requirements/<requirement>` over the project's Requirements tab (from the tab,
 notices, Activity and Usage). Close goes back to the page under it. It loads `requirement.get`,
 `requirement.messages`, `requirement.list`, `requirement.planningProgress`, `scheduler.status`,
@@ -333,8 +338,8 @@ After the lock, the bottom of the form always says what happens now. The daemon 
 
 A requirement that can still be replaced (`ReplaceableRequirementStatus`: locked, waiting for
 approval, planned, failed, blocked) never changes, so the reply box becomes "What should change":
-`requirement.change` adds a new draft, and its panel opens with the text as the first chat message
-(as from Home's box). The draft replaces the old requirement when the user locks it. At the bottom
+`requirement.change` adds a new draft, and its panel opens. A draft with no messages sends its text
+as the first chat message when its panel opens. The draft replaces the old requirement when the user locks it. At the bottom
 of the form, "Cancel requirement" asks "Cancel this requirement?" ("Keep it" or "Cancel
 requirement"), then calls `requirement.cancel`. A draft has "Discard draft" there: a dialog asks
 "Discard this draft?" ("Keep it" or "Discard draft"), then `requirement.discardDraft` runs and the
@@ -528,7 +533,7 @@ Each CLI command has its place in the GUI, except the ones in the last rows, on 
 | `init`, `projects list`, `projects forget`                  | Add a project; sidebar; a project's Settings tab                                  |
 | `forge setup`, `forge status`, `forge disconnect`, `status` | Setup; Settings                                                                   |
 | `agent add`, `agent list`, `agent remove`                   | Settings, Agents (installs a missing adapter after a yes); Setup                  |
-| `req add`, `req chat`, `req log`                            | Home's box; requirement panel                                                     |
+| `req add`, `req chat`, `req log`                            | Home's chat; New requirement; requirement panel                                   |
 | `req lock`, `req plan`                                      | Requirement panel: Lock and plan, Plan (and Approve plan, which only the GUI has) |
 | `req change`, `req cancel`                                  | Requirement panel: What should change, Cancel requirement                         |
 | (none)                                                      | Rename and Discard draft, in the lists and the requirement panel                  |
@@ -654,4 +659,4 @@ empty groups or tabs:
 - **No task yet** (Tasks).
 - **Nothing happened yet** (Activity).
 - **No agent worked in the last 30 days** (Usage; the period control stays).
-- **No agent** (Home's box): "Add an agent first" opens Settings.
+- **No agent** (Home's chat box and the "New requirement" box): "Add an agent first" opens Settings.

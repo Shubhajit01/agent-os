@@ -1,0 +1,42 @@
+import { expect, test } from "bun:test"
+import type {
+  ProjectChatContent,
+  ProjectChatMessage,
+  ProjectChatMessageId,
+  ProjectChatText,
+  RequirementId,
+} from "@agent-os/domain"
+import { DateTime } from "effect"
+import {
+  joinOlderAndNewestMessages,
+  lastMessageHasItsReply,
+  onlyDraftStartedAfter,
+} from "./chat-messages.ts"
+
+const message = (id: string, content: ProjectChatContent): ProjectChatMessage => ({
+  id: id as ProjectChatMessageId,
+  content,
+  at: DateTime.makeUnsafe(0),
+})
+const text = "x" as ProjectChatText
+const asked = message("m1", { _tag: "UserMessage", text })
+const replied = message("m3", { _tag: "AgentReply", text })
+const draft = (id: string) =>
+  message(id, { _tag: "DraftStarted", requirement: `req_${id}` as RequirementId })
+
+test("a message of an older page that is also in the newest page shows once", () => {
+  expect(joinOlderAndNewestMessages([asked, draft("m2")], [draft("m2"), replied])).toHaveLength(3)
+})
+
+test("a reply after the last message of the user answers it", () => {
+  expect(lastMessageHasItsReply([asked, draft("m2")])).toBe(false)
+  expect(lastMessageHasItsReply([asked, draft("m2"), replied])).toBe(true)
+  expect(lastMessageHasItsReply([asked, replied, message("m4", asked.content)])).toBe(false)
+})
+
+test("the panel of a draft opens on its own only when the reply started one draft", () => {
+  const sent = asked.id
+  expect(onlyDraftStartedAfter([asked, draft("m2"), replied], sent)).toBe("req_m2" as RequirementId)
+  expect(onlyDraftStartedAfter([asked, draft("m2"), draft("m4")], sent)).toBeUndefined()
+  expect(onlyDraftStartedAfter([draft("m2")], sent)).toBeUndefined()
+})

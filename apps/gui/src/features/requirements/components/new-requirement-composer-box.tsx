@@ -1,6 +1,5 @@
 import type { ProjectId, RequirementId } from "@agent-os/domain"
-import type { JSX } from "@solidjs/web"
-import { Loading, onSettled, Show } from "solid-js"
+import { Loading, Show } from "solid-js"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { ButtonLink } from "@/ui/button.tsx"
 import {
@@ -17,22 +16,9 @@ import {
 } from "../stores/new-requirement-composer.ts"
 import { AgentModelAndEffortChoice } from "./agent-model-and-effort-choice.tsx"
 
-function NewRequirementTextBox(props: {
-  composer: NewRequirementComposer
-  focusAtStart: boolean
-  onFocusedAtStart: () => void
-}) {
-  let textBox: HTMLTextAreaElement | undefined
-  onSettled(() => {
-    if (!props.focusAtStart) return
-    textBox?.focus()
-    props.onFocusedAtStart()
-  })
+function NewRequirementTextBox(props: { composer: NewRequirementComposer }) {
   return (
     <ComposerTextBox
-      ref={(element) => {
-        textBox = element
-      }}
       label="Say what you want built"
       placeholder="Say what you want built…"
       value={props.composer.draftText()}
@@ -43,17 +29,12 @@ function NewRequirementTextBox(props: {
 }
 
 /**
- * The chat box of a project's Home: the user says what they want built and picks the model and effort, and the
- * new draft of `project` opens in its panel, where the chat with the agent goes on. `context` says
- * where the requirement goes, on top of the box.
+ * The box for a new requirement: the user says what they want built and picks the model and effort,
+ * and the new draft of `project` opens in its panel, where the chat with the agent goes on.
  */
 export function NewRequirementComposerBox(props: {
   project: ProjectId
-  context?: JSX.Element
-  openNewRequirement: (requirement: RequirementId, firstMessage: string) => void
-  /** `true`: the cursor starts in the box ("New requirement" on the project's Requirements tab). */
-  focusAtStart: boolean
-  onFocusedAtStart: () => void
+  openNewRequirement: (requirement: RequirementId) => void
 }) {
   const agent = createChatAgent()
   const composer = createNewRequirementComposer(props.project, props.openNewRequirement)
@@ -63,13 +44,9 @@ export function NewRequirementComposerBox(props: {
     composer.composerState()._tag !== "CreatingRequirement"
   return (
     <Loading>
-      <ComposerFrame context={props.context}>
+      <ComposerFrame>
         <Composer canSend={canSend()} onSend={() => composer.createRequirement()}>
-          <NewRequirementTextBox
-            composer={composer}
-            focusAtStart={props.focusAtStart}
-            onFocusedAtStart={props.onFocusedAtStart}
-          />
+          <NewRequirementTextBox composer={composer} />
           <ComposerActions>
             <Show
               when={agent()}

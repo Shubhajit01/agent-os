@@ -19,7 +19,7 @@ const STEPS: ReadonlyArray<Step> = [
   {
     title: "Say what you want",
     explanation:
-      "Write it in the box on a project's Home. An agent talks with you until the requirement is clear.",
+      "Say it in the chat on a project's Home. A draft starts, and an agent talks with you until the requirement is clear.",
     Drawing: WriteRequirementDrawing,
   },
   {

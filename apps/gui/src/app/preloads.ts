@@ -3,6 +3,7 @@ import { type RoutePreloadFunc, useLocation } from "@solidjs/router"
 import { createEffect, createMemo, onSettled } from "solid-js"
 import { activityFeedQuestion } from "@/features/activity/api/activity-feed.ts"
 import { ENTRIES_EACH_STEP } from "@/features/activity/stores/entries-per-project-limit.ts"
+import { projectChatQuestion } from "@/features/chat/api/project-chat.ts"
 import { projectPermissionsQuestion } from "@/features/permissions/api/permission-overviews.ts"
 import { requirementOverviewQuestion } from "@/features/requirements/api/requirement-overview.ts"
 import { requirementPanelQuestion } from "@/features/requirements/api/requirement-panel-data.ts"
@@ -41,6 +42,7 @@ const projectIn = (params: AddressParams) => params.project as ProjectId
 const requirementIn = (params: AddressParams) => params.requirement as RequirementId
 
 export const preloadProjectHome = preloadOnLinkIntent((params) => [
+  projectChatQuestion(projectIn(params)),
   requirementOverviewQuestion(projectIn(params)),
   projectPermissionsQuestion,
   agentListQuestion,
@@ -95,6 +97,7 @@ export const preloadUsage = ({ intent }: Parameters<RoutePreloadFunc>[0]): void 
 }
 
 const questionsOfEveryTab = (project: ProjectId): ReadonlyArray<DaemonQuestion<unknown>> => [
+  projectChatQuestion(project),
   requirementOverviewQuestion(project),
   agentListQuestion,
   taskOverviewQuestion,

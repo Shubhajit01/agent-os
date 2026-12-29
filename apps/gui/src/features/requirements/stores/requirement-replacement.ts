@@ -34,13 +34,13 @@ export interface RequirementReplacement {
 
 /**
  * The box that changes a locked requirement (a requirement never changes after the lock). The new
- * draft goes to `openReplacement` with the change text, which becomes its first chat message.
+ * draft goes to `openReplacement`; its panel sends the change text as the first chat message.
  */
 export function createRequirementReplacement(
   project: ProjectId,
   id: RequirementId,
   modelSettingsOfTheOldRequirement: Accessor<ModelSettingsOfRequirement>,
-  openReplacement: (replacement: RequirementId, firstMessage: string) => void,
+  openReplacement: (replacement: RequirementId) => void,
 ): RequirementReplacement {
   const daemon = useDaemonClientForChanges()
   const [changeText, setChangeText] = createSignal("")
@@ -67,7 +67,7 @@ export function createRequirementReplacement(
       )
       setChangeText("")
       setReplacementState({ _tag: "WritingTheChange" })
-      openReplacement(replacement.id, text)
+      openReplacement(replacement.id)
     } catch (error) {
       setReplacementState({ _tag: "ReplacementFailed", reason: daemonErrorMessage(error) })
     }

@@ -9,7 +9,7 @@ import {
   requirementNumberText,
 } from "@agent-os/domain"
 import { Schema } from "effect"
-import { Loading, onSettled, Show } from "solid-js"
+import { createEffect, Loading, Show } from "solid-js"
 import { ProjectIcon } from "@/components/icons/project-icon.tsx"
 import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { Button, IconButton } from "@/ui/button.tsx"
@@ -62,11 +62,8 @@ const canBeReplacedOrCancelled = Schema.is(ReplaceableRequirementStatus)
 export function RequirementPanel(props: {
   project: ProjectId
   requirement: RequirementId
-  /** The text the user wrote in Home's chat box: the panel sends it as the first message. */
-  firstMessage: string | undefined
-  onFirstMessageSent: () => void
-  /** Opens another requirement's panel; `firstMessage` is sent there as its first chat message. */
-  openRequirement: (requirement: RequirementId, firstMessage: string) => void
+  /** Opens another requirement's panel. */
+  openRequirement: (requirement: RequirementId) => void
   onClose: () => void
 }) {
   const panelData = createRequirementPanelData(props.project, props.requirement)
@@ -126,10 +123,14 @@ export function RequirementPanel(props: {
       )}
     </Show>
   )
-  onSettled(() => {
-    if (props.firstMessage === undefined) return
-    chat.sendMessage(0, props.firstMessage)
-    props.onFirstMessageSent()
+  // A draft with an empty chat gets its first turn when its panel opens, with the draft's text.
+  const textForTheFirstTurn = () => {
+    const { detail, messages, agent } = panelData()
+    const isNewDraft = detail.requirement.status === "draft" && messages.length === 0
+    return agent !== undefined && isNewDraft ? detail.requirement.text : undefined
+  }
+  createEffect(textForTheFirstTurn, (text) => {
+    if (text !== undefined) chat.startFirstTurn(text)
   })
   return (
     <Dialog

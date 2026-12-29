@@ -8,6 +8,8 @@
 // own-mode (starts in the mode `auto`, where it edits without asking; in `default` it asks),
 // own-mode-only (the same, and it offers no other mode), own-mode-stays (it accepts another mode, but stays).
 // The prompt `session meta` answers with the `_meta` of `session/new`.
+// chat (answers the chat of a project: with `please add` it starts a draft with the tool
+// `start_requirement`; as `refine` for the draft's own chat).
 // tools (can call MCP servers inside ACP). The prompt `tool <as>` calls `tool/call` of the first
 // server and asks permission the way `<as>` says (see `permissionOfToolCall`); it answers with JSON.
 // limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
@@ -51,7 +53,7 @@ const signInMethods =
     ? [{ id: "claude-ai-login", name: "Log in", type: "terminal" as const, args: ["--sign-in"] }]
     : [{ id: "chat-gpt", name: "Log in" }]
 
-const answersRefinement = mode === "refine" || loginFile !== undefined
+const answersRefinement = mode === "refine" || mode === "chat" || loginFile !== undefined
 
 const hasModelOptions = mode.startsWith("models")
 const chosen = { model: "default", effort: "high", mode: "auto" }
@@ -136,7 +138,7 @@ const app = agent()
           agentCapabilities: {
             ...(loginFile === undefined ? {} : { auth: { status: {} } }),
             ...(mode === "limits" ? { quota: {} } : {}),
-            ...(mode === "tools" ? { mcpCapabilities: { acp: true } } : {}),
+            ...(mode === "tools" || mode === "chat" ? { mcpCapabilities: { acp: true } } : {}),
             ...(mode === "resumes" ? { sessionCapabilities: { resume: {} } } : {}),
           },
           authMethods: mode.startsWith("auth")
@@ -226,6 +228,24 @@ const app = agent()
     const first = params.prompt[0]
     const text = first?.type === "text" ? first.text : ""
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u })
+    if (mode === "chat" && text.includes("You are the chat on the Home page")) {
+      const asksForAChange = text.includes("User: please add")
+      if (asksForAChange && mcpServerId !== undefined) {
+        await mcp.request(client, mcpServerId, "tools/list", {})
+        await mcp.request(client, mcpServerId, "tools/call", {
+          name: "start_requirement",
+          arguments: { ask: "Add a dark mode" },
+        })
+      }
+      await update({
+        sessionUpdate: "agent_message_chunk",
+        content: {
+          type: "text",
+          text: asksForAChange ? "I started a draft." : "Nothing is running now.",
+        },
+      })
+      return { stopReason: "end_turn" as const }
+    }
     if (text === "mcp servers") {
       await update({
         sessionUpdate: "agent_message_chunk",
