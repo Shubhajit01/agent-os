@@ -1,4 +1,5 @@
 import type { TaskInList } from "@agent-os/domain"
+import type { StatusPillTone } from "@/ui/status-pill.tsx"
 import { lastAttemptProblemInWords, taskFailureInWords } from "./problem-in-words.ts"
 import { TASK_GROUP_LOOK } from "./task-group-look.ts"
 import { groupOfTask, type TaskRow, taskIsMerged } from "./task-groups.ts"
@@ -13,6 +14,14 @@ export const taskStatusWords = (row: TaskRow): string => {
   if (lastAttemptDidNotFinish(row)) return row.projectIsPaused ? "Stopped" : "Starts again"
   const group = groupOfTask(row)
   return group === undefined ? "Discarded" : TASK_GROUP_LOOK[group].statusWords
+}
+
+/** The color of the status word, the same as its group's on the Tasks tab; red for a failed task. */
+export const taskStatusTone = (row: TaskRow): StatusPillTone => {
+  if (row.task.status === "failed") return "red"
+  if (taskIsMerged(row.task)) return TASK_GROUP_LOOK.Done.pillTone
+  const group = groupOfTask(row)
+  return group === undefined ? "gray" : TASK_GROUP_LOOK[group].pillTone
 }
 
 /** Where the task works: the first path it writes, or nothing. */
