@@ -200,6 +200,7 @@ describe("SpendingSqlite", () => {
           byAttempt: [
             {
               attempt: 1,
+              modelInUse: SONNET_AT_LOW_EFFORT,
               total: {
                 runs: 1,
                 runsWithoutCost: 0,
@@ -209,6 +210,7 @@ describe("SpendingSqlite", () => {
             },
             {
               attempt: 2,
+              modelInUse: SONNET_AT_LOW_EFFORT,
               total: {
                 runs: 1,
                 runsWithoutCost: 0,
