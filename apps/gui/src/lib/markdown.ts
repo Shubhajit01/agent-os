@@ -28,10 +28,13 @@ const partsInside = (part: Token): ReadonlyArray<Token> | undefined => {
   return "tokens" in part ? part.tokens : undefined
 }
 
+/** Parts whose parts inside are blocks: a space goes between their words. */
+const HOLDS_BLOCKS = new Set(["list", "list_item", "blockquote"])
+
 const wordsOfPart = (part: Token): string => {
   const inside = partsInside(part)
   if (inside !== undefined) {
-    return inside.map(wordsOfPart).join(part.type === "list" ? " " : "")
+    return inside.map(wordsOfPart).join(HOLDS_BLOCKS.has(part.type) ? " " : "")
   }
   if (part.type === "br" || part.type === "space") return " "
   if (part.type === "checkbox") return ""
@@ -40,7 +43,7 @@ const wordsOfPart = (part: Token): string => {
 
 /** A message without its marks, for a place that has one line. */
 export const plainWordsOfMarkdown = (text: string): string =>
-  markdownPartsOf(text, true).map(wordsOfPart).join(" ").replace(/\s+/g, " ").trim()
+  markdownPartsOf(text, false).map(wordsOfPart).join(" ").replace(/\s+/g, " ").trim()
 
 const CHARACTER_OF_NAME: Readonly<Record<string, string>> = {
   amp: "&",

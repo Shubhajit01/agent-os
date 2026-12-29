@@ -30,6 +30,12 @@ describe("markdown of an agent's message", () => {
     ).toBe("Found I read the guide. a.ts b bun test")
   })
 
+  test("keeps the words of nested blocks apart, and a lone star", () => {
+    expect(plainWordsOfMarkdown("- Parser\n  - tests\n- Docs")).toBe("Parser tests Docs")
+    expect(plainWordsOfMarkdown("> ## Found\n> a bug")).toBe("Found a bug")
+    expect(plainWordsOfMarkdown("I changed all *.ts files")).toBe("I changed all *.ts files")
+  })
+
   test("shows no blocks in a line", () => {
     const types = markdownPartsOfOneLine("## A\n\n- **b**").map((part) => part.type)
     expect(types).not.toContain("heading")
