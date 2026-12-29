@@ -22,8 +22,8 @@ import {
   type ClientConnection,
   client,
   McpOverAcpProvider,
-  methods,
   type McpServer,
+  methods,
   type NewSessionRequest,
   ndJsonStream,
   PROTOCOL_VERSION,
@@ -66,8 +66,8 @@ import {
   AgentUsageLimitReached,
 } from "../Errors.ts"
 import { type AcpModelOptions, acpModelOptionsOf, acpModeOptionOf } from "./AcpModelOptions.ts"
-import { AGENT_OS_MCP_SERVER, type AcpToolServer, makeAcpToolServer } from "./AcpToolServer.ts"
 import { planLimitsOfQuotaPools } from "./AcpPlanLimits.ts"
+import { type AcpToolServer, AGENT_OS_MCP_SERVER, makeAcpToolServer } from "./AcpToolServer.ts"
 import {
   answerFromAccessAlone,
   requestedToolCallOf,
@@ -793,8 +793,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           const sessionMeta = sessionMetaOf(launch)?.[access]
           const tools = input.tools ?? []
           const canCallTools = init.agentCapabilities?.mcpCapabilities?.acp === true
-          const mcpServers =
-            tools.length > 0 && canCallTools ? [yield* c.serveTools(tools)] : []
+          const mcpServers = tools.length > 0 && canCallTools ? [yield* c.serveTools(tools)] : []
           const sessionStart: NewSessionRequest = {
             cwd,
             mcpServers,
