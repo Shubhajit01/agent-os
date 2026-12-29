@@ -1,6 +1,7 @@
 // Public API of @agent-os/daemon: one line per feature (see docs/overview.md).
 export * from "./agent/index.ts"
 export * from "./alerts/index.ts"
+export * from "./chat/index.ts"
 export * from "./device/index.ts"
 export * from "./execution/index.ts"
 export * from "./forge/index.ts"

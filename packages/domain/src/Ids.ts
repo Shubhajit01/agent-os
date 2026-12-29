@@ -40,6 +40,12 @@ export type PermissionRequestId = typeof PermissionRequestId.Type
 export const AgentRunId = prefixed("run").pipe(Schema.brand("AgentRunId"))
 export type AgentRunId = typeof AgentRunId.Type
 
+export const ProjectChatMessageId = prefixed("msg").pipe(Schema.brand("ProjectChatMessageId"))
+export type ProjectChatMessageId = typeof ProjectChatMessageId.Type
+
+export const ProposalCardId = prefixed("crd").pipe(Schema.brand("ProposalCardId"))
+export type ProposalCardId = typeof ProposalCardId.Type
+
 /** The prefix of each ID kind, for the ID generator. */
 export const IdPrefix = {
   device: "dmn",
@@ -52,5 +58,7 @@ export const IdPrefix = {
   permissionRule: "prm",
   permissionRequest: "ask",
   agentRun: "run",
+  projectChatMessage: "msg",
+  proposalCard: "crd",
 } as const
 export type IdKind = keyof typeof IdPrefix

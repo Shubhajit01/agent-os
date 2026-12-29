@@ -13,6 +13,7 @@ import {
   type ToolCallVerdict,
 } from "@agent-os/domain"
 import { Context, type Effect, Schema, type Scope, type Stream } from "effect"
+import type { AgentTool } from "./AgentTool.ts"
 import type {
   AgentAuthRequired,
   AgentProtocolError,
@@ -77,6 +78,11 @@ export interface AgentSession {
    * read them yet, or the agent has no model option.
    */
   readonly modelOffer?: AgentModelOffer
+  /**
+   * Whether the agent can call the `tools` of `open`. ACP: the capability `mcpCapabilities.acp`.
+   * Absent: `open` got no tools.
+   */
+  readonly toolSupport?: "CanCallTools" | "CannotCallTools"
   /** The model and effort that the session runs with, after `open` applied `model`. */
   readonly modelInUse?: ModelInUse
   /**
@@ -171,6 +177,13 @@ export class AgentRuntime extends Context.Service<
        * `AgentSession.conversation` before the first prompt.
        */
       readonly resume?: ResumableSession
+      /**
+       * Tools of Agent OS that the agent can call in this session. The driver allows each call to
+       * them without `answerToolCall`: a tool decides itself what it refuses. ACP: an MCP server
+       * inside the ACP connection, so no port and no token. An agent that cannot call them starts
+       * without them: look at `AgentSession.toolSupport`.
+       */
+      readonly tools?: ReadonlyArray<AgentTool>
     }) => Effect.Effect<
       AgentSession,
       AgentStartError | AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached,

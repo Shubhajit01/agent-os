@@ -20,22 +20,23 @@ below (see [lint/README.md](../lint/README.md)).
 
 `packages/daemon/src/<feature>/`, one per module of [overview.md](overview.md):
 
-| Feature                                                                                              | Holds                                                                          |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `device`                                                                                             | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`, `FolderBrowser` |
-| `ids`                                                                                                | `IdGenerator`                                                                  |
-| `secrets`                                                                                            | `SecretStore` (backends: OS keychain, 0600 files)                              |
-| `sql`                                                                                                | Schema helpers that map domain models to SQLite rows                           |
-| `lifecycle`                                                                                          | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers    |
-| `log`                                                                                                | `DaemonLog` (`daemon.log`), the logger that writes to it, `daemon.logs`        |
-| `rpc`                                                                                                | `DaemonClient` and the transports (`...UnixSocket`, `...WebSocket`)            |
-| `main`                                                                                               | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                   |
-| `forge`                                                                                              | `ForgeConnector` and its ports, forge RPC handlers                             |
-| `spending`                                                                                           | `Spending`: what each agent session used, and the totals                       |
-| `uninstall`                                                                                          | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)         |
-| `setup`                                                                                              | `SetupInstaller`: installs what the computer needs (git, forge, agents)        |
-| `gui`                                                                                                | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                      |
-| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution`, `settings`, `permission` | Interfaces; no live Layer yet for some                                         |
+| Feature                                                                                              | Holds                                                                                                  |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `device`                                                                                             | `Home`, `DeviceGuard` (consent, write gate), `DeviceIdentity`, `FolderBrowser`                         |
+| `ids`                                                                                                | `IdGenerator`                                                                                          |
+| `secrets`                                                                                            | `SecretStore` (backends: OS keychain, 0600 files)                                                      |
+| `sql`                                                                                                | Schema helpers that map domain models to SQLite rows                                                   |
+| `lifecycle`                                                                                          | `Lifecycle` (pid, signals), `DaemonProcess`, `ToolProbe`, core RPC handlers                            |
+| `log`                                                                                                | `DaemonLog` (`daemon.log`), the logger that writes to it, `daemon.logs`                                |
+| `rpc`                                                                                                | `DaemonClient` and the transports (`...UnixSocket`, `...WebSocket`)                                    |
+| `main`                                                                                               | Composition root: `PlatformLive`, `serveDaemon`, `runDaemon`                                           |
+| `forge`                                                                                              | `ForgeConnector` and its ports, forge RPC handlers                                                     |
+| `spending`                                                                                           | `Spending`: what each agent session used, and the totals                                               |
+| `uninstall`                                                                                          | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)                                 |
+| `setup`                                                                                              | `SetupInstaller`: installs what the computer needs (git, forge, agents)                                |
+| `gui`                                                                                                | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                                              |
+| `chat`                                                                                               | The chat with a project: interfaces only until [plans/project-chat.md](plans/project-chat.md) is built |
+| `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution`, `settings`, `permission` | Interfaces; no live Layer yet for some                                                                 |
 
 `src/index.ts` re-exports each feature's `index.ts`. `src/version.ts` is shared.
 
