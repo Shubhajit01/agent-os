@@ -1,10 +1,9 @@
 import { createRouter, intentPreload } from "@solidjs/router"
 import {
   preloadActivity,
+  preloadHomeOrPanel,
   preloadPermissions,
-  preloadProjectHome,
   preloadProjectSettings,
-  preloadRequirementPanel,
   preloadRequirementsOrPanel,
   preloadSettings,
   preloadTaskGraph,
@@ -12,7 +11,6 @@ import {
   preloadUsage,
 } from "./preloads.ts"
 import { ProjectActivityTab } from "./routes/project-activity-tab.tsx"
-import { ProjectHomeTab } from "./routes/project-home-tab.tsx"
 import { ProjectPage } from "./routes/project-page.tsx"
 import { ProjectPermissionsTab } from "./routes/project-permissions-tab.tsx"
 import { ProjectSettingsTab } from "./routes/project-settings-tab.tsx"
@@ -37,12 +35,10 @@ export const Router = createRouter({
       path: "/projects/:project",
       component: ProjectPage,
       children: [
-        { path: "/", component: ProjectHomeTab, preload: preloadProjectHome },
-        { path: "/home", component: ProjectHomeTab, preload: preloadProjectHome },
         {
-          path: "/home/:requirement",
+          path: ["/", "/home/:requirement?"],
           component: ProjectHomeRequirementPanelPage,
-          preload: preloadRequirementPanel,
+          preload: preloadHomeOrPanel,
         },
         {
           path: "/requirements/:requirement?",

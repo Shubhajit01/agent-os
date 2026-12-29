@@ -31,6 +31,9 @@ holds the working folder. None: "This folder is not in a project. Run: agent-os 
 uses `project.list` too: it lists the projects and the user picks one. The CLI is not interactive:
 each `req chat` is one turn.
 
+The GUI has no draft without a chat: when the panel of a draft with no messages opens, the draft's
+text goes to the agent as the first message. This is also true for a draft from `req add --no-chat`.
+
 ## Status
 
 See the table in [state.md](state.md). A `draft` can change; every other status cannot. A `locked`

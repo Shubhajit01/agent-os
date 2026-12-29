@@ -277,9 +277,11 @@ agent again; saved plan limits say how old they are.
 
 **You:** `agent-os req add "Add login with email"`, then `agent-os req chat <id> "<more>"` as many
 times as you like. `<id>` is the number that `req add` prints, such as `REQ-3`.
-`agent-os req log <id>` shows the chat. In the GUI: write in the box at the
-bottom of the project's Home. The new draft opens in its panel, and your text is the first
-message (`requirement.add`, then `requirement.chatTurn`).
+`agent-os req log <id>` shows the chat. In the GUI: say it in the chat on the
+project's Home (see "The chat with a project" below), or press "New requirement" on the
+Requirements tab. The new draft opens in its panel, and your text is the first message
+(`requirement.add`, then `requirement.chatTurn`). A draft that has no messages gets its first turn
+when its panel opens.
 
 **System:** For each turn:
 
@@ -309,7 +311,7 @@ behind the three dots of its row: `requirement.rename`). Only people see the nam
 text that the agent gets stay. If you no longer want a draft, press "Discard draft" (same places,
 `requirement.discardDraft`). It asks first. Then the draft is `discarded` and leaves your lists.
 You can also choose the model and the highest reasoning effort for this one requirement (the two
-selects beside the agent's icon in the box at the bottom of Home, which `requirement.add` saves with
+selects beside the agent's icon in the "New requirement" box, which `requirement.add` saves with
 the text, and in the reply box of a draft's panel: `requirement.changeModelChoice` and
 `requirement.changeEffortLimit`). The models are Auto, the agent's own choice, and each model that the
 agent offers. Until you choose, the requirement uses the agent's settings from Settings. Your choice
@@ -321,12 +323,17 @@ the new choice.
 
 ### The chat with a project
 
-The daemon can chat about one project (`projectChat.send`). The GUI does not use it yet. The default
-agent answers, read-only, with the facts of the project and the tools of Agent OS. The tools read the
-requirements, tasks, logs, activity, usage, settings and permissions. One tool starts a draft
-requirement (`start_requirement`), and the draft keeps your words. The chat changes nothing else.
-When a reply fails or you stop it, your message stays, and `projectChat.tryReplyAgain` answers it.
-Plan: [plans/project-chat.md](plans/project-chat.md).
+**You:** write in the box at the bottom of the project's Home. Ask where the project is, or say what
+you want. The CLI has no such chat.
+
+**System:** The default agent answers (`projectChat.send`), read-only, with the facts of the project
+and the tools of Agent OS. The reply shows as the agent writes it (`projectChat.watchReply`). The
+tools read the requirements, tasks, logs, activity, usage, settings and permissions. One tool starts
+a draft requirement (`start_requirement`), and the draft keeps your words. The chat shows the draft
+as a row. When the reply made one draft and your box is empty, that draft's panel opens. The chat
+changes nothing else. "Stop" stops the reply. When a reply fails or you stop it, your message stays,
+and "Try again" (`projectChat.tryReplyAgain`) answers it. The chat stays when you close the app
+(`projectChat.messages`). Plan: [plans/project-chat.md](plans/project-chat.md).
 
 ### Step 8. Lock the requirement
 

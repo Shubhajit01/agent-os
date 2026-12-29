@@ -1,6 +1,7 @@
 import type { ProjectId, RequirementId, RequirementMessageText } from "@agent-os/domain"
 import { Cause, Effect, Fiber, Stream } from "effect"
 import { type Accessor, createSignal, onSettled } from "solid-js"
+import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
@@ -37,6 +38,8 @@ export interface RequirementChat {
   readonly turnState: Accessor<ChatTurnState>
   /** Sends `text` (else the draft text) as one chat turn. */
   readonly sendMessage: (savedMessageCount: number, text?: string) => void
+  /** The first turn of a draft, unless the daemon has a message of it already. */
+  readonly startFirstTurn: (text: string) => void
   /** The turn to show under the saved chat, while the saved chat does not hold it. */
   readonly turnNotLoadedYet: (savedMessageCount: number) => TurnNotLoadedYet | undefined
 }
@@ -49,6 +52,7 @@ const stateAfterFailedTurn = (error: unknown): ChatTurnState => {
 
 /** The chat of one draft requirement: the text the user writes, and the turn that streams. */
 export function createRequirementChat(project: ProjectId, id: RequirementId): RequirementChat {
+  const daemonForReading = useDaemonClient()
   const daemon = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
   const [turnState, setTurnState] = createSignal<ChatTurnState>({ _tag: "WaitingForUser" })
@@ -90,6 +94,22 @@ export function createRequirementChat(project: ProjectId, id: RequirementId): Re
     runningTurn = Effect.runFork(streamOneTurn(userText, savedMessageCount))
   }
 
+  let firstTurnWasAsked = false
+  const startFirstTurn = async (text: string) => {
+    if (firstTurnWasAsked) return
+    firstTurnWasAsked = true
+    try {
+      // Asked now: the loaded chat can be from before a turn that another panel started.
+      const saved = await askDaemon(
+        daemonForReading["requirement.messages"]({ project, requirement: id }),
+      )
+      if (saved.length === 0) sendMessage(0, text)
+    } catch (error) {
+      setTurnState(stateAfterFailedTurn(error))
+      setDraftText((textWrittenMeanwhile) => textWrittenMeanwhile || text)
+    }
+  }
+
   const turnNotLoadedYet = (savedMessageCount: number): TurnNotLoadedYet | undefined => {
     const state = turnState()
     if (state._tag !== "AgentWriting" && state._tag !== "TurnSaved") return undefined
@@ -107,5 +127,12 @@ export function createRequirementChat(project: ProjectId, id: RequirementId): Re
     if (runningTurn !== undefined) Effect.runFork(Fiber.interrupt(runningTurn))
   })
 
-  return { draftText, changeDraftText: setDraftText, turnState, sendMessage, turnNotLoadedYet }
+  return {
+    draftText,
+    changeDraftText: setDraftText,
+    turnState,
+    sendMessage,
+    startFirstTurn: (text) => void startFirstTurn(text),
+    turnNotLoadedYet,
+  }
 }

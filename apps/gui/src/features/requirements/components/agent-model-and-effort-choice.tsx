@@ -31,7 +31,7 @@ export function AgentModelAndEffortChoice(props: {
   chooseEffortLimit: (effortLimit: AgentEffortLimit) => void
   saveFailure?: string | undefined
   /** What the settings are for, at the end of each select's label. */
-  settingsOf?: "this requirement" | "the new draft"
+  settingsOf?: "this requirement" | "the new draft" | "the chat"
 }) {
   const offerState = createAgentModelOffer(() => props.agent.name)
   const offer = () => {
