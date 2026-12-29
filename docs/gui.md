@@ -157,9 +157,10 @@ The requirements load from `requirement.list`, `discussion.list`, `task.list`,
 
 - a box for a new requirement of this project (`ComposerFrame`, at most 768 px wide):
   on top the branch that the work merges into, then the text, then the default agent (`agent.list`)
-  with the effort select (see the requirement panel). Send calls `requirement.add` with the text and
-  the chosen effort (`effortLimit`, in the same write), and opens the new draft's panel with the text
-  as its first chat message. The chosen effort stays for the next requirement.
+  with the model and effort selects (see the requirement panel). Send calls `requirement.add` with the
+  text and the chosen model and effort (`modelChoice`, `effortLimit`, in the same write), and opens the
+  new draft's panel with the text as its first chat message. The chosen model and effort stay for the
+  next requirement.
 
 ## Requirements
 

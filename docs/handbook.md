@@ -529,8 +529,8 @@ Or `agent-os req cancel <id>`. In the GUI, the requirement panel of a locked req
 **System:**
 
 1. `req change` makes a new draft that `replaces` the old requirement. The old work goes on. In
-   the GUI, the box that changes it also sets the new draft's effort (`effortLimit`); it starts with
-   the old one's effort.
+   the GUI, the box that changes it also sets the new draft's model and effort (`modelChoice`,
+   `effortLimit`); they start with the old one's choices.
 2. When you lock the new draft, the old requirement's unfinished tasks become `discarded`, and the
    old requirement becomes `replaced`. Tasks that are `done` or `failed` stay as they are.
 3. A running agent of a discarded task stops at its next heartbeat. The PR sync closes its PR.

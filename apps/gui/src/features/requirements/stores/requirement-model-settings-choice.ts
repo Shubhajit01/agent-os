@@ -10,13 +10,10 @@ export type ModelSettingsChoiceState =
 
 export interface RequirementModelSettingsChoice {
   readonly modelSettingsChoiceState: Accessor<ModelSettingsChoiceState>
-  /**
-   * `requirement.changeModelChoice`; `undefined` is the agent's model setting again. The next chat
-   * turn, plan or task attempt of the requirement uses it.
-   */
-  readonly chooseModelChoice: (modelChoice: AgentModelChoice | undefined) => void
+  /** `requirement.changeModelChoice`. The next chat turn, plan or task attempt uses it. */
+  readonly chooseModelChoice: (modelChoice: AgentModelChoice) => void
   /** `requirement.changeEffortLimit`; the same, for the highest reasoning effort. */
-  readonly chooseEffortLimit: (effortLimit: AgentEffortLimit | undefined) => void
+  readonly chooseEffortLimit: (effortLimit: AgentEffortLimit) => void
 }
 
 /** The model and highest reasoning effort of one requirement, as the user chooses them. */
@@ -40,19 +37,11 @@ export function createRequirementModelSettingsChoice(
     modelSettingsChoiceState,
     chooseModelChoice: (modelChoice) =>
       void save(() =>
-        askDaemon(
-          daemon["requirement.changeModelChoice"](
-            modelChoice === undefined ? ofTheRequirement() : { ...ofTheRequirement(), modelChoice },
-          ),
-        ),
+        askDaemon(daemon["requirement.changeModelChoice"]({ ...ofTheRequirement(), modelChoice })),
       ),
     chooseEffortLimit: (effortLimit) =>
       void save(() =>
-        askDaemon(
-          daemon["requirement.changeEffortLimit"](
-            effortLimit === undefined ? ofTheRequirement() : { ...ofTheRequirement(), effortLimit },
-          ),
-        ),
+        askDaemon(daemon["requirement.changeEffortLimit"]({ ...ofTheRequirement(), effortLimit })),
       ),
   }
 }
