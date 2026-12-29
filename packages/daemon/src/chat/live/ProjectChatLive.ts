@@ -1,14 +1,17 @@
 import {
   type Agent,
   type AgentName,
+  type AgentUpdate,
   type ModelSettingsOfRequirement,
   modelSettingsForRequirement,
   type ProjectChatMessage,
   type ProjectChatReplyState,
   ProjectChatText,
   type ProjectId,
+  type StopReason,
   sessionModelRequestFor,
 } from "@agent-os/domain"
+import { describeError, type TaggedFailure } from "@agent-os/protocol"
 import {
   Cause,
   DateTime,
@@ -22,7 +25,13 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
-import { AgentProtocolError, AgentRuntime, Agents } from "../../agent/index.ts"
+import {
+  AgentProtocolError,
+  AgentRuntime,
+  type AgentSession,
+  Agents,
+  type ResumableSession,
+} from "../../agent/index.ts"
 import { Scheduler } from "../../execution/index.ts"
 import { Permissions } from "../../permission/index.ts"
 import { AppRuns, Projects } from "../../project/index.ts"
@@ -51,18 +60,17 @@ const replyDidNotFinish = (errorCode: string, message: string): ProjectChatReply
 const STOPPED_BY_USER = replyDidNotFinish("StoppedByUser", "You stopped the reply")
 const DAEMON_STOPPED = replyDidNotFinish("DaemonStopped", "Agent OS stopped before the reply ended")
 
+const isTaggedError = (error: unknown): error is TaggedFailure =>
+  typeof error === "object" && error !== null && "_tag" in error
+
 const stateOfFailure = (error: unknown): ProjectChatReplyState => {
-  const known = error as {
-    _tag?: string
-    reason?: string
-    message?: string
-    resetsAt?: DateTime.Utc
-  }
+  if (!isTaggedError(error)) return replyDidNotFinish("ReplyFailed", "The reply failed")
+  const { resetsAt } = error as { resetsAt?: DateTime.Utc }
   return {
     _tag: "ReplyDidNotFinish",
-    errorCode: known._tag ?? "ReplyFailed",
-    message: known.reason ?? known.message ?? "The reply failed",
-    ...(known.resetsAt === undefined ? {} : { tryAgainAfter: known.resetsAt }),
+    errorCode: error._tag,
+    message: describeError(error, "named"),
+    ...(resetsAt === undefined ? {} : { tryAgainAfter: resetsAt }),
   }
 }
 
@@ -74,6 +82,37 @@ const isStillGoodToResume = (
   saved.agent === agent &&
   Duration.isLessThanOrEqualTo(DateTime.distance(saved.savedAt, now), SESSION_IS_WARM_FOR) &&
   (saved.tokensInContext ?? 0) <= MOST_TOKENS_IN_A_RESUMED_SESSION
+
+type SessionToResume = {
+  readonly session: ResumableSession
+  readonly since: ReadonlyArray<ProjectChatMessage>
+}
+
+/** What the agent's turn gave until now. */
+interface TurnSoFar {
+  readonly textSoFar: string
+  readonly answer?: string | undefined
+  readonly stopReason?: StopReason
+}
+
+const turnAfterUpdate = (turn: TurnSoFar, update: AgentUpdate): TurnSoFar => {
+  if (update._tag === "Message") return { ...turn, textSoFar: turn.textSoFar + update.text }
+  // What the agent said before a tool call is not part of its final answer.
+  if (update._tag === "ToolCall") return { ...turn, textSoFar: "" }
+  if (update._tag === "TurnEnded") {
+    return { ...turn, answer: update.result, stopReason: update.stopReason }
+  }
+  return turn
+}
+
+const finalAnswerOf = ({ answer, stopReason }: TurnSoFar) =>
+  stopReason !== "end_turn" || answer === undefined || answer.trim() === ""
+    ? Effect.fail(
+        new AgentProtocolError({
+          reason: `the agent gave no answer (${stopReason ?? "the turn did not end"})`,
+        }),
+      )
+    : Effect.succeed(ProjectChatText.make(answer))
 
 interface ReplyInput {
   readonly project: ProjectId
@@ -173,15 +212,12 @@ export const ProjectChatLive = Layer.effect(
         }),
       )
 
-    /** One reply: the agent starts, gets the prompt, and its final answer is stored. */
-    const writeReply = (input: ReplyInput) =>
+    const openSessionForReply = (input: ReplyInput, path: string, resume?: ResumableSession) =>
       Effect.gen(function* () {
-        const { project, agent, text } = input
-        const { name, path } = yield* projects.get(project)
-        const lastSession = yield* takeSessionToResume(project, agent.name)
+        const { project, agent, text, modelSettings } = input
         // Destructured: the fs-write lint rule matches any `x.open(` call.
         const { open: openSession } = runtime
-        const session = yield* openSession({
+        return yield* openSession({
           launch: agent.launch,
           cwd: path,
           access: "read-only",
@@ -191,60 +227,76 @@ export const ProjectChatLive = Layer.effect(
             work: { _tag: "ProjectChat" },
           }),
           model: sessionModelRequestFor(
-            modelSettingsForRequirement(agent.modelSettings, input.modelSettings),
+            modelSettingsForRequirement(agent.modelSettings, modelSettings),
             { _tag: "ProjectChat" },
           ),
           tools: tools.toolsForReply({ project, userMessage: text }),
-          ...(lastSession === undefined ? {} : { resume: lastSession.session }),
+          ...(resume === undefined ? {} : { resume }),
         })
+      })
+
+    const determinePrompt = (
+      project: ProjectId,
+      projectName: string,
+      session: AgentSession,
+      lastSession: SessionToResume | undefined,
+    ) =>
+      Effect.gen(function* () {
         const { requirements, facts } = yield* situationOf(project)
         const parts: PromptParts = {
-          projectName: name,
+          projectName,
           facts,
           requirements,
           canCallTools: session.toolSupport !== "CannotCallTools",
         }
-        const prompt =
-          lastSession !== undefined && session.conversation === "Resumed"
-            ? nextReplyPrompt(parts, lastSession.since)
-            : newSessionPrompt(parts, (yield* store.page(project)).messages)
+        return lastSession !== undefined && session.conversation === "Resumed"
+          ? nextReplyPrompt(parts, lastSession.since)
+          : newSessionPrompt(parts, (yield* store.page(project)).messages)
+      })
 
-        let textSoFar = ""
-        let answer: string | undefined
-        let stopReason: string | undefined
-        yield* showReplyState(project, { _tag: "AgentWritingReply", textSoFar })
-        yield* session.prompt(prompt).pipe(
-          Stream.runForEach((update) =>
-            Effect.gen(function* () {
-              if (update._tag === "Message") textSoFar += update.text
-              // What the agent said before a tool call is not part of its final answer.
-              else if (update._tag === "ToolCall") textSoFar = ""
-              else if (update._tag === "TurnEnded") {
-                answer = update.result
-                stopReason = update.stopReason
-                return
-              } else return
-              yield* showReplyState(project, { _tag: "AgentWritingReply", textSoFar })
-            }),
+    /** Shows the answer while the agent writes it, and gives it when the turn ends. */
+    const collectFinalAnswer = (project: ProjectId, session: AgentSession, prompt: string) =>
+      Effect.gen(function* () {
+        const showTextSoFar = (textSoFar: string) =>
+          showReplyState(project, { _tag: "AgentWritingReply", textSoFar })
+        yield* showTextSoFar("")
+        const turn = yield* session.prompt(prompt).pipe(
+          Stream.runFoldEffect(
+            (): TurnSoFar => ({ textSoFar: "" }),
+            (soFar, update) => {
+              const next = turnAfterUpdate(soFar, update)
+              return next.textSoFar === soFar.textSoFar
+                ? Effect.succeed(next)
+                : Effect.as(showTextSoFar(next.textSoFar), next)
+            },
           ),
         )
-        if (stopReason !== "end_turn" || answer === undefined || answer.trim() === "") {
-          return yield* new AgentProtocolError({
-            reason: `the agent gave no answer (${stopReason ?? "the turn did not end"})`,
-          })
-        }
+        return yield* finalAnswerOf(turn)
+      })
+
+    const sessionToStore = (session: AgentSession) =>
+      Effect.gen(function* () {
         const resumableSession = yield* session.resumableSession ?? Effect.undefined
+        if (resumableSession === undefined) return undefined
         const tokensInContext = yield* session.tokensInContext ?? Effect.undefined
-        yield* saveReply(
-          input,
-          ProjectChatText.make(answer),
-          resumableSession === undefined
-            ? undefined
-            : {
-                session: resumableSession,
-                ...(tokensInContext === undefined ? {} : { tokensInContext }),
-              },
-        )
+        return {
+          session: resumableSession,
+          ...(tokensInContext === undefined ? {} : { tokensInContext }),
+        }
+      })
+
+    /** One reply: the agent starts, gets the prompt, and its final answer is stored. */
+    const writeReply = (input: ReplyInput) =>
+      Effect.gen(function* () {
+        const { project, agent } = input
+        const { name, path } = yield* projects.get(project)
+        const lastSession = yield* takeSessionToResume(project, agent.name)
+        const session = yield* openSessionForReply(input, path, lastSession?.session)
+        const prompt = yield* determinePrompt(project, name, session, lastSession)
+        const answer = yield* collectFinalAnswer(project, session, prompt)
+        yield* saveReply(input, answer, yield* sessionToStore(session))
+        // Here and not after the agent stopped: a stop in between must not hide a stored reply.
+        yield* chatChanged(project)
       }).pipe(Effect.scoped)
 
     /** The reply and what the user sees at its end: done, or why it did not finish. */
@@ -254,7 +306,6 @@ export const ProjectChatLive = Layer.effect(
           Effect.gen(function* () {
             const { project } = input
             if (Exit.isSuccess(exit)) {
-              yield* chatChanged(project)
               return yield* showReplyState(project, WAITING_FOR_MESSAGE)
             }
             if (Cause.hasInterruptsOnly(exit.cause)) return

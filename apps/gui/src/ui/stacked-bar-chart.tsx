@@ -7,7 +7,7 @@ import {
 import { createSignal, For, Show } from "solid-js"
 import { barHasLabel, type ChartScale, chartScaleTo } from "./chart-scale.ts"
 
-/** The colors of the parts, from the bottom of a bar to its top. A fourth part needs a new check. */
+/** The colors of the parts, from the bottom of a bar to its top. A fifth part needs a new check. */
 const PART_COLORS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4"] as const
 
 const colorOfPart = (index: number) => PART_COLORS[index] ?? "bg-zinc-400"

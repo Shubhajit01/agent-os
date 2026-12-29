@@ -17,6 +17,7 @@ import { DateTime, Effect, Fiber, Layer, Option, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import {
+  AgentAuthRequired,
   AgentNotFound,
   AgentProtocolError,
   AgentRuntime,
@@ -59,6 +60,7 @@ type Turn =
   | { readonly answer: string; readonly callsBeforeAnswer?: ReadonlyArray<[string, unknown]> }
   | { readonly fails: string }
   | { readonly neverEnds: true }
+  | { readonly signedOut: true }
 
 interface Seen {
   readonly prompts: Array<string>
@@ -93,6 +95,9 @@ const fakeAgent = (turns: Array<Turn>, seen: Seen, tokensInContext: number) =>
             seen.prompts.push(text)
             const turn = turns.shift() ?? { answer: "ok" }
             if ("neverEnds" in turn) return Stream.never
+            if ("signedOut" in turn) {
+              return Stream.fail(new AgentAuthRequired({ command: "claude", methods: [] }))
+            }
             if ("fails" in turn) {
               return Stream.fail(new AgentProtocolError({ reason: turn.fails }))
             }
@@ -260,6 +265,12 @@ describe("ProjectChatLive", () => {
     expect(errorCodeOf(result.failed)).toBe("AgentProtocolError")
     expect(result.messages.map(inWords)).toEqual(["UserMessage: Hello", "AgentReply: Hi."])
     expect(result.nothingLeft._tag).toBe("NoMessageWithoutReply")
+  })
+
+  test("a signed-out agent says why the reply did not finish", async () => {
+    const { result } = await run([{ signedOut: true }], sendAndWait("hi"))
+    expect(errorCodeOf(result)).toBe("AgentAuthRequired")
+    expect(result._tag === "ReplyDidNotFinish" && result.message).not.toBe("")
   })
 
   test("the next reply resumes the session and says only what is new", async () => {
