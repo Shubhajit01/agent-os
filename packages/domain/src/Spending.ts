@@ -223,7 +223,10 @@ const modelInUseOfNewestRun = (runs: ReadonlyArray<AgentRun>): ModelInUse | unde
     DateTime.isGreaterThan(run.startedAt, newest.startedAt) ? run : newest,
   ).modelInUse
 
-/** What each attempt of a task used, the first attempt first. Runs that are no attempt are left out. */
+/**
+ * What each attempt of a task used, and the model and effort of its newest run, the first attempt
+ * first. Runs that are no attempt are left out.
+ */
 export const spendingByAttempt = (runs: ReadonlyArray<AgentRun>) =>
   groupRunsBy(runs, ({ work }) => (work._tag === "TaskAttempt" ? work.attempt : undefined))
     .map(({ key, runs: runsOfAttempt }) => {

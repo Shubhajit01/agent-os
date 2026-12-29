@@ -68,7 +68,7 @@ your work. `agent-os uninstall` deletes them with the database.
 | RPC                  | Gives                                                                                                                                                                                                                             |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, the part of failed attempts, how many tasks were merged, one interval per day (or month), and totals by work, agent, project and requirement, not ranked |
-| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt, from the first run                                                                                   |
+| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt and the model and effort of each attempt's newest run, from the first run                             |
 
 - `timeZone` in `spending.overview` is the reader's. It decides when a day starts. A run counts in the
   day in which it started.
