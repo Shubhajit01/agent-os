@@ -47,6 +47,8 @@ flowchart TD
 ```
 
 - Chat and planning (`read-only`) never ask the user.
+- A call to a tool of Agent OS ([agents.md](agents.md)) skips these rules, also in `read-only`: the
+  tool decides itself what it refuses.
 - A deny rule wins over an allow rule.
 - Work in the worktree: `edit`, `delete`, `move`, `execute`.
 - A session with no answerer uses `answerFromAccessAlone`: no rules, the default level, and

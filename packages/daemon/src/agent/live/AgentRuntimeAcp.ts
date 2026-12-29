@@ -38,6 +38,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  FiberSet,
   Layer,
   Option,
   Queue,
@@ -294,13 +295,6 @@ interface ToolCallToAnswer {
   readonly reply: (answer: ToolCallAnswer) => void
 }
 
-/** A call that the agent makes to one of our tools: the answer goes back through `reply`. */
-interface ToolRun {
-  readonly tool: AgentTool
-  readonly input: unknown
-  readonly reply: (answer: AgentToolAnswer) => void
-}
-
 const TOOL_FAILED: AgentToolAnswer = { _tag: "ToolRefused", reason: "Agent OS could not do this" }
 
 /**
@@ -387,27 +381,19 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             Effect.forkScoped,
           )
 
-          const toolRuns = yield* Queue.unbounded<ToolRun>()
-          yield* Stream.fromQueue(toolRuns).pipe(
-            Stream.mapEffect(
-              ({ tool, input, reply }) =>
-                tool.run(input).pipe(
+          const runInSession = yield* FiberSet.makeRuntimePromise<never>()
+          const runTool = (tool: AgentTool, input: unknown) =>
+            runInSession(
+              tool
+                .run(input)
+                .pipe(
                   Effect.catchCause((cause) =>
                     Effect.logWarning(`The tool ${tool.name} failed`, cause).pipe(
                       Effect.as(TOOL_FAILED),
                     ),
                   ),
-                  Effect.map(reply),
                 ),
-              { concurrency: "unbounded" },
-            ),
-            Stream.runDrain,
-            Effect.forkScoped,
-          )
-          const runTool = (tool: AgentTool, input: unknown) =>
-            new Promise<AgentToolAnswer>((reply) => {
-              Queue.offerUnsafe(toolRuns, { tool, input, reply })
-            })
+            )
 
           const mcp = new McpOverAcpProvider()
           let toolServer: AcpToolServer | undefined
