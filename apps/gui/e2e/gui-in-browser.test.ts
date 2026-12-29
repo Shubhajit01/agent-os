@@ -35,7 +35,6 @@ import {
   type RequirementMessageText,
   type RequirementText,
   type RequirementVersion,
-  type SetupPartState,
   type TaskId,
   type UserId,
 } from "@agent-os/domain"
@@ -588,13 +587,17 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("an agent that is not signed in: the chat signs in, and the message is there to send again", async () => {
+  test("an agent that is not signed in: the chat shows the command, and the message is there to send again", async () => {
     const claude = AgentName.make("claude")
-    const args = [fakeAcpAgent, "sign-in-by-command", join(root, "claude-login")]
+    const loginFile = join(root, "claude-login")
     await callOverUnixSocket((client) =>
       client["agent.add"]({
         name: claude,
-        launch: { _tag: "Acp", command: process.execPath, args },
+        launch: {
+          _tag: "Acp",
+          command: process.execPath,
+          args: [fakeAcpAgent, "login", loginFile],
+        },
       }),
     )
     const page = await browser.newPage()
@@ -603,63 +606,11 @@ describe("the GUI in a browser", () => {
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Add a dark theme" })
     await panel.getByText("Claude Code is not signed in.").waitFor()
-    await panel.getByRole("button", { name: "Sign in" }).click()
-    await panel.getByText("Claude Code is signed in. Send your message again.").waitFor()
+    await panel.getByText("claude auth login").waitFor()
+    expect(await panel.getByRole("button", { name: "Sign in" }).count()).toBe(0)
+    await Bun.write(loginFile, "")
     await panel.getByRole("button", { name: "Send" }).click()
     await panel.getByText("Password or magic link?").waitFor()
-    await page.close()
-    await callOverUnixSocket((client) => client["agent.remove"]({ name: claude }))
-  }, 30_000)
-
-  test("a sign-in that the user left opens its page again, also from a second refused message", async () => {
-    const claude = AgentName.make("claude")
-    const loginFile = join(root, "claude-login-of-a-slow-user")
-    const args = [fakeAcpAgent, "sign-in-by-command", loginFile, "waits"]
-    await callOverUnixSocket((client) =>
-      client["agent.add"]({
-        name: claude,
-        launch: { _tag: "Acp", command: process.execPath, args },
-      }),
-    )
-    const page = await browser.newPage()
-    await page.goto(await newSignInLink())
-    await (await openNewRequirementBox(page)).fill("Add a light theme")
-    await page.keyboard.press("Enter")
-    const panel = page.getByRole("dialog", { name: "Add a light theme" })
-    const signInPageIsOpen = panel.getByText("Sign in on the page that opened in your browser.")
-    await panel.getByRole("button", { name: "Sign in" }).click()
-    await signInPageIsOpen.waitFor()
-    await panel.getByRole("button", { name: "Send" }).click()
-    await panel.getByRole("button", { name: "Sign in" }).click()
-    await signInPageIsOpen.waitFor()
-    await panel.getByRole("button", { name: "Open the page again" }).dblclick()
-    await signInPageIsOpen.waitFor()
-    await Bun.write(loginFile, "")
-    await panel.getByText("Claude Code is signed in. Send your message again.").waitFor()
-    await page.close()
-    await callOverUnixSocket((client) => client["agent.remove"]({ name: claude }))
-  }, 30_000)
-
-  test("an agent that refuses the message but cannot sign in from here: the chat shows the terminal command", async () => {
-    const claude = AgentName.make("claude")
-    await callOverUnixSocket((client) =>
-      client["agent.add"]({
-        name: claude,
-        launch: {
-          _tag: "Acp",
-          command: process.execPath,
-          args: [fakeAcpAgent, "auth-at-prompt"],
-        },
-      }),
-    )
-    const page = await browser.newPage()
-    await page.goto(await newSignInLink())
-    await (await openNewRequirementBox(page)).fill("Add a blue theme")
-    await page.keyboard.press("Enter")
-    const panel = page.getByRole("dialog", { name: "Add a blue theme" })
-    await panel.getByRole("button", { name: "Sign in" }).click()
-    await panel.getByText("The sign-in did not work").waitFor()
-    await panel.getByText("claude auth login").waitFor()
     await page.close()
     await callOverUnixSocket((client) => client["agent.remove"]({ name: claude }))
   }, 30_000)
@@ -1319,7 +1270,7 @@ describe("the GUI in a browser", () => {
     await removeAgent("claude")
   }, 30_000)
 
-  test("Usage says that an agent is not signed in, and opens Setup for the sign-in", async () => {
+  test("Usage says that an agent is not signed in, and shows the command", async () => {
     await addFakeAgentAs("claude", "auth")
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
@@ -1327,8 +1278,7 @@ describe("the GUI in a browser", () => {
     await showUsageView(page, "Limits")
     const claude = page.getByRole("region", { name: "Claude Code" })
     await claude.getByText("Not signed in.").waitFor()
-    await claude.getByRole("link", { name: "Sign in" }).click()
-    await page.waitForURL("**/setup")
+    await claude.getByText("claude auth login").waitFor()
     await page.close()
     await removeAgent("claude")
   }, 30_000)
@@ -2025,24 +1975,20 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Setup with an agent that has no login: Sign in opens its page, then the computer is ready", async () => {
+  test("Setup with an agent that has no login shows the command, and is ready after the user signs in", async () => {
     const page = await browser.newPage()
     const ready = { _tag: "Ready" } as const
-    const setupWithClaude = (claude: SetupPartState) => computerSetupWith({ forge: ready, claude })
     const computer = await fakeComputerSetup(
       page,
-      setupWithClaude({ _tag: "SignedOut", canSignIn: true }),
+      computerSetupWith({ forge: ready, claude: { _tag: "SignedOut" } }),
     )
     await page.goto(await newSignInLink())
     const sidebar = page.getByRole("navigation", { name: "Main" })
     await sidebar.getByText("Claude Code is not signed in").waitFor()
     await sidebar.getByRole("link", { name: "Open setup" }).click()
-    await page.getByRole("button", { name: "Sign in" }).click()
-    await waitUntil(() => computer.installs.length === 1)
-    expect(computer.installs).toEqual([{ agents: ["claude"] }])
-    const work = { _tag: "WaitingForUser", action: "SignInInTheBrowser" } as const
-    computer.show(setupWithClaude({ _tag: "InProgress", work }))
-    await page.getByText("Sign in on the page that opened in your browser.").waitFor()
+    await page.getByText("claude auth login").waitFor()
+    expect(await page.getByRole("button", { name: "Sign in" }).count()).toBe(0)
+    expect(await page.getByRole("switch", { name: "Desktop alerts" }).count()).toBe(0)
     computer.show(READY_COMPUTER)
     await page.getByRole("heading", { name: "This computer is ready" }).waitFor()
     await page.close()

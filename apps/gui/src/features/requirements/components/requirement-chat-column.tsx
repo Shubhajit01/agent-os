@@ -69,7 +69,7 @@ export function RequirementChatColumn(props: {
         </Show>
         <Show when={props.chat.turnState()._tag === "AgentNotSignedIn" && props.agent}>
           {(agent) => (
-            <AgentSignInNotice agent={agent().name} nextStep="Send your message again." />
+            <AgentSignInNotice agent={agent().name} nextStep="Then send your message again." />
           )}
         </Show>
         <Show when={props.chat.turnState()._tag === "UsageLimitReached"}>

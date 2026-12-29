@@ -19,17 +19,13 @@ const firstChoicesWith = (states: Record<string, SetupPartState>) =>
     return chosen
   })
 
-test("the first choice is an agent that the user has already", () => {
+test("the first choice is an agent that the user has already; a signed-out one needs no install", () => {
   const failed: SetupPartState = { _tag: "Failed", reason: "not on the PATH" }
   expect(firstChoicesWith({ claude: MISSING, codex: failed })).toEqual(["codex"])
-  const signedOut: SetupPartState = { _tag: "SignedOut", canSignIn: true }
-  expect(firstChoicesWith({ claude: MISSING, codex: signedOut })).toEqual(["codex"])
+  const signedOut: SetupPartState = { _tag: "SignedOut" }
+  expect(firstChoicesWith({ claude: MISSING, codex: signedOut })).toEqual([])
 })
 
-test("with no agent that Agent OS can make ready, the first choice is Claude Code", () => {
+test("with no agent on the computer, the first choice is Claude Code", () => {
   expect(firstChoicesWith({ claude: MISSING, codex: MISSING })).toEqual(["claude"])
-  const onlyTheUserCanSignIn: SetupPartState = { _tag: "SignedOut", canSignIn: false }
-  expect(firstChoicesWith({ claude: MISSING, "my-agent": onlyTheUserCanSignIn })).toEqual([
-    "claude",
-  ])
 })

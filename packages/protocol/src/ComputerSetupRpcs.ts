@@ -1,7 +1,6 @@
 import { AgentName, ComputerSetup } from "@agent-os/domain"
 import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
-import { ApiError } from "./ApiError.ts"
 import { ForgeTarget } from "./ForgeRpcs.ts"
 
 /** What the user chose on the wizard's page before "Install". The click is the consent. */
@@ -12,8 +11,8 @@ export const SetupChoices = Schema.Struct({
    */
   forge: Schema.optionalKey(ForgeTarget),
   /**
-   * The agents to make ready, such as `claude`: Agent OS adds one that is missing, and opens the
-   * browser sign-in of one that has no login.
+   * The agents to make ready, such as `claude`: Agent OS adds one that is missing. It never signs
+   * in to one that has no login.
    */
   agents: Schema.Array(AgentName),
 })
@@ -32,12 +31,6 @@ export const ComputerSetupRpcs = RpcGroup.make(
    * installs already goes on; the others join.
    */
   Rpc.make("computerSetup.install", { payload: SetupChoices }),
-  /**
-   * Opens the sign-in page of an agent that refused a message, and answers when the user is signed
-   * in. Fails with code `AgentSignInFailed`. A second call opens the page again: the first one then
-   * fails. The sign-in goes on when the tab closes, and `computerSetup.watch` shows it.
-   */
-  Rpc.make("computerSetup.signIn", { payload: { agent: AgentName }, error: ApiError }),
   /** Stops every part and agent that installs. Finished parts stay; `computerSetup.install` does the rest. */
   Rpc.make("computerSetup.stopInstall"),
 )

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -561,49 +561,21 @@ describe.concurrent("AgentRuntimeAcp", () => {
     expect(checkedAnswers).toHaveLength(2)
   })
 
-  /** A fake agent whose login is a file. `bad`: its sign-in ends with no login. */
-  const withFakeLogin = async (
-    mode: "sign-in-by-command" | "sign-in-by-agent",
-    use: (agentWithLogin: AgentLaunch) => Promise<void>,
-    ...bad: ReadonlyArray<"bad">
-  ) => {
-    const folder = await mkdtemp(join(tmpdir(), "agent-os-login-"))
-    const args = [FAKE, mode, join(folder, "login"), ...bad]
-    await use({ _tag: "Acp", command: process.execPath, args })
-    await rm(folder, { recursive: true, force: true })
-  }
   const signInStateOf = (launch: AgentLaunch) =>
     run(Effect.flatMap(AgentRuntime, (r) => r.signInState(launch)))
-  const signIn = (launch: AgentLaunch, acpMethodId: string) =>
-    run(Effect.flatMap(AgentRuntime, (r) => r.signIn({ launch, acpMethodId })))
 
-  test("signIn: the agent's own command signs in, and signInState sees it", async () => {
-    await withFakeLogin("sign-in-by-command", async (agent) => {
-      expect(await signInStateOf(agent)).toEqual(Exit.succeed("SignedOut"))
-      expect(Exit.isSuccess(await signIn(agent, "claude-ai-login"))).toBe(true)
-      expect(await signInStateOf(agent)).toEqual(Exit.succeed("SignedIn"))
-    })
-  })
-
-  test("signIn: the running agent signs in when its method is not a command", async () => {
-    await withFakeLogin("sign-in-by-agent", async (agent) => {
-      expect(Exit.isSuccess(await signIn(agent, "chat-gpt"))).toBe(true)
-      expect(await signInStateOf(agent)).toEqual(Exit.succeed("SignedIn"))
-    })
-  })
-
-  test("signIn: no such method, or an end without a login, is AgentSignInFailed", async () => {
-    await withFakeLogin(
-      "sign-in-by-command",
-      async (agent) => {
-        const noMethod = failure(await signIn(agent, "chat-gpt"))
-        expect(noMethod._tag).toBe("AgentSignInFailed")
-        expect(noMethod.reason).toContain("no browser sign-in")
-        const noLogin = failure(await signIn(agent, "claude-ai-login"))
-        expect(noLogin.reason).toBe("the sign-in ended without a login")
-      },
-      "bad",
-    )
+  test("signInState: sees a login that the user makes with the agent's own program", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "agent-os-login-"))
+    const login = join(folder, "login")
+    const agent: AgentLaunch = {
+      _tag: "Acp",
+      command: process.execPath,
+      args: [FAKE, "login", login],
+    }
+    expect(await signInStateOf(agent)).toEqual(Exit.succeed("SignedOut"))
+    await writeFile(login, "")
+    expect(await signInStateOf(agent)).toEqual(Exit.succeed("SignedIn"))
+    await rm(folder, { recursive: true, force: true })
   })
 
   test("signInState: an agent with no auth/status cannot tell", async () => {

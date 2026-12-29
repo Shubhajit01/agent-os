@@ -16,7 +16,7 @@ export interface SetupInstall {
   readonly requestState: Accessor<SetupRequestState>
   /** The press of "Install": the user's yes to everything that the page lists. */
   readonly install: (choices: SetupChoices, desktopAlertsAreOn: boolean) => void
-  /** Tries a failed agent again, or signs in to one that has no login. */
+  /** Tries a failed agent again. */
   readonly makeAgentReady: (agent: AgentName) => void
   readonly stop: () => void
 }

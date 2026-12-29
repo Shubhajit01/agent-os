@@ -13,8 +13,6 @@ export type SetupPartName = typeof SetupPartName.Type
 export const SetupUserAction = Schema.Literals([
   /** Apple's own window for the command line tools, which hold git. */
   "FinishTheGitInstaller",
-  /** The agent opened its sign-in page. */
-  "SignInInTheBrowser",
 ])
 export type SetupUserAction = typeof SetupUserAction.Type
 
@@ -38,10 +36,10 @@ export const SetupPartState = Schema.TaggedUnion({
    */
   Stopped: { canStart: Schema.Boolean },
   /**
-   * Only an agent: it is added and it starts, but it has no login, so it cannot answer.
-   * `canSignIn` false: Agent OS does not know how to start its sign-in.
+   * Only an agent: it is added and it starts, but it has no login, so it cannot answer. The user
+   * signs in with the agent's own program.
    */
-  SignedOut: { canSignIn: Schema.Boolean },
+  SignedOut: {},
   InProgress: { work: SetupWork },
   /** The last install failed, or the forge refuses its token. A new install tries again. */
   Failed: { reason: Schema.String },

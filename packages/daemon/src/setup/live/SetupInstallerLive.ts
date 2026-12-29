@@ -6,7 +6,6 @@ import {
   type ComputerSetup,
   type ForgeMode,
   type ForgeStatus,
-  launchName,
   type SetupPart,
   type SetupPartState,
   type SetupWork,
@@ -20,7 +19,6 @@ import {
   Effect,
   Equal,
   Exit,
-  Fiber,
   FiberMap,
   Layer,
   Option,
@@ -30,7 +28,7 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
-import { AgentAdapters, AgentRuntime, AgentSignInFailed, Agents } from "../../agent/index.ts"
+import { AgentAdapters, AgentRuntime, Agents } from "../../agent/index.ts"
 import { ForgeConnector, type ForgeTarget, ForgeUnreachable } from "../../forge/index.ts"
 import { GitInstaller } from "../GitInstaller.ts"
 import { SetupInstaller } from "../SetupInstaller.ts"
@@ -38,8 +36,6 @@ import { SetupInstaller } from "../SetupInstaller.ts"
 export interface SetupInstallerOptions {
   /** How often a watching tab makes us look at the computer again. Default: 10 seconds. */
   readonly timeBetweenLooks?: Duration.Input
-  /** How long the user has to sign in to an agent in the browser. Default: 10 minutes. */
-  readonly timeToSignIn?: Duration.Input
   /** How long a failed start of the forge rests before the automatic start tries. Default: 1 minute. */
   readonly restAfterFailedStart?: Duration.Input
 }
@@ -64,8 +60,6 @@ interface SetupKnowledge {
 }
 
 const READY: SetupPartState = { _tag: "Ready" }
-
-const SIGN_IN_IN_THE_BROWSER: SetupWork = { _tag: "WaitingForUser", action: "SignInInTheBrowser" }
 
 /**
  * A question to an agent starts its program, so a login that was there is asked again only after
@@ -143,7 +137,6 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
       )
       const automaticStart = yield* Ref.make<AutomaticStart>(ALLOWED)
       const runningInstalls = yield* FiberMap.make<string>()
-      const oneSignInStartAtATime = yield* Semaphore.make(1)
       const oneLookAtATime = yield* Semaphore.make(1)
       const knowledge = yield* SubscriptionRef.make<SetupKnowledge>({
         foundOnComputer: { parts: [], agents: [] },
@@ -191,13 +184,9 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
         }
       })
 
-      const stateOfAddedAgent = ({ name, launch }: Agent): Effect.Effect<SetupPartState> =>
+      const stateOfAddedAgent = ({ launch }: Agent): Effect.Effect<SetupPartState> =>
         Cache.get(signInStates, launch).pipe(
-          Effect.map((signIn) =>
-            signIn === "SignedOut"
-              ? { _tag: "SignedOut" as const, canSignIn: AGENT_PRESETS[name] !== undefined }
-              : READY,
-          ),
+          Effect.map((signIn) => (signIn === "SignedOut" ? { _tag: "SignedOut" as const } : READY)),
           Effect.catch((error) =>
             Effect.succeed({ _tag: "Failed" as const, reason: reasonOf(error) }),
           ),
@@ -332,32 +321,6 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           yield* rememberResultOfForgeStart(started)
         })
 
-      const signInToAgent = (
-        { name, launch }: Agent,
-        showWork: (work: SetupWork) => Effect.Effect<void>,
-      ) =>
-        Effect.gen(function* () {
-          yield* showWork(SIGN_IN_IN_THE_BROWSER)
-          const command = launchName(launch)
-          const signIn = AGENT_PRESETS[name]?.signIn
-          if (signIn === undefined) {
-            return yield* new AgentSignInFailed({
-              command,
-              reason: "Sign in with the agent's own program.",
-            })
-          }
-          yield* agentRuntime.signIn({ launch, acpMethodId: signIn.acpMethodId }).pipe(
-            Effect.timeoutOrElse({
-              duration: options.timeToSignIn ?? "10 minutes",
-              orElse: () =>
-                Effect.fail(
-                  new AgentSignInFailed({ command, reason: "The sign-in did not finish." }),
-                ),
-            }),
-          )
-          yield* Cache.invalidate(signInStates, launch)
-        })
-
       /** The adapter of an agent with its own launch is the user's: Agent OS does not install it. */
       const usesTheAdapterOfThePreset = (name: AgentName, added: Agent | undefined) =>
         added === undefined || Equal.equals(added.launch, AGENT_PRESETS[name]?.launch)
@@ -381,38 +344,8 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
           Effect.gen(function* () {
             const agent = yield* installAdapterAndAddAgent(name, showWork)
             yield* Cache.invalidate(signInStates, agent.launch)
-            if ((yield* Cache.get(signInStates, agent.launch)) !== "SignedOut") return
-            yield* signInToAgent(agent, showWork)
           }),
         )
-
-      const signInFailed = (name: AgentName, reason: string) =>
-        new AgentSignInFailed({ command: name, reason })
-
-      /** The old sign-in must end first: its end forgets the state of the line. */
-      const startSignInAgain = (name: AgentName) =>
-        Effect.gen(function* () {
-          const line = lineOfAgent(name)
-          yield* FiberMap.remove(runningInstalls, line)
-          return yield* FiberMap.run(
-            runningInstalls,
-            line,
-            runWorkOfLine(line, (showWork) =>
-              Effect.flatMap(installAdapterAndAddAgent(name, showWork), (agent) =>
-                signInToAgent(agent, showWork),
-              ),
-            ),
-          )
-        }).pipe(Semaphore.withPermits(oneSignInStartAtATime, 1))
-
-      const signIn = (name: AgentName) =>
-        Effect.gen(function* () {
-          const ended = yield* Fiber.await(yield* startSignInAgain(name))
-          if (Exit.isFailure(ended)) return yield* signInFailed(name, "The sign-in was stopped.")
-          if (Result.isFailure(ended.value)) {
-            return yield* signInFailed(name, reasonOf(ended.value.failure))
-          }
-        })
 
       /** `onlyIfMissing`: an install that runs already goes on. */
       const installInBackground = (line: SetupLine, install: Effect.Effect<unknown>) =>
@@ -468,7 +401,6 @@ export const makeSetupInstaller = (options: SetupInstallerOptions = {}) =>
               installInBackground(lineOfAgent(name), installAgent(name)),
             )
           }),
-        signIn,
         stopInstall: Effect.andThen(
           Ref.set(automaticStart, { _tag: "StoppedByUser" }),
           FiberMap.clear(runningInstalls),

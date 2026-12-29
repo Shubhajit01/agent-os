@@ -166,7 +166,7 @@ The chat loads from `projectChat.messages` and follows the reply with `projectCh
 pause) is drawn by `app/components/project-entry.tsx`. A card has the button of its change and "Not
 now". A draft that a reply started shows as a row in the chat. When the reply
 made one draft and the box is empty, its panel opens. A reply that did not finish shows why, with
-"Try again", or "Sign in" when the agent has no login.
+"Try again", and the command to sign in when the agent has no login.
 
 An announcement is a message that code writes (`ProjectAnnouncements` in the daemon); the GUI has
 the words (`app/components/project-announcement.tsx`). Only the newest one about a thing has a button,
@@ -203,7 +203,7 @@ project:
 - when there is a task: how many agents work now (`inFlight`);
 - a notice when the project is paused (`pausedProjects`): the reason in plain words with the number of the task that met
   the error, which task an agent still finishes, a link to repair a known problem ("Connect a forge",
-  "Sign in", "Add an agent") and "Resume" (`scheduler.resume`);
+  "See how to sign in", "Add an agent") and "Resume" (`scheduler.resume`);
 - a notice when the agent reached its usage limit and the project is not paused (`usageLimitWait`): when tasks
   start again, and "Try now" (`scheduler.resume`);
 - when there is a task and the project is not paused: "Pause project" (`scheduler.pause`);
@@ -331,9 +331,9 @@ notices, Activity and Usage). Close goes back to the page under it. It loads `re
 change. On the left is the chat: the saved messages, then the turn in progress from
 `requirement.chatTurn` (the user's text and the reply so far), until the saved chat holds it. Only
 a draft with a default agent has a reply box. When the agent has no login (`AgentAuthRequired`), the
-chat shows "Sign in" (`AgentSignInNotice`): it calls `computerSetup.signIn`, which
-answers at the end. While the page is open, "Open the page again" calls it once more. If the sign-in fails, it also shows the terminal command (`signIn.command` of the
-agent's preset). After a failed turn the user's text is back in the reply box. Right above the reply box (or the box that changes a locked requirement), as wide, are the agent's
+chat shows `AgentSignInNotice`: the command of the agent's preset to run in a terminal and a link to
+install that program (`AgentSignInSteps`). Agent OS never signs in ([setup.md](setup.md), "The sign-in
+of an agent"). After a failed turn the user's text is back in the reply box. Right above the reply box (or the box that changes a locked requirement), as wide, are the agent's
 open questions ("Questions for you"), each with a short answer box (`ShortReply`, `discussion.answer`). On the right is the structured form, the "Ready to
 lock" checks (goal, acceptance criteria, out of scope, open points) and "Lock and plan":
 `requirement.lock`, then `requirement.plan`. Only a draft with a structured form can lock; the
@@ -342,13 +342,13 @@ checks only inform.
 After the lock, the bottom of the form always says what happens now. The daemon knows it
 (`requirement.planningProgress`), so it is the same after the panel closes and opens again:
 
-| State                              | The panel shows                                                               | The user can     |
-| ---------------------------------- | ----------------------------------------------------------------------------- | ---------------- |
-| The agent plans                    | "Claude Code plans the tasks", the start time, and that the panel can close   | wait             |
-| Another requirement is planned now | "Waits for another plan" and the name of that requirement                     | wait             |
-| Planning failed                    | "Planning failed" and the reason; a sign-in or a link to Settings if it helps | "Plan again"     |
-| No plan ran, or it stopped         | "This requirement has no tasks yet"                                           | "Plan the tasks" |
-| The tasks are planned              | "2 tasks planned" and what happens with them now (also when work is paused)   | "See the tasks"  |
+| State                              | The panel shows                                                                         | The user can     |
+| ---------------------------------- | --------------------------------------------------------------------------------------- | ---------------- |
+| The agent plans                    | "Claude Code plans the tasks", the start time, and that the panel can close             | wait             |
+| Another requirement is planned now | "Waits for another plan" and the name of that requirement                               | wait             |
+| Planning failed                    | "Planning failed" and the reason; the sign-in command or a link to Settings if it helps | "Plan again"     |
+| No plan ran, or it stopped         | "This requirement has no tasks yet"                                                     | "Plan the tasks" |
+| The tasks are planned              | "2 tasks planned" and what happens with them now (also when work is paused)             | "See the tasks"  |
 
 A requirement that can still be replaced (`ReplaceableRequirementStatus`: locked, waiting for
 approval, planned, failed, blocked) never changes, so the reply box becomes "What should change":
@@ -473,7 +473,7 @@ one agent is enough. Its top says how many steps are ready (`countSetupSteps`). 
 Setup, and each page that shows when the tab is not connected (consent, sign-in, restart, stopped), is a
 `PageBesideColorPanel`: a panel with an indigo glow and a short message on the left, the page on the right.
 The message fits what the page shows. On Setup it follows the state (`panelMessageOfSetup`), such as "Look for
-the sign-in page" while an agent waits for the user.
+the window from Apple" while Apple's installer waits for the user.
 
 ```mermaid
 stateDiagram-v2
@@ -490,12 +490,12 @@ every "Add a project" see each change at once. `phaseOfSetup` gives the page's p
 - **Choosing.** Each line says "Ready", "Will be installed" or "Will be started". The user picks the forge
   ("Managed Gitea", or "My own Gitea" with its address and a token, which stays in memory and goes out
   `Redacted`), the agents (Claude Code is picked at first when there is none) and desktop alerts (on at
-  first). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
+  first; only with an "Install" button, whose press saves it). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
   `computerSetup.install`. With their own Gitea, the forge says "Will be connected". When only the forge
-  stopped, the button is "Start the forge". When only the login of an agent is
-  missing, it is "Sign in".
+  stopped, the button is "Start the forge". A signed-out agent shows the command to run
+  in a terminal; when only its login is missing, there is no button.
 - **Installing.** The same lines show a spinner, what runs now, and a bar with megabytes for a download.
-  A line says so when the user must act in Apple's window or the browser. A closed window stops nothing.
+  A line says so when the user must act in Apple's window. A closed window stops nothing.
 - **Finished.** "Add a project" is the main button.
 
 A failed line shows the daemon's reason, and the button is "Try again". An own Gitea that refuses its token

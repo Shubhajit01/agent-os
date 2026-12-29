@@ -108,7 +108,7 @@ function ProjectHome(props: { project: ProjectId }) {
   )
   const signInNotice = () => (
     <Show when={agent()}>
-      {(chatAgent) => <AgentSignInNotice agent={chatAgent().name} nextStep="Try again." />}
+      {(chatAgent) => <AgentSignInNotice agent={chatAgent().name} nextStep="Then try again." />}
     </Show>
   )
   return (

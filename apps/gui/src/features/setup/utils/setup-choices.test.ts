@@ -13,7 +13,7 @@ const claude = AgentName.make("claude")
 const codex = AgentName.make("codex")
 const READY: SetupPartState = { _tag: "Ready" }
 const MISSING: SetupPartState = { _tag: "Missing", canInstall: true }
-const SIGNED_OUT: SetupPartState = { _tag: "SignedOut", canSignIn: true }
+const SIGNED_OUT: SetupPartState = { _tag: "SignedOut" }
 const STOPPED: SetupPartState = { _tag: "Stopped", canStart: true }
 const MANAGED: ForgeTarget = { _tag: "Managed" }
 const OWN_GITEA: ForgeTarget = {
@@ -77,11 +77,11 @@ describe("choicesToInstall", () => {
   })
 })
 
-test("a login that only the user can make is no 'Sign in' button: Agent OS installs an agent", () => {
+test("a signed-out agent does not stop the install of another agent", () => {
   const ownAgentIsSignedOut: ComputerSetup = {
     ...setupOf({}),
     agents: [
-      { name: AgentName.make("my-agent"), state: { _tag: "SignedOut", canSignIn: false } },
+      { name: AgentName.make("my-agent"), state: { _tag: "SignedOut" } },
       { name: claude, state: MISSING },
     ],
   }
@@ -104,11 +104,11 @@ test("installButtonLabel names what the button does", () => {
   expect(labelOf(forgeFailed)).toBe("Try again")
   expect(labelOf(forgeFailed, OWN_GITEA)).toBe("Try again")
   const signedOut = setupOf({ claude: SIGNED_OUT })
-  expect(labelOf(signedOut)).toBe("Sign in")
+  expect(labelOf(signedOut)).toBeUndefined()
   const codexIsMissing = {
     ...signedOut,
     agents: [...signedOut.agents, { name: codex, state: MISSING }],
   }
   expect(labelOf(codexIsMissing, MANAGED, [claude, codex])).toBe("Install")
-  expect(labelOf(codexIsMissing, MANAGED, [claude])).toBe("Sign in")
+  expect(labelOf(codexIsMissing, MANAGED, [claude])).toBeUndefined()
 })

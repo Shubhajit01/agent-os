@@ -17,7 +17,6 @@ import {
 } from "@agent-os/domain"
 import {
   type AuthMethod,
-  type AuthMethodTerminal,
   type ClientCapabilities,
   type ClientConnection,
   client,
@@ -62,7 +61,6 @@ import type { AgentTool, AgentToolAnswer } from "../AgentTool.ts"
 import {
   AgentAuthRequired,
   AgentProtocolError,
-  AgentSignInFailed,
   AgentStartError,
   AgentUsageLimitReached,
 } from "../Errors.ts"
@@ -556,87 +554,6 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           }),
         )
 
-      /** A `terminal` auth method: the agent's own command, with the method's arguments, signs in. */
-      const runSignInCommand = (launch: AcpLaunch, method: AuthMethodTerminal) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            const running = yield* spawner.spawn(
-              ChildProcess.make(launch.command, [...launch.args, ...(method.args ?? [])], {
-                stdin: "ignore",
-                stdout: "ignore",
-                env: { PATH: commandSearchPath, ...method.env },
-                extendEnv: true,
-              }),
-            )
-            const [errorOutput, exitCode] = yield* Effect.all(
-              [Stream.mkString(Stream.decodeText(running.stderr)), running.exitCode],
-              { concurrency: "unbounded" },
-            )
-            if (Number(exitCode) !== 0) {
-              const lastLine = errorOutput.trim().split(/\r?\n/).at(-1)
-              return yield* new AgentSignInFailed({
-                command: launch.command,
-                reason: lastLine || `the sign-in ended with code ${exitCode}`,
-              })
-            }
-          }),
-        ).pipe(
-          Effect.mapError((e) =>
-            e instanceof AgentSignInFailed
-              ? e
-              : new AgentSignInFailed({ command: launch.command, reason: e.message }),
-          ),
-        )
-
-      /** An `agent` auth method: the running agent signs in, and answers when it is done. */
-      const askAgentToSignIn = (c: Connection, launch: AcpLaunch, methodId: string) =>
-        c
-          .request(
-            "authenticate",
-            () => c.acp.agent.request("authenticate", { methodId }),
-            undefined,
-          )
-          .pipe(
-            Effect.catchIf(
-              (e): e is RequestError => e instanceof RequestError,
-              (e) =>
-                Effect.fail(
-                  new AgentSignInFailed({
-                    command: launch.command,
-                    reason: requestErrorInWords(e),
-                  }),
-                ),
-            ),
-          )
-
-      const signIn: AgentRuntime["Service"]["signIn"] = ({ launch, acpMethodId }) =>
-        Effect.gen(function* () {
-          const acp = yield* acpLaunch(launch)
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const c = yield* connect(acp, "read-only")
-              const { authMethods } = yield* initialize(c, { auth: { terminal: true } })
-              const method = authMethods?.find(({ id }) => id === acpMethodId)
-              if (method === undefined) {
-                return yield* new AgentSignInFailed({
-                  command: acp.command,
-                  reason: "the agent offers no browser sign-in on this computer",
-                })
-              }
-              if ("type" in method && method.type === "terminal") {
-                return yield* runSignInCommand(acp, method)
-              }
-              yield* askAgentToSignIn(c, acp, acpMethodId)
-            }),
-          )
-          if ((yield* signInState(launch)) === "SignedOut") {
-            return yield* new AgentSignInFailed({
-              command: acp.command,
-              reason: "the sign-in ended without a login",
-            })
-          }
-        })
-
       /** Records the usage while the session lives, and once more when its last turn is over. */
       const recordUsageUntilSessionCloses = (usage: SessionUsage, recordUsage: UsageRecorder) =>
         Effect.gen(function* () {
@@ -960,7 +877,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
           return session
         })
 
-      return { handshake, signInState, signIn, open }
+      return { handshake, signInState, open }
     }),
   )
 

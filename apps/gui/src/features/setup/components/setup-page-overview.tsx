@@ -7,6 +7,7 @@ import {
 } from "@agent-os/domain"
 import type { ForgeTarget } from "@agent-os/protocol"
 import { type Accessor, For, Loading, Match, Show, Switch } from "solid-js"
+import { AgentSignInSteps } from "@/components/agent-sign-in-steps.tsx"
 import { PageBesideColorPanel } from "@/components/page-beside-color-panel.tsx"
 import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
@@ -27,7 +28,6 @@ import { type AgentChoice, createAgentChoice } from "../stores/agent-choice.ts"
 import { createForgeChoice, type ForgeChoice } from "../stores/forge-choice.ts"
 import { createSetupInstall, type SetupInstall } from "../stores/setup-install.ts"
 import {
-  canBeSignedIn,
   choicesToInstall,
   forgeQuestionOf,
   installButtonLabel,
@@ -121,12 +121,6 @@ function ForgeStep(props: { setup: ComputerSetup; choice: ForgeChoice }) {
   )
 }
 
-/** What one press does for an agent when another agent is ready already. */
-const labelOfAgentButton = (state: SetupPartState): string | undefined => {
-  if (state._tag === "Failed") return "Try again"
-  return canBeSignedIn(state) ? "Sign in" : undefined
-}
-
 function AgentLine(props: {
   agent: SetupAgent
   phase: SetupPhase
@@ -137,9 +131,7 @@ function AgentLine(props: {
   const title = () => agentDisplayName(props.agent.name)
   const canBeChosen = () =>
     props.phase === "Choosing" &&
-    (props.agent.state._tag === "Missing" ||
-      props.agent.state._tag === "Failed" ||
-      canBeSignedIn(props.agent.state))
+    (props.agent.state._tag === "Missing" || props.agent.state._tag === "Failed")
   const isChosen = () => props.choice.isChosen(props.agent.name)
   const status = () =>
     props.agent.state._tag === "Missing" && !isChosen()
@@ -168,14 +160,13 @@ function AgentLine(props: {
         <SetupStatusWords status={status()} />
       </div>
       <SetupStateDetails title={title()} state={props.agent.state} />
-      <Show when={props.phase === "Finished" && labelOfAgentButton(props.agent.state)}>
-        {(label) => (
-          <div>
-            <Button onClick={() => props.install.makeAgentReady(props.agent.name)}>
-              {label()}
-            </Button>
-          </div>
-        )}
+      <Show when={props.agent.state._tag === "SignedOut"}>
+        <AgentSignInSteps agent={props.agent.name} />
+      </Show>
+      <Show when={props.phase === "Finished" && props.agent.state._tag === "Failed"}>
+        <div>
+          <Button onClick={() => props.install.makeAgentReady(props.agent.name)}>Try again</Button>
+        </div>
       </Show>
     </li>
   )
@@ -304,6 +295,12 @@ function SetupWizard(props: { setup: ComputerSetup }) {
   const install = createSetupInstall()
   const forgeTarget = () =>
     forgeQuestionOf(props.setup) === "NewToken" ? forge.ownGitea() : forge.target()
+  /** Only its press saves the desktop alerts switch, so the switch shows only with it. */
+  const thereIsAnInstallButton = () =>
+    installButtonLabel(props.setup, {
+      forge: forgeTarget(),
+      agents: agents.chosenAgents(),
+    }) !== undefined
   const steps = () => countSetupSteps(props.setup)
   const refusal = () => {
     const state = install.requestState()
@@ -325,7 +322,7 @@ function SetupWizard(props: { setup: ComputerSetup }) {
           <CodingAgentsStep setup={props.setup} phase={phase()} choice={agents} install={install} />
         </ul>
       </GuideCard>
-      <Show when={phase() === "Choosing"}>
+      <Show when={phase() === "Choosing" && thereIsAnInstallButton()}>
         <DesktopAlertsRow alerts={alerts} />
       </Show>
       <Show when={refusal()}>{(reason) => <AlertText>Not started: {reason()}</AlertText>}</Show>

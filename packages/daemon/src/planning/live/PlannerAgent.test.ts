@@ -81,7 +81,6 @@ const plan = (
   const seen: Seen = { opens: [], prompts: [], closed: 0 }
   const runtime = Layer.succeed(AgentRuntime, {
     signInState: () => Effect.die("not used"),
-    signIn: () => Effect.die("not used"),
     handshake: () => Effect.die("not used"),
     open: (input) =>
       Effect.gen(function* () {

@@ -33,7 +33,7 @@ export const statusOfSetupLine = (state: SetupPartState): SetupLineStatus => {
         ? { mark: "ToDo", words: "Will be started" }
         : { mark: "NeedsTheUser", words: "Not running" }
     case "SignedOut":
-      return { mark: state.canSignIn ? "ToDo" : "NeedsTheUser", words: "Not signed in" }
+      return { mark: "NeedsTheUser", words: "Not signed in" }
     case "InProgress":
       return { mark: "Working", words: WORK_IN_WORDS[state.work._tag] }
     case "Failed":
@@ -44,12 +44,9 @@ export const statusOfSetupLine = (state: SetupPartState): SetupLineStatus => {
 /** What the user does now in a window that is not ours. */
 const USER_ACTION_IN_WORDS: Record<SetupUserAction, string> = {
   FinishTheGitInstaller: "Press Install in the window that Apple opened.",
-  SignInInTheBrowser: "Sign in on the page that opened in your browser.",
 }
 
-export const userActionInWords = (state: SetupPartState): string | undefined => {
-  if (state._tag === "SignedOut" && !state.canSignIn) return "Sign in with the agent's own program."
-  return state._tag === "InProgress" && state.work._tag === "WaitingForUser"
+export const userActionInWords = (state: SetupPartState): string | undefined =>
+  state._tag === "InProgress" && state.work._tag === "WaitingForUser"
     ? USER_ACTION_IN_WORDS[state.work.action]
     : undefined
-}

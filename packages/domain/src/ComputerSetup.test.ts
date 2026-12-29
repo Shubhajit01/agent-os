@@ -42,7 +42,7 @@ describe("ComputerSetup", () => {
   })
 
   test("an agent with no login does not make the computer ready", () => {
-    const signedOut: SetupPartState = { _tag: "SignedOut", canSignIn: true }
+    const signedOut: SetupPartState = { _tag: "SignedOut" }
     expect(computerIsReady(computerWith({ forge: ready, claude: signedOut, codex: missing }))).toBe(
       false,
     )

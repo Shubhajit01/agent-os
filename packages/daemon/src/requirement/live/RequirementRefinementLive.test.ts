@@ -88,7 +88,6 @@ const SESSION: ResumableSession = { sessionId: "s1", runningTotal: { totalTokens
 const fakeRuntime = (script: Ref.Ref<ReadonlyArray<Turn>>, seen: Seen) =>
   Layer.succeed(AgentRuntime, {
     signInState: () => Effect.die("not used"),
-    signIn: () => Effect.die("not used"),
     handshake: () => Effect.die("not used"),
     open: (input) =>
       Effect.gen(function* () {

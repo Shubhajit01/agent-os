@@ -14,10 +14,9 @@
 // tools (can call MCP servers inside ACP). The prompt `tool <as>` calls `tool/call` of the first
 // server and asks permission the way `<as>` says (see `permissionOfToolCall`); it answers with JSON.
 // limits (a plan with a 5-hour and a weekly limit, and extra usage that is off).
-// Usage with a login: bun fake-acp-agent.ts sign-in-by-command|sign-in-by-agent <login file> [bad|waits]. The
-// login is the file; `refine` answers after the sign-in. `bad`: the sign-in ends with no login.
-// `waits`: the sign-in ends when the test writes the login file.
-import { existsSync, writeFileSync } from "node:fs"
+// Usage with a login: bun fake-acp-agent.ts login <login file>. The login is the file; `refine`
+// answers when it is there.
+import { existsSync } from "node:fs"
 import { Readable, Writable } from "node:stream"
 import {
   agent,
@@ -37,23 +36,8 @@ if (mode === "crash") {
   process.exit(3)
 }
 
-const loginFile = mode.startsWith("sign-in") ? process.argv[3] : undefined
+const loginFile = mode === "login" ? process.argv[3] : undefined
 const isSignedOut = () => loginFile !== undefined && !existsSync(loginFile)
-const signIn = () => {
-  if (loginFile !== undefined && process.argv[4] !== "bad") writeFileSync(loginFile, "")
-}
-if (process.argv.includes("--sign-in")) {
-  if (process.argv[4] === "waits") {
-    while (isSignedOut()) await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  signIn()
-  process.exit(0)
-}
-const signInMethods =
-  mode === "sign-in-by-command"
-    ? [{ id: "claude-ai-login", name: "Log in", type: "terminal" as const, args: ["--sign-in"] }]
-    : [{ id: "chat-gpt", name: "Log in" }]
-
 const answersRefinement = mode === "refine" || mode === "chat" || loginFile !== undefined
 
 const hasModelOptions = mode.startsWith("models")
@@ -142,11 +126,7 @@ const app = agent()
             ...(mode === "tools" || mode === "chat" ? { mcpCapabilities: { acp: true } } : {}),
             ...(mode === "resumes" ? { sessionCapabilities: { resume: {} } } : {}),
           },
-          authMethods: mode.startsWith("auth")
-            ? [{ id: "fake-login", name: "Log in" }]
-            : loginFile === undefined
-              ? []
-              : signInMethods,
+          authMethods: mode.startsWith("auth") ? [{ id: "fake-login", name: "Log in" }] : [],
           agentInfo: { name: "fake-acp", version: "1.2.3" },
         },
   )
@@ -174,10 +154,6 @@ const app = agent()
       { poolId: "extra_usage", label: "Extra usage", state: "unavailable", meters: [] },
     ],
   }))
-  .onRequest("authenticate", () => {
-    signIn()
-    return {}
-  })
   .onRequest("session/new", ({ params }) => {
     if (mode === "auth") throw RequestError.authRequired()
     sessionMeta = params._meta

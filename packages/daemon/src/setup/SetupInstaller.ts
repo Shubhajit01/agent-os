@@ -1,6 +1,5 @@
 import type { AgentName, ComputerSetup } from "@agent-os/domain"
 import { Context, type Effect, type Stream } from "effect"
-import type { AgentSignInFailed } from "../agent/index.ts"
 import type { ForgeTarget } from "../forge/index.ts"
 
 /**
@@ -27,20 +26,12 @@ export class SetupInstaller extends Context.Service<
      * same time. One that fails becomes `Failed` and does not stop the others. One that installs
      * already goes on as it is. With no `forge`, the connected forge stays: a managed one starts
      * again, the user's own is only checked again, and when none is connected, the forge stays
-     * `Missing`. An agent with no login also signs in: its sign-in page opens in the browser, and
-     * the line waits for the user.
+     * `Missing`. It never signs in to an agent: an agent with no login stays `SignedOut`.
      */
     readonly install: (choices: {
       readonly forge?: ForgeTarget
       readonly agents: ReadonlyArray<AgentName>
     }) => Effect.Effect<void>
-    /**
-     * Opens the agent's sign-in page and ends when the user is signed in. It never asks the agent
-     * first: the caller knows that the agent refused a message, also when the agent says that it has
-     * a login. A sign-in that runs already stops, so the page opens again. The sign-in belongs to
-     * the daemon: it goes on when the caller goes away.
-     */
-    readonly signIn: (agent: AgentName) => Effect.Effect<void, AgentSignInFailed>
     /** Interrupts every install. A half download is deleted; finished parts stay. */
     readonly stopInstall: Effect.Effect<void>
   }
