@@ -401,6 +401,26 @@ describe("TaskRunnerLive", () => {
     ])
   })
 
+  test("the requirement's own model replaces the agent's model for its task attempts", async () => {
+    const exit = await run(work(["src/a.ts"]), [["src/"]], (runner, store) =>
+      Effect.gen(function* () {
+        yield* store.applyChange(
+          P,
+          {
+            type: "requirement.modelChoice.changed",
+            payload: { requirement: R, modelChoice: { _tag: "OneModel", model: "opus" } },
+          },
+          me,
+        )
+        return yield* runner.runAttempt(P, yield* store.task(P, T(1)))
+      }),
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(String(exit.cause))
+    expect(exit.value.modelRequests).toEqual([
+      { model: { _tag: "OneModel", model: "opus" }, effortLimit: { _tag: "NoLimit" } },
+    ])
+  })
+
   // One test for each check: each attempt runs git many times, and on a 2-core CI runner a
   // test with all of them went over the 5 second limit.
   test("a commit that the agent made in spite of the prompt is pushed too", async () => {

@@ -17,11 +17,13 @@ export const RequirementHandlersLive = RequirementRpcs.toLayer(
     const discussions = yield* Discussions
     const changes = yield* ChangeManager
     return {
-      "requirement.add": ({ project, text, effortLimit }) =>
-        requirements.add(project, text, effortLimit).pipe(Effect.mapError(toRequirementApiError)),
-      "requirement.change": ({ project, requirement, text, effortLimit }) =>
+      "requirement.add": ({ project, text, ...ownModelSettings }) =>
+        requirements
+          .add(project, text, ownModelSettings)
+          .pipe(Effect.mapError(toRequirementApiError)),
+      "requirement.change": ({ project, requirement, text, ...ownModelSettings }) =>
         changes
-          .startChange(project, requirement, text, effortLimit)
+          .startChange(project, requirement, text, ownModelSettings)
           .pipe(Effect.mapError(toRequirementApiError)),
       "requirement.cancel": ({ project, requirement }) =>
         changes.cancel(project, requirement).pipe(Effect.mapError(toRequirementApiError)),
@@ -32,6 +34,10 @@ export const RequirementHandlersLive = RequirementRpcs.toLayer(
       "requirement.changeEffortLimit": ({ project, requirement, effortLimit }) =>
         requirements
           .changeEffortLimit(project, requirement, effortLimit)
+          .pipe(Effect.mapError(toRequirementApiError)),
+      "requirement.changeModelChoice": ({ project, requirement, modelChoice }) =>
+        requirements
+          .changeModelChoice(project, requirement, modelChoice)
           .pipe(Effect.mapError(toRequirementApiError)),
       "requirement.list": ({ project }) =>
         requirements.list(project).pipe(Effect.mapError(toRequirementApiError)),

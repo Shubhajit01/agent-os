@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { RequirementId } from "./Ids.ts"
-import { AgentEffortLimit } from "./ModelRouting.ts"
+import { AgentEffortLimit, AgentModelChoice } from "./ModelRouting.ts"
 import { RequirementNumber } from "./WorkNumbers.ts"
 
 /** Free text from the user (ADR-3: free text in). */
@@ -100,6 +100,8 @@ export const Requirement = Schema.Struct({
   replacedBy: Schema.optionalKey(RequirementId),
   /** The highest reasoning effort for its chat, planning and tasks. Not set: the agent's limit. */
   effortLimit: Schema.optionalKey(AgentEffortLimit),
+  /** The model for its chat, planning and tasks. Not set: the agent's model setting. */
+  modelChoice: Schema.optionalKey(AgentModelChoice),
 })
 export type Requirement = typeof Requirement.Type
 

@@ -38,6 +38,14 @@ High in a requirement runs High there only. `modelSettingsForRequirement` makes 
 `sessionModelRequestFor` gets. RPC `requirement.changeEffortLimit`, change
 `requirement.effortLimit.changed` (no `effortLimit`: the agent's limit again), at any status; a session that runs keeps its effort.
 
+### The model of one requirement
+
+The owner (2026-12-29): the user also chooses the model in the requirement, so the user has the
+control. `Requirement.modelChoice` (an `AgentModelChoice`) is not set until the user chooses; not set
+means the agent's model setting. It works as the effort: `modelSettingsForRequirement`, RPC
+`requirement.changeModelChoice`, change `requirement.modelChoice.changed`. One model stays that model
+for all work of the requirement, also on a retry.
+
 ## How Auto chooses
 
 Three tiers. Each agent preset (`AGENT_PRESETS[...].modelTiers`) maps a tier to a part of a model

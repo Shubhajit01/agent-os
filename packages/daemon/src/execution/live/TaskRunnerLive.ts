@@ -904,7 +904,7 @@ export const TaskRunnerLive = Layer.effect(
             attempt: task.attempts,
           }),
           model: sessionModelRequestFor(
-            modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
+            modelSettingsForRequirement(agent.modelSettings, requirement),
             work,
           ),
         })

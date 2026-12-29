@@ -11,6 +11,7 @@ import { AgentIcon } from "@/components/icons/agent-icon.tsx"
 import { createAgentModelOffer } from "@/lib/agent-model-offer.ts"
 import { presetsNotAdded } from "@/lib/agent-presets.ts"
 import { effortLimitOfValue, effortLimitValue } from "@/lib/effort-limit-choices.ts"
+import { modelChoiceItems, modelChoiceOfValue, modelChoiceValue } from "@/lib/model-choices.ts"
 import { SETUP_PATH } from "@/lib/screen-paths.ts"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { NumberStepper } from "@/ui/number-stepper.tsx"
@@ -24,12 +25,7 @@ import { createSettingsOverview, type SettingsOverview } from "../api/settings-o
 import { type Confirmation, createConfirmation } from "../stores/confirmation.ts"
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
 import { createSettingsChange, type SettingsChange } from "../stores/settings-change.ts"
-import {
-  effortLimitItems,
-  modelChoiceItems,
-  modelChoiceOfValue,
-  modelChoiceValue,
-} from "../utils/model-choice-words.ts"
+import { effortLimitItems } from "../utils/model-choice-words.ts"
 import { durationInWords, startedAgo } from "../utils/settings-words.ts"
 import {
   ChangeNotSavedAlert,

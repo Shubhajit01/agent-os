@@ -188,7 +188,8 @@ sequenceDiagram
 
 The model of the attempt: with Auto, the tier comes from the task's `complexity`, at least
 `everyday` when the task `alters` a contract on `main` or 3 tasks need its contracts, and one tier
-up after a failed attempt, a retry by the user or a rework round. The effort never goes above the agent's limit.
+up after a failed attempt, a retry by the user or a rework round. The effort never goes above the limit.
+A model or an effort limit that the user chose in the requirement replaces the agent's setting.
 The daemon log line "Agent ... started" names the model, effort and tier. Rules:
 [plans/model-routing.md](plans/model-routing.md).
 

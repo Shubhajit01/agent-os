@@ -2194,6 +2194,18 @@ describe("the GUI in a browser", () => {
     await page.getByRole("option", { name: "medium" }).click()
     await effort.getByText("medium").waitFor()
     expect(await savedLimit()).toEqual({ _tag: "UpTo", effort: "medium" })
+    const model = panel.getByRole("combobox", { name: "Model of fake for this requirement" })
+    await model.getByText("Auto").waitFor()
+    await model.click()
+    await page.getByRole("option", { name: "Same as in fake" }).click()
+    await model.getByText("Same as in fake").waitFor()
+    const savedModelChoice = async () =>
+      (
+        await callOverUnixSocket((client) =>
+          client["requirement.get"]({ project: SEEDED_PROJECT, requirement: draft.id }),
+        )
+      ).requirement.modelChoice
+    expect(await savedModelChoice()).toEqual({ _tag: "AgentsOwnChoice" })
     await page.close()
   }, 30_000)
 

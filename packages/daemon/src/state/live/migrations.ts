@@ -305,4 +305,8 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
       command TEXT NOT NULL
     ) STRICT`,
   ]),
+  // The model that the user chose for one requirement, none until then (JSON of `AgentModelChoice`).
+  "25_requirement_model_choice": statements([
+    `ALTER TABLE requirements ADD COLUMN model_choice TEXT`,
+  ]),
 }

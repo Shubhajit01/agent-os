@@ -126,17 +126,25 @@ describe("modelSettingsForRequirement", () => {
     modelChoice: { _tag: "Auto" },
     effortLimit: { _tag: "UpTo", effort: "medium" },
   } as const
-  test("the agent's limit stays until the requirement has its own", () => {
-    expect(modelSettingsForRequirement(agentSettings, undefined)).toEqual(agentSettings)
+  test("the agent's settings stay until the requirement has its own", () => {
+    expect(modelSettingsForRequirement(agentSettings, {})).toEqual(agentSettings)
   })
   test("the requirement's limit replaces the agent's, also above it; the model choice stays", () => {
-    expect(modelSettingsForRequirement(agentSettings, { _tag: "UpTo", effort: "high" })).toEqual({
+    expect(
+      modelSettingsForRequirement(agentSettings, { effortLimit: { _tag: "UpTo", effort: "high" } }),
+    ).toEqual({
       modelChoice: { _tag: "Auto" },
       effortLimit: { _tag: "UpTo", effort: "high" },
     })
-    expect(modelSettingsForRequirement(agentSettings, { _tag: "NoLimit" })).toEqual({
-      modelChoice: { _tag: "Auto" },
-      effortLimit: { _tag: "NoLimit" },
+  })
+  test("the requirement's model replaces the agent's; the effort limit stays", () => {
+    expect(
+      modelSettingsForRequirement(agentSettings, {
+        modelChoice: { _tag: "OneModel", model: "opus" },
+      }),
+    ).toEqual({
+      modelChoice: { _tag: "OneModel", model: "opus" },
+      effortLimit: { _tag: "UpTo", effort: "medium" },
     })
   })
 })

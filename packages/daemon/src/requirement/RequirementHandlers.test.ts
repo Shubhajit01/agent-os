@@ -72,6 +72,12 @@ const withClient = <A, E>(
                       effortLimit === undefined ? requirement : { ...requirement, effortLimit },
                     )
                   : Effect.fail(new RequirementNotFound({ requirement: id })),
+              changeModelChoice: (_project, id, modelChoice) =>
+                id === R
+                  ? Effect.succeed(
+                      modelChoice === undefined ? requirement : { ...requirement, modelChoice },
+                    )
+                  : Effect.fail(new RequirementNotFound({ requirement: id })),
               list: () => Effect.succeed([requirement]),
               get: (_project, id) =>
                 id === R
@@ -130,6 +136,11 @@ describe("RequirementHandlersLive", () => {
           requirement: R,
           effortLimit: { _tag: "UpTo", effort: "high" },
         }),
+        modelChoiceChanged: c["requirement.changeModelChoice"]({
+          project: P,
+          requirement: R,
+          modelChoice: { _tag: "Auto" },
+        }),
         list: c["requirement.list"]({ project: P }),
         detail: c["requirement.get"]({ project: P, requirement: R }),
         open: c["discussion.list"]({ project: P }),
@@ -144,6 +155,7 @@ describe("RequirementHandlersLive", () => {
     expect(result.changed).toMatchObject({ replaces: R, text: "Login by link" })
     expect(result.cancelled).toEqual({ discarded: [T] })
     expect(result.renamed).toEqual({ ...requirement, name: "Sign in" as RequirementName })
+    expect(result.modelChoiceChanged).toEqual({ ...requirement, modelChoice: { _tag: "Auto" } })
     expect(result.effortLimitChanged).toEqual({
       ...requirement,
       effortLimit: { _tag: "UpTo", effort: "high" },

@@ -1,5 +1,6 @@
 import type {
   AgentEffortLimit,
+  AgentModelChoice,
   Change,
   DaemonLogLevel,
   PauseReason,
@@ -43,6 +44,18 @@ const effortLimitWords = (limit: AgentEffortLimit | undefined): string => {
   }
 }
 
+const modelChoiceWords = (choice: AgentModelChoice | undefined): string => {
+  if (choice === undefined) return "the agent's model setting"
+  switch (choice._tag) {
+    case "Auto":
+      return "Auto"
+    case "AgentsOwnChoice":
+      return "the agent's own choice"
+    case "OneModel":
+      return choice.model
+  }
+}
+
 const info = (message: string, details?: string): EventLogLine => ({
   level: "Info",
   message,
@@ -79,6 +92,10 @@ export const logLineOfChange = (change: Change, names: NamesForLog): EventLogLin
     case "requirement.effortLimit.changed":
       return info(
         `The highest reasoning effort of ${names.requirement(change.payload.requirement)} is now ${effortLimitWords(change.payload.effortLimit)}`,
+      )
+    case "requirement.modelChoice.changed":
+      return info(
+        `The model of ${names.requirement(change.payload.requirement)} is now ${modelChoiceWords(change.payload.modelChoice)}`,
       )
     case "requirement.plan.approval.asked":
       return info(`The plan of ${names.requirement(change.payload.requirement)} waits for approval`)

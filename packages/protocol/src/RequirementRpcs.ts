@@ -1,5 +1,6 @@
 import {
   AgentEffortLimit,
+  AgentModelChoice,
   Discussion,
   DiscussionAnswer,
   DiscussionId,
@@ -23,22 +24,23 @@ export type DiscardedWork = typeof DiscardedWork.Type
 
 export const RequirementRpcs = RpcGroup.make(
   /**
-   * `agent-os req add "<text>"`. `effortLimit` (only in the GUI): the highest reasoning effort the
-   * new draft starts with; none: the agent's limit.
+   * `agent-os req add "<text>"`. `effortLimit` and `modelChoice` (only in the GUI): the highest
+   * reasoning effort and the model the new draft starts with; none: the agent's settings.
    */
   Rpc.make("requirement.add", {
     payload: {
       project: ProjectId,
       text: RequirementText,
       effortLimit: Schema.optionalKey(AgentEffortLimit),
+      modelChoice: Schema.optionalKey(AgentModelChoice),
     },
     success: Requirement,
     error: ApiError,
   }),
   /**
    * `agent-os req change <old> "<change>"`: a new draft that replaces `requirement` when it is
-   * locked. The CLI then sends the text as the first chat turn. `effortLimit` (only in the GUI):
-   * the highest reasoning effort the new draft starts with; none: the agent's limit.
+   * locked. The CLI then sends the text as the first chat turn. `effortLimit` and `modelChoice`
+   * (only in the GUI): as for `requirement.add`.
    */
   Rpc.make("requirement.change", {
     payload: {
@@ -46,6 +48,7 @@ export const RequirementRpcs = RpcGroup.make(
       requirement: RequirementId,
       text: RequirementText,
       effortLimit: Schema.optionalKey(AgentEffortLimit),
+      modelChoice: Schema.optionalKey(AgentModelChoice),
     },
     success: Requirement,
     error: ApiError,
@@ -71,6 +74,19 @@ export const RequirementRpcs = RpcGroup.make(
       project: ProjectId,
       requirement: RequirementId,
       effortLimit: Schema.optionalKey(AgentEffortLimit),
+    },
+    success: Requirement,
+    error: ApiError,
+  }),
+  /**
+   * The model for the requirement's chat, planning and tasks, at any status. No `modelChoice`: the
+   * agent's model setting again. Only in the GUI.
+   */
+  Rpc.make("requirement.changeModelChoice", {
+    payload: {
+      project: ProjectId,
+      requirement: RequirementId,
+      modelChoice: Schema.optionalKey(AgentModelChoice),
     },
     success: Requirement,
     error: ApiError,

@@ -132,7 +132,7 @@ export const ChangeManagerLive = Layer.effect(
         .pipe(Effect.catchTag("RequirementNotFound", (e) => Effect.die(e)))
 
     return ChangeManager.of({
-      startChange: (project, old, change, effortLimit) =>
+      startChange: (project, old, change, ownModelSettings) =>
         Effect.gen(function* () {
           yield* projects.get(project)
           yield* replaceableRequirement(project, old)
@@ -145,7 +145,7 @@ export const ChangeManagerLive = Layer.effect(
                 requirement: id,
                 text: change,
                 replaces: old,
-                ...(effortLimit === undefined ? {} : { effortLimit }),
+                ...ownModelSettings,
               },
             },
             actor,

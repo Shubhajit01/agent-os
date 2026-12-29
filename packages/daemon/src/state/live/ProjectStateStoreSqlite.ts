@@ -49,6 +49,7 @@ import {
   HistoryRow,
   HistoryWithPositionFromRow,
   LeaseColumn,
+  ModelChoiceColumn,
   PullRequestTextColumn,
   RequirementFromRow,
   RequirementMessageFromRow,
@@ -80,6 +81,7 @@ const subjectOf = (change: Change): TaskId | RequirementId | DiscussionId => {
     case "requirement.discarded":
     case "requirement.renamed":
     case "requirement.effortLimit.changed":
+    case "requirement.modelChoice.changed":
     case "requirement.plan.approval.asked":
     case "requirement.plan.approved":
       return change.payload.requirement
@@ -454,7 +456,7 @@ const ProjectStateStoreOnly = Layer.effect(
       return Effect.gen(function* () {
         switch (change.type) {
           case "requirement.created": {
-            const { requirement, text, replaces, effortLimit } = change.payload
+            const { requirement, text, replaces, effortLimit, modelChoice } = change.payload
             if ((yield* requirementRow(project, requirement)) !== undefined) {
               return yield* invalid(`requirement ${requirement} exists`)
             }
@@ -469,6 +471,7 @@ const ProjectStateStoreOnly = Layer.effect(
                 status: "draft",
                 ...(replaces === undefined ? {} : { replaces }),
                 ...(effortLimit === undefined ? {} : { effortLimit }),
+                ...(modelChoice === undefined ? {} : { modelChoice }),
               }),
             )
             return
@@ -562,6 +565,19 @@ const ProjectStateStoreOnly = Layer.effect(
                 ? null
                 : yield* run(Schema.encodeEffect(EffortLimitColumn)(effortLimit))
             yield* run(sql`UPDATE requirements SET effort_limit = ${json}
+              WHERE project_id = ${project} AND id = ${requirement}`)
+            return
+          }
+          case "requirement.modelChoice.changed": {
+            const { requirement, modelChoice } = change.payload
+            if ((yield* requirementRow(project, requirement)) === undefined) {
+              return yield* invalid(`requirement ${requirement} does not exist`)
+            }
+            const json =
+              modelChoice === undefined
+                ? null
+                : yield* run(Schema.encodeEffect(ModelChoiceColumn)(modelChoice))
+            yield* run(sql`UPDATE requirements SET model_choice = ${json}
               WHERE project_id = ${project} AND id = ${requirement}`)
             return
           }

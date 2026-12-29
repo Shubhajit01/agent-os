@@ -15,7 +15,7 @@ import {
   createNewRequirementComposer,
   type NewRequirementComposer,
 } from "../stores/new-requirement-composer.ts"
-import { AgentAndEffortChoice } from "./agent-and-effort-choice.tsx"
+import { AgentModelAndEffortChoice } from "./agent-model-and-effort-choice.tsx"
 
 function NewRequirementTextBox(props: {
   composer: NewRequirementComposer
@@ -43,7 +43,7 @@ function NewRequirementTextBox(props: {
 }
 
 /**
- * The chat box of a project's Home: the user says what they want built and picks the effort, and the
+ * The chat box of a project's Home: the user says what they want built and picks the model and effort, and the
  * new draft of `project` opens in its panel, where the chat with the agent goes on. `context` says
  * where the requirement goes, on top of the box.
  */
@@ -80,9 +80,10 @@ export function NewRequirementComposerBox(props: {
               }
             >
               {(chatAgent) => (
-                <AgentAndEffortChoice
+                <AgentModelAndEffortChoice
                   agent={chatAgent()}
-                  effortLimit={composer.effortLimit()}
+                  chosen={composer.chosenModelSettings()}
+                  chooseModel={(modelChoice) => composer.chooseModelChoice(modelChoice)}
                   chooseEffortLimit={(limit) => composer.chooseEffortLimit(limit)}
                 />
               )}

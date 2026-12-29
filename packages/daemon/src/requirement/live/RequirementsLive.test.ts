@@ -121,12 +121,29 @@ describe("RequirementsLive (flows 5a, 5b)", () => {
     const result = await run(
       Effect.gen(function* () {
         const r = yield* Requirements
-        const added = yield* r.add(P, text("Login"), { _tag: "NoLimit" })
+        const added = yield* r.add(P, text("Login"), { effortLimit: { _tag: "NoLimit" } })
         return { added, list: yield* r.list(P) }
       }),
     )
     expect(result.added.effortLimit).toEqual({ _tag: "NoLimit" })
     expect(result.list).toEqual([result.added])
+  })
+
+  test("the model of a requirement: chosen at add, changed, then the agent's setting again", async () => {
+    const result = await run(
+      Effect.gen(function* () {
+        const r = yield* Requirements
+        const added = yield* r.add(P, text("Login"), {
+          modelChoice: { _tag: "OneModel", model: "opus" },
+        })
+        const changed = yield* r.changeModelChoice(P, added.id, { _tag: "Auto" })
+        const agentsAgain = yield* r.changeModelChoice(P, added.id, undefined)
+        return { added, changed, agentsAgain }
+      }),
+    )
+    expect(result.added.modelChoice).toEqual({ _tag: "OneModel", model: "opus" })
+    expect(result.changed.modelChoice).toEqual({ _tag: "Auto" })
+    expect(result.agentsAgain.modelChoice).toBeUndefined()
   })
 
   test("add to an unknown project: ProjectNotFound, nothing written", async () => {

@@ -19,8 +19,8 @@ import type { RequirementReplacement } from "../stores/requirement-replacement.t
  */
 export function ChangeRequirementBox(props: {
   replacement: RequirementReplacement
-  /** The agent and its effort, at the start of the box's actions. */
-  agentAndEffort?: JSX.Element
+  /** The agent, its model and effort, at the start of the box's actions. */
+  agentModelAndEffort?: JSX.Element
 }) {
   const adding = () => props.replacement.replacementState()._tag === "AddingTheReplacement"
   return (
@@ -45,7 +45,7 @@ export function ChangeRequirementBox(props: {
             enterSends
           />
           <ComposerActions>
-            {props.agentAndEffort}
+            {props.agentModelAndEffort}
             <InfoTip
               label="changing a requirement"
               text="A locked requirement does not change. This adds a new draft, which replaces it when you lock the draft."
