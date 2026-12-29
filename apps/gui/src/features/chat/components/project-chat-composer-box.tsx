@@ -25,6 +25,7 @@ export function ProjectChatComposerBox(props: {
       <Composer
         canSend={props.hasAgent && props.chat.canSend()}
         onSend={() => props.chat.sendMessage()}
+        onStop={props.chat.agentIsWriting() ? () => props.chat.stopReply() : undefined}
       >
         <ComposerTextBox
           ref={(element) => {

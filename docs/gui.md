@@ -158,7 +158,8 @@ The rows load from `requirement.list`, `discussion.list`, `task.list`,
 `requirement.planningProgress` and `scheduler.status`, again after each state change. Under the rows,
 the box of the chat (`ProjectChatComposerBox`): the text, then the default agent with the model and
 effort selects, then Send. While the agent writes,
-"Stop" is under its reply in the chat.
+Send is a stop button ("Stop the reply"). "The agent is writing" shows until the first text of the
+reply.
 
 The chat loads from `projectChat.messages` and follows the reply with `projectChat.watchReply`
 (`createProjectChatStore`). What the project puts in the chat besides the talk (news, a card, a
@@ -183,6 +184,10 @@ the box for a new requirement (`NewRequirementComposerBox`): the branch that the
 the text, the default agent with the model and effort selects. Send calls `requirement.add` with the
 text and the chosen model and effort (`modelChoice`, `effortLimit`, in the same write), and opens
 the new draft's panel.
+
+This box and the box of the chat keep the chosen model and effort for each project in the browser
+(`createRememberedModelSettings`), so the daemon does not know them. As with the moved task cards,
+they are lost when the daemon starts on a new port.
 
 ## Tasks
 

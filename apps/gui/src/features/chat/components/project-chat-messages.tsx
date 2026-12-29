@@ -164,13 +164,10 @@ export function ProjectChatMessages(props: {
       <Show when={props.chat.replyBeingWritten()}>
         {(text) => <ChatMessage who="Agent" hideWho text={text()} fromUser={false} justArrived />}
       </Show>
-      <Show when={props.chat.agentIsWriting()}>
+      <Show when={props.chat.agentIsWriting() && !props.chat.replyBeingWritten()}>
         <div class="flex items-center gap-2 text-xs text-zinc-500">
           <span>The agent is writing</span>
           <WritingDots />
-          <Button variant="quiet" onClick={() => props.chat.stopReply()}>
-            Stop
-          </Button>
         </div>
       </Show>
       <ReplyThatDidNotFinish chat={props.chat} signInNotice={props.signInNotice} />

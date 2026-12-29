@@ -58,7 +58,7 @@ export function RequirementChatColumn(props: {
                   justArrived
                 />
               </Show>
-              <Show when={turn().agentIsWriting}>
+              <Show when={turn().agentIsWriting && turn().replyText === ""}>
                 <div class="flex items-center gap-2 text-xs text-zinc-500">
                   <span>{props.agentName} is writing</span>
                   <WritingDots />

@@ -14,6 +14,7 @@ import { type Accessor, createEffect, createMemo, createSignal, onSettled } from
 import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorMessage } from "@/lib/daemon-error-message.ts"
 import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
+import { createRememberedModelSettings } from "@/lib/remembered-model-settings.ts"
 import type { ProjectChatData } from "../api/project-chat.ts"
 import {
   joinOlderAndNewestMessages,
@@ -60,7 +61,7 @@ export function createProjectChatStore(
   const daemon = useDaemonClient()
   const daemonForChanges = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
-  const [chosenModelSettings, setChosenModelSettings] = createSignal<ModelSettingsOfRequirement>({})
+  const modelSettings = createRememberedModelSettings(`project-chat.${project}`)
   const [olderMessages, setOlderMessages] = createSignal<ReadonlyArray<ProjectChatMessage>>([])
   const [olderBefore, setOlderBefore] = createSignal<ProjectChatMessageId | "noOlder">()
   const [replyState, setReplyState] = createSignal<ProjectChatReplyState>({
@@ -116,7 +117,7 @@ export function createProjectChatStore(
         daemonForChanges["projectChat.send"]({
           project,
           text: text as ProjectChatText,
-          ...chosenModelSettings(),
+          ...modelSettings.chosenModelSettings(),
         }),
       )
       setSentMessage(sent)
@@ -177,11 +178,7 @@ export function createProjectChatStore(
   return {
     draftText,
     changeDraftText: setDraftText,
-    chosenModelSettings,
-    chooseModelChoice: (modelChoice) =>
-      setChosenModelSettings((chosen) => ({ ...chosen, modelChoice })),
-    chooseEffortLimit: (effortLimit) =>
-      setChosenModelSettings((chosen) => ({ ...chosen, effortLimit })),
+    ...modelSettings,
     messages,
     hasOlderMessages: () => nextOlderPageBefore() !== "noOlder",
     showOlderMessages: () => void showOlderMessages(),

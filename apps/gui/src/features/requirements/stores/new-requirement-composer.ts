@@ -9,6 +9,7 @@ import type {
 import { type Accessor, createSignal } from "solid-js"
 import { askDaemon } from "@/lib/daemon-client.ts"
 import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
+import { createRememberedModelSettings } from "@/lib/remembered-model-settings.ts"
 
 /** Where the box for a new requirement is. */
 export type ComposerState =
@@ -21,7 +22,7 @@ export interface NewRequirementComposer {
   readonly changeDraftText: (text: string) => void
   /**
    * The model and highest effort of the new requirement. Not set: the agent's setting from
-   * Settings. They stay for the next requirement after a send, while the text is cleared.
+   * Settings. This browser keeps them for the next requirement, also after the user leaves the tab.
    */
   readonly chosenModelSettings: Accessor<ModelSettingsOfRequirement>
   readonly chooseModelChoice: (modelChoice: AgentModelChoice) => void
@@ -42,7 +43,7 @@ export function createNewRequirementComposer(
 ): NewRequirementComposer {
   const daemon = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
-  const [chosenModelSettings, setChosenModelSettings] = createSignal<ModelSettingsOfRequirement>({})
+  const modelSettings = createRememberedModelSettings(`new-requirement.${project}`)
   const [composerState, setComposerState] = createSignal<ComposerState>({ _tag: "Writing" })
 
   const createRequirement = async () => {
@@ -54,7 +55,7 @@ export function createNewRequirementComposer(
         daemon["requirement.add"]({
           project,
           text: text as RequirementText,
-          ...chosenModelSettings(),
+          ...modelSettings.chosenModelSettings(),
         }),
       )
       setDraftText("")
@@ -68,11 +69,7 @@ export function createNewRequirementComposer(
   return {
     draftText,
     changeDraftText: setDraftText,
-    chosenModelSettings,
-    chooseModelChoice: (modelChoice) =>
-      setChosenModelSettings((chosen) => ({ ...chosen, modelChoice })),
-    chooseEffortLimit: (effortLimit) =>
-      setChosenModelSettings((chosen) => ({ ...chosen, effortLimit })),
+    ...modelSettings,
     composerState,
     createRequirement: () => void createRequirement(),
   }
