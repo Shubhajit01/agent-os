@@ -1,5 +1,6 @@
 import type { Discussion, ProjectId, RequirementId } from "@agent-os/domain"
 import { For, Show } from "solid-js"
+import { InlineMarkdown } from "@/components/markdown.tsx"
 import { ComposerFrame, ShortReply } from "@/ui/composer.tsx"
 import { createQuestionAnswers, type QuestionAnswers } from "../stores/question-answers.ts"
 
@@ -9,7 +10,9 @@ function QuestionToAnswer(props: { discussion: Discussion; answers: QuestionAnsw
   return (
     <article class="flex flex-col gap-2 px-3 pt-2.5 pb-3">
       <div class="flex items-baseline gap-3">
-        <h4 class="text-sm leading-5 text-zinc-800">{props.discussion.question}</h4>
+        <h4 class="text-sm leading-5 text-zinc-800">
+          <InlineMarkdown text={props.discussion.question} />
+        </h4>
         <Show when={waitingTasks() > 0}>
           <span class="ml-auto shrink-0 text-xs font-medium text-amber-700">
             {waitingTasks()} {waitingTasks() === 1 ? "task waits" : "tasks wait"}

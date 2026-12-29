@@ -162,7 +162,16 @@ export function ProjectChatMessages(props: {
         {(text) => <ChatMessage who="You" hideWho text={text()} fromUser justArrived />}
       </Show>
       <Show when={props.chat.replyBeingWritten()}>
-        {(text) => <ChatMessage who="Agent" hideWho text={text()} fromUser={false} justArrived />}
+        {(text) => (
+          <ChatMessage
+            who="Agent"
+            hideWho
+            text={text()}
+            fromUser={false}
+            justArrived
+            stillBeingWritten
+          />
+        )}
       </Show>
       <Show when={props.chat.agentIsWriting() && !props.chat.replyBeingWritten()}>
         <div class="flex items-center gap-2 text-xs text-zinc-500">

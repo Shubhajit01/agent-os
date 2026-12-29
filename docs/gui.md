@@ -162,7 +162,8 @@ Send is a stop button ("Stop the reply"). "The agent is writing" shows until the
 reply.
 
 The chat loads from `projectChat.messages` and follows the reply with `projectChat.watchReply`
-(`createProjectChatStore`). What the project puts in the chat besides the talk (news, a card, a
+(`createProjectChatStore`). Text that an agent wrote shows its markdown (`components/markdown.tsx`),
+here and in the requirement panel and the task panel; the user's own messages show as typed. What the project puts in the chat besides the talk (news, a card, a
 pause) is drawn by `app/components/project-entry.tsx`. A card has the button of its change and "Not
 now". A draft that a reply started shows as a row in the chat. When the reply
 made one draft and the box is empty, its panel opens. A reply that did not finish shows why, with
