@@ -14,7 +14,7 @@ import { ProjectChatSession, ProjectChatStore } from "../ProjectChatStore.ts"
 export const MESSAGES_PER_PAGE = 50
 
 /** The `project_chat_messages` table without `position`, which SQLite gives. */
-const MessageRow = row({
+export const ProjectChatMessageRow = row({
   id: ProjectChatMessageId,
   projectId: ProjectId,
   kind: Schema.String,
@@ -22,9 +22,17 @@ const MessageRow = row({
   at: Schema.DateTimeUtcFromString,
 })
 
-const SessionRow = row({ projectId: ProjectId, session: json(ProjectChatSession) })
+/** The `project_chat_sessions` table. */
+export const ProjectChatSessionRow = row({
+  projectId: ProjectId,
+  session: json(ProjectChatSession),
+})
 
-const messageOfRow = ({ id, content, at }: typeof MessageRow.Type): ProjectChatMessage => ({
+const messageOfRow = ({
+  id,
+  content,
+  at,
+}: typeof ProjectChatMessageRow.Type): ProjectChatMessage => ({
   id,
   content,
   at,
@@ -41,12 +49,12 @@ export const ProjectChatStoreSqlite = Layer.effect(
     const ids = yield* IdGenerator
 
     const insertMessage = SqlSchema.void({
-      Request: MessageRow,
+      Request: ProjectChatMessageRow,
       execute: (message) => sql`INSERT INTO project_chat_messages ${sql.insert(message)}`,
     })
     const newestMessagesBelow = SqlSchema.findAll({
       Request: Schema.Struct({ project: ProjectId, before: Schema.NullOr(Schema.String) }),
-      Result: MessageRow,
+      Result: ProjectChatMessageRow,
       execute: ({ project, before }) =>
         sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
             WHERE project_id = ${project} AND (${before} IS NULL OR position <
@@ -55,7 +63,7 @@ export const ProjectChatStoreSqlite = Layer.effect(
     })
     const messagesFromUnanswered = SqlSchema.findAll({
       Request: ProjectId,
-      Result: MessageRow,
+      Result: ProjectChatMessageRow,
       execute: (project) =>
         sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
             WHERE project_id = ${project} AND position >= (
@@ -68,7 +76,7 @@ export const ProjectChatStoreSqlite = Layer.effect(
     })
     const messagesAfterOne = SqlSchema.findAll({
       Request: Schema.Struct({ project: ProjectId, message: ProjectChatMessageId }),
-      Result: MessageRow,
+      Result: ProjectChatMessageRow,
       execute: ({ project, message }) =>
         sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
             WHERE project_id = ${project} AND position >
@@ -77,12 +85,12 @@ export const ProjectChatStoreSqlite = Layer.effect(
     })
     const deleteAndReturnSession = SqlSchema.findOneOption({
       Request: ProjectId,
-      Result: SessionRow,
+      Result: ProjectChatSessionRow,
       execute: (project) =>
         sql`DELETE FROM project_chat_sessions WHERE project_id = ${project} RETURNING *`,
     })
     const upsertSession = SqlSchema.void({
-      Request: SessionRow,
+      Request: ProjectChatSessionRow,
       execute: (saved) =>
         sql`INSERT INTO project_chat_sessions ${sql.insert(saved)}
             ON CONFLICT (project_id) DO UPDATE SET session = excluded.session`,
