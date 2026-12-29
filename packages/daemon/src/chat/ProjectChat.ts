@@ -1,4 +1,5 @@
 import type {
+  ModelSettingsOfRequirement,
   ProjectChatMessage,
   ProjectChatMessageId,
   ProjectChatPage,
@@ -27,6 +28,8 @@ export class ProjectChat extends Context.Service<
     readonly send: (
       project: ProjectId,
       text: ProjectChatText,
+      /** The model and effort that the user chose for the chat. Absent: the agent's setting. */
+      modelSettings?: ModelSettingsOfRequirement,
     ) => Effect.Effect<
       ProjectChatMessage,
       ProjectNotFound | AgentNotFound | AgentStillWritesReply | StateError

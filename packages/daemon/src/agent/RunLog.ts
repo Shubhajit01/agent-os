@@ -32,6 +32,12 @@ export class RunLog extends Context.Service<
       task: TaskId,
       attempt: number,
     ) => Stream.Stream<RunLogEntry>
+    /** The lines that an attempt's log holds now. It does not wait for more. */
+    readonly linesSoFar: (
+      project: ProjectId,
+      task: TaskId,
+      attempt: number,
+    ) => Effect.Effect<ReadonlyArray<RunLogEntry>>
     /** The attempts of a task that have a log, in order. */
     readonly attempts: (project: ProjectId, task: TaskId) => Effect.Effect<ReadonlyArray<number>>
     /** Deletes logs older than `maxAge` (14 days by default). Returns how many files went. */

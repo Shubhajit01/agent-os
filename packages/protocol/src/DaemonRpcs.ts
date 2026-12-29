@@ -7,6 +7,7 @@ import { ForgeRpcs } from "./ForgeRpcs.ts"
 import { GuiSignInRpcs } from "./GuiSignInRpcs.ts"
 import { PermissionRpcs } from "./PermissionRpcs.ts"
 import { PlanningRpcs } from "./PlanningRpcs.ts"
+import { ProjectChatRpcs } from "./ProjectChatRpcs.ts"
 import { ProjectRpcs } from "./ProjectRpcs.ts"
 import { ProjectStateRpcs } from "./ProjectStateRpcs.ts"
 import { RequirementRefinementRpcs } from "./RequirementRefinementRpcs.ts"
@@ -45,6 +46,7 @@ export class DaemonServedRpcs extends DaemonCoreRpcs.merge(
   SpendingRpcs,
   SetupRpcs,
   ComputerSetupRpcs,
+  ProjectChatRpcs,
 ) {}
 
 export class DaemonRpcs extends DaemonCoreRpcs.merge(
@@ -65,6 +67,7 @@ export class DaemonRpcs extends DaemonCoreRpcs.merge(
   PermissionRpcs,
   SpendingRpcs,
   ComputerSetupRpcs,
+  ProjectChatRpcs,
 ) {}
 
 /**

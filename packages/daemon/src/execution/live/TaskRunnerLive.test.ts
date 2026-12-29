@@ -256,6 +256,7 @@ const setUp = (
       Layer.succeed(RunLog, {
         write: (_p, _t, _a, u) => Effect.sync(() => void log.push(u)),
         finish: () => Effect.void,
+        linesSoFar: () => Effect.succeed([]),
         follow: () => Stream.empty,
         attempts: () => Effect.succeed([]),
         prune: () => Effect.succeed(0),

@@ -20,7 +20,7 @@ and converts no currency. `SpendingRpcs` reads it.
   `runsWithoutCost`.
 - The running total and the sum of the calls count the same tokens. `usageSoFar` (`AcpUsage.ts`)
   takes the larger one and never adds them.
-- **A resumed session** (the requirement chat): Claude Code goes on from the total and cost that it had,
+- **A resumed session** (the requirement chat and the chat with a project): Claude Code goes on from the total and cost that it had,
   so the driver subtracts them (`ResumableSession.runningTotal`). Each run then has only its own usage. If
   the first total shows that Claude Code started from zero, nothing is subtracted.
 - A total that goes down is not used: an agent that crashes can report 0 at its end.
@@ -29,7 +29,7 @@ and converts no currency. `SpendingRpcs` reads it.
 
 ## How a run is saved
 
-A run is one start of an agent: one reply in a requirement chat, one plan, or one attempt of a task.
+A run is one start of an agent: one reply in a requirement chat or in the chat of a project, one plan, or one attempt of a task.
 `AgentRuntime.open` needs a `recordUsage`, so no use case can open a session that is not counted.
 
 ```mermaid

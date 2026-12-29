@@ -155,6 +155,11 @@ export const RunLogFile = Layer.effect(
           }).pipe(Effect.orElseSucceed(() => Stream.empty)),
         ),
 
+      linesSoFar: (project, task, attempt) =>
+        Effect.orElseSucceed(readLines(fileOf(project, task, attempt)), () => []).pipe(
+          Effect.flatMap(decodeAll),
+        ),
+
       attempts: (project, task) =>
         fs.readDirectory(taskDir(project, task)).pipe(
           Effect.map((names) =>

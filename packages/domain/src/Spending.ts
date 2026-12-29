@@ -45,13 +45,24 @@ export const AgentWork = Schema.TaggedUnion({
   RequirementChat: { requirement: RequirementId },
   Planning: { requirement: RequirementId },
   TaskAttempt: { requirement: RequirementId, task: TaskId, attempt: Schema.Int },
+  /** One reply in the chat with a project. It is about no one requirement. */
+  ProjectChat: {},
 })
 export type AgentWork = typeof AgentWork.Type
 
-export const AgentWorkKind = Schema.Literals(["RequirementChat", "Planning", "TaskAttempt"])
+export const AgentWorkKind = Schema.Literals([
+  "RequirementChat",
+  "Planning",
+  "TaskAttempt",
+  "ProjectChat",
+])
 export type AgentWorkKind = typeof AgentWorkKind.Type
 
-/** One agent session: one reply in a requirement chat, one plan, or one attempt of a task. */
+/** The requirement that the session worked for. */
+export const requirementOfWork = (work: AgentWork): RequirementId | undefined =>
+  work._tag === "ProjectChat" ? undefined : work.requirement
+
+/** One agent session: one reply in a requirement chat or in the chat of a project, one plan, or one attempt of a task. */
 export const AgentRun = Schema.Struct({
   id: AgentRunId,
   project: ProjectId,

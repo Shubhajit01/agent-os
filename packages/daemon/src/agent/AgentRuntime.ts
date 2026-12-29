@@ -94,6 +94,11 @@ export interface AgentSession {
     AgentStartError | AgentProtocolError | AgentAuthRequired | AgentUsageLimitReached
   >
   /**
+   * How many tokens the last call to the model read. Absent or `undefined`: the agent does not
+   * say. ACP: `usage_update.used`.
+   */
+  readonly tokensInContext?: Effect.Effect<number | undefined>
+  /**
    * Sends one prompt. The stream has the turn's updates and ends with `TurnEnded`, which holds
    * the final answer in `result`. Interrupting the stream cancels the turn. One turn at a time;
    * the next turn of the same session keeps the conversation (a follow-up question).

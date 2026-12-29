@@ -23,11 +23,11 @@ const saturday = {
 } as const
 
 test("each part of a bar keeps its place; no work is zero, and no cost given is not", () => {
-  expect(CHART_PART_NAMES).toEqual(["Tasks", "Planning", "Requirement chats"])
+  expect(CHART_PART_NAMES).toEqual(["Tasks", "Planning", "Requirement chats", "Project chat"])
   expect(spendingBarsOf([saturday], "Last7Days", DOLLARS)).toEqual([
-    { name: "Sat, Dec 26", label: "Dec 26", amounts: [3, 0, undefined] },
+    { name: "Sat, Dec 26", label: "Dec 26", amounts: [3, 0, undefined, 0] },
   ])
-  expect(spendingBarsOf([saturday], "Last7Days", TOKENS)[0]?.amounts).toEqual([100, 0, 700])
+  expect(spendingBarsOf([saturday], "Last7Days", TOKENS)[0]?.amounts).toEqual([100, 0, 700, 0])
 })
 
 test("a year has a bar for each month", () => {

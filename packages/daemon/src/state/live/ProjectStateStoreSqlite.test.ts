@@ -28,6 +28,7 @@ import { ConfigProvider, Effect, Exit, Fiber, Layer, Schema, type Scope, Stream 
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { AgentRow, SavedAgentFactRow } from "../../agent/index.ts"
+import { ProjectChatMessageRow, ProjectChatSessionRow } from "../../chat/index.ts"
 import {
   Consent,
   DeviceGuard,
@@ -209,6 +210,8 @@ const ALL_TABLES = {
   project_commands: { row: ProjectCommandsRow, generated: [] },
   app_run_commands: { row: AppRunCommandRow, generated: [] },
   requirement_chat_sessions: { row: RequirementChatSessionRow, generated: [] },
+  project_chat_messages: { row: ProjectChatMessageRow, generated: ["position"] },
+  project_chat_sessions: { row: ProjectChatSessionRow, generated: [] },
 }
 
 const migrationIds = () => {

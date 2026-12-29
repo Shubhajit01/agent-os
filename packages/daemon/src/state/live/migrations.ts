@@ -309,4 +309,22 @@ export const MIGRATIONS: Record<string, Effect.Effect<void, unknown, SqlClient.S
   "25_requirement_model_choice": statements([
     `ALTER TABLE requirements ADD COLUMN model_choice TEXT`,
   ]),
+  // The chat with each project. `position` is the order of the messages; `content` is JSON of
+  // `ProjectChatContent`, and `kind` its tag, to find the last message that waits for a reply.
+  "26_project_chat": statements([
+    `CREATE TABLE project_chat_messages (
+      position INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE,
+      project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      content TEXT NOT NULL,
+      at TEXT NOT NULL
+    ) STRICT`,
+    `CREATE INDEX project_chat_messages_of_project ON project_chat_messages (project_id, position)`,
+    // The agent session that the next reply continues (JSON of `ProjectChatSession`).
+    `CREATE TABLE project_chat_sessions (
+      project_id TEXT PRIMARY KEY REFERENCES projects (id) ON DELETE CASCADE,
+      session TEXT NOT NULL
+    ) STRICT`,
+  ]),
 }

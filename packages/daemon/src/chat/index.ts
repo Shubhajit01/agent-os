@@ -1,5 +1,10 @@
 // Public API of the chat feature.
 export * from "./Errors.ts"
+export * from "./live/ProjectChatLive.ts"
+export * from "./live/ProjectChatStoreSqlite.ts"
+export * from "./live/ProjectChatToolsLive.ts"
 export * from "./ProjectChat.ts"
+export * from "./ProjectChatHandlers.ts"
+export * from "./ProjectChatStore.ts"
 export * from "./ProjectChatTools.ts"
 export * from "./ProposalCards.ts"
