@@ -29,7 +29,6 @@ const PLAN_LIMITS: PlanLimits = [
 const runtime = (calls: Ref.Ref<ReadonlyArray<AgentLaunch>>) =>
   Layer.succeed(AgentRuntime, {
     signInState: () => Effect.die("not used"),
-    signIn: () => Effect.die("not used"),
     handshake: (launch) =>
       Ref.update(calls, (c) => [...c, launch]).pipe(
         Effect.andThen((): Effect.Effect<AgentHandshake, AgentStartError> => {

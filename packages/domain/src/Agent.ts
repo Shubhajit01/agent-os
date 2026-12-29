@@ -97,8 +97,9 @@ const claudeCodeSessionMeta: SessionMetaOfAgent = {
 /**
  * Known agents: `agent-os agent add <name>` with no `--command` uses the launch of the name.
  * For an ACP adapter, `npmPackage` is what the user installs, or what Agent OS installs after a yes.
- * `signIn.acpMethodId` is the ACP auth method that Agent OS starts for the user (it opens the
- * browser). `signIn.command` does the same in a terminal, for when Agent OS cannot.
+ * `signIn`: Agent OS never signs in for the user, because a vendor does not let another app offer
+ * its login. It shows `command` for the user's terminal, and `installPage` when the user does not
+ * have the program of that command (an adapter alone does not put it on the PATH).
  * `modelTiers`: the model and effort of each tier for `Auto` (docs/plans/model-routing.md). An agent
  * without it runs its own model in `Auto`.
  * `readOnlySession`: the mode that stops the agent from changing anything in a `read-only` session.
@@ -111,7 +112,7 @@ export const AGENT_PRESETS: Readonly<
       readonly displayName: string
       readonly launch: AgentLaunch
       readonly npmPackage?: string
-      readonly signIn: { readonly acpMethodId: string; readonly command: string }
+      readonly signIn: { readonly command: string; readonly installPage: string }
       readonly modelTiers?: ModelTierTargets
       readonly readOnlySession: ReadOnlySessionOfAgent
       readonly sessionMeta?: SessionMetaOfAgent
@@ -122,7 +123,10 @@ export const AGENT_PRESETS: Readonly<
     displayName: "Claude Code",
     launch: { _tag: "Acp", command: "claude-agent-acp", args: [] },
     npmPackage: "@agentclientprotocol/claude-agent-acp",
-    signIn: { acpMethodId: "claude-ai-login", command: "claude auth login" },
+    signIn: {
+      command: "claude auth login",
+      installPage: "https://code.claude.com/docs/en/setup",
+    },
     modelTiers: {
       best: { modelNameHas: "opus", effort: "high" },
       everyday: { modelNameHas: "sonnet", effort: "medium" },
@@ -135,7 +139,7 @@ export const AGENT_PRESETS: Readonly<
     displayName: "Codex",
     launch: { _tag: "Acp", command: "codex-acp", args: [] },
     npmPackage: "@agentclientprotocol/codex-acp",
-    signIn: { acpMethodId: "chat-gpt", command: "codex login" },
+    signIn: { command: "codex login", installPage: "https://developers.openai.com/codex/cli/" },
     modelTiers: {
       best: { effort: "high" },
       everyday: { effort: "medium" },

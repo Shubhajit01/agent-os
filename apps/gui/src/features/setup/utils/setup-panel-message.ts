@@ -13,10 +13,6 @@ const WINDOW_TO_LOOK_FOR: Record<SetupUserAction, ColorPanelMessage> = {
     title: "Look for the window from Apple",
     text: "It can be behind this one.",
   },
-  SignInInTheBrowser: {
-    title: "Look for the sign-in page",
-    text: "It opened in your browser.",
-  },
 }
 
 export const WHAT_AGENTS_NEED: ColorPanelMessage = {
@@ -61,7 +57,7 @@ const ONLY_THE_START_IS_LEFT: ColorPanelMessage = {
 
 const WHY_THE_AGENT_NEEDS_A_LOGIN: ColorPanelMessage = {
   title: "Your agents use your own account",
-  text: "You sign in on their page. Agent OS never sees your password.",
+  text: "You sign in with the agent's own program. This page checks again on its own.",
 }
 
 /** What the color panel says beside Setup: the fact that helps with what the page shows now. */

@@ -190,8 +190,10 @@ press. It lists git, the forge and the coding agents, and says what is ready. Yo
 forge ("Managed Gitea", or "My own Gitea" with its address and a token), the agents and desktop
 alerts, then press "Install" (`computerSetup.install`). Agent OS installs git on
 a Mac, downloads and starts the managed Gitea, and adds the agents. The page shows what it does now
-(`computerSetup.watch`). The install runs in the daemon, so a closed window does not stop it. You
-sign in to the agent on its page in your browser.
+(`computerSetup.watch`). The install runs in the daemon, so a closed window does not stop it. Agent OS
+never signs in for you. For an agent with no login, the page shows the command (such as
+`claude auth login`) to run in a terminal, with a link to install that program. It sees the login on
+its own.
 The computer is ready only when one agent is installed, starts and is signed in.
 
 While the GUI is open, the daemon looks every 10 seconds. If the managed Gitea
@@ -298,8 +300,8 @@ when its panel opens.
 6. It stops the agent.
 
 If the agent has no login, the turn stops with `AgentAuthRequired`. Your message stays in the chat.
-In the GUI, press "Sign in" (`computerSetup.signIn`): the agent's own page opens in your browser. Then send your message again.
-In the CLI, sign in with the agent's own command (such as `claude auth login`).
+Run the agent's own command in a terminal (such as `claude auth login`; the GUI shows it), then send your message again.
+Agent OS never signs in for you: a vendor does not let another app offer its login.
 If the agent reached its usage limit, the turn stops with `AgentUsageLimitReached`. Send your message again after the limit resets.
 
 The daemon keeps no agent running between turns. It saves which session to continue

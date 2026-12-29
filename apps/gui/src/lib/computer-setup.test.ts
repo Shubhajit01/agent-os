@@ -43,7 +43,7 @@ describe("setupProblemInWords", () => {
   })
 
   test("an agent with no login is named", () => {
-    const signedOut: SetupPartState = { _tag: "SignedOut", canSignIn: true }
+    const signedOut: SetupPartState = { _tag: "SignedOut" }
     expect(setupProblemInWords(setupWith(READY, signedOut))).toBe("Claude Code is not signed in")
   })
 

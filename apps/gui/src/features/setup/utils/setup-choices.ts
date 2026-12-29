@@ -38,42 +38,38 @@ export interface ChoicesOnThePage {
 export const onlyTheUserCanDoIt = (state: SetupPartState) =>
   (state._tag === "Missing" && !state.canInstall) ||
   (state._tag === "Stopped" && !state.canStart) ||
-  (state._tag === "SignedOut" && !state.canSignIn)
+  state._tag === "SignedOut"
+
+const isInstalledAgent = (state: SetupPartState) =>
+  state._tag === "Ready" || state._tag === "SignedOut"
 
 /** What "Install" asks the daemon for, or `undefined` while something is missing for it. */
 export const choicesToInstall = (
   setup: ComputerSetup,
   { forge, agents }: ChoicesOnThePage,
 ): SetupChoices | undefined => {
-  const hasAnAgent = agents.length > 0 || setup.agents.some(({ state }) => state._tag === "Ready")
+  const hasAnAgent = agents.length > 0 || setup.agents.some(({ state }) => isInstalledAgent(state))
   if (!hasAnAgent || setup.parts.some(({ state }) => onlyTheUserCanDoIt(state))) return undefined
   if (forgeQuestionOf(setup) === "Nothing") return { agents }
   return forge === undefined ? undefined : { forge, agents }
 }
 
-export const canBeSignedIn = (state: SetupPartState) =>
-  state._tag === "SignedOut" && state.canSignIn
-
-/**
- * Every needed part and an agent are there, though something may be stopped or signed out. An agent
- * that Agent OS cannot sign in to does not count.
- */
+/** Every needed part and an agent are there, though something may be stopped or signed out. */
 export const everythingIsInstalled = (setup: ComputerSetup) =>
   setup.parts.every(({ state }) => state._tag !== "Missing") &&
-  setup.agents.some(({ state }) => state._tag === "Ready" || canBeSignedIn(state))
+  setup.agents.some(({ state }) => isInstalledAgent(state))
 
-/** Everything runs; no agent has a login, and Agent OS can open the sign-in page of one. */
+/** Everything runs; only the user's login to an agent is missing. */
 export const onlyTheSignInIsLeft = (setup: ComputerSetup) =>
   setup.parts.every(({ state }) => state._tag === "Ready") &&
-  setup.agents.some(({ state }) => canBeSignedIn(state)) &&
+  setup.agents.some(({ state }) => state._tag === "SignedOut") &&
   setup.agents.every(({ state }) => state._tag !== "Ready")
 
 const canBeStarted = (state: SetupPartState | undefined) =>
   state?._tag === "Stopped" && state.canStart
 
 /**
- * The main button says what it does: install, start what is stopped, sign in to an agent, or try a
- * failed part again.
+ * The main button says what it does: install, start what is stopped, or try a failed part again.
  * `undefined`: nothing is left that Agent OS can do, such as when the user's own Gitea is down.
  */
 export const installButtonLabel = (
@@ -87,5 +83,5 @@ export const installButtonLabel = (
   )
   if (aChosenAgentIsMissing || !everythingIsInstalled(setup)) return "Install"
   if (canBeStarted(stateOfPart(setup, "forge"))) return "Start the forge"
-  return onlyTheSignInIsLeft(setup) ? "Sign in" : undefined
+  return undefined
 }

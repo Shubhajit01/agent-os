@@ -17,7 +17,6 @@ import type { AgentTool } from "./AgentTool.ts"
 import type {
   AgentAuthRequired,
   AgentProtocolError,
-  AgentSignInFailed,
   AgentStartError,
   AgentUsageLimitReached,
 } from "./Errors.ts"
@@ -138,15 +137,6 @@ export class AgentRuntime extends Context.Service<
     readonly signInState: (
       launch: AgentLaunch,
     ) => Effect.Effect<AgentSignInState, AgentStartError | AgentProtocolError>
-    /**
-     * Starts the agent's own sign-in, which opens the browser, and waits until the user is signed
-     * in. `acpMethodId`: from the preset's `signIn`. No time limit: the caller sets it. An
-     * interrupt stops the sign-in.
-     */
-    readonly signIn: (input: {
-      readonly launch: AgentLaunch
-      readonly acpMethodId: string
-    }) => Effect.Effect<void, AgentStartError | AgentProtocolError | AgentSignInFailed>
     /**
      * Starts the agent and opens a session in `cwd` (absolute) with `access`. The agent lives
      * as long as the scope; closing the scope cancels a running turn and stops it. No login:

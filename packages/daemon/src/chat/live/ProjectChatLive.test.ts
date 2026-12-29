@@ -74,7 +74,6 @@ interface Seen {
 const fakeAgent = (turns: Array<Turn>, seen: Seen, tokensInContext: number) =>
   Layer.succeed(AgentRuntime, {
     signInState: () => Effect.die("not used"),
-    signIn: () => Effect.die("not used"),
     handshake: () => Effect.die("not used"),
     open: ({ resume, tools = [] }) =>
       Effect.sync(() => {

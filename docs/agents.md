@@ -77,15 +77,14 @@ TurnEnded { stopReason, result? }   // result: the final answer; JSON text with 
 `AgentUpdate` is a tagged union. The last update of a turn is `TurnEnded`. Because the interface is
 the same for every driver, use cases do not know which driver runs.
 
-| Use case                      | Calls                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `agent add` (check the agent) | `handshake(launch)`                                                                                                |
-| Refine a requirement          | `open` with `read-only`; `prompt(text, { outputSchema })`; decode `result`                                         |
-| Plan a requirement            | The same, in the repo folder                                                                                       |
-| Stop a run                    | Interrupt the stream (cancel the turn); close the scope (stop the agent)                                           |
-| Is the user signed in?        | `signInState(launch)`: `SignedIn`, `SignedOut` or `CannotTell`                                                     |
-| Sign in                       | `signIn({ launch, acpMethodId })` opens the agent's page in the browser; the end is a login or `AgentSignInFailed` |
-| Not logged in                 | `AgentAuthRequired` from `open` or the first `prompt`; the CLI says how to log in, the GUI has a "Sign in" button  |
+| Use case                      | Calls                                                                                                        |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `agent add` (check the agent) | `handshake(launch)`                                                                                          |
+| Refine a requirement          | `open` with `read-only`; `prompt(text, { outputSchema })`; decode `result`                                   |
+| Plan a requirement            | The same, in the repo folder                                                                                 |
+| Stop a run                    | Interrupt the stream (cancel the turn); close the scope (stop the agent)                                     |
+| Is the user signed in?        | `signInState(launch)`: `SignedIn`, `SignedOut` or `CannotTell`                                               |
+| Not logged in                 | `AgentAuthRequired` from `open` or the first `prompt`; the CLI says how to log in, the GUI shows the command |
 
 Access has two levels. `read-only` allows tool kinds `read`, `search` and `think`.
 `workspace-write` also allows `edit`, `delete`, `move` and `execute`. Anything else (`fetch`, for
@@ -100,7 +99,7 @@ surely ours (the agent listed our tools, and Claude Code names our server in the
 named it in the call's update). An agent without `mcpCapabilities.acp` starts with no tools.
 
 Errors (`agent/Errors.ts`): `AgentNotFound`, `AgentAlreadyExists`, `AgentStartError` (with the npm
-package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`), `AgentUsageLimitReached` (ACP `Quota exceeded`, with the reset time when the agent gives it), `AgentSignInFailed`.
+package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP `auth_required`), `AgentUsageLimitReached` (ACP `Quota exceeded`, with the reset time when the agent gives it).
 
 ## ACP driver rules (`AgentRuntimeAcp`)
 
@@ -114,7 +113,7 @@ package to install for a preset), `AgentProtocolError`, `AgentAuthRequired` (ACP
   - **Task attempts still run in the agent's own mode**, so the agent asks Agent OS only when that mode does.
 - `sessionMeta` of the preset goes in `_meta` of `session/new` and `session/resume`, for each access. For a task attempt (`workspace-write`), Claude Code does not get `Agent`, `ListAgents`, `Workflow`, `ScheduleWakeup` and `ReportFindings`: a task is small, and each call to the model pays for these definitions (31 KB of tool definitions became 11 KB). The user's skills, MCP servers and other tools stay. The project's own Claude Code subagents do not run in a task, because they need `Agent`. In both levels the session has the title "Agent OS", so Claude Code does not ask a model for a title at each start and resume. In Claude Code's own session list these sessions all have that title.
 - The child gets the daemon's environment (the agent finds the user's login) and nothing from the `SecretStore`. The last lines of its stderr go into `AgentStartError`.
-- `signInState` asks ACP `auth/status`. `signIn` offers the client capability `auth.terminal`, then uses the auth method with the given ID: a `terminal` method (`claude-agent-acp`) is the adapter's command with the method's arguments; any other (`codex-acp`) is ACP `authenticate`. Both open the browser themselves. Then it asks `signInState` again.
+- `signInState` asks ACP `auth/status`. Agent OS never calls ACP `authenticate` and never runs a login command: a vendor does not let another app offer its login.
 - Time limits: 30 s for `initialize` (a first `npx` run is slow), 30 s for `session/new` or `session/resume`. A prompt turn has no limit here: the caller sets it.
 - ACP has no structured output. The driver asks for JSON only in the prompt, removes a code fence, and puts the text in `result`. The caller decodes it. On bad JSON it asks the agent once more in the same session (`repairPrompt`), then fails.
 - `open` with `resume` sends `session/resume` to an agent with that capability (Claude Code and Codex have it). If the agent refuses, such as for a session that it deleted, the driver starts a new session in the same process. `AgentSession.conversation` says which one it is: the caller then sends the whole context. `AgentSession.resumableSession` gives what the next `open` needs. A missing login or a reached usage limit is still an error. The requirement chat and the chat with a project resume. `AgentSession.tokensInContext` says how many tokens the last call to the model read (ACP `usage_update.used`).

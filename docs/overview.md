@@ -96,7 +96,7 @@ Every use case is one RPC in `DaemonRpcs`. A CLI command is one file in `apps/cl
 | Area           | CLI                                                                  | RPC                                                                                                        |
 | -------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Daemon         | `daemon start`, `daemon stop`, `daemon restart`, `status`, `doctor`  | `daemon.status`, `daemon.shutdown`, `daemon.restartInNewProcess`, `daemon.doctor`                          |
-| Computer setup | (GUI only)                                                           | `computerSetup.watch`, `computerSetup.install`, `computerSetup.signIn`, `computerSetup.stopInstall`        |
+| Computer setup | (GUI only)                                                           | `computerSetup.watch`, `computerSetup.install`, `computerSetup.stopInstall`                                |
 | Forge          | `forge setup`, `forge status`, `forge disconnect`                    | `forge.setup`, `forge.status`, `forge.disconnect`                                                          |
 | Projects       | `init`, `projects`, `projects forget`                                | `project.init`, `project.list`, `project.forget`, `project.commands`, `project.confirmCommands` (GUI only) |
 | Agents         | `agent add`, `agent list`, `agent remove`                            | `agent.add`, `agent.list`, `agent.remove`                                                                  |

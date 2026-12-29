@@ -35,7 +35,6 @@ import {
   type RequirementMessageText,
   type RequirementText,
   type RequirementVersion,
-  type SetupPartState,
   type TaskId,
   type UserId,
 } from "@agent-os/domain"
@@ -2025,24 +2024,19 @@ describe("the GUI in a browser", () => {
     await page.close()
   }, 30_000)
 
-  test("Setup with an agent that has no login: Sign in opens its page, then the computer is ready", async () => {
+  test("Setup with an agent that has no login shows the command, and is ready after the user signs in", async () => {
     const page = await browser.newPage()
     const ready = { _tag: "Ready" } as const
-    const setupWithClaude = (claude: SetupPartState) => computerSetupWith({ forge: ready, claude })
     const computer = await fakeComputerSetup(
       page,
-      setupWithClaude({ _tag: "SignedOut", canSignIn: true }),
+      computerSetupWith({ forge: ready, claude: { _tag: "SignedOut" } }),
     )
     await page.goto(await newSignInLink())
     const sidebar = page.getByRole("navigation", { name: "Main" })
     await sidebar.getByText("Claude Code is not signed in").waitFor()
     await sidebar.getByRole("link", { name: "Open setup" }).click()
-    await page.getByRole("button", { name: "Sign in" }).click()
-    await waitUntil(() => computer.installs.length === 1)
-    expect(computer.installs).toEqual([{ agents: ["claude"] }])
-    const work = { _tag: "WaitingForUser", action: "SignInInTheBrowser" } as const
-    computer.show(setupWithClaude({ _tag: "InProgress", work }))
-    await page.getByText("Sign in on the page that opened in your browser.").waitFor()
+    await page.getByText("claude auth login").waitFor()
+    expect(await page.getByRole("button", { name: "Sign in" }).count()).toBe(0)
     computer.show(READY_COMPUTER)
     await page.getByRole("heading", { name: "This computer is ready" }).waitFor()
     await page.close()

@@ -24,7 +24,7 @@ export interface PausedProject {
 
 const REPAIR_BY_ERROR_CODE: Readonly<Record<string, PauseRepair>> = {
   ForgeNotConnected: { label: "Connect a forge", href: SETUP_PATH },
-  AgentAuthRequired: { label: "Sign in", href: SETUP_PATH },
+  AgentAuthRequired: { label: "See how to sign in", href: SETUP_PATH },
   AgentNotFound: { label: "Add an agent", href: "/settings" },
 }
 

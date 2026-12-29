@@ -6,11 +6,11 @@ is not part of this page: see [overview.md](overview.md).
 
 ## Parts and agents
 
-| Line           | `Ready` when                                                                                        | `Install` does                                                                  |
-| -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `git`          | `git --version` works                                                                               | macOS: opens Apple's installer                                                  |
-| `forge`        | A forge is connected and accepts the token                                                          | Managed: downloads and starts local Gitea. External: checks URL & token.        |
-| each **agent** | It is added (`agents` table), it starts, and it has a login. `claude` and `codex` are always listed | Installs its adapter, starts it once, adds it, opens its sign-in in the browser |
+| Line           | `Ready` when                                                                                        | `Install` does                                                           |
+| -------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `git`          | `git --version` works                                                                               | macOS: opens Apple's installer                                           |
+| `forge`        | A forge is connected and accepts the token                                                          | Managed: downloads and starts local Gitea. External: checks URL & token. |
+| each **agent** | It is added (`agents` table), it starts, and it has a login. `claude` and `codex` are always listed | Installs its adapter, starts it once, adds it. It does not sign in       |
 
 `computerIsReady`: every part and at least one agent are `Ready`.
 
@@ -25,8 +25,7 @@ stateDiagram-v2
   Failed --> InProgress: install
   Ready --> Stopped: Gitea quits
   Ready --> SignedOut: the agent lost its login
-  Ready --> InProgress: signIn
-  SignedOut --> InProgress: install or signIn
+  SignedOut --> Ready: the user signs in
 ```
 
 `Missing` has `canInstall`, and `Stopped` has `canStart`. Both are false when only the user can do it:
@@ -52,8 +51,6 @@ The managed forge can stop while the GUI is open. While a tab watches, each look
   line. A line that installs already goes on.
 - With no `forge` in the choices, the connected forge stays, and a managed one starts again. With the
   user's own forge, Agent OS connects to it without starting a local Gitea binary.
-- `computerSetup.signIn` (`agent`) opens the agent's sign-in page and answers when the user is signed in.
-  A second call opens the page again; the first one then fails. A closed tab does not stop it.
 - `computerSetup.stopInstall` stops all installs. Finished lines stay.
 
 Nothing is stored: the state comes from the computer, and the progress is in daemon memory.
@@ -65,14 +62,11 @@ An agent with no login refuses each message, so it is not `Ready`. The daemon as
 minutes; it asks an agent with no login at each look, so a login from a terminal also counts. An
 agent that has no `auth/status` counts as signed in. An agent that does not start is `Failed`.
 
-`computerSetup.install` with that agent starts the agent's own sign-in (`AgentRuntime.signIn`, the
-method `signIn.acpMethodId` of the preset). It opens the agent's page in the browser, and the line
-shows `WaitingForUser` with `SignInInTheBrowser` for up to 10 minutes. The login goes from the
-browser to the agent; Agent OS never sees it. `SignedOut` with `canSignIn: false` is an agent with no
-preset: the user signs in with its own program.
-
-The requirement chat calls `computerSetup.signIn`. The agent refused a message, and that counts more than
-its `auth/status`: this call opens the page also when the agent says `SignedIn` or `CannotTell`.
+Agent OS never signs in: Anthropic does not let a third-party app offer claude.ai login, and the same
+rule is used for every agent. The GUI shows the command of the preset (`signIn.command`) for the
+user's terminal, and a link to the install page of that program (`signIn.installPage`), because an
+adapter alone does not put `claude` or `codex` on the PATH. An agent with no preset says to sign in
+with its own program. The next look (at most 10 seconds) sees the new login.
 
 ## git on macOS
 

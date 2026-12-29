@@ -128,7 +128,7 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
 - A group with nothing to count is left out: Codex calls the credits of a user who bought none "used up",
   while the plan still works.
 - An agent with no limits says "No plan limits given. An API key has none." An agent that is not
-  signed in has "Sign in", which opens Setup. Another agent that cannot answer shows the reason.
+  signed in shows the command to sign in (`AgentSignInSteps`). Another agent that cannot answer shows the reason.
 
 "Tokens" shows what the agents used in one period: the last 7 days, 30 days (at the start) or 12 months.
 

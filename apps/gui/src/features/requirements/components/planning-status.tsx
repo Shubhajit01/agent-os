@@ -31,15 +31,10 @@ function AgentPlansNow(props: {
   )
 }
 
-function PlanButton(props: {
-  label: string
-  lock: LockAndPlan
-  /** "outline" when another button, such as "Sign in", comes first. */
-  variant?: "primary" | "outline"
-}) {
+function PlanButton(props: { label: string; lock: LockAndPlan }) {
   return (
     <Button
-      variant={props.variant ?? "primary"}
+      variant="primary"
       size="large"
       busy={props.lock.lockAndPlanState()._tag === "Planning"}
       onClick={() => props.lock.planLockedRequirement()}
@@ -77,8 +72,8 @@ function PlanningFailure(props: {
         <Match when={props.failure.errorCode === "AgentAuthRequired" && props.agent}>
           {(agent) => (
             <>
-              <AgentSignInNotice agent={agent().name} nextStep="Plan again." />
-              <PlanButton label="Plan again" lock={props.lock} variant="outline" />
+              <AgentSignInNotice agent={agent().name} nextStep="Then plan again." />
+              <PlanButton label="Plan again" lock={props.lock} />
             </>
           )}
         </Match>
