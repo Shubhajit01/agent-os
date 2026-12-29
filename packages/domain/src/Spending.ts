@@ -118,12 +118,21 @@ export const ProjectSpending = Schema.Struct({
   requirements: Schema.Array(
     Schema.Struct({ requirement: RequirementId, total: SpendingTotal, byWork: SpendingByWork }),
   ),
-  /** Every attempt of the task, the failed ones too, and what each attempt used, the first first. */
+  /**
+   * Every attempt of the task, the failed ones too, the first first: what it used, and the model and
+   * effort of its newest run.
+   */
   tasks: Schema.Array(
     Schema.Struct({
       task: TaskId,
       total: SpendingTotal,
-      byAttempt: Schema.Array(Schema.Struct({ attempt: Schema.Int, total: SpendingTotal })),
+      byAttempt: Schema.Array(
+        Schema.Struct({
+          attempt: Schema.Int,
+          total: SpendingTotal,
+          modelInUse: Schema.optionalKey(ModelInUse),
+        }),
+      ),
     }),
   ),
 })
@@ -209,10 +218,22 @@ export const spendingBy = <K>(
 export const spendingByWork = (runs: ReadonlyArray<AgentRun>) =>
   spendingBy(runs, (run) => run.work._tag).map(({ key, total }) => ({ work: key, total }))
 
+const modelInUseOfNewestRun = (runs: ReadonlyArray<AgentRun>): ModelInUse | undefined =>
+  runs.reduce((newest, run) =>
+    DateTime.isGreaterThan(run.startedAt, newest.startedAt) ? run : newest,
+  ).modelInUse
+
 /** What each attempt of a task used, the first attempt first. Runs that are no attempt are left out. */
 export const spendingByAttempt = (runs: ReadonlyArray<AgentRun>) =>
-  spendingBy(runs, ({ work }) => (work._tag === "TaskAttempt" ? work.attempt : undefined))
-    .map(({ key, total }) => ({ attempt: key, total }))
+  groupRunsBy(runs, ({ work }) => (work._tag === "TaskAttempt" ? work.attempt : undefined))
+    .map(({ key, runs: runsOfAttempt }) => {
+      const modelInUse = modelInUseOfNewestRun(runsOfAttempt)
+      return {
+        attempt: key,
+        total: spendingTotalOf(runsOfAttempt),
+        ...(modelInUse === undefined ? {} : { modelInUse }),
+      }
+    })
     .sort((first, second) => first.attempt - second.attempt)
 
 const INTERVALS_OF_PERIOD = {

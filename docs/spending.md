@@ -109,6 +109,8 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
   how much of the plan one task used. With no agent work yet, nothing shows.
 - On hover (and on focus for "2M tokens used"), a tip shows where the tokens went (`DetailsTip`): for a
   requirement, its requirement chats, planning and tasks; for a task, each attempt; then the total.
+- A task's detail also shows the model and effort of its current attempt (`ModelAndEffortInUse`), from the
+  newest run of that attempt. Nothing shows until the agent reports its first usage.
 - The app layout holds one `AgentSpending` for all of them. It loads apart from the pages, so a page never
   waits for an amount and never loads again for one. When the amounts cannot be read, they do not show
   and the pages still work.
