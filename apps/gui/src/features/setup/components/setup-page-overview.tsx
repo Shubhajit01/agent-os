@@ -295,6 +295,12 @@ function SetupWizard(props: { setup: ComputerSetup }) {
   const install = createSetupInstall()
   const forgeTarget = () =>
     forgeQuestionOf(props.setup) === "NewToken" ? forge.ownGitea() : forge.target()
+  /** Only its press saves the desktop alerts switch, so the switch shows only with it. */
+  const thereIsAnInstallButton = () =>
+    installButtonLabel(props.setup, {
+      forge: forgeTarget(),
+      agents: agents.chosenAgents(),
+    }) !== undefined
   const steps = () => countSetupSteps(props.setup)
   const refusal = () => {
     const state = install.requestState()
@@ -316,7 +322,7 @@ function SetupWizard(props: { setup: ComputerSetup }) {
           <CodingAgentsStep setup={props.setup} phase={phase()} choice={agents} install={install} />
         </ul>
       </GuideCard>
-      <Show when={phase() === "Choosing"}>
+      <Show when={phase() === "Choosing" && thereIsAnInstallButton()}>
         <DesktopAlertsRow alerts={alerts} />
       </Show>
       <Show when={refusal()}>{(reason) => <AlertText>Not started: {reason()}</AlertText>}</Show>

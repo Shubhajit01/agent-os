@@ -11,8 +11,8 @@ export const SetupChoices = Schema.Struct({
    */
   forge: Schema.optionalKey(ForgeTarget),
   /**
-   * The agents to make ready, such as `claude`: Agent OS adds one that is missing, and opens the
-   * browser sign-in of one that has no login.
+   * The agents to make ready, such as `claude`: Agent OS adds one that is missing. It never signs
+   * in to one that has no login.
    */
   agents: Schema.Array(AgentName),
 })

@@ -1988,6 +1988,7 @@ describe("the GUI in a browser", () => {
     await sidebar.getByRole("link", { name: "Open setup" }).click()
     await page.getByText("claude auth login").waitFor()
     expect(await page.getByRole("button", { name: "Sign in" }).count()).toBe(0)
+    expect(await page.getByRole("switch", { name: "Desktop alerts" }).count()).toBe(0)
     computer.show(READY_COMPUTER)
     await page.getByRole("heading", { name: "This computer is ready" }).waitFor()
     await page.close()

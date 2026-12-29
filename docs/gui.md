@@ -490,7 +490,7 @@ every "Add a project" see each change at once. `phaseOfSetup` gives the page's p
 - **Choosing.** Each line says "Ready", "Will be installed" or "Will be started". The user picks the forge
   ("Managed Gitea", or "My own Gitea" with its address and a token, which stays in memory and goes out
   `Redacted`), the agents (Claude Code is picked at first when there is none) and desktop alerts (on at
-  first). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
+  first; only with an "Install" button, whose press saves it). The press of "Install" is the yes to all of it: it saves `alerts.desktop`, then calls
   `computerSetup.install`. With their own Gitea, the forge says "Will be connected". When only the forge
   stopped, the button is "Start the forge". A signed-out agent shows the command to run
   in a terminal; when only its login is missing, there is no button.
