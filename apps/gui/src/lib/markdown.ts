@@ -1,4 +1,4 @@
-import { marked, type Token } from "marked"
+import { Lexer, marked, type Token, type Tokens } from "marked"
 import remend from "remend"
 
 export type { Token, Tokens } from "marked"
@@ -12,6 +12,35 @@ export const markdownPartsOf = (text: string, stillBeingWritten: boolean): Reado
     gfm: true,
     breaks: true,
   })
+
+/** The parts of one line: marks in words, such as bold and code. A heading or list mark stays text. */
+export const markdownPartsOfOneLine = (text: string): ReadonlyArray<Token> =>
+  Lexer.lexInline(text, { gfm: true, breaks: true })
+
+const partsInside = (part: Token): ReadonlyArray<Token> | undefined => {
+  if (part.type === "list") return (part as Tokens.List).items
+  if (part.type === "table") {
+    const table = part as Tokens.Table
+    return [table.header, ...table.rows]
+      .flat()
+      .flatMap((cell) => [...cell.tokens, { type: "space", raw: " " }])
+  }
+  return "tokens" in part ? part.tokens : undefined
+}
+
+const wordsOfPart = (part: Token): string => {
+  const inside = partsInside(part)
+  if (inside !== undefined) {
+    return inside.map(wordsOfPart).join(part.type === "list" ? " " : "")
+  }
+  if (part.type === "br" || part.type === "space") return " "
+  if (part.type === "checkbox") return ""
+  return "text" in part ? withCharactersForEntities(String(part.text)) : ""
+}
+
+/** A message without its marks, for a place that has one line. */
+export const plainWordsOfMarkdown = (text: string): string =>
+  markdownPartsOf(text, true).map(wordsOfPart).join(" ").replace(/\s+/g, " ").trim()
 
 const CHARACTER_OF_NAME: Readonly<Record<string, string>> = {
   amp: "&",

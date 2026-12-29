@@ -225,6 +225,10 @@ bun run export --month 12
 Read [the guide](https://example.com/guide), not [a script](javascript:alert(1)).
 ![a picture](https://example.com/picture.png) <b>plain</b>
 
+<details>
+<summary>Notes</summary>
+</details>
+
 Which one do you want to change?`
 
 /** A draft with a reply that the agent wrote in markdown. */
@@ -2450,6 +2454,7 @@ describe("the GUI in a browser", () => {
     await panel.locator("li code", { hasText: "export.ts" }).waitFor()
     await panel.locator("pre", { hasText: "bun run export" }).waitFor()
     await panel.getByRole("cell", { name: "CSV" }).waitFor()
+    expect(await panel.getByText("<summary>Notes</summary>").innerText()).toContain("\n")
     const link = panel.getByRole("link", { name: "the guide" })
     expect(await link.getAttribute("href")).toBe("https://example.com/guide")
     expect(await panel.getByRole("link", { name: "a script" }).count()).toBe(0)

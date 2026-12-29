@@ -3,6 +3,7 @@ import { createMemo, For, Match, Show, Switch } from "solid-js"
 import {
   isSafeLinkAddress,
   markdownPartsOf,
+  markdownPartsOfOneLine,
   type Token,
   type Tokens,
   withCharactersForEntities,
@@ -114,7 +115,9 @@ function Part(props: { part: Token }) {
   const as = <Type extends Token>(type: string) => partOfType<Type>(props.part, type)
   const type = createMemo(() => props.part.type)
   return (
-    <Switch fallback={props.part.raw}>
+    <Switch
+      fallback={<span class="whitespace-pre-wrap">{props.part.raw.replace(/\n+$/, "")}</span>}
+    >
       <Match when={type() === "space" || type() === "def"}>{null}</Match>
       <Match when={as<Tokens.Paragraph>("paragraph")}>
         {(paragraph) => (
@@ -195,7 +198,7 @@ function Part(props: { part: Token }) {
       <Match when={as<Tokens.Table>("table")}>{(table) => <TablePart table={table()} />}</Match>
       <Match when={as<Tokens.Link>("link")}>
         {(link) => (
-          <LinkToAddress address={link().href}>
+          <LinkToAddress address={withCharactersForEntities(link().href)}>
             <Parts parts={link().tokens} />
           </LinkToAddress>
         )}
@@ -220,10 +223,6 @@ export function Markdown(props: { text: string; stillBeingWritten?: boolean | un
 
 /** An agent's one line, such as a question: bold, code and links, without blocks. */
 export function InlineMarkdown(props: { text: string }) {
-  const parts = createMemo(() =>
-    markdownPartsOf(props.text, false).flatMap((part) =>
-      part.type === "paragraph" ? (part as Tokens.Paragraph).tokens : [part],
-    ),
-  )
+  const parts = createMemo(() => markdownPartsOfOneLine(props.text))
   return <Parts parts={parts()} />
 }

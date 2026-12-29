@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { isSafeLinkAddress, markdownPartsOf, withCharactersForEntities } from "./markdown.ts"
+import {
+  isSafeLinkAddress,
+  markdownPartsOf,
+  markdownPartsOfOneLine,
+  plainWordsOfMarkdown,
+  withCharactersForEntities,
+} from "./markdown.ts"
 
 const rawOf = (text: string, stillBeingWritten: boolean) =>
   markdownPartsOf(text, stillBeingWritten)
@@ -14,6 +20,21 @@ describe("markdown of an agent's message", () => {
 
   test("keeps a finished message as the agent wrote it", () => {
     expect(rawOf("2 ** 3 is **not closed", false)).toBe("2 ** 3 is **not closed")
+  })
+
+  test("gives one line of plain words", () => {
+    expect(
+      plainWordsOfMarkdown(
+        "## Found\n\nI read **the** [guide](https://a.com).\n\n- `a.ts`\n- b\n\n```sh\nbun test\n```",
+      ),
+    ).toBe("Found I read the guide. a.ts b bun test")
+  })
+
+  test("shows no blocks in a line", () => {
+    const types = markdownPartsOfOneLine("## A\n\n- **b**").map((part) => part.type)
+    expect(types).not.toContain("heading")
+    expect(types).not.toContain("list")
+    expect(types).toContain("strong")
   })
 
   test("shows the character of an entity", () => {

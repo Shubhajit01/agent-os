@@ -13,6 +13,7 @@ import {
 } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Match, Show, Switch } from "solid-js"
+import { InlineMarkdown, Markdown } from "@/components/markdown.tsx"
 import { createProposalCardAnswering } from "@/features/chat/stores/proposal-card-answering.ts"
 import {
   AUTONOMY_LEVEL_CHOICES,
@@ -113,7 +114,13 @@ function FormList(props: { title: string; items: ReadonlyArray<string> }) {
       <div class="flex flex-col gap-1">
         <h4 class="text-xs font-medium text-zinc-500">{props.title}</h4>
         <ul class="list-disc pl-5 text-sm wrap-anywhere text-zinc-800">
-          <For each={props.items}>{(item) => <li>{item}</li>}</For>
+          <For each={props.items}>
+            {(item) => (
+              <li>
+                <InlineMarkdown text={item} />
+              </li>
+            )}
+          </For>
         </ul>
       </div>
     </Show>
@@ -126,7 +133,9 @@ function LockAndPlanWords(props: { names: CardNames; change: Change<"LockAndPlan
       <CardText>
         Lock {requirementNumberOf(props.names, props.change.requirement)} and plan its tasks.
       </CardText>
-      <CardText>{props.change.structured.goal}</CardText>
+      <div class="text-sm leading-relaxed text-zinc-800">
+        <Markdown text={props.change.structured.goal} />
+      </div>
       <FormList title="Done when" items={props.change.structured.acceptanceCriteria} />
       <FormList title="Constraints" items={props.change.structured.constraints} />
       <FormList title="Out of scope" items={props.change.structured.outOfScope} />

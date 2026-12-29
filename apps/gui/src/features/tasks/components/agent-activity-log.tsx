@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch } from "solid-js"
-import { InlineMarkdown, Markdown } from "@/components/markdown.tsx"
+import { Markdown } from "@/components/markdown.tsx"
+import { plainWordsOfMarkdown } from "@/lib/markdown.ts"
 import { CollapsibleCard } from "@/ui/collapsible-group.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
 import { createTaskLiveLog } from "../stores/task-live-log.ts"
@@ -97,14 +98,10 @@ export function AgentActivityLog(props: {
 /** The newest step of the agent, in one line of a project's Tasks tab. */
 export function NewestAgentActivity(props: { row: TaskRow; textBeforeFirstActivity: string }) {
   const log = createTaskLiveLog(() => props.row)
-  const newest = () => log.activities()[0]
-  return (
-    <Show when={newest()} fallback={props.textBeforeFirstActivity}>
-      {(activity) => (
-        <Show when={isWrittenInMarkdown(activity())} fallback={activity().text}>
-          <InlineMarkdown text={activity().text} />
-        </Show>
-      )}
-    </Show>
-  )
+  const newest = () => {
+    const activity = log.activities()[0]
+    if (activity === undefined) return props.textBeforeFirstActivity
+    return isWrittenInMarkdown(activity) ? plainWordsOfMarkdown(activity.text) : activity.text
+  }
+  return <>{newest()}</>
 }
