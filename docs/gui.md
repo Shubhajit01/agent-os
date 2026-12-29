@@ -156,7 +156,8 @@ there are more. A row only opens the place where the user acts; nothing is answe
 The rows load from `requirement.list`, `discussion.list`, `task.list`,
 `requirement.planningProgress` and `scheduler.status`, again after each state change. Under the rows,
 the box of the chat (`ProjectChatComposerBox`): the text, then the default agent with the model and
-effort selects, then Send, or Stop while the agent writes.
+effort selects, then Send. While the agent writes,
+"Stop" is under its reply in the chat.
 
 The chat loads from `projectChat.messages` and follows the reply with `projectChat.watchReply`
 (`createProjectChatStore`). A draft that a reply started shows as a row in the chat. When the reply

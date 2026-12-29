@@ -9,6 +9,7 @@ import type {
 import { DateTime } from "effect"
 import {
   joinOlderAndNewestMessages,
+  keepEveryLoadedMessage,
   lastMessageHasItsReply,
   onlyDraftStartedAfter,
 } from "./chat-messages.ts"
@@ -26,6 +27,13 @@ const draft = (id: string) =>
 
 test("a message of an older page that is also in the newest page shows once", () => {
   expect(joinOlderAndNewestMessages([asked, draft("m2")], [draft("m2"), replied])).toHaveLength(3)
+})
+
+test("a message that the newest page dropped stays, in its place", () => {
+  const shown = [draft("m2"), draft("m3")]
+  expect(
+    keepEveryLoadedMessage([asked], shown, [draft("m3"), draft("m4")]).map(({ id }) => id),
+  ).toEqual(["m1", "m2", "m3", "m4"].map((id) => id as ProjectChatMessageId))
 })
 
 test("a reply after the last message of the user answers it", () => {

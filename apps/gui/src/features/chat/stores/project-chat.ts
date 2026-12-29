@@ -17,6 +17,7 @@ import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 import type { ProjectChatData } from "../api/project-chat.ts"
 import {
   joinOlderAndNewestMessages,
+  keepEveryLoadedMessage,
   lastMessageHasItsReply,
   onlyDraftStartedAfter,
 } from "../utils/chat-messages.ts"
@@ -36,6 +37,7 @@ export interface ProjectChatStore {
   readonly sentTextNotLoadedYet: Accessor<string | undefined>
   /** The reply as the agent writes it. `undefined` once the loaded chat holds it. */
   readonly replyBeingWritten: Accessor<string | undefined>
+  readonly agentIsWriting: Accessor<boolean>
   readonly replyState: Accessor<ProjectChatReplyState>
   readonly canSend: Accessor<boolean>
   readonly sendMessage: () => void
@@ -63,16 +65,22 @@ export function createProjectChatStore(
   const [replyState, setReplyState] = createSignal<ProjectChatReplyState>({
     _tag: "WaitingForUserMessage",
   })
+  /** Stays after the agent ends, until the loaded chat holds the reply. */
+  const [writtenReply, setWrittenReply] = createSignal<string>()
   const [sentMessage, setSentMessage] = createSignal<ProjectChatMessage>()
   const [isSending, setIsSending] = createSignal(false)
   const [failure, setFailure] = createSignal<string>()
   /** The message of this tab whose draft is not opened yet. */
   let messageThatMayStartADraft: ProjectChatMessageId | undefined
 
-  const messages = createMemo(() =>
-    joinOlderAndNewestMessages(olderMessages(), data().page.messages),
+  const messages = createMemo<ReadonlyArray<ProjectChatMessage>>((shown) =>
+    keepEveryLoadedMessage(olderMessages(), shown ?? [], data().page.messages),
   )
-  const nextOlderPageBefore = () => olderBefore() ?? data().page.olderMessagesBefore ?? "noOlder"
+  /** Of the first load: from then on, the store keeps every message that the newest page drops. */
+  const olderBeforeFirstLoad = createMemo<ProjectChatMessageId | "noOlder">(
+    (first) => first ?? data().page.olderMessagesBefore ?? "noOlder",
+  )
+  const nextOlderPageBefore = () => olderBefore() ?? olderBeforeFirstLoad()
 
   const sentTextNotLoadedYet = () => {
     const sent = sentMessage()
@@ -80,11 +88,17 @@ export function createProjectChatStore(
     return messages().some(({ id }) => id === sent.id) ? undefined : sent.content.text
   }
 
+  const loadedChatHoldsTheReply = () =>
+    sentTextNotLoadedYet() === undefined && lastMessageHasItsReply(messages())
+
   const replyBeingWritten = () => {
-    const state = replyState()
-    if (state._tag !== "AgentWritingReply") return undefined
-    if (sentTextNotLoadedYet() === undefined && lastMessageHasItsReply(messages())) return undefined
-    return state.textSoFar
+    if (replyState()._tag === "ReplyDidNotFinish" || loadedChatHoldsTheReply()) return undefined
+    return writtenReply()
+  }
+
+  const showReplyState = (state: ProjectChatReplyState) => {
+    if (state._tag === "AgentWritingReply") setWrittenReply(state.textSoFar)
+    setReplyState(state)
   }
 
   const sayWhyItFailed = (error: unknown) => setFailure(daemonErrorMessage(error))
@@ -95,6 +109,7 @@ export function createProjectChatStore(
     setIsSending(true)
     setFailure(undefined)
     setDraftText("")
+    setWrittenReply(undefined)
     try {
       const sent = await askDaemon(
         daemonForChanges["projectChat.send"]({
@@ -114,6 +129,7 @@ export function createProjectChatStore(
 
   const tryReplyAgain = async () => {
     setFailure(undefined)
+    setWrittenReply(undefined)
     await askDaemon(daemonForChanges["projectChat.tryReplyAgain"]({ project })).catch(
       sayWhyItFailed,
     )
@@ -148,7 +164,7 @@ export function createProjectChatStore(
   onSettled(() => {
     const watching = Effect.runFork(
       daemon["projectChat.watchReply"]({ project }).pipe(
-        Stream.runForEach((state) => Effect.sync(() => setReplyState(state))),
+        Stream.runForEach((state) => Effect.sync(() => showReplyState(state))),
         Effect.catchCause((cause) => Effect.logWarning("The reply is not watched", cause)),
       ),
     )
@@ -170,6 +186,7 @@ export function createProjectChatStore(
     showOlderMessages: () => void showOlderMessages(),
     sentTextNotLoadedYet,
     replyBeingWritten,
+    agentIsWriting: () => replyState()._tag === "AgentWritingReply",
     replyState,
     canSend: () =>
       draftText().trim() !== "" && !isSending() && replyState()._tag !== "AgentWritingReply",

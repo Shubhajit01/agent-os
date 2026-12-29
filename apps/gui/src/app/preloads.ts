@@ -41,7 +41,7 @@ const preloadOnLinkIntent =
 const projectIn = (params: AddressParams) => params.project as ProjectId
 const requirementIn = (params: AddressParams) => params.requirement as RequirementId
 
-export const preloadProjectHome = preloadOnLinkIntent((params) => [
+const preloadProjectHome = preloadOnLinkIntent((params) => [
   projectChatQuestion(projectIn(params)),
   requirementOverviewQuestion(projectIn(params)),
   projectPermissionsQuestion,
@@ -52,9 +52,14 @@ const preloadRequirements = preloadOnLinkIntent((params) => [
   requirementOverviewQuestion(projectIn(params)),
 ])
 
-export const preloadRequirementPanel = preloadOnLinkIntent((params) => [
+const preloadRequirementPanel = preloadOnLinkIntent((params) => [
   requirementPanelQuestion(projectIn(params), requirementIn(params)),
 ])
+
+export const preloadHomeOrPanel = (address: Parameters<RoutePreloadFunc>[0]): void =>
+  address.params.requirement === undefined
+    ? preloadProjectHome(address)
+    : preloadRequirementPanel(address)
 
 export const preloadRequirementsOrPanel = (address: Parameters<RoutePreloadFunc>[0]): void =>
   address.params.requirement === undefined

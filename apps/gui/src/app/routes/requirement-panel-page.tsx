@@ -35,7 +35,10 @@ function RequirementPanelOverPage(props: {
   )
 }
 
-/** A requirement's panel over its project's Home, where Home's rows and chat box open it. */
+/**
+ * A project's Home, with a requirement's panel over it when the address names one: Home's rows and
+ * chat open it. One route for both, so the chat keeps what the user wrote and chose.
+ */
 export function ProjectHomeRequirementPanelPage() {
   return (
     <RequirementPanelOverPage

@@ -9,6 +9,17 @@ export const joinOlderAndNewestMessages = (
   return [...older.filter(({ id }) => !newestIds.has(id)), ...newest]
 }
 
+/**
+ * Every message that was loaded, oldest first. The newest page moves on with each new message, so the
+ * ones it drops stay from `shown`.
+ */
+export const keepEveryLoadedMessage = (
+  olderPages: ReadonlyArray<ProjectChatMessage>,
+  shown: ReadonlyArray<ProjectChatMessage>,
+  newestPage: ReadonlyArray<ProjectChatMessage>,
+): ReadonlyArray<ProjectChatMessage> =>
+  joinOlderAndNewestMessages(joinOlderAndNewestMessages(olderPages, shown), newestPage)
+
 /** Whether the last message of the user has its reply in the loaded chat. */
 export const lastMessageHasItsReply = (messages: ReadonlyArray<ProjectChatMessage>): boolean => {
   const newestFirst = [...messages].reverse().map(({ content }) => content._tag)

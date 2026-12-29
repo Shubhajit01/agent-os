@@ -506,6 +506,22 @@ const scrollPageToEnd = (page: Page) =>
     main.scrollTop = main.scrollHeight
   })
 
+/** Counts each time `text` comes on the page or goes from it. */
+const watchWhetherPageShows = (page: Page, text: string) =>
+  page.evaluate((watched) => {
+    let isShown = false
+    Object.assign(window, { showChanges: 0 })
+    new MutationObserver(() => {
+      const isShownNow = document.body.textContent?.includes(watched) ?? false
+      if (isShownNow === isShown) return
+      isShown = isShownNow
+      Object.assign(window, { showChanges: Reflect.get(window, "showChanges") + 1 })
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  }, text)
+
+const timesPageStartedOrStoppedShowing = (page: Page) =>
+  page.evaluate(() => Reflect.get(window, "showChanges") as number)
+
 /** Opens the box for a new requirement, on the Requirements tab of the seeded project. */
 const openNewRequirementBox = async (page: Page) => {
   await openProjectTab(page, "Requirements")
@@ -568,7 +584,7 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("heading", { name: "Questions for you" }).waitFor({ state: "detached" })
     await panel.getByRole("button", { name: "Close" }).click()
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
-    expect(await page.getByRole("navigation", { name: "Needs you" }).count()).toBe(0)
+    await page.getByRole("navigation", { name: "Needs you" }).waitFor({ state: "detached" })
     await page.close()
   }, 30_000)
 
@@ -747,17 +763,28 @@ describe("the GUI in a browser", () => {
     await mainNavigation(page).getByRole("link", { name: "blog" }).click()
     await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
     const box = page.getByRole("textbox", { name: "Message" })
+    await watchWhetherPageShows(page, "Nothing is running now.")
     await box.fill("Where are we?")
     await page.keyboard.press("Enter")
     await page.getByText("Nothing is running now.").waitFor()
+    // The loaded chat holds the reply: nothing on the page is new any more.
+    await page.locator("main .arrival-motion").first().waitFor({ state: "detached" })
     expect(await page.getByText("Where are we?", { exact: true }).count()).toBe(1)
     await box.fill("please add a dark mode")
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Add a dark mode" })
     await panel.getByText("Password or magic link?").waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
-    await page.getByRole("link", { name: /REQ-1 Add a dark mode/ }).waitFor()
+    const startedDraft = page.getByRole("link", { name: /REQ-1 Add a dark mode/ })
+    await startedDraft.waitFor()
     await page.getByText("I started a draft.").waitFor()
+    // The reply showed once: it did not go away while the loaded chat caught up.
+    expect(await timesPageStartedOrStoppedShowing(page)).toBe(1)
+    await box.fill("half written message")
+    await startedDraft.click()
+    await panel.getByRole("button", { name: "Close" }).click()
+    await panel.waitFor({ state: "detached" })
+    expect(await box.inputValue()).toBe("half written message")
     await page.close()
     // The tests after this one expect no requirement in this project.
     await callOverUnixSocket((client) =>

@@ -8,36 +8,14 @@ import {
 } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { createEffect, For, Show } from "solid-js"
+import { ChatMessage } from "@/components/chat-message.tsx"
 import { momentInWords } from "@/lib/moment-in-words.ts"
 import { projectHomeRequirementPanelPath } from "@/lib/screen-paths.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button } from "@/ui/button.tsx"
-import { NOT_PAINTED_FAR_FROM_SCREEN } from "@/ui/far-from-screen.ts"
 import { LinkStack, LinkStackRow } from "@/ui/link-stack.tsx"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 import type { ProjectChatStore } from "../stores/project-chat.ts"
-
-function TextMessage(props: { who: string; text: string; fromUser: boolean }) {
-  return (
-    <div
-      class={[
-        `flex shrink-0 flex-col gap-2 ${NOT_PAINTED_FAR_FROM_SCREEN}`,
-        props.fromUser ? "max-w-[78%] items-end self-end" : "max-w-[86%]",
-      ]}
-    >
-      <span class="sr-only">{props.who}</span>
-      <div
-        class={
-          props.fromUser
-            ? "rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap"
-            : "py-0.5 text-sm leading-relaxed whitespace-pre-wrap text-zinc-800"
-        }
-      >
-        {props.text}
-      </div>
-    </div>
-  )
-}
 
 /** The row of a draft that the agent started. It opens the draft's panel. */
 function StartedDraft(props: { project: ProjectId; requirement: Requirement }) {
@@ -74,9 +52,11 @@ function ChatEntry(props: {
   }
   return (
     <>
-      <Show when={userText()}>{(text) => <TextMessage who="You" text={text()} fromUser />}</Show>
+      <Show when={userText()}>
+        {(text) => <ChatMessage who="You" hideWho text={text()} fromUser />}
+      </Show>
       <Show when={replyText()}>
-        {(text) => <TextMessage who="Agent" text={text()} fromUser={false} />}
+        {(text) => <ChatMessage who="Agent" hideWho text={text()} fromUser={false} />}
       </Show>
       <Show when={startedDraft()}>
         {(requirement) => <StartedDraft project={props.project} requirement={requirement()} />}
@@ -153,12 +133,12 @@ export function ProjectChatMessages(props: {
         )}
       </For>
       <Show when={props.chat.sentTextNotLoadedYet()}>
-        {(text) => <TextMessage who="You" text={text()} fromUser />}
+        {(text) => <ChatMessage who="You" hideWho text={text()} fromUser justArrived />}
       </Show>
-      <Show when={props.chat.replyBeingWritten() !== undefined}>
-        <Show when={props.chat.replyBeingWritten()}>
-          {(text) => <TextMessage who="Agent" text={text()} fromUser={false} />}
-        </Show>
+      <Show when={props.chat.replyBeingWritten()}>
+        {(text) => <ChatMessage who="Agent" hideWho text={text()} fromUser={false} justArrived />}
+      </Show>
+      <Show when={props.chat.agentIsWriting()}>
         <div class="flex items-center gap-2 text-xs text-zinc-500">
           <span>The agent is writing</span>
           <WritingDots />

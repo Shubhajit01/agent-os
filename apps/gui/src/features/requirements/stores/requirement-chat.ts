@@ -1,7 +1,7 @@
 import type { ProjectId, RequirementId, RequirementMessageText } from "@agent-os/domain"
 import { Cause, Effect, Fiber, Stream } from "effect"
 import { type Accessor, createSignal, onSettled } from "solid-js"
-import { askDaemon } from "@/lib/daemon-client.ts"
+import { askDaemon, useDaemonClient } from "@/lib/daemon-client.ts"
 import { daemonErrorCodeIs } from "@/lib/daemon-error-code.ts"
 import { useDaemonClientForChanges } from "@/lib/kept-answers.ts"
 
@@ -52,6 +52,7 @@ const stateAfterFailedTurn = (error: unknown): ChatTurnState => {
 
 /** The chat of one draft requirement: the text the user writes, and the turn that streams. */
 export function createRequirementChat(project: ProjectId, id: RequirementId): RequirementChat {
+  const daemonForReading = useDaemonClient()
   const daemon = useDaemonClientForChanges()
   const [draftText, setDraftText] = createSignal("")
   const [turnState, setTurnState] = createSignal<ChatTurnState>({ _tag: "WaitingForUser" })
@@ -97,9 +98,16 @@ export function createRequirementChat(project: ProjectId, id: RequirementId): Re
   const startFirstTurn = async (text: string) => {
     if (firstTurnWasAsked) return
     firstTurnWasAsked = true
-    // Asked now: the loaded chat can be from before a turn that another panel started.
-    const saved = await askDaemon(daemon["requirement.messages"]({ project, requirement: id }))
-    if (saved.length === 0) sendMessage(0, text)
+    try {
+      // Asked now: the loaded chat can be from before a turn that another panel started.
+      const saved = await askDaemon(
+        daemonForReading["requirement.messages"]({ project, requirement: id }),
+      )
+      if (saved.length === 0) sendMessage(0, text)
+    } catch (error) {
+      setTurnState(stateAfterFailedTurn(error))
+      setDraftText((textWrittenMeanwhile) => textWrittenMeanwhile || text)
+    }
   }
 
   const turnNotLoadedYet = (savedMessageCount: number): TurnNotLoadedYet | undefined => {

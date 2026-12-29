@@ -105,7 +105,7 @@ export const Requirement = Schema.Struct({
 })
 export type Requirement = typeof Requirement.Type
 
-/** What people see as the requirement's name: the name the user gave it, else its first text. */
+/** What people see as the requirement's name: the name the user gave it, else the first line of its text. */
 export const requirementDisplayName = (requirement: Pick<Requirement, "name" | "text">): string =>
   requirement.name ?? (requirement.text.trim().split("\n")[0] as string)
 
