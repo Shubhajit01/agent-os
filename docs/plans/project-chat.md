@@ -39,12 +39,16 @@ Rules:
 - **Code writes the card.** The tool checks its input, reads the present state, and builds the
   `ProposedChange`. The GUI has the words. So the agent cannot give a card a wrong text.
 - **The click uses the use case of the normal page**, with its guards and its errors. `confirm` first
-  compares the card with the state (`valueNow`, `structured`, `command`, a request that still waits).
+  compares the card with the state (`valueNow`, `structured`, `command`, a request that still waits,
+  the `reason` of a pause).
   A difference makes the card `OutOfDate`.
 - **The tools reach one project**, plus the settings of the device.
 - **`start_requirement` keeps the user's words.** The agent writes the ask in a clearer way, with the
   context from the chat. Code adds "In your words:" and the message as the user wrote it. At most 3
   drafts for each reply.
+- **`pause_work` needs no click.** The user chose this on 2026-12-29: a pause is the safe direction, and
+  "Resume" ends it. It stops the attempts that run, so the tool says to use it only when the user asks for
+  it, and the chat always shows `WorkPausedFromChat` with "Resume".
 - Read answers have a size limit, so one long log does not fill the session.
 
 ## Tools in `AgentRuntime`
@@ -106,6 +110,9 @@ scroll away, and each fact shows once. A tool call gets "Allow" and "Deny" in it
 - On `DraftStarted`, the tab that sent the message opens the draft's panel with the draft's text as
   `firstMessage`, as Home's box does today. If the user already writes the next message, only a link shows.
   With more than one draft in a reply, only links show.
+- A draft with an empty chat gets its first turn when its panel opens: the panel sends the draft's text,
+  also when it opens from a link, from a list, or after the tab was closed. So a draft costs nothing until the
+  user looks at it. This also holds for a draft of `req add --no-chat`.
 - "New requirement" on the Requirements tab opens a box that makes a draft directly
   (`requirement.add`), so it costs no chat reply.
 - The model and effort selects in Home's box set the model of the chat. A draft has its own in its panel.

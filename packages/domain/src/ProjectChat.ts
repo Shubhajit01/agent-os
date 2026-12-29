@@ -6,9 +6,9 @@ import {
   RequirementId,
   TaskId,
 } from "./Ids.ts"
-import { AutonomyLevel, PermissionAnswer } from "./Permission.ts"
+import { AutonomyLevel, PermissionAnswer, RequestedToolCall } from "./Permission.ts"
 import { ProjectCommand } from "./ProjectCommands.ts"
-import { StructuredRequirement } from "./Requirement.ts"
+import { AgentWritingReply, StructuredRequirement } from "./Requirement.ts"
 import { PauseReason } from "./Run.ts"
 import { SettingKey } from "./Settings.ts"
 
@@ -26,14 +26,21 @@ export type ProjectChatText = typeof ProjectChatText.Type
 export const ProposedChange = Schema.TaggedUnion({
   ChangeSetting: { key: SettingKey, valueNow: Schema.String, newValue: Schema.String },
   ChangeAutonomy: { autonomyNow: AutonomyLevel, newAutonomy: AutonomyLevel },
-  AnswerPermissionRequest: { request: PermissionRequestId, answer: PermissionAnswer },
+  /** `task` and `toolCall`: the daemon forgets a request that ended, and the card still says it. */
+  AnswerPermissionRequest: {
+    request: PermissionRequestId,
+    task: TaskId,
+    toolCall: RequestedToolCall,
+    answer: PermissionAnswer,
+  },
   /** `structured`: the form that the user sees and locks. */
   LockAndPlanRequirement: { requirement: RequirementId, structured: StructuredRequirement },
   ApprovePlan: { requirement: RequirementId },
   CancelRequirement: { requirement: RequirementId },
   DiscardDraft: { requirement: RequirementId },
   RetryTask: { task: TaskId },
-  ResumeWork: {},
+  /** Why the work is paused now. The card never ends a pause with another reason. */
+  ResumeWork: { reason: PauseReason },
   /** `command`: confirmed before, or found in the project's files. The click confirms it. */
   RunApp: { command: ProjectCommand },
 })
@@ -76,6 +83,8 @@ export const ProjectChatContent = Schema.TaggedUnion({
   AgentReply: { text: ProjectChatText },
   /** The agent started this draft from what the user asked. */
   DraftStarted: { requirement: RequirementId },
+  /** The agent paused the work because the user asked in the chat. */
+  WorkPausedFromChat: {},
   Proposal: { card: ProposalCard },
   Announcement: { announcement: ProjectAnnouncement },
 })
@@ -97,20 +106,20 @@ export const ProjectChatPage = Schema.Struct({
 export type ProjectChatPage = typeof ProjectChatPage.Type
 
 /** What the chat does with the user's last message. */
-export const ProjectChatReplyState = Schema.TaggedUnion({
+export const ProjectChatReplyState = Schema.Union([
   /** The last message has its reply, or there is no message yet. */
-  WaitingForUserMessage: {},
-  /** `textSoFar`: the whole text, empty while the agent reads or calls tools. */
-  AgentWritingReply: { textSoFar: Schema.String },
+  Schema.TaggedStruct("WaitingForUserMessage", {}),
+  /** The text is empty while the agent reads or calls tools. */
+  AgentWritingReply,
   /**
    * The last message has no reply, and none runs. `errorCode`: the tag of the agent's error, such as
    * `AgentAuthRequired`, `StoppedByUser`, or `DaemonStopped` when the daemon ended during the reply.
    */
-  ReplyDidNotFinish: {
+  Schema.TaggedStruct("ReplyDidNotFinish", {
     errorCode: Schema.String,
     message: Schema.String,
     /** When the agent's usage limit ends, if the agent says it. */
     tryAgainAfter: Schema.optionalKey(Schema.DateTimeUtcFromString),
-  },
-})
+  }),
+])
 export type ProjectChatReplyState = typeof ProjectChatReplyState.Type
