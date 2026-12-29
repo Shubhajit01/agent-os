@@ -5,9 +5,11 @@ import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { ButtonLink, IconButton } from "@/ui/button.tsx"
 import { CollapsibleCard } from "@/ui/collapsible-group.tsx"
 import { SolarIcon } from "@/ui/solar-icon.tsx"
+import { StatusPill } from "@/ui/status-pill.tsx"
 import { createTaskDetailFolding, type TaskDetailCard } from "../stores/task-detail-folding.ts"
 import {
   taskPositionText,
+  taskStatusTone,
   taskStatusWords,
   taskWorkPlace,
   whatToDoAboutFailedTask,
@@ -84,14 +86,14 @@ export function TaskDetailAside(props: {
           />
         </div>
         <h2 class="text-2xl font-semibold tracking-tight">{task().spec.title}</h2>
-        <span class="flex flex-wrap gap-x-3 text-sm text-zinc-600">
-          <span>{taskStatusWords(props.row)}</span>
+        <div class="flex flex-wrap items-center gap-2 text-sm text-zinc-600">
+          <StatusPill tone={taskStatusTone(props.row)}>{taskStatusWords(props.row)}</StatusPill>
           <Show when={task().attempts > 1}>
-            <span>Attempt {task().attempts}</span>
+            <StatusPill tone="gray">Attempt {task().attempts}</StatusPill>
           </Show>
           <ModelAndEffortInUse task={task().id} attempt={task().attempts} />
           <TokensUsedWithDetails on={{ task: task().id }} />
-        </span>
+        </div>
       </div>
       <CollapsibleCard title="Why it is here" {...foldingOf("WhyItIsHere")}>
         <div class="flex flex-col items-start gap-3">

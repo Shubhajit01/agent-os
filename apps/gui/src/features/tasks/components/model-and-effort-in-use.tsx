@@ -1,6 +1,7 @@
 import type { TaskId } from "@agent-os/domain"
 import { Errored, Loading, Show } from "solid-js"
 import { useAgentSpending } from "@/lib/agent-spending.ts"
+import { StatusPill } from "@/ui/status-pill.tsx"
 
 /**
  * The model and effort of one attempt of a task. Shows nothing until the agent reports its first
@@ -14,8 +15,12 @@ export function ModelAndEffortInUse(props: { task: TaskId; attempt: number }) {
   return (
     <Errored fallback={null}>
       <Loading>
-        <Show when={modelInUse()?.model}>{(model) => <span>Model {model()}</span>}</Show>
-        <Show when={modelInUse()?.effort}>{(effort) => <span>Effort {effort()}</span>}</Show>
+        <Show when={modelInUse()?.model}>
+          {(model) => <StatusPill tone="gray">Model {model()}</StatusPill>}
+        </Show>
+        <Show when={modelInUse()?.effort}>
+          {(effort) => <StatusPill tone="gray">Effort {effort()}</StatusPill>}
+        </Show>
       </Loading>
     </Errored>
   )
