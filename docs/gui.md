@@ -144,10 +144,11 @@ shows the logo in soft gray and "Good afternoon. What do you want to do?". Else 
 with "Show earlier messages" at the top when there are more. At the bottom, always in view, right
 above the box and as wide as it, one box with up to two rows for what waits for the user
 (`NeedsYouRows`, `components/needs-you-rows.tsx`, on `LinkStack`), and one more row "3 more" when
-there are more. A row only opens the place where the user acts; nothing is answered in the rows:
+there are more. A press on a row opens the place where the user acts:
 
 - a tool call that an agent waits on (`createToolCallsThatNeedYou`, from `permission.overview`):
-  "The agent waits for your answer", opens the Permissions tab. These come first;
+  "The agent waits for your answer", with the whole call, and "Allow" and "Deny" (`AllowOnce`,
+  `DenyOnce`). The row opens the Permissions tab for the other answers. These come first;
 - a requirement that waits for the user (`createRequirementsThatNeedYou`: a question, `failed`,
   `blocked`, a plan to approve, or locked with no plan or a plan that failed), with its note ("Waits
   for your answer"): opens the requirement panel over Home.
@@ -163,6 +164,11 @@ The chat loads from `projectChat.messages` and follows the reply with `projectCh
 (`createProjectChatStore`). A draft that a reply started shows as a row in the chat. When the reply
 made one draft and the box is empty, its panel opens. A reply that did not finish shows why, with
 "Try again", or "Sign in" when the agent has no login.
+
+An announcement is a message that code writes (`ProjectAnnouncements` in the daemon); the GUI has
+the words (`app/components/project-announcement.tsx`). Only the newest one about a thing has a button,
+and only while it helps: "Run", "Try again" for a task that can be retried, "Resume" while that same
+pause is on.
 
 ## Requirements
 

@@ -335,6 +335,14 @@ changes nothing else. "Stop" stops the reply. When a reply fails or you stop it,
 and "Try again" (`projectChat.tryReplyAgain`) answers it. The chat stays when you close the app
 (`projectChat.messages`). Plan: [plans/project-chat.md](plans/project-chat.md).
 
+The project also tells you news there on its own, with no agent (`ProjectAnnouncements`): a
+requirement is done, every requirement is done (with "Run"), a task failed (with "Try again"), and an
+error paused the work (with "Resume" and the fix). A button shows only while it still helps. A restart
+of Agent OS tells nothing again.
+
+What waits for you stays in the rows above the box. A tool call that an agent waits on has "Allow"
+and "Deny" in its row (`permission.answer`, once).
+
 ### Step 8. Lock the requirement
 
 **You:** `agent-os req lock <id>`. In the GUI, "Lock and plan" in the requirement panel does this
@@ -631,7 +639,7 @@ also shows the tokens beside each requirement and task; on hover, where they wen
 | Where are the questions for me?      | `agent-os discuss`, or a row on the project's Home in the GUI: it opens the requirement panel, where you answer. Nothing opens questions yet; the code is ready.                         |
 | Where do I see all my requirements?  | `agent-os req list`, or each project's Requirements tab in the GUI (one list; "Group by status" groups it by what happens next; its search finds one by number, name or state).          |
 | What do my agents cost?              | The GUI's Usage page: how much of each plan is used, and the tokens. With an API key, also the agents' own estimate of the cost.                                                         |
-| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Answer it on the project's Permissions tab (a row on Home opens it).                                        |
+| Why does a task wait for me?         | Its agent asked for a tool call that no rule allows, such as network access. Press "Allow" or "Deny" in its row on Home, or choose a longer answer on the Permissions tab.               |
 | How do I let agents do more?         | Pick Hands-off in Permissions, or answer "Always allow" once. Revoke takes a rule back.                                                                                                  |
 
 ## Where to look in the code

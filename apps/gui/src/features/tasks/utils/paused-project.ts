@@ -28,6 +28,10 @@ const REPAIR_BY_ERROR_CODE: Readonly<Record<string, PauseRepair>> = {
   AgentNotFound: { label: "Add an agent", href: "/settings" },
 }
 
+/** What the user fixes before work can go on, when the pause is an error with a known fix. */
+export const repairOfPause = (reason: PauseReason | undefined): PauseRepair | undefined =>
+  reason?._tag === "PausedByError" ? REPAIR_BY_ERROR_CODE[reason.errorCode] : undefined
+
 const numberOfTask = (rows: ReadonlyArray<TaskRow>, id: TaskId | undefined): string | undefined => {
   const row = rows.find((candidate) => candidate.task.id === id)
   return row === undefined ? undefined : taskNumberText(row.task)
@@ -73,8 +77,5 @@ export const pausedProjects = (
         status.reason,
         status.inFlight.map(({ task }) => numberOfTask(rows, task) ?? "a task"),
       ),
-      repair:
-        status.reason?._tag === "PausedByError"
-          ? REPAIR_BY_ERROR_CODE[status.reason.errorCode]
-          : undefined,
+      repair: repairOfPause(status.reason),
     }))

@@ -13,7 +13,13 @@ import {
   DesktopAlertsLive,
   makeDesktopNotifierSystemCommand,
 } from "../alerts/index.ts"
-import { ProjectChatLive, ProjectChatStoreSqlite, ProjectChatToolsLive } from "../chat/index.ts"
+import {
+  ProjectAnnouncements,
+  ProjectAnnouncementsLive,
+  ProjectChatLive,
+  ProjectChatStoreSqlite,
+  ProjectChatToolsLive,
+} from "../chat/index.ts"
 import {
   DeviceGuard,
   DeviceGuardLive,
@@ -122,7 +128,7 @@ export const PlatformLive = Layer.unwrap(
       DesktopAlertsLive.pipe(Layer.provide(makeDesktopNotifierSystemCommand())),
       SetupInstallerLive.pipe(Layer.provide(GitInstallerLive)),
     )
-    const projectChat = ProjectChatLive.pipe(
+    const projectChat = Layer.mergeAll(ProjectChatLive, ProjectAnnouncementsLive).pipe(
       Layer.provide(ProjectChatToolsLive),
       Layer.provide(ProjectChatStoreSqlite),
     )
@@ -181,6 +187,7 @@ const runServersUntilTheRunEnds = Effect.gen(function* () {
   yield* Effect.forkScoped(forge.startConnectedForge)
   yield* Effect.forkScoped(pruneOldRunLogsEachDay)
   yield* Effect.forkScoped((yield* DesktopAlerts).showAlertsWhileTheDaemonRuns)
+  yield* Effect.forkScoped((yield* ProjectAnnouncements).announceWhileTheDaemonRuns)
   const ending = yield* lifecycle.awaitEndOfRun
   yield* Effect.logInfo(
     ending._tag === "RestartAsked" ? "agent-os daemon restarting" : "agent-os daemon stopping",

@@ -749,7 +749,9 @@ describe("the GUI in a browser", () => {
     await panel.getByText("2 tasks planned", { exact: true }).waitFor()
     await panel.getByText("Work is paused.").waitFor()
     await panel.getByRole("button", { name: "Close" }).click()
-    await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+    // The chat of the project told about the pause, with what fixes it.
+    await page.getByText("Work is paused. TASK-1 met an error: no forge is connected").waitFor()
+    await page.getByRole("link", { name: "Connect a forge" }).waitFor()
     await page.close()
   }, 30_000)
 
@@ -1342,7 +1344,7 @@ describe("the GUI in a browser", () => {
     try {
       const page = await browser.newPage()
       await page.goto(await newSignInLink())
-      await page.getByRole("heading", { name: HOME_GREETING }).waitFor()
+      await page.getByRole("textbox", { name: "Message" }).waitFor()
       const timeForTheAmountsToFail = 300
       await Bun.sleep(timeForTheAmountsToFail)
       await openProjectTab(page, "Requirements")
