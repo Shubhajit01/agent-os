@@ -3,7 +3,10 @@ import { Button as UnstyledButton } from "@ui-sdk/solid/button"
 import { Textarea as UnstyledTextarea } from "@ui-sdk/solid/textarea"
 import { type Accessor, createContext, Show, useContext } from "solid-js"
 
-const ComposerContext = createContext<{ canSend: Accessor<boolean> }>()
+const ComposerContext = createContext<{
+  canSend: Accessor<boolean>
+  stop: Accessor<(() => void) | undefined>
+}>()
 
 /**
  * A soft gray frame around a `Composer`. `context` is a row on top that says where the message goes,
@@ -41,11 +44,13 @@ export function ComposerContextItem(props: { icon: JSX.Element; children: JSX.El
 
 /**
  * The box to write a message in: a `ComposerTextBox`, with `ComposerActions` under it. While
- * `canSend` is false, neither the send button nor Enter runs `onSend`.
+ * `canSend` is false, neither the send button nor Enter runs `onSend`. While `onStop` is set, the
+ * send button is a stop button that runs it.
  */
 export function Composer(props: {
   canSend: boolean
   onSend: () => void
+  onStop?: (() => void) | undefined
   class?: string
   children: JSX.Element
 }) {
@@ -60,7 +65,9 @@ export function Composer(props: {
         if (props.canSend) props.onSend()
       }}
     >
-      <ComposerContext value={{ canSend: () => props.canSend }}>{props.children}</ComposerContext>
+      <ComposerContext value={{ canSend: () => props.canSend, stop: () => props.onStop }}>
+        {props.children}
+      </ComposerContext>
     </form>
   )
 }
@@ -94,29 +101,50 @@ export function ComposerActions(props: { children: JSX.Element }) {
   return <div class="-mx-1.5 flex flex-wrap items-center gap-1 text-sm">{props.children}</div>
 }
 
-/** The round arrow button at the end of the actions. */
+const ROUND_BUTTON_AT_THE_END =
+  "focus-ring press-feedback ml-auto flex size-8 items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-40"
+
+/** The round arrow button at the end of the actions, or the square one that stops. */
 export function ComposerSendButton() {
   const composer = useContext(ComposerContext)
   return (
-    <UnstyledButton
-      type="submit"
-      aria-label="Send"
-      disabled={!composer.canSend()}
-      class="focus-ring press-feedback ml-auto flex size-8 items-center justify-center rounded-full bg-zinc-900 text-white data-disabled:opacity-40"
+    <Show
+      when={composer.stop()}
+      fallback={
+        <UnstyledButton
+          type="submit"
+          aria-label="Send"
+          disabled={!composer.canSend()}
+          class={ROUND_BUTTON_AT_THE_END}
+        >
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          >
+            <path d="M12 19V5M6 11l6-6 6 6" />
+          </svg>
+        </UnstyledButton>
+      }
     >
-      <svg
-        aria-hidden="true"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2.2"
-        stroke-linecap="round"
-      >
-        <path d="M12 19V5M6 11l6-6 6 6" />
-      </svg>
-    </UnstyledButton>
+      {(stop) => (
+        <UnstyledButton
+          type="button"
+          aria-label="Stop the reply"
+          onClick={() => stop()()}
+          class={ROUND_BUTTON_AT_THE_END}
+        >
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+        </UnstyledButton>
+      )}
+    </Show>
   )
 }
 

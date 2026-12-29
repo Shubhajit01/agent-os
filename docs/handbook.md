@@ -317,7 +317,8 @@ the text, and in the reply box of a draft's panel: `requirement.changeModelChoic
 agent offers. Until you choose, the requirement uses the agent's settings from Settings. Your choice
 counts for its chat, its planning and its tasks, also an effort above the agent's limit. One model
 stays the same model on a retry. A session that runs keeps its model and effort; the next one uses
-the new choice.
+the new choice. The "New requirement" box and the box of the project chat keep your two choices in
+this browser, for each project.
 
 **Code:** `commands/Requirements.ts`, `RequirementRefinement`, `Requirements` (`requirement/`).
 
@@ -330,8 +331,8 @@ you want. The CLI has no such chat.
 and the tools of Agent OS. The reply shows as the agent writes it (`projectChat.watchReply`). The
 tools read the requirements, tasks, logs, activity, usage, settings and permissions. One tool starts
 a draft requirement (`start_requirement`), and the draft keeps your words. The chat shows the draft
-as a row. When the reply made one draft and your box is empty, that draft's panel opens. "Stop" stops
-the reply. When a reply fails or you stop it, your message stays,
+as a row. When the reply made one draft and your box is empty, that draft's panel opens. While the agent
+writes, the send button is a stop button that stops the reply. When a reply fails or you stop it, your message stays,
 and "Try again" (`projectChat.tryReplyAgain`) answers it. The chat stays when you close the app
 (`projectChat.messages`). Details: [project-chat.md](project-chat.md).
 
