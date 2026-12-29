@@ -12,6 +12,7 @@ import { useAddProjectDialogOpening } from "@/lib/add-project-dialog-opening.ts"
 import { useComputerSetup } from "@/lib/computer-setup.ts"
 import { systemOfThisComputer } from "@/lib/computer-system.ts"
 import { START_PATH } from "@/lib/screen-paths.ts"
+import { SETTING_NAMES } from "@/lib/setting-names.ts"
 import { AlertText } from "@/ui/alert-text.tsx"
 import { Button, ButtonLink } from "@/ui/button.tsx"
 import { Checkbox } from "@/ui/checkbox.tsx"
@@ -219,13 +220,13 @@ function DesktopAlertsRow(props: { alerts: DesktopAlertsSwitch }) {
     <div class="flex items-center justify-between gap-4 rounded-3xl bg-zinc-100/70 px-6 py-4">
       <div class="flex flex-col gap-0.5">
         <Label for="setup-desktop-alerts" size="large">
-          Desktop alerts
+          {SETTING_NAMES["alerts.desktop"]}
         </Label>
         <span class="text-sm text-zinc-600">Only when work is blocked and needs you.</span>
       </div>
       <OnOffSwitch
         id="setup-desktop-alerts"
-        label="Desktop alerts"
+        label={SETTING_NAMES["alerts.desktop"]}
         checked={props.alerts.isOn()}
         onCheckedChange={(isOn) => props.alerts.turn(isOn)}
       />

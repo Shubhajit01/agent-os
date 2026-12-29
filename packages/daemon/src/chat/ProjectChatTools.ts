@@ -3,7 +3,7 @@ import { Context } from "effect"
 import type { AgentTool } from "../agent/index.ts"
 
 /**
- * The tools of Agent OS that the agent of a project chat gets (docs/plans/project-chat.md). Each one
+ * The tools of Agent OS that the agent of a project chat gets (docs/project-chat.md). Each one
  * calls a use case that exists for the pages. A tool reads, makes a small change that the user can
  * undo, or puts a card in the chat (`ProposalCards.propose`).
  */

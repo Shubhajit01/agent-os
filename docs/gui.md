@@ -161,7 +161,9 @@ effort selects, then Send. While the agent writes,
 "Stop" is under its reply in the chat.
 
 The chat loads from `projectChat.messages` and follows the reply with `projectChat.watchReply`
-(`createProjectChatStore`). A draft that a reply started shows as a row in the chat. When the reply
+(`createProjectChatStore`). What the project puts in the chat besides the talk (news, a card, a
+pause) is drawn by `app/components/project-entry.tsx`. A card has the button of its change and "Not
+now". A draft that a reply started shows as a row in the chat. When the reply
 made one draft and the box is empty, its panel opens. A reply that did not finish shows why, with
 "Try again", or "Sign in" when the agent has no login.
 

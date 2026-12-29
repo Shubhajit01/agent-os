@@ -3,6 +3,8 @@ import {
   type ProjectChatMessage,
   ProjectChatMessageId,
   ProjectId,
+  type ProposalCard,
+  ProposalCardId,
 } from "@agent-os/domain"
 import { DateTime, Effect, Layer, Option, Schema } from "effect"
 import { SqlClient, SqlSchema } from "effect/sql"
@@ -83,6 +85,28 @@ export const ProjectChatStoreSqlite = Layer.effect(
               (SELECT position FROM project_chat_messages WHERE id = ${message})
             ORDER BY position`,
     })
+    const messageOfCard = SqlSchema.findOneOption({
+      Request: ProposalCardId,
+      Result: ProjectChatMessageRow,
+      execute: (card) =>
+        sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
+            WHERE kind = 'Proposal' AND json_extract(content, '$.card.id') = ${card}`,
+    })
+    const messagesWithWaitingCard = SqlSchema.findAll({
+      Request: ProjectId,
+      Result: ProjectChatMessageRow,
+      execute: (project) =>
+        sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
+            WHERE project_id = ${project} AND kind = 'Proposal'
+              AND json_extract(content, '$.card.status._tag') = 'WaitingForUser'
+            ORDER BY position`,
+    })
+    const updateContentOfCard = SqlSchema.void({
+      Request: Schema.Struct({ card: ProposalCardId, content: json(ProjectChatContent) }),
+      execute: ({ card, content }) =>
+        sql`UPDATE project_chat_messages SET content = ${content}
+            WHERE kind = 'Proposal' AND json_extract(content, '$.card.id') = ${card}`,
+    })
     const deleteAndReturnSession = SqlSchema.findOneOption({
       Request: ProjectId,
       Result: ProjectChatSessionRow,
@@ -114,6 +138,34 @@ export const ProjectChatStoreSqlite = Layer.effect(
               ? { messages, olderMessagesBefore: oldest.id }
               : { messages }
           }),
+          Effect.mapError(stateError),
+        ),
+
+      findCard: (card) =>
+        messageOfCard(card).pipe(
+          Effect.map(
+            Option.flatMap(({ projectId, content }) =>
+              content._tag === "Proposal"
+                ? Option.some({ project: projectId, card: content.card })
+                : Option.none(),
+            ),
+          ),
+          Effect.mapError(stateError),
+        ),
+
+      waitingCards: (project) =>
+        messagesWithWaitingCard(project).pipe(
+          Effect.map((rows) =>
+            rows.flatMap(
+              ({ content }): ReadonlyArray<ProposalCard> =>
+                content._tag === "Proposal" ? [content.card] : [],
+            ),
+          ),
+          Effect.mapError(stateError),
+        ),
+
+      saveCard: (card) =>
+        updateContentOfCard({ card: card.id, content: { _tag: "Proposal", card } }).pipe(
           Effect.mapError(stateError),
         ),
 

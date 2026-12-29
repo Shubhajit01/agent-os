@@ -1,7 +1,7 @@
 import type { ProjectId } from "@agent-os/domain"
 import { useNavigate, useParams } from "@solidjs/router"
 import { Loading, Show } from "solid-js"
-import { ProjectAnnouncementMessage } from "@/app/components/project-announcement.tsx"
+import { ProjectEntryMessage } from "@/app/components/project-entry.tsx"
 import { QuietAgentOsMark } from "@/components/agent-os-mark.tsx"
 import { NeedsYouRows } from "@/components/needs-you-rows.tsx"
 import { createProjectChatData } from "@/features/chat/api/project-chat.ts"
@@ -119,10 +119,10 @@ function ProjectHome(props: { project: ProjectId }) {
             project={props.project}
             chat={chat}
             requirements={data().requirements}
-            showAnnouncement={(announcement, isNewestOfItsSubject) => (
-              <ProjectAnnouncementMessage
+            showProjectEntry={(entry, isNewestOfItsSubject) => (
+              <ProjectEntryMessage
                 project={props.project}
-                announcement={announcement}
+                entry={entry()}
                 isNewestOfItsSubject={isNewestOfItsSubject()}
                 requirements={data().requirements}
                 tasks={data().tasks}

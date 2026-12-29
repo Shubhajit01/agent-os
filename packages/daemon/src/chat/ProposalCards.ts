@@ -9,7 +9,7 @@ import type {
 
 /**
  * The cards on which the user confirms a change that the agent proposes
- * (docs/plans/project-chat.md). The agent reads code and logs that other people wrote, so it never
+ * (docs/project-chat.md). The agent reads code and logs that other people wrote, so it never
  * makes these changes itself: no tool of the agent calls `confirm`.
  */
 export class ProposalCards extends Context.Service<

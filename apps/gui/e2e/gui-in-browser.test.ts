@@ -808,7 +808,23 @@ describe("the GUI in a browser", () => {
     await Bun.sleep(500)
     expect(page.url()).toBe(addressOfTheOpenPanel)
     await panel.getByRole("button", { name: "Close" }).click()
+    await box.fill("run one agent at a time")
+    await page.keyboard.press("Enter")
+    const card = page.getByRole("article", { name: "Proposed change" })
+    await card.getByText('Change "Agents at once" from 2 to 1.').waitFor()
+    const otherTab = await browser.newPage()
+    await otherTab.goto(await newSignInLink())
+    await mainNavigation(otherTab).getByRole("link", { name: "blog" }).click()
+    const sameCard = otherTab.getByRole("article", { name: "Proposed change" })
+    await sameCard.getByRole("button", { name: "Change the setting" }).waitFor()
+    await card.getByRole("button", { name: "Change the setting" }).click()
+    await card.getByText("Done").waitFor()
+    await sameCard.getByText("Done").waitFor({ timeout: 5_000 })
+    await otherTab.close()
     await page.close()
+    await callOverUnixSocket((client) =>
+      client["settings.set"]({ key: "execution.parallel", value: "2" }),
+    )
     // The tests after this one expect no requirement in this project.
     await callOverUnixSocket((client) =>
       Effect.gen(function* () {

@@ -1,5 +1,6 @@
 import type {
   ProjectAnnouncement,
+  ProjectChatContent,
   ProjectChatMessage,
   ProjectChatMessageId,
   RequirementId,
@@ -47,6 +48,19 @@ export const onlyDraftStartedAfter = (
   return drafts.length === 1 ? drafts[0] : undefined
 }
 
+/** An entry that the project puts in the chat besides the talk: news, a card, or a pause. */
+export type ProjectEntry = Extract<
+  ProjectChatContent,
+  { _tag: "Announcement" | "Proposal" | "WorkPausedFromChat" }
+>
+
+export const projectEntryOf = (content: ProjectChatContent): ProjectEntry | undefined =>
+  content._tag === "Announcement" ||
+  content._tag === "Proposal" ||
+  content._tag === "WorkPausedFromChat"
+    ? content
+    : undefined
+
 /** What an announcement is about: a newer one about the same thing makes the older one history. */
 const subjectOf = (announcement: ProjectAnnouncement): string => {
   switch (announcement._tag) {
@@ -60,14 +74,21 @@ const subjectOf = (announcement: ProjectAnnouncement): string => {
   }
 }
 
-/** The announcements that no newer one replaces. Only they offer a button. */
-export const newestAnnouncementOfEachSubject = (
+/** What a newer entry can make history: news about the same thing, or a later pause from the chat. */
+const subjectOfEntry = (content: ProjectChatContent): string | undefined => {
+  if (content._tag === "Announcement") return subjectOf(content.announcement)
+  return content._tag === "WorkPausedFromChat" ? content._tag : undefined
+}
+
+/** The entries that no newer one replaces. Only they offer a button. */
+export const newestEntryOfEachSubject = (
   messages: ReadonlyArray<ProjectChatMessage>,
 ): ReadonlySet<ProjectChatMessageId> => {
   const newest = new Map(
-    messages.flatMap(({ id, content }) =>
-      content._tag === "Announcement" ? [[subjectOf(content.announcement), id] as const] : [],
-    ),
+    messages.flatMap(({ id, content }) => {
+      const subject = subjectOfEntry(content)
+      return subject === undefined ? [] : [[subject, id] as const]
+    }),
   )
   return new Set(newest.values())
 }

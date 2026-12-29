@@ -1,3 +1,4 @@
+import type { SettingKey } from "@agent-os/domain"
 import type { DateTime } from "effect"
 import { howLongAgo } from "@/lib/how-long-ago.ts"
 
@@ -16,3 +17,19 @@ export const durationInWords = (minutes: number): string => {
 /** "Started 2 h ago", "Started 5 min ago", "Started just now". */
 export const startedAgo = (startedAt: DateTime.Utc, now: Date): string =>
   `Started ${howLongAgo(startedAt, now)}`
+
+/** A setting's value as its text, in words: "auto" of "Who merges" is "Agent OS, when checks pass". */
+export const settingValueInWords = (key: SettingKey, value: string): string => {
+  switch (key) {
+    case "review.merge":
+      return value === "auto" ? "Agent OS, when checks pass" : "You, in the forge"
+    case "alerts.desktop":
+      return value === "on" ? "On" : "Off"
+    case "log.keptForMinutes":
+      return durationInWords(Number(value))
+    case "execution.attemptTokenLimit":
+      return value === "noLimit" ? "No limit" : Number(value).toLocaleString("en-US")
+    default:
+      return value
+  }
+}

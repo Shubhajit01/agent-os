@@ -30,16 +30,19 @@ import { DeviceIdentity } from "../../device/index.ts"
 import { Scheduler } from "../../execution/index.ts"
 import { IdGeneratorSeeded } from "../../ids/index.ts"
 import { Permissions } from "../../permission/index.ts"
-import { AppRuns, Projects } from "../../project/index.ts"
-import { Requirements, RequirementsLive } from "../../requirement/index.ts"
-import { Settings } from "../../settings/index.ts"
+import { ChangeManager, Planning } from "../../planning/index.ts"
+import { AppRunCommands, AppRuns, Projects } from "../../project/index.ts"
+import { RequirementRefinement, Requirements, RequirementsLive } from "../../requirement/index.ts"
+import { Settings, SettingsSqlite } from "../../settings/index.ts"
 import { Spending } from "../../spending/index.ts"
 import { makeStateDatabaseForTests, ProjectStateStoreSqlite } from "../../state/index.ts"
 import { ProjectChat } from "../ProjectChat.ts"
 import { ProjectChatStore } from "../ProjectChatStore.ts"
+import { ProposalCards } from "../ProposalCards.ts"
 import { ProjectChatLive } from "./ProjectChatLive.ts"
 import { ProjectChatStoreSqlite } from "./ProjectChatStoreSqlite.ts"
 import { ProjectChatToolsLive } from "./ProjectChatToolsLive.ts"
+import { ProposalCardsLive } from "./ProposalCardsLive.ts"
 
 const ulid = (n: number) => `01JF${"0".repeat(21)}${n}`
 const P = `prj_${ulid(1)}` as ProjectId
@@ -120,7 +123,11 @@ interface Options {
 
 const run = <A, E>(
   turns: ReadonlyArray<Turn>,
-  body: Effect.Effect<A, E, ProjectChat | ProjectChatStore | Requirements>,
+  body: Effect.Effect<
+    A,
+    E,
+    ProjectChat | ProjectChatStore | Requirements | ProposalCards | Settings
+  >,
   options: Options = {},
 ) => {
   const seen: Seen = { prompts: [], resumed: [], toolAnswers: [] }
@@ -131,8 +138,11 @@ const run = <A, E>(
                  VALUES (${P}, '/work/app', 'app', '2026-12-29', '{}')`
     }),
   )
+  const work = { pauses: 0, paused: false }
   const layer = ProjectChatLive.pipe(
     Layer.provide(ProjectChatToolsLive),
+    Layer.provideMerge(ProposalCardsLive),
+    Layer.provideMerge(SettingsSqlite),
     Layer.provideMerge(ProjectChatStoreSqlite),
     Layer.provideMerge(RequirementsLive),
     Layer.provideMerge(ProjectStateStoreSqlite),
@@ -150,15 +160,30 @@ const run = <A, E>(
           Effect.succeed({ id, name: "app", path: "/work/app", forge: undefined, status: "ok" }),
       }),
       Layer.mock(Scheduler)({
-        status: () => Effect.succeed({ paused: false, parallel: 1, inFlight: [] }),
+        status: () =>
+          Effect.sync(() => ({
+            paused: work.paused,
+            parallel: 1,
+            inFlight: [],
+            ...(work.paused ? { reason: { _tag: "PausedByUser" as const } } : {}),
+          })),
+        pause: () =>
+          Effect.sync(() => {
+            work.pauses += 1
+            work.paused = true
+            return { paused: true, parallel: 1, inFlight: [] }
+          }),
       }),
+      Layer.mock(RequirementRefinement)({}),
+      Layer.mock(ChangeManager)({}),
+      Layer.mock(Planning)({}),
+      Layer.mock(AppRunCommands)({}),
       Layer.mock(Permissions)({
         overview: (project) =>
           Effect.succeed({ project, autonomy: "usual" as never, waitingRequests: [], rules: [] }),
       }),
       Layer.mock(AppRuns)({ statusOf: () => Effect.succeed({ _tag: "NotRunning" }) }),
       Layer.mock(RunLog)({}),
-      Layer.mock(Settings)({}),
       IdGeneratorSeeded(1),
       Layer.succeed(DeviceIdentity, {
         deviceId: `dmn_${ulid(9)}` as DeviceId,
@@ -171,7 +196,7 @@ const run = <A, E>(
   )
   return body.pipe(
     Effect.provide(layer),
-    Effect.map((result) => ({ result, seen })),
+    Effect.map((result) => ({ result, seen, work })),
     Effect.provide(TestClock.layer()),
     Effect.runPromise,
   )
@@ -372,5 +397,120 @@ describe("ProjectChatLive", () => {
       }),
     )
     expect(errorCodeOf(result)).toBe("DaemonStopped")
+  })
+})
+
+const proposeOneAgentAtOnce: Turn = {
+  answer: "Look at the card.",
+  callsBeforeAnswer: [["propose_setting", { key: "execution.parallel", value: "1" }]],
+}
+
+const cardsOfTheChat = Effect.map(storedMessages, (messages) =>
+  messages.flatMap(({ content }) => (content._tag === "Proposal" ? [content.card] : [])),
+)
+
+const proposedCard = Effect.gen(function* () {
+  yield* sendAndWait("One agent at a time, please")
+  const [card] = yield* cardsOfTheChat
+  return card ?? (yield* Effect.die("no card"))
+})
+
+const agentsAtOnce = Effect.gen(function* () {
+  return (yield* (yield* Settings).get)["execution.parallel"]
+})
+
+describe("Cards of the project chat", () => {
+  test("a proposal changes nothing until the click, and the click changes it once", async () => {
+    const { result } = await run(
+      [proposeOneAgentAtOnce],
+      Effect.gen(function* () {
+        const cards = yield* ProposalCards
+        const card = yield* proposedCard
+        const before = yield* agentsAtOnce
+        const clicks = yield* Effect.all(
+          [Effect.result(cards.confirm(card.id)), Effect.result(cards.confirm(card.id))],
+          { concurrency: "unbounded" },
+        )
+        return { before, clicks, after: yield* agentsAtOnce, shown: yield* cardsOfTheChat }
+      }),
+    )
+    expect(result.before).toBe(2)
+    expect(result.after).toBe(1)
+    expect(result.clicks.map(({ _tag }) => _tag).sort()).toEqual(["Failure", "Success"])
+    expect(result.shown.map(({ status }) => status._tag)).toEqual(["ChangeMade"])
+  })
+
+  test("a card is out of date when its value changed before the click", async () => {
+    const { result } = await run(
+      [proposeOneAgentAtOnce],
+      Effect.gen(function* () {
+        const card = yield* proposedCard
+        yield* (yield* Settings).set("execution.parallel", "5")
+        const answered = yield* (yield* ProposalCards).confirm(card.id)
+        return { answered, after: yield* agentsAtOnce }
+      }),
+    )
+    expect(result.answered.status._tag).toBe("OutOfDate")
+    expect(result.after).toBe(5)
+  })
+
+  test("a declined card cannot be confirmed", async () => {
+    const { result } = await run(
+      [proposeOneAgentAtOnce],
+      Effect.gen(function* () {
+        const cards = yield* ProposalCards
+        const card = yield* proposedCard
+        const declined = yield* cards.decline(card.id)
+        const refused = yield* Effect.flip(cards.confirm(card.id))
+        return { declined, refused, after: yield* agentsAtOnce }
+      }),
+    )
+    expect(result.declined.status._tag).toBe("DeclinedByUser")
+    expect(result.refused._tag).toBe("ProposalCardNotWaiting")
+    expect(result.after).toBe(2)
+  })
+
+  test("the same proposal twice makes one card", async () => {
+    const { result } = await run(
+      [proposeOneAgentAtOnce, proposeOneAgentAtOnce],
+      Effect.gen(function* () {
+        yield* sendAndWait("One agent at a time")
+        yield* sendAndWait("Please")
+        return yield* cardsOfTheChat
+      }),
+    )
+    expect(result).toHaveLength(1)
+  })
+
+  test("a change that fails keeps the card waiting", async () => {
+    const { result } = await run(
+      [
+        {
+          answer: "Look at the card.",
+          callsBeforeAnswer: [["propose_setting", { key: "execution.leaseSeconds", value: "30" }]],
+        },
+      ],
+      Effect.gen(function* () {
+        const card = yield* proposedCard
+        const failed = yield* Effect.flip((yield* ProposalCards).confirm(card.id))
+        return { failed, shown: yield* cardsOfTheChat }
+      }),
+    )
+    expect(result.failed._tag).toBe("ProposedChangeFailed")
+    expect(result.shown.map(({ status }) => status._tag)).toEqual(["WaitingForUser"])
+  })
+
+  test("a pause from the chat happens at once, and only once", async () => {
+    const pause: Turn = { answer: "Paused.", callsBeforeAnswer: [["pause_work", {}]] }
+    const { result, work } = await run(
+      [pause, pause],
+      Effect.gen(function* () {
+        yield* sendAndWait("Stop the work")
+        yield* sendAndWait("Stop it")
+        return yield* storedMessages
+      }),
+    )
+    expect(work.pauses).toBe(1)
+    expect(result.filter(({ content }) => content._tag === "WorkPausedFromChat")).toHaveLength(1)
   })
 })

@@ -330,10 +330,19 @@ you want. The CLI has no such chat.
 and the tools of Agent OS. The reply shows as the agent writes it (`projectChat.watchReply`). The
 tools read the requirements, tasks, logs, activity, usage, settings and permissions. One tool starts
 a draft requirement (`start_requirement`), and the draft keeps your words. The chat shows the draft
-as a row. When the reply made one draft and your box is empty, that draft's panel opens. The chat
-changes nothing else. "Stop" stops the reply. When a reply fails or you stop it, your message stays,
+as a row. When the reply made one draft and your box is empty, that draft's panel opens. "Stop" stops
+the reply. When a reply fails or you stop it, your message stays,
 and "Try again" (`projectChat.tryReplyAgain`) answers it. The chat stays when you close the app
-(`projectChat.messages`). Plan: [plans/project-chat.md](plans/project-chat.md).
+(`projectChat.messages`). Details: [project-chat.md](project-chat.md).
+
+The agent can rename a requirement and pause the work at once. It pauses only when you ask, and the
+chat then shows "Work is paused." with "Resume". Every other change is a card (`ProposalCards`): a
+setting, the autonomy level, an answer to a tool call, "Lock and plan", a plan approval, cancel,
+discard, try again, resume, or run the app. Code writes the card from the project's state. Nothing
+changes until you click (`projectChat.confirmCard`), and "Not now" declines it
+(`projectChat.declineCard`). The click does what the button on the normal page does. When the subject
+of the card changed before your click, the card says so and nothing changes. When the change fails,
+the card shows why and you can click again.
 
 The project also tells you news there on its own, with no agent (`ProjectAnnouncements`): a
 requirement is done, every requirement is done (with "Run"), a task failed (with "Try again"), and an

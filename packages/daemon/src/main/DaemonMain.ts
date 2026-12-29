@@ -19,6 +19,7 @@ import {
   ProjectChatLive,
   ProjectChatStoreSqlite,
   ProjectChatToolsLive,
+  ProposalCardsLive,
 } from "../chat/index.ts"
 import {
   DeviceGuard,
@@ -130,6 +131,7 @@ export const PlatformLive = Layer.unwrap(
     )
     const projectChat = Layer.mergeAll(ProjectChatLive, ProjectAnnouncementsLive).pipe(
       Layer.provide(ProjectChatToolsLive),
+      Layer.provideMerge(ProposalCardsLive),
       Layer.provide(ProjectChatStoreSqlite),
     )
     return projectChat.pipe(
