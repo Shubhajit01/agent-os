@@ -47,6 +47,13 @@ export const PauseReason = Schema.Union([
 ])
 export type PauseReason = typeof PauseReason.Type
 
+/** Two pauses by the same error and task are the same problem; a pause by the user is no error. */
+export const isSamePause = (first: PauseReason | undefined, second: PauseReason): boolean =>
+  first?._tag === "PausedByError" &&
+  second._tag === "PausedByError" &&
+  first.errorCode === second.errorCode &&
+  first.task === second.task
+
 /**
  * What the scheduler of a project does with the PRs of verified tasks now (docs/review.md):
  * it opens, checks and merges them in each round.

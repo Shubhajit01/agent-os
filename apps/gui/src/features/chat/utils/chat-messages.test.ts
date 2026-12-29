@@ -5,12 +5,14 @@ import type {
   ProjectChatMessageId,
   ProjectChatText,
   RequirementId,
+  TaskId,
 } from "@agent-os/domain"
 import { DateTime } from "effect"
 import {
   joinOlderAndNewestMessages,
   keepEveryLoadedMessage,
   lastMessageHasItsReply,
+  newestAnnouncementOfEachSubject,
   onlyDraftStartedAfter,
 } from "./chat-messages.ts"
 
@@ -47,4 +49,18 @@ test("the panel of a draft opens on its own only when the reply started one draf
   expect(onlyDraftStartedAfter([asked, draft("m2"), replied], sent)).toBe("req_m2" as RequirementId)
   expect(onlyDraftStartedAfter([asked, draft("m2"), draft("m4")], sent)).toBeUndefined()
   expect(onlyDraftStartedAfter([draft("m2")], sent)).toBeUndefined()
+})
+
+test("only the newest announcement about one thing offers its button", () => {
+  const failed = (id: string, task: string) =>
+    message(id, {
+      _tag: "Announcement",
+      announcement: { _tag: "TaskFailed", task: task as TaskId, reason: "x" },
+    })
+  const newest = newestAnnouncementOfEachSubject([
+    failed("m1", "a"),
+    failed("m2", "b"),
+    failed("m3", "a"),
+  ])
+  expect([...newest].map(String).sort()).toEqual(["m2", "m3"])
 })

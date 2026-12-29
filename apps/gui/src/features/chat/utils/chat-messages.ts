@@ -1,4 +1,9 @@
-import type { ProjectChatMessage, ProjectChatMessageId, RequirementId } from "@agent-os/domain"
+import type {
+  ProjectAnnouncement,
+  ProjectChatMessage,
+  ProjectChatMessageId,
+  RequirementId,
+} from "@agent-os/domain"
 
 /** The messages of the older pages, then those of the newest page, each one once. */
 export const joinOlderAndNewestMessages = (
@@ -40,4 +45,29 @@ export const onlyDraftStartedAfter = (
     .slice(sentAt + 1)
     .flatMap(({ content }) => (content._tag === "DraftStarted" ? [content.requirement] : []))
   return drafts.length === 1 ? drafts[0] : undefined
+}
+
+/** What an announcement is about: a newer one about the same thing makes the older one history. */
+const subjectOf = (announcement: ProjectAnnouncement): string => {
+  switch (announcement._tag) {
+    case "EveryRequirementDone":
+    case "WorkPaused":
+      return announcement._tag
+    case "RequirementDone":
+      return announcement.requirement
+    case "TaskFailed":
+      return announcement.task
+  }
+}
+
+/** The announcements that no newer one replaces. Only they offer a button. */
+export const newestAnnouncementOfEachSubject = (
+  messages: ReadonlyArray<ProjectChatMessage>,
+): ReadonlySet<ProjectChatMessageId> => {
+  const newest = new Map(
+    messages.flatMap(({ id, content }) =>
+      content._tag === "Announcement" ? [[subjectOf(content.announcement), id] as const] : [],
+    ),
+  )
+  return new Set(newest.values())
 }

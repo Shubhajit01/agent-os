@@ -28,15 +28,23 @@ const REPAIR_BY_ERROR_CODE: Readonly<Record<string, PauseRepair>> = {
   AgentNotFound: { label: "Add an agent", href: "/settings" },
 }
 
+/** What the user fixes before work can go on, when the pause is an error with a known fix. */
+export const repairOfPause = (reason: PauseReason | undefined): PauseRepair | undefined =>
+  reason?._tag === "PausedByError" ? REPAIR_BY_ERROR_CODE[reason.errorCode] : undefined
+
 const numberOfTask = (rows: ReadonlyArray<TaskRow>, id: TaskId | undefined): string | undefined => {
   const row = rows.find((candidate) => candidate.task.id === id)
   return row === undefined ? undefined : taskNumberText(row.task)
 }
 
-const whyItPaused = (reason: PauseReason | undefined, rows: ReadonlyArray<TaskRow>): string => {
+/** "You paused it." or the error, with the task that met it. */
+export const whyItPaused = (
+  reason: PauseReason | undefined,
+  numberOfTaskThatMetIt: (id: TaskId) => string | undefined,
+): string => {
   if (reason?._tag !== "PausedByError") return "You paused it."
   const problem = problemInWords(reason.errorCode, reason.message)
-  const task = numberOfTask(rows, reason.task)
+  const task = reason.task === undefined ? undefined : numberOfTaskThatMetIt(reason.task)
   return task === undefined ? `An error: ${problem}` : `${task} met an error: ${problem}`
 }
 
@@ -68,13 +76,10 @@ export const pausedProjects = (
       project,
       projectName,
       numberLinks,
-      whyItPaused: whyItPaused(status.reason, rows),
+      whyItPaused: whyItPaused(status.reason, (id) => numberOfTask(rows, id)),
       whatHappensNow: whatHappensNow(
         status.reason,
         status.inFlight.map(({ task }) => numberOfTask(rows, task) ?? "a task"),
       ),
-      repair:
-        status.reason?._tag === "PausedByError"
-          ? REPAIR_BY_ERROR_CODE[status.reason.errorCode]
-          : undefined,
+      repair: repairOfPause(status.reason),
     }))
