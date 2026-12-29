@@ -12,7 +12,7 @@ import {
   joinOlderAndNewestMessages,
   keepEveryLoadedMessage,
   lastMessageHasItsReply,
-  newestAnnouncementOfEachSubject,
+  newestEntryOfEachSubject,
   onlyDraftStartedAfter,
 } from "./chat-messages.ts"
 
@@ -57,10 +57,6 @@ test("only the newest announcement about one thing offers its button", () => {
       _tag: "Announcement",
       announcement: { _tag: "TaskFailed", task: task as TaskId, reason: "x" },
     })
-  const newest = newestAnnouncementOfEachSubject([
-    failed("m1", "a"),
-    failed("m2", "b"),
-    failed("m3", "a"),
-  ])
+  const newest = newestEntryOfEachSubject([failed("m1", "a"), failed("m2", "b"), failed("m3", "a")])
   expect([...newest].map(String).sort()).toEqual(["m2", "m3"])
 })

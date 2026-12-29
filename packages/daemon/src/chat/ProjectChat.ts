@@ -14,7 +14,7 @@ import type { StateError } from "../state/index.ts"
 import type { AgentStillWritesReply, NoMessageWithoutReply } from "./Errors.ts"
 
 /**
- * The chat with a project on its Home (docs/plans/project-chat.md). The default agent answers, with
+ * The chat with a project on its Home (docs/project-chat.md). The default agent answers, with
  * `read-only` access to the user's folder and the tools of Agent OS. The stored messages are the
  * chat; the agent's session only saves money, so a lost session loses nothing.
  */

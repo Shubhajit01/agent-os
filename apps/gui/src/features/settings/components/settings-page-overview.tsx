@@ -26,7 +26,7 @@ import { type Confirmation, createConfirmation } from "../stores/confirmation.ts
 import { createDeviceSettingsEditing } from "../stores/device-settings-editing.ts"
 import { createSettingsChange, type SettingsChange } from "../stores/settings-change.ts"
 import { effortLimitItems } from "../utils/model-choice-words.ts"
-import { durationInWords, startedAgo } from "../utils/settings-words.ts"
+import { durationInWords, settingValueInWords, startedAgo } from "../utils/settings-words.ts"
 import {
   ChangeNotSavedAlert,
   ConfirmedButton,
@@ -309,14 +309,9 @@ function Forge(props: {
   )
 }
 
-const MERGE_MODE_LABEL: Record<MergeMode, string> = {
-  auto: "Agent OS, when checks pass",
-  manual: "You, in the forge",
-}
-
 const MERGE_MODES = MergeMode.literals.map((mode) => ({
   value: mode,
-  label: MERGE_MODE_LABEL[mode],
+  label: settingValueInWords("review.merge", mode),
 }))
 
 function RunningTasks(props: { overview: SettingsOverview; change: SettingsChange }) {

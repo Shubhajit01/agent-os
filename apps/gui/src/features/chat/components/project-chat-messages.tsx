@@ -1,5 +1,4 @@
 import {
-  type ProjectAnnouncement,
   type ProjectChatMessage,
   type ProjectId,
   type Requirement,
@@ -17,12 +16,16 @@ import { Button } from "@/ui/button.tsx"
 import { LinkStack, LinkStackRow } from "@/ui/link-stack.tsx"
 import { WritingDots } from "@/ui/writing-dots.tsx"
 import type { ProjectChatStore } from "../stores/project-chat.ts"
-import { newestAnnouncementOfEachSubject } from "../utils/chat-messages.ts"
+import {
+  newestEntryOfEachSubject,
+  type ProjectEntry,
+  projectEntryOf,
+} from "../utils/chat-messages.ts"
 
-/** How the page shows what the project told: its words, and a button while it still helps. */
-export type ShowAnnouncement = (
-  announcement: ProjectAnnouncement,
-  /** Read it where the button shows: a newer announcement changes it. */
+/** How the page shows what the project put in the chat: its words, and the buttons that help. */
+export type ShowProjectEntry = (
+  entry: ProjectEntry,
+  /** Read it where a button shows: a newer entry changes it. */
   isNewestOfItsSubject: () => boolean,
 ) => JSX.Element
 
@@ -46,7 +49,7 @@ function ChatEntry(props: {
   project: ProjectId
   message: ProjectChatMessage
   requirementOf: (id: RequirementId) => Requirement | undefined
-  showAnnouncement: ShowAnnouncement
+  showProjectEntry: ShowProjectEntry
   isNewestOfItsSubject: boolean
 }) {
   const userText = () => {
@@ -61,14 +64,11 @@ function ChatEntry(props: {
     const { content } = props.message
     return content._tag === "DraftStarted" ? props.requirementOf(content.requirement) : undefined
   }
-  const announcement = () => {
-    const { content } = props.message
-    return content._tag === "Announcement" ? content.announcement : undefined
-  }
+  const projectEntry = () => projectEntryOf(props.message.content)
   return (
     <>
-      <Show when={announcement()}>
-        {(told) => props.showAnnouncement(told(), () => props.isNewestOfItsSubject)}
+      <Show when={projectEntry()} keyed={false}>
+        {(entry) => props.showProjectEntry(entry(), () => props.isNewestOfItsSubject)}
       </Show>
       <Show when={userText()}>
         {(text) => <ChatMessage who="You" hideWho text={text()} fromUser />}
@@ -120,7 +120,7 @@ export function ProjectChatMessages(props: {
   project: ProjectId
   chat: ProjectChatStore
   requirements: ReadonlyArray<Requirement>
-  showAnnouncement: ShowAnnouncement
+  showProjectEntry: ShowProjectEntry
   /** Shows when the agent refuses because it has no login. */
   signInNotice: JSX.Element
 }) {
@@ -139,9 +139,7 @@ export function ProjectChatMessages(props: {
   )
   const requirementOf = (id: RequirementId) =>
     props.requirements.find((requirement) => requirement.id === id)
-  const newestAnnouncements = createMemo(() =>
-    newestAnnouncementOfEachSubject(props.chat.messages()),
-  )
+  const newestEntries = createMemo(() => newestEntryOfEachSubject(props.chat.messages()))
   return (
     <div class="flex w-full max-w-3xl grow flex-col justify-end gap-4 py-6" aria-live="polite">
       <Show when={props.chat.hasOlderMessages()}>
@@ -155,8 +153,8 @@ export function ProjectChatMessages(props: {
             project={props.project}
             message={message()}
             requirementOf={requirementOf}
-            showAnnouncement={props.showAnnouncement}
-            isNewestOfItsSubject={newestAnnouncements().has(message().id)}
+            showProjectEntry={props.showProjectEntry}
+            isNewestOfItsSubject={newestEntries().has(message().id)}
           />
         )}
       </For>

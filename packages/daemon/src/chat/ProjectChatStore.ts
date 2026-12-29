@@ -5,6 +5,8 @@ import {
   ProjectChatMessageId,
   type ProjectChatPage,
   type ProjectId,
+  type ProposalCard,
+  type ProposalCardId,
 } from "@agent-os/domain"
 import { Context, type Effect, type Option, Schema } from "effect"
 import { ResumableSession } from "../agent/index.ts"
@@ -31,6 +33,19 @@ export class ProjectChatStore extends Context.Service<
       project: ProjectId,
       content: ProjectChatContent,
     ) => Effect.Effect<ProjectChatMessage, StateError>
+    /** The card with this ID and its project. `None`: no such card, or its project is forgotten. */
+    readonly findCard: (
+      card: ProposalCardId,
+    ) => Effect.Effect<
+      Option.Option<{ readonly project: ProjectId; readonly card: ProposalCard }>,
+      StateError
+    >
+    /** The cards of the project that wait for the user. */
+    readonly waitingCards: (
+      project: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<ProposalCard>, StateError>
+    /** Stores the new status of a card in its message. */
+    readonly saveCard: (card: ProposalCard) => Effect.Effect<void, StateError>
     /** The newest messages, or those before `before`, oldest first. */
     readonly page: (
       project: ProjectId,

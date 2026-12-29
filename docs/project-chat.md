@@ -1,8 +1,8 @@
 # Chat with a project
 
 The box on a project's Home becomes a chat with the project. The user asks, the project answers, and
-the chat starts requirements and changes settings. Asked by the user on 2026-12-29. The user chose
-"a click for each big change" on the same day.
+the chat starts requirements and changes settings. The owner chose "a click for each big change"
+(2026-12-29).
 
 ## Flow
 
@@ -49,6 +49,12 @@ Rules:
 - **`pause_work` needs no click.** The user chose this on 2026-12-29: a pause is the safe direction, and
   "Resume" ends it. It stops the attempts that run, so the tool says to use it only when the user asks for
   it, and the chat always shows `WorkPausedFromChat` with "Resume".
+- **One change, one time.** Cards are answered one at a time. A change in the state database and the
+  card's new status are one transaction. An answer to a request, a resume and a run live in the
+  daemon's memory, and after a crash the comparison makes their card `OutOfDate`. The same proposal
+  again gives the card that waits already.
+- "Lock and plan" answers when the requirement is locked. The plan goes on in the daemon, and the
+  requirement's panel shows how it goes.
 - Read answers have a size limit, so one long log does not fill the session.
 
 ## Tools in `AgentRuntime`
@@ -126,18 +132,6 @@ RPCs (`ProjectChatRpcs.ts`): `projectChat.messages`, `projectChat.send`, `projec
 `projectChat.stopReply`, `projectChat.watchReply` (stream), `projectChat.confirmCard`,
 `projectChat.declineCard`. `daemon.watch` gets `ProjectChatChanged {project}`.
 
-Tables, removed with the project: `project_chat_messages`, `project_chat_cards`,
+Tables, removed with the project: `project_chat_messages` (a card lives in its message) and
 `project_chat_sessions`. The chat is not in `history`: it is a talk about the work, not a change of it. Each
 change that a tool or a click makes is in `history` as always.
-
-## Pull requests
-
-1. This plan, `domain/ProjectChat.ts`, `AgentTool`, and the interfaces of `chat/`.
-2. `tools` in `AgentRuntimeAcp`, with the fake agent.
-3. Daemon: tables, replies, session rules, facts, the tools that read, `start_requirement`, RPCs, spending.
-4. GUI: the chat on Home, `DraftStarted`, the direct box for a new requirement. The feature works from here.
-5. Announcements, and Allow and Deny in the rows above the box.
-6. Cards: `ProposalCards`, the `propose_…` tools, `rename_requirement` and `pause_work`.
-
-Each PR that changes a flow updates docs/handbook.md and the KB page. PR 4 also checks the "How Agent OS
-works" dialog. PR 6 moves this plan into docs/ and deletes it.

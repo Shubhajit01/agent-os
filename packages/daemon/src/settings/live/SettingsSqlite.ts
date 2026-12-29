@@ -17,8 +17,8 @@ const jsonOrPlainText = (text: string): unknown => {
   }
 }
 
-/** The value from the command line with the key's own schema; `auto` needs no quotes. */
-const decodeValue = (key: SettingKey, raw: string) =>
+/** A value as text with the key's own schema; `auto` needs no quotes. */
+export const decodeSettingValue = (key: SettingKey, raw: string) =>
   Schema.decodeUnknownEffect(DeviceSettings.fields[key])(jsonOrPlainText(raw.trim())).pipe(
     Effect.mapError((e) => new InvalidSetting({ key, reason: e.message })),
   )
@@ -56,7 +56,7 @@ export const SettingsSqlite = Layer.effect(
       let out: DeviceSettings = DEFAULT_SETTINGS
       for (const r of yield* rows(undefined)) {
         if (!Schema.is(SettingKey)(r.key)) continue
-        const value = yield* Effect.option(decodeValue(r.key, r.value))
+        const value = yield* Effect.option(decodeSettingValue(r.key, r.value))
         if (value._tag === "Some") out = { ...out, [r.key]: value.value }
       }
       return crossCheck(out) === undefined ? out : DEFAULT_SETTINGS
@@ -67,7 +67,7 @@ export const SettingsSqlite = Layer.effect(
 
       set: (key, raw) =>
         Effect.gen(function* () {
-          const value = yield* decodeValue(key, raw)
+          const value = yield* decodeSettingValue(key, raw)
           const next: DeviceSettings = { ...(yield* read), [key]: value }
           const problem = crossCheck(next)
           if (problem !== undefined) return yield* new InvalidSetting({ key, reason: problem })

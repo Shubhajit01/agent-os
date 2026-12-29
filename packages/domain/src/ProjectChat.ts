@@ -12,7 +12,7 @@ import { AgentWritingReply, StructuredRequirement } from "./Requirement.ts"
 import { PauseReason } from "./Run.ts"
 import { SettingKey } from "./Settings.ts"
 
-// The chat with a project on its Home (docs/plans/project-chat.md). One chat for each project.
+// The chat with a project on its Home (docs/project-chat.md). One chat for each project.
 
 /** What the user or the agent writes in the project chat: not empty. */
 export const ProjectChatText = Schema.NonEmptyString.pipe(Schema.brand("ProjectChatText"))
