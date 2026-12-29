@@ -308,11 +308,14 @@ agent cannot continue the session, a new one starts from the stored chat. You se
 behind the three dots of its row: `requirement.rename`). Only people see the name: the chat and the
 text that the agent gets stay. If you no longer want a draft, press "Discard draft" (same places,
 `requirement.discardDraft`). It asks first. Then the draft is `discarded` and leaves your lists.
-You can also choose the highest reasoning effort for this one requirement (the select beside the
-agent's name in the box at the bottom of Home, which `requirement.add` saves with the text, and in
-the reply box of a draft's panel: `requirement.changeEffortLimit`). Until you do, it uses the agent's limit
-from Settings. Your choice counts for its chat, its planning and its tasks, also when it is above the
-agent's limit. A session that runs keeps its effort; the next one uses the new choice.
+You can also choose the model and the highest reasoning effort for this one requirement (the two
+selects beside the agent's icon in the box at the bottom of Home, which `requirement.add` saves with
+the text, and in the reply box of a draft's panel: `requirement.changeModelChoice` and
+`requirement.changeEffortLimit`). The models are Auto, the agent's own choice, and each model that the
+agent offers. Until you choose, the requirement uses the agent's settings from Settings. Your choice
+counts for its chat, its planning and its tasks, also an effort above the agent's limit. One model
+stays the same model on a retry. A session that runs keeps its model and effort; the next one uses
+the new choice.
 
 **Code:** `commands/Requirements.ts`, `RequirementRefinement`, `Requirements` (`requirement/`).
 

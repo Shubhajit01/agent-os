@@ -342,13 +342,14 @@ panel closes.
 The pencil beside the title opens "Rename requirement" (`requirement.rename`). The name shows
 everywhere in the place of the first text; the chat and the form stay.
 
-The reply box of a draft has the agent's name at the start of its actions, and beside it an
-outlined select that sets the highest reasoning effort of this requirement
-(`requirement.changeEffortLimit`). The header has no agent or effort. The box that changes a locked
-requirement has its own select, for the effort of the new draft: it starts with the old
-requirement's effort and goes with `requirement.change` (`effortLimit`). The select names the effort
-that counts: the requirement's own, else the agent's limit from Settings. The choices: each effort
-that the agent offers by its name ("Medium", "High"), and "No limit". Its efforts come from `agent.modelOffer`
+The reply box of a draft has the agent's icon at the start of its actions, and beside it two
+outlined selects: the model of this requirement (`requirement.changeModelChoice`) and its highest
+reasoning effort (`requirement.changeEffortLimit`). The header has no agent, model or effort. The box
+that changes a locked requirement has its own selects, for the new draft: they start with the old
+requirement's choices and go with `requirement.change` (`modelChoice`, `effortLimit`). Each select
+names the value that counts: the requirement's own, else the agent's setting from Settings. The models:
+"Auto", "Same as in <agent>", and each model that the agent offers. The efforts: each effort that the
+agent offers by its name ("Medium", "High"), and "No limit". The models and efforts come from `agent.modelOffer`
 (`lib/agent-model-offer.ts`, shared with Settings), which loads apart from the panel.
 
 ## Project settings

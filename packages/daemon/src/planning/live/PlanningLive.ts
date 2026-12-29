@@ -183,7 +183,7 @@ export const PlanningLive = Layer.effect(
             work: { _tag: "Planning", requirement: id },
           }),
           model: sessionModelRequestFor(
-            modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
+            modelSettingsForRequirement(agent.modelSettings, requirement),
             { _tag: "Planning" },
           ),
           repo,

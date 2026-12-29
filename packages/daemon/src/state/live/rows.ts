@@ -1,6 +1,7 @@
 import {
   Actor,
   AgentEffortLimit,
+  AgentModelChoice,
   Change,
   Discussion,
   HistoryEntry,
@@ -35,6 +36,9 @@ export const StructuredColumn = json(StructuredRequirement)
 /** A requirement's `effort_limit` column. */
 export const EffortLimitColumn = json(AgentEffortLimit)
 
+/** A requirement's `model_choice` column. */
+export const ModelChoiceColumn = json(AgentModelChoice)
+
 /** A task's `lease_until` column: epoch milliseconds. */
 export const LeaseColumn = Schema.DateTimeUtcFromMillis
 
@@ -48,6 +52,7 @@ const requirementColumns = {
   replaces: nullable(Requirement.fields.replaces.schema),
   replacedBy: nullable(Requirement.fields.replacedBy.schema),
   effortLimit: nullable(EffortLimitColumn),
+  modelChoice: nullable(ModelChoiceColumn),
 }
 
 /** A `requirements` row, decoded to a `Requirement`. */

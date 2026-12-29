@@ -130,8 +130,7 @@ describe("ChangeManagerLive", () => {
         const changes = yield* ChangeManager
         yield* lockedRequirement(LOGIN, "Login")
         const change = yield* changes.startChange(P, LOGIN, "Login by link" as RequirementText, {
-          _tag: "UpTo",
-          effort: "high",
+          effortLimit: { _tag: "UpTo", effort: "high" },
         })
         const ofDraft = yield* Effect.flip(
           changes.startChange(P, change.id, "Again" as RequirementText),

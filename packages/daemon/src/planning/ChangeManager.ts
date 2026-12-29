@@ -1,5 +1,5 @@
 import type {
-  AgentEffortLimit,
+  ModelSettingsOfRequirement,
   ProjectId,
   ProjectNotFound,
   Requirement,
@@ -32,14 +32,15 @@ export class ChangeManager extends Context.Service<
      * `agent-os req change <old> "<change>"`. ProjectStateStore.requirement `old` (else
      * `RequirementNotFound`); its status must be replaceable (else `RequirementCannotBeReplaced`).
      * IdGenerator.make requirement, then apply requirement.created with `replaces: old` (and
-     * `effortLimit` when it is given). Returns the new `draft`. The old work runs on until the
+     * the given fields of
+     * `ownModelSettings`). Returns the new `draft`. The old work runs on until the
      * new one is locked.
      */
     readonly startChange: (
       project: ProjectId,
       old: RequirementId,
       change: RequirementText,
-      effortLimit?: AgentEffortLimit,
+      ownModelSettings?: ModelSettingsOfRequirement,
     ) => Effect.Effect<
       Requirement,
       ProjectNotFound | RequirementNotFound | RequirementCannotBeReplaced | ChangeError

@@ -259,7 +259,7 @@ export const RequirementRefinementLive = Layer.effect(
                 work: { _tag: "RequirementChat", requirement: id },
               }),
               model: sessionModelRequestFor(
-                modelSettingsForRequirement(agent.modelSettings, requirement.effortLimit),
+                modelSettingsForRequirement(agent.modelSettings, requirement),
                 { _tag: "RequirementChat" },
               ),
               prompt: yield* promptWithWholeChat(project, requirement, messages),

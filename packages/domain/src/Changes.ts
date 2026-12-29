@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { RepoPath } from "./Contract.ts"
 import { DeviceId, DiscussionId, RequirementId, TaskId } from "./Ids.ts"
-import { AgentEffortLimit } from "./ModelRouting.ts"
+import { AgentEffortLimit, AgentModelChoice } from "./ModelRouting.ts"
 import {
   RequirementMessageRole,
   RequirementMessageText,
@@ -30,13 +30,14 @@ export const Change = Schema.Union([
   // Requirement
   /**
    * A new draft. With `replaces`, it replaces that requirement when it is locked (slice 8). With
-   * `effortLimit`, the draft starts with that highest reasoning effort.
+   * `effortLimit` or `modelChoice`, the draft starts with that highest reasoning effort or model.
    */
   def("requirement.created", {
     requirement: RequirementId,
     text: RequirementText,
     replaces: Schema.optionalKey(RequirementId),
     effortLimit: Schema.optionalKey(AgentEffortLimit),
+    modelChoice: Schema.optionalKey(AgentModelChoice),
   }),
   /** One chat message (draft only). The Store gives `seq` and `at`. */
   def("requirement.message", {
@@ -67,6 +68,14 @@ export const Change = Schema.Union([
   def("requirement.effortLimit.changed", {
     requirement: RequirementId,
     effortLimit: Schema.optionalKey(AgentEffortLimit),
+  }),
+  /**
+   * The user chose the model for it, at any status; no `modelChoice`: the agent's model setting
+   * again. A session that runs keeps its model; the next one uses the new choice.
+   */
+  def("requirement.modelChoice.changed", {
+    requirement: RequirementId,
+    modelChoice: Schema.optionalKey(AgentModelChoice),
   }),
   // Discussion
   def("discussion.opened", {

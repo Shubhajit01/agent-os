@@ -52,8 +52,8 @@ export function RequirementChatColumn(props: {
   canChat: boolean
   /** In the place of the reply box when the user cannot chat: the box that changes a locked requirement. */
   boxWhenChatIsOver?: JSX.Element
-  /** The agent and its effort, at the start of the reply box's actions. */
-  agentAndEffort?: JSX.Element
+  /** The agent, its model and effort, at the start of the reply box's actions. */
+  agentModelAndEffort?: JSX.Element
   /** The agent's open questions, right above the reply box (or the box in its place), as wide. */
   questionsToAnswer?: JSX.Element
 }) {
@@ -125,7 +125,7 @@ export function RequirementChatColumn(props: {
               enterSends
             />
             <ComposerActions>
-              {props.agentAndEffort}
+              {props.agentModelAndEffort}
               <ComposerSendButton />
             </ComposerActions>
           </Composer>

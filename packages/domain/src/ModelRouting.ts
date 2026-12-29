@@ -53,17 +53,26 @@ export const DEFAULT_AGENT_MODEL_SETTINGS: AgentModelSettings = {
 }
 
 /**
+ * What the user chose in one requirement, in place of the agent's settings. A field that is not set
+ * means the agent's setting.
+ */
+export type ModelSettingsOfRequirement = {
+  readonly modelChoice?: AgentModelChoice
+  readonly effortLimit?: AgentEffortLimit
+}
+
+/**
  * The agent's settings for the work of one requirement: its chat, its planning and its task
- * attempts (owner, 2026-12-27: the user chooses the effort in the requirement). The requirement's
- * own limit replaces the agent's, also above it; with none, the agent's limit counts.
+ * attempts (owner, 2026-12-27: the user chooses the effort in the requirement; 2026-12-29: also the
+ * model). The requirement's own choice replaces the agent's, also a higher effort than the agent's.
  */
 export const modelSettingsForRequirement = (
   agentSettings: AgentModelSettings,
-  requirementEffortLimit: AgentEffortLimit | undefined,
-): AgentModelSettings =>
-  requirementEffortLimit === undefined
-    ? agentSettings
-    : { ...agentSettings, effortLimit: requirementEffortLimit }
+  requirement: ModelSettingsOfRequirement,
+): AgentModelSettings => ({
+  modelChoice: requirement.modelChoice ?? agentSettings.modelChoice,
+  effortLimit: requirement.effortLimit ?? agentSettings.effortLimit,
+})
 
 /** What one session asks of the agent's model (`AgentRuntime.open`). */
 export const SessionModelRequest = Schema.Struct({

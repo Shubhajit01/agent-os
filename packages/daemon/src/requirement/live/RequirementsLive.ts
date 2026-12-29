@@ -21,7 +21,7 @@ export const RequirementsLive = Layer.effect(
     const actor = { kind: "daemon", id: device.deviceId } as const
 
     return Requirements.of({
-      add: (project, text, effortLimit) =>
+      add: (project, text, ownModelSettings) =>
         Effect.gen(function* () {
           yield* projects.get(project)
           const id = RequirementId.make(yield* ids.make("requirement"))
@@ -32,7 +32,7 @@ export const RequirementsLive = Layer.effect(
               payload: {
                 requirement: id,
                 text,
-                ...(effortLimit === undefined ? {} : { effortLimit }),
+                ...ownModelSettings,
               },
             },
             actor,
@@ -63,6 +63,21 @@ export const RequirementsLive = Layer.effect(
               type: "requirement.effortLimit.changed",
               payload:
                 effortLimit === undefined ? { requirement: id } : { requirement: id, effortLimit },
+            },
+            actor,
+          )
+          return yield* state.requirement(project, id)
+        }),
+
+      changeModelChoice: (project, id, modelChoice) =>
+        Effect.gen(function* () {
+          yield* state.requirement(project, id)
+          yield* state.applyChange(
+            project,
+            {
+              type: "requirement.modelChoice.changed",
+              payload:
+                modelChoice === undefined ? { requirement: id } : { requirement: id, modelChoice },
             },
             actor,
           )

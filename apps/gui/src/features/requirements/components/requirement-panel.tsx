@@ -1,5 +1,6 @@
 import {
   agentDisplayName,
+  type ModelSettingsOfRequirement,
   type ProjectId,
   ReplaceableRequirementStatus,
   type RequirementId,
@@ -21,11 +22,11 @@ import { createLockAndPlan } from "../stores/lock-and-plan.ts"
 import { createPlanApproval } from "../stores/plan-approval.ts"
 import { createRequirementCancelling } from "../stores/requirement-cancelling.ts"
 import { createRequirementChat } from "../stores/requirement-chat.ts"
-import { createRequirementEffortChoice } from "../stores/requirement-effort-choice.ts"
+import { createRequirementModelSettingsChoice } from "../stores/requirement-model-settings-choice.ts"
 import { createRequirementRenaming } from "../stores/requirement-renaming.ts"
 import { createRequirementReplacement } from "../stores/requirement-replacement.ts"
 import type { RequirementPlanning } from "../utils/requirement-planning.ts"
-import { AgentAndEffortChoice } from "./agent-and-effort-choice.tsx"
+import { AgentModelAndEffortChoice } from "./agent-model-and-effort-choice.tsx"
 import { DiscardDraftDialog } from "./discard-draft-dialog.tsx"
 import { OpenQuestionsToAnswer } from "./open-questions-to-answer.tsx"
 import { RenameRequirementDialog } from "./rename-requirement-dialog.tsx"
@@ -73,45 +74,54 @@ export function RequirementPanel(props: {
   const lock = createLockAndPlan(props.project, props.requirement)
   const approval = createPlanApproval(props.project, props.requirement)
   const requirement = () => panelData().detail.requirement
+  const modelSettingsOfRequirement = (): ModelSettingsOfRequirement => {
+    const { modelChoice, effortLimit } = requirement()
+    return {
+      ...(modelChoice === undefined ? {} : { modelChoice }),
+      ...(effortLimit === undefined ? {} : { effortLimit }),
+    }
+  }
   const replacement = createRequirementReplacement(
     props.project,
     props.requirement,
-    () => requirement().effortLimit,
+    () => modelSettingsOfRequirement(),
     props.openRequirement,
   )
   const cancelling = createRequirementCancelling(props.project, props.requirement)
   const renaming = createRequirementRenaming(props.project, requirement)
-  const effortChoice = createRequirementEffortChoice(props.project, requirement)
+  const modelSettingsChoice = createRequirementModelSettingsChoice(props.project, requirement)
   const discarding = createDraftDiscarding(props.project, requirement, () => props.onClose())
   const agentName = () => {
     const { agent } = panelData()
     return agent === undefined ? undefined : agentDisplayName(agent.name)
   }
   const isReplaceable = () => canBeReplacedOrCancelled(requirement().status)
-  const effortSaveFailure = () => {
-    const state = effortChoice.effortChoiceState()
+  const choiceSaveFailure = () => {
+    const state = modelSettingsChoice.modelSettingsChoiceState()
     return state._tag === "SaveFailed" ? state.reason : undefined
   }
-  const agentAndEffort = () => (
+  const agentModelAndEffort = () => (
     <Show when={panelData().agent}>
       {(agent) => (
-        <AgentAndEffortChoice
+        <AgentModelAndEffortChoice
           agent={agent()}
-          effortLimit={requirement().effortLimit}
-          chooseEffortLimit={(limit) => effortChoice.chooseEffortLimit(limit)}
-          saveFailure={effortSaveFailure()}
+          chosen={modelSettingsOfRequirement()}
+          chooseModel={(modelChoice) => modelSettingsChoice.chooseModelChoice(modelChoice)}
+          chooseEffortLimit={(limit) => modelSettingsChoice.chooseEffortLimit(limit)}
+          saveFailure={choiceSaveFailure()}
         />
       )}
     </Show>
   )
-  const agentAndEffortOfTheChange = () => (
+  const agentModelAndEffortOfTheChange = () => (
     <Show when={panelData().agent}>
       {(agent) => (
-        <AgentAndEffortChoice
+        <AgentModelAndEffortChoice
           agent={agent()}
-          effortLimit={replacement.effortLimit()}
+          chosen={replacement.chosenModelSettings()}
+          chooseModel={(modelChoice) => replacement.chooseModelChoice(modelChoice)}
           chooseEffortLimit={(limit) => replacement.chooseEffortLimit(limit)}
-          effortOf="the new draft"
+          settingsOf="the new draft"
         />
       )}
     </Show>
@@ -157,7 +167,7 @@ export function RequirementPanel(props: {
             agent={panelData().agent}
             chat={chat}
             canChat={requirement().status === "draft" && panelData().agent !== undefined}
-            agentAndEffort={agentAndEffort()}
+            agentModelAndEffort={agentModelAndEffort()}
             questionsToAnswer={
               <OpenQuestionsToAnswer
                 project={props.project}
@@ -169,7 +179,7 @@ export function RequirementPanel(props: {
               <Show when={isReplaceable()}>
                 <ChangeRequirementBox
                   replacement={replacement}
-                  agentAndEffort={agentAndEffortOfTheChange()}
+                  agentModelAndEffort={agentModelAndEffortOfTheChange()}
                 />
               </Show>
             }

@@ -27,6 +27,7 @@ const attentionLevelByChangeType = {
   "requirement.discarded": "routine",
   "requirement.renamed": "routine",
   "requirement.effortLimit.changed": "routine",
+  "requirement.modelChoice.changed": "routine",
   "discussion.resolved": "routine",
   "task.planned": "routine",
   "requirement.plan.approved": "routine",
