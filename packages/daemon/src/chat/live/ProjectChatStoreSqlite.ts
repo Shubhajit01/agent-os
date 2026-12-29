@@ -1,0 +1,136 @@
+import {
+  ProjectChatContent,
+  type ProjectChatMessage,
+  ProjectChatMessageId,
+  ProjectId,
+} from "@agent-os/domain"
+import { DateTime, Effect, Layer, Option, Schema } from "effect"
+import { SqlClient, SqlSchema } from "effect/sql"
+import { IdGenerator } from "../../ids/index.ts"
+import { json, row } from "../../sql/index.ts"
+import { stateError } from "../../state/index.ts"
+import { ProjectChatSession, ProjectChatStore } from "../ProjectChatStore.ts"
+
+export const MESSAGES_PER_PAGE = 50
+
+/** The `project_chat_messages` table without `position`, which SQLite gives. */
+const MessageRow = row({
+  id: ProjectChatMessageId,
+  projectId: ProjectId,
+  kind: Schema.String,
+  content: json(ProjectChatContent),
+  at: Schema.DateTimeUtcFromString,
+})
+
+const SessionRow = row({ projectId: ProjectId, session: json(ProjectChatSession) })
+
+const messageOfRow = ({ id, content, at }: typeof MessageRow.Type): ProjectChatMessage => ({
+  id,
+  content,
+  at,
+})
+
+/**
+ * `ProjectChatStore` on the state database. Needs `SqlClient` (`StateDatabaseSqlite`) and
+ * `IdGenerator`.
+ */
+export const ProjectChatStoreSqlite = Layer.effect(
+  ProjectChatStore,
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const ids = yield* IdGenerator
+
+    const insertMessage = SqlSchema.void({
+      Request: MessageRow,
+      execute: (message) => sql`INSERT INTO project_chat_messages ${sql.insert(message)}`,
+    })
+    const newestMessagesBelow = SqlSchema.findAll({
+      Request: Schema.Struct({ project: ProjectId, before: Schema.NullOr(Schema.String) }),
+      Result: MessageRow,
+      execute: ({ project, before }) =>
+        sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
+            WHERE project_id = ${project} AND (${before} IS NULL OR position <
+              (SELECT position FROM project_chat_messages WHERE id = ${before}))
+            ORDER BY position DESC LIMIT ${MESSAGES_PER_PAGE + 1}`,
+    })
+    const messagesFromUnanswered = SqlSchema.findAll({
+      Request: ProjectId,
+      Result: MessageRow,
+      execute: (project) =>
+        sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
+            WHERE project_id = ${project} AND position >= (
+              SELECT position FROM project_chat_messages
+              WHERE project_id = ${project} AND kind = 'UserMessage' AND position > coalesce(
+                (SELECT max(position) FROM project_chat_messages
+                 WHERE project_id = ${project} AND kind = 'AgentReply'), 0)
+              ORDER BY position DESC LIMIT 1)
+            ORDER BY position`,
+    })
+    const messagesAfterOne = SqlSchema.findAll({
+      Request: Schema.Struct({ project: ProjectId, message: ProjectChatMessageId }),
+      Result: MessageRow,
+      execute: ({ project, message }) =>
+        sql`SELECT id, project_id, kind, content, at FROM project_chat_messages
+            WHERE project_id = ${project} AND position >
+              (SELECT position FROM project_chat_messages WHERE id = ${message})
+            ORDER BY position`,
+    })
+    const deleteAndReturnSession = SqlSchema.findOneOption({
+      Request: ProjectId,
+      Result: SessionRow,
+      execute: (project) =>
+        sql`DELETE FROM project_chat_sessions WHERE project_id = ${project} RETURNING *`,
+    })
+    const upsertSession = SqlSchema.void({
+      Request: SessionRow,
+      execute: (saved) =>
+        sql`INSERT INTO project_chat_sessions ${sql.insert(saved)}
+            ON CONFLICT (project_id) DO UPDATE SET session = excluded.session`,
+    })
+
+    return ProjectChatStore.of({
+      append: (projectId, content) =>
+        Effect.gen(function* () {
+          const id = ProjectChatMessageId.make(yield* ids.make("projectChatMessage"))
+          const at = yield* DateTime.now
+          yield* insertMessage({ id, projectId, kind: content._tag, content, at })
+          return { id, content, at }
+        }).pipe(Effect.mapError(stateError)),
+
+      page: (project, before) =>
+        newestMessagesBelow({ project, before: before ?? null }).pipe(
+          Effect.map((newestFirst) => {
+            const messages = newestFirst.slice(0, MESSAGES_PER_PAGE).map(messageOfRow).reverse()
+            const oldest = messages[0]
+            return newestFirst.length > MESSAGES_PER_PAGE && oldest !== undefined
+              ? { messages, olderMessagesBefore: oldest.id }
+              : { messages }
+          }),
+          Effect.mapError(stateError),
+        ),
+
+      messagesSinceUnansweredMessage: (project) =>
+        messagesFromUnanswered(project).pipe(
+          Effect.map((rows) =>
+            rows.length === 0 ? Option.none() : Option.some(rows.map(messageOfRow)),
+          ),
+          Effect.mapError(stateError),
+        ),
+
+      messagesAfter: (project, message) =>
+        messagesAfterOne({ project, message }).pipe(
+          Effect.map((rows) => rows.map(messageOfRow)),
+          Effect.mapError(stateError),
+        ),
+
+      takeSession: (project) =>
+        deleteAndReturnSession(project).pipe(
+          Effect.map(Option.map(({ session }) => session)),
+          Effect.mapError(stateError),
+        ),
+
+      saveSession: (projectId, session) =>
+        upsertSession({ projectId, session }).pipe(Effect.mapError(stateError)),
+    })
+  }),
+)

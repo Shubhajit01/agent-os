@@ -250,6 +250,7 @@ interface Connection {
 
 /** What the agent used in the session. Its updates count outside a turn too. */
 interface SessionUsage {
+  tokensInContext?: number
   reported: ReportedUsage
   endedTurns: number
   /** What `open` chose. Empty until the session has its model. */
@@ -416,6 +417,9 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
                 }),
             )
             .onNotification("session/update", ({ params }) => {
+              if (params.update.sessionUpdate === "usage_update") {
+                usage.tokensInContext = params.update.used
+              }
               const reported = withUsageOfUpdate(usage.reported, params.update)
               if (reported !== usage.reported) {
                 usage.reported = reported
@@ -937,6 +941,7 @@ export const makeAgentRuntimeAcp = (options: AgentRuntimeAcpOptions = {}) =>
             sessionId,
             conversation,
             prompt,
+            tokensInContext: Effect.sync(() => c.usage.tokensInContext),
             modelOffer,
             modelInUse,
             ...(tools.length === 0

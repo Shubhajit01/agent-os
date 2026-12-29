@@ -35,7 +35,7 @@ below (see [lint/README.md](../lint/README.md)).
 | `uninstall`                                                                                          | `Uninstaller`: removes Agent OS from the device (`agent-os uninstall`)                                 |
 | `setup`                                                                                              | `SetupInstaller`: installs what the computer needs (git, forge, agents)                                |
 | `gui`                                                                                                | `GuiSignIn` (one-time codes, session tokens), `GuiOrigin`                                              |
-| `chat`                                                                                               | The chat with a project: interfaces only until [plans/project-chat.md](plans/project-chat.md) is built |
+| `chat`                                                                                               | The chat with a project: `ProjectChat`, its tools and store ([plans/project-chat.md](plans/project-chat.md)) |
 | `git`, `state`, `project`, `agent`, `requirement`, `planning`, `execution`, `settings`, `permission` | Interfaces; no live Layer yet for some                                                                 |
 
 `src/index.ts` re-exports each feature's `index.ts`. `src/version.ts` is shared.

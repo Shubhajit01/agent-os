@@ -67,6 +67,11 @@ export const MergedCodeInFolder = Schema.TaggedStruct("MergedCodeInFolder", {
   project: ProjectId,
 })
 
+/** The chat of a project has a new message. */
+export const ProjectChatChanged = Schema.TaggedStruct("ProjectChatChanged", {
+  project: ProjectId,
+})
+
 /** What `daemon.watch` sends. The GUI reloads only what an event touches. */
 export const DaemonEvent = Schema.Union([
   ProjectChangeApplied,
@@ -78,5 +83,6 @@ export const DaemonEvent = Schema.Union([
   PlanningProgressChanged,
   AppRunChanged,
   MergedCodeInFolder,
+  ProjectChatChanged,
 ])
 export type DaemonEvent = typeof DaemonEvent.Type

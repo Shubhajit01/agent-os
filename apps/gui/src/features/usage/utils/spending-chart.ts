@@ -1,11 +1,12 @@
 import type { AgentWorkKind, SpendingOverview, SpendingPeriod } from "@agent-os/domain"
 import { AGENT_WORK_NAMES, amountOf, type SpendingMeasure } from "@/lib/spending-amounts.ts"
 
-/** The parts of each bar, from the bottom up: always all three, so that a color keeps its meaning. */
+/** The parts of each bar, from the bottom up: always all of them, so that a color keeps its meaning. */
 const CHART_PARTS = [
   "TaskAttempt",
   "Planning",
   "RequirementChat",
+  "ProjectChat",
 ] as const satisfies ReadonlyArray<AgentWorkKind>
 
 export const CHART_PART_NAMES = CHART_PARTS.map((work) => AGENT_WORK_NAMES[work])

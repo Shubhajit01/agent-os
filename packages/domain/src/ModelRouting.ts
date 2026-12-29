@@ -126,6 +126,7 @@ export type ModelTierTargets = Readonly<Record<ModelTier, ModelTierTarget>>
 /** The work that a session is for, with the facts that `chooseModelTier` uses. */
 export type WorkForModel =
   | { readonly _tag: "RequirementChat" }
+  | { readonly _tag: "ProjectChat" }
   | { readonly _tag: "Planning" }
   | {
       readonly _tag: "TaskAttempt"
@@ -170,7 +171,7 @@ const TASKS_THAT_MAKE_A_CONTRACT_SHARED = 3
  */
 export const chooseModelTier = (work: WorkForModel): ModelTier => {
   if (work._tag === "Planning") return "best"
-  if (work._tag === "RequirementChat") return "everyday"
+  if (work._tag === "RequirementChat" || work._tag === "ProjectChat") return "everyday"
   const fromComplexity = TIER_OF_COMPLEXITY[work.spec.complexity ?? "usual"]
   const isSharedWork =
     work.spec.alters.length > 0 ||

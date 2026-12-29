@@ -11,6 +11,7 @@ import {
   type ProjectId,
   type RequirementId,
   requirementDisplayName,
+  requirementOfWork,
   runsOfAttempts,
   spendingBy,
   spendingByAttempt,
@@ -82,9 +83,9 @@ export const SpendingSqlite = Layer.effect(
     /** The spending of each requirement that still has a name. */
     const spendingByRequirement = (runs: ReadonlyArray<AgentRun>) =>
       Effect.gen(function* () {
-        const projectOf = new Map(runs.map((run) => [run.work.requirement, run.project]))
+        const projectOf = new Map(runs.map((run) => [requirementOfWork(run.work), run.project]))
         const named = yield* Effect.forEach(
-          spendingBy(runs, (run) => run.work.requirement),
+          spendingBy(runs, (run) => requirementOfWork(run.work)),
           ({ key: requirement, total }) => {
             const project = projectOf.get(requirement) as ProjectId
             return Effect.map(numberAndNameOfRequirement(project, requirement), (called) =>
@@ -138,7 +139,7 @@ export const SpendingSqlite = Layer.effect(
       ofProject: (project) =>
         runsOfProject(project).pipe(
           Effect.map((runs) => ({
-            requirements: groupRunsBy(runs, (run) => run.work.requirement).map(
+            requirements: groupRunsBy(runs, (run) => requirementOfWork(run.work)).map(
               ({ key, runs: runsOfRequirement }) => ({
                 requirement: key,
                 total: spendingTotalOf(runsOfRequirement),

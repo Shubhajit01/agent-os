@@ -13,6 +13,7 @@ import {
   DesktopAlertsLive,
   makeDesktopNotifierSystemCommand,
 } from "../alerts/index.ts"
+import { ProjectChatLive, ProjectChatStoreSqlite, ProjectChatToolsLive } from "../chat/index.ts"
 import {
   DeviceGuard,
   DeviceGuardLive,
@@ -107,7 +108,7 @@ export const PlatformLive = Layer.unwrap(
       Layer.provideMerge(StateDatabaseSqlite),
       Layer.provideMerge(LifecycleWithSingleInstanceLock),
     )
-    return Layer.mergeAll(
+    const useCases = Layer.mergeAll(
       RequirementsLive,
       DiscussionsLive,
       RequirementRefinementLive.pipe(Layer.provide(RequirementChatSessionsSqlite)),
@@ -120,7 +121,13 @@ export const PlatformLive = Layer.unwrap(
       ),
       DesktopAlertsLive.pipe(Layer.provide(makeDesktopNotifierSystemCommand())),
       SetupInstallerLive.pipe(Layer.provide(GitInstallerLive)),
-    ).pipe(
+    )
+    const projectChat = ProjectChatLive.pipe(
+      Layer.provide(ProjectChatToolsLive),
+      Layer.provide(ProjectChatStoreSqlite),
+    )
+    return projectChat.pipe(
+      Layer.provideMerge(useCases),
       Layer.provideMerge(ChangeManagerLive),
       Layer.provideMerge(SettingsSqlite),
       Layer.provideMerge(PermissionsSqlite),

@@ -5,6 +5,7 @@ export const AGENT_WORK_NAMES: Record<AgentWorkKind, string> = {
   TaskAttempt: "Tasks",
   Planning: "Planning",
   RequirementChat: "Requirement chats",
+  ProjectChat: "Project chat",
 }
 
 /** What an amount of spending is counted in: money of one currency, or tokens. */

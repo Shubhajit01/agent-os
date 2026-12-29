@@ -29,7 +29,7 @@ and converts no currency. `SpendingRpcs` reads it.
 
 ## How a run is saved
 
-A run is one start of an agent: one reply in a requirement chat, one plan, or one attempt of a task.
+A run is one start of an agent: one reply in a requirement chat or in the chat of a project, one plan, or one attempt of a task.
 `AgentRuntime.open` needs a `recordUsage`, so no use case can open a session that is not counted.
 
 ```mermaid

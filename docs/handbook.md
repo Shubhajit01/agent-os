@@ -319,6 +319,15 @@ the new choice.
 
 **Code:** `commands/Requirements.ts`, `RequirementRefinement`, `Requirements` (`requirement/`).
 
+### The chat with a project
+
+The daemon can chat about one project (`projectChat.send`). The GUI does not use it yet. The default
+agent answers, read-only, with the facts of the project and the tools of Agent OS. The tools read the
+requirements, tasks, logs, activity, usage, settings and permissions. One tool starts a draft
+requirement (`start_requirement`), and the draft keeps your words. The chat changes nothing else.
+When a reply fails or you stop it, your message stays, and `projectChat.tryReplyAgain` answers it.
+Plan: [plans/project-chat.md](plans/project-chat.md).
+
 ### Step 8. Lock the requirement
 
 **You:** `agent-os req lock <id>`. In the GUI, "Lock and plan" in the requirement panel does this
