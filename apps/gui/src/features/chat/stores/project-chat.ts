@@ -49,7 +49,8 @@ export interface ProjectChatStore {
 
 /**
  * The chat of one project. `openDraft` opens the panel of the one draft that the reply to this
- * tab's message started, unless the user writes the next message then.
+ * tab's message started, unless the user writes the next message then. The caller skips it while
+ * another panel is open.
  */
 export function createProjectChatStore(
   project: ProjectId,

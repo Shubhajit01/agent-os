@@ -81,10 +81,14 @@ function Greeting() {
 
 function ProjectHome(props: { project: ProjectId }) {
   const navigate = useNavigate()
+  const params = useParams<{ requirement?: string }>()
   const data = createProjectChatData(props.project)
-  const chat = createProjectChatStore(props.project, data, (requirement) =>
-    navigate(projectHomeRequirementPanelPath(props.project, requirement)),
-  )
+  const chat = createProjectChatStore(props.project, data, (requirement) => {
+    // Another panel is open over Home: the user is busy there.
+    if (params.requirement === undefined) {
+      navigate(projectHomeRequirementPanelPath(props.project, requirement))
+    }
+  })
   const agent = createChatAgent()
   const chatHasMessages = () =>
     chat.messages().length > 0 || chat.sentTextNotLoadedYet() !== undefined

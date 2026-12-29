@@ -757,7 +757,7 @@ describe("the GUI in a browser", () => {
     // The chat uses the default agent. It keeps the name of the one before: Usage shows money only
     // while each agent that gave a cost is still there.
     await removeAgent("fake")
-    await addFakeAgentAs("fake", "chat")
+    await addFakeAgentAs("fake", "chat", "slow")
     const page = await browser.newPage()
     await page.goto(await newSignInLink())
     await mainNavigation(page).getByRole("link", { name: "blog" }).click()
@@ -785,6 +785,17 @@ describe("the GUI in a browser", () => {
     await panel.getByRole("button", { name: "Close" }).click()
     await panel.waitFor({ state: "detached" })
     expect(await box.inputValue()).toBe("half written message")
+    // A reply that ends while another panel is open leaves the user there.
+    await box.fill("please add a light mode")
+    await page.keyboard.press("Enter")
+    await startedDraft.click()
+    await panel.waitFor()
+    const addressOfTheOpenPanel = page.url()
+    await page.getByRole("link", { name: /REQ-2 / }).waitFor({ state: "attached" })
+    await page.getByText("The agent is writing").waitFor({ state: "detached" })
+    await Bun.sleep(500)
+    expect(page.url()).toBe(addressOfTheOpenPanel)
+    await panel.getByRole("button", { name: "Close" }).click()
     await page.close()
     // The tests after this one expect no requirement in this project.
     await callOverUnixSocket((client) =>
