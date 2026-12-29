@@ -1,6 +1,11 @@
+import { Show } from "solid-js"
+import { Markdown } from "@/components/markdown.tsx"
 import { NOT_PAINTED_FAR_FROM_SCREEN } from "@/ui/far-from-screen.ts"
 
-/** One message of a chat. `justArrived` moves it in; the chat that was there before does not move. */
+/**
+ * One message of a chat. `justArrived` moves it in; the chat that was there before does not move.
+ * The agent writes markdown; the user's words show as they typed them.
+ */
 export function ChatMessage(props: {
   who: string
   /** Only screen readers get `who`. */
@@ -8,6 +13,7 @@ export function ChatMessage(props: {
   text: string
   fromUser: boolean
   justArrived?: boolean
+  stillBeingWritten?: boolean
 }) {
   return (
     <div
@@ -22,10 +28,12 @@ export function ChatMessage(props: {
         class={
           props.fromUser
             ? "rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap"
-            : "py-0.5 text-sm leading-relaxed whitespace-pre-wrap text-zinc-800"
+            : "py-0.5 text-sm leading-relaxed text-zinc-800"
         }
       >
-        {props.text}
+        <Show when={!props.fromUser} fallback={props.text}>
+          <Markdown text={props.text} stillBeingWritten={props.stillBeingWritten} />
+        </Show>
       </div>
     </div>
   )

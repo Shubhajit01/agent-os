@@ -1,5 +1,6 @@
 import { type TaskId, taskNumberText } from "@agent-os/domain"
 import { For, Show } from "solid-js"
+import { InlineMarkdown } from "@/components/markdown.tsx"
 import { TokensUsedWithDetails } from "@/components/tokens-used.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { ButtonLink, IconButton } from "@/ui/button.tsx"
@@ -132,7 +133,11 @@ export function TaskDetailAside(props: {
         <CollapsibleCard title="Done when" {...foldingOf("DoneWhen")}>
           <ul class="flex flex-col divide-y divide-zinc-100">
             <For each={task().spec.acceptanceCriteria}>
-              {(criterion) => <li class="py-2 text-zinc-700 first:pt-0 last:pb-0">{criterion}</li>}
+              {(criterion) => (
+                <li class="py-2 wrap-anywhere text-zinc-700 first:pt-0 last:pb-0">
+                  <InlineMarkdown text={criterion} />
+                </li>
+              )}
             </For>
           </ul>
         </CollapsibleCard>

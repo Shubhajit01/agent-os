@@ -1,4 +1,5 @@
 import { For, Match, Show, Switch } from "solid-js"
+import { InlineMarkdown, Markdown } from "@/components/markdown.tsx"
 import { CollapsibleCard } from "@/ui/collapsible-group.tsx"
 import { Spinner } from "@/ui/spinner.tsx"
 import { createTaskLiveLog } from "../stores/task-live-log.ts"
@@ -18,6 +19,10 @@ const ACTIVITY_TEXT_CLASS: Record<AgentActivity["look"], string> = {
 const timeOfDay = (at: { readonly epochMilliseconds: number }) =>
   new Date(at.epochMilliseconds).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 
+/** The agent writes its words and thoughts in markdown; the title of a tool call is plain text. */
+const isWrittenInMarkdown = (activity: AgentActivity) =>
+  activity.look === "Words" || activity.look === "Thought"
+
 function ActivityRow(props: { activity: AgentActivity }) {
   return (
     <li class="flex gap-3 border-t border-zinc-100 py-2 text-sm first:border-t-0">
@@ -26,11 +31,14 @@ function ActivityRow(props: { activity: AgentActivity }) {
       </span>
       <span
         class={[
-          "min-w-0 grow whitespace-pre-wrap wrap-anywhere",
+          "min-w-0 grow wrap-anywhere",
+          { "whitespace-pre-wrap": !isWrittenInMarkdown(props.activity) },
           ACTIVITY_TEXT_CLASS[props.activity.look],
         ]}
       >
-        {props.activity.text}
+        <Show when={isWrittenInMarkdown(props.activity)} fallback={props.activity.text}>
+          <Markdown text={props.activity.text} />
+        </Show>
       </span>
     </li>
   )
@@ -89,5 +97,14 @@ export function AgentActivityLog(props: {
 /** The newest step of the agent, in one line of a project's Tasks tab. */
 export function NewestAgentActivity(props: { row: TaskRow; textBeforeFirstActivity: string }) {
   const log = createTaskLiveLog(() => props.row)
-  return <>{log.activities()[0]?.text ?? props.textBeforeFirstActivity}</>
+  const newest = () => log.activities()[0]
+  return (
+    <Show when={newest()} fallback={props.textBeforeFirstActivity}>
+      {(activity) => (
+        <Show when={isWrittenInMarkdown(activity())} fallback={activity().text}>
+          <InlineMarkdown text={activity().text} />
+        </Show>
+      )}
+    </Show>
+  )
 }

@@ -221,6 +221,8 @@
                       "!@solidjs/**",
                       "!class-variance-authority",
                       "!geist/**",
+                      "!marked",
+                      "!remend",
                       "!node:*",
                       "!node:*/**"
                     ],

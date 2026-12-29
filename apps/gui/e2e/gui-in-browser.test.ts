@@ -207,6 +207,53 @@ const seedLongShapedDraft = (draft = SHAPED_DRAFT) =>
     )
   }).pipe(Effect.provide(stateDatabaseForSeeding()))
 
+const MARKDOWN_REPLY = `## What I found
+
+The shop has **two exports**:
+
+- \`export.ts\` writes the orders
+- \`report.ts\` writes the totals
+
+\`\`\`sh
+bun run export --month 12
+\`\`\`
+
+| Format | Used by |
+| ------ | ------- |
+| CSV    | Finance |
+
+Read [the guide](https://example.com/guide), not [a script](javascript:alert(1)).
+![a picture](https://example.com/picture.png) <b>plain</b>
+
+Which one do you want to change?`
+
+/** A draft with a reply that the agent wrote in markdown. */
+const seedMarkdownReply = (draft: RequirementId) =>
+  Effect.gen(function* () {
+    const state = yield* ProjectStateStore
+    const actor = { kind: "user", id: "usr_01JGQ5000000000000000000V1" as UserId } as const
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "requirement.created",
+        payload: { requirement: draft, text: "Export orders by month" as RequirementText },
+      },
+      actor,
+    )
+    yield* state.applyChange(
+      SEEDED_PROJECT,
+      {
+        type: "requirement.message",
+        payload: {
+          requirement: draft,
+          role: "agent",
+          text: MARKDOWN_REPLY as RequirementMessageText,
+        },
+      },
+      actor,
+    )
+  }).pipe(Effect.provide(stateDatabaseForSeeding()))
+
 const CSV_EXPORT = "req_01JGQ5000000000000000000R1" as RequirementId
 
 /** A chat with an agent that gives its cost, and one with an agent that gives only tokens. */
@@ -2388,6 +2435,29 @@ describe("the GUI in a browser", () => {
       await callOverUnixSocket((client) =>
         client["requirement.cancel"]({ project: SEEDED_PROJECT, requirement }),
       )
+  }, 30_000)
+
+  test("an agent's message shows its markdown as headings, lists and code, and loads no picture", async () => {
+    const draft = "req_01JGQ5000000000000000000M9" as RequirementId
+    await Effect.runPromise(seedMarkdownReply(draft))
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
+    await page.goto(await newSignInLink())
+    await openProjectTab(page, "Requirements")
+    await page.locator(`a[href$="${draft}"]`).click()
+    const panel = page.getByRole("dialog")
+    await panel.getByRole("heading", { name: "What I found" }).waitFor()
+    await panel.locator("strong", { hasText: "two exports" }).waitFor()
+    await panel.locator("li code", { hasText: "export.ts" }).waitFor()
+    await panel.locator("pre", { hasText: "bun run export" }).waitFor()
+    await panel.getByRole("cell", { name: "CSV" }).waitFor()
+    const link = panel.getByRole("link", { name: "the guide" })
+    expect(await link.getAttribute("href")).toBe("https://example.com/guide")
+    expect(await panel.getByRole("link", { name: "a script" }).count()).toBe(0)
+    expect(await panel.locator("img[src^='https:'], b").count()).toBe(0)
+    await page.close()
+    await callOverUnixSocket((client) =>
+      client["requirement.discardDraft"]({ project: SEEDED_PROJECT, requirement: draft }),
+    )
   }, 30_000)
 
   test("a running task shows live what its agent does, in the list and in the detail", async () => {

@@ -56,6 +56,7 @@ export function RequirementChatColumn(props: {
                   text={turn().replyText}
                   fromUser={false}
                   justArrived
+                  stillBeingWritten={turn().agentIsWriting}
                 />
               </Show>
               <Show when={turn().agentIsWriting && turn().replyText === ""}>

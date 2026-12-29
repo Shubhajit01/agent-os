@@ -1,6 +1,7 @@
 import type { Agent, ProjectId, RequirementDetail } from "@agent-os/domain"
 import type { JSX } from "@solidjs/web"
 import { For, Show } from "solid-js"
+import { InlineMarkdown, Markdown } from "@/components/markdown.tsx"
 import { TextWithNumberLinks } from "@/components/work-number-link.tsx"
 import { taskGraphPath } from "@/lib/screen-paths.ts"
 import type { WorkNumberLinks } from "@/lib/work-number-links.ts"
@@ -27,7 +28,9 @@ function FormList(props: { heading: string; items: ReadonlyArray<string>; number
                   {index() + 1}
                 </span>
               </Show>
-              <span>{item}</span>
+              <span class="min-w-0 wrap-anywhere">
+                <InlineMarkdown text={item} />
+              </span>
             </div>
           )}
         </For>
@@ -169,7 +172,9 @@ export function StructuredFormAside(props: {
             <>
               <div class="flex flex-col gap-2">
                 <h3 class="text-sm font-medium">Goal</h3>
-                <p class="text-sm leading-relaxed">{structured().goal}</p>
+                <div class="text-sm leading-relaxed">
+                  <Markdown text={structured().goal} />
+                </div>
               </div>
               <FormList
                 heading="Acceptance criteria"

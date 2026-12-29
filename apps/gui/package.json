@@ -20,6 +20,8 @@
     "effect": "4.2.1",
     "elkjs": "0.12.2",
     "geist": "1.10.0",
+    "marked": "18.4.5",
+    "remend": "1.5.3",
     "solid-js": "2.0.6"
   },
   "devDependencies": {
