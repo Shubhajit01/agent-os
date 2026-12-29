@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { attemptTokenLimitIsReached } from "./Spending.ts"
+import { DateTime } from "effect"
+import { type AgentRun, attemptTokenLimitIsReached, spendingByAttempt } from "./Spending.ts"
 
 describe("attemptTokenLimitIsReached", () => {
   test("tokens that are not from the cache count; at the limit it is reached", () => {
@@ -15,5 +16,23 @@ describe("attemptTokenLimitIsReached", () => {
 
   test("no limit is never reached", () => {
     expect(attemptTokenLimitIsReached("noLimit", { totalTokens: 1e9 })).toBe(false)
+  })
+})
+
+describe("spendingByAttempt", () => {
+  const runOfFirstAttempt = (startedAt: string, model: string) =>
+    ({
+      startedAt: DateTime.makeUnsafe(startedAt),
+      work: { _tag: "TaskAttempt", attempt: 1 },
+      usage: { totalTokens: 10 },
+      modelInUse: { model },
+    }) as AgentRun
+
+  test("an attempt shows the model of its newest run, in any order of the runs", () => {
+    const [firstAttempt] = spendingByAttempt([
+      runOfFirstAttempt("2026-01-02T00:00:00Z", "newer"),
+      runOfFirstAttempt("2026-01-01T00:00:00Z", "older"),
+    ])
+    expect(firstAttempt?.modelInUse).toEqual({ model: "newer" })
   })
 })

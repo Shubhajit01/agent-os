@@ -16,6 +16,7 @@ import {
 import type { TaskRow } from "../utils/task-groups.ts"
 import { neighborsOfTask } from "../utils/task-order.ts"
 import { AgentActivityLog } from "./agent-activity-log.tsx"
+import { ModelAndEffortInUse } from "./model-and-effort-in-use.tsx"
 import { RetryTaskButton } from "./retry-task-button.tsx"
 
 /** Opens the task before or after the shown one. */
@@ -88,6 +89,7 @@ export function TaskDetailAside(props: {
           <Show when={task().attempts > 1}>
             <span>Attempt {task().attempts}</span>
           </Show>
+          <ModelAndEffortInUse task={task().id} attempt={task().attempts} />
           <TokensUsedWithDetails on={{ task: task().id }} />
         </span>
       </div>

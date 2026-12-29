@@ -68,7 +68,7 @@ your work. `agent-os uninstall` deletes them with the database.
 | RPC                  | Gives                                                                                                                                                                                                                             |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `spending.overview`  | All work on the device in the last 7 days, 30 days or 12 months: totals, the part of failed attempts, how many tasks were merged, one interval per day (or month), and totals by work, agent, project and requirement, not ranked |
-| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt, from the first run                                                                                   |
+| `spending.ofProject` | The total of each requirement (chat, plan, all attempts) with its total by work, and of each task with its total by attempt and the model and effort of each attempt's newest run, from the first run                             |
 
 - `timeZone` in `spending.overview` is the reader's. It decides when a day starts. A run counts in the
   day in which it started.
@@ -109,6 +109,8 @@ Requirements and Tasks, the requirement panel, the task graph with its cards, an
   how much of the plan one task used. With no agent work yet, nothing shows.
 - On hover (and on focus for "2M tokens used"), a tip shows where the tokens went (`DetailsTip`): for a
   requirement, its requirement chats, planning and tasks; for a task, each attempt; then the total.
+- A task's detail also shows the model and effort of its current attempt (`ModelAndEffortInUse`), from the
+  newest run of that attempt. Nothing shows until the agent reports its first usage.
 - The app layout holds one `AgentSpending` for all of them. It loads apart from the pages, so a page never
   waits for an amount and never loads again for one. When the amounts cannot be read, they do not show
   and the pages still work.
